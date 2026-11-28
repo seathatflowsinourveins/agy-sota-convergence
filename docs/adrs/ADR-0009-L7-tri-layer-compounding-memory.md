@@ -2,8 +2,8 @@
 id: ADR-0009
 layer: L7
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -32,9 +32,14 @@ Autonomous coding agents operating across sessions, hosts, and multi-day project
 ## Decision Outcome
 
 Chosen option: **"Option 1: Strictly Partitioned Tri-Layer Compounding Memory"**, because each memory modality has fundamentally different access, mutation, and decay semantics:
-1. **Procedural Plane (Native AGY + AAIF Standards):** Keep `AGENTS.md` strictly minimal (`<= 45` lines, `<= 1,600` chars; non-discoverable invariants only), package reusable procedures as progressive-disclosure `SKILL.md` directories (`agentskills.io`), capture session lessons via AGY `/learn` (human-reviewed `learning_proposal.md` -> `L9` eval gate), and escalate repeated violations into `L8` deterministic hooks/linters (deleting superseded prose). Eliminate hard-copied multi-root skill drift by keeping `~/.gemini/config/skills/` as one canonical root symlinked to `~/.agents/skills/` and `~/.gemini/skills/`.
+1. **Procedural Plane (Native AGY + AAIF Standards):** Keep `AGENTS.md` strictly minimal (`<= 45` lines, `<= 1,600` chars; non-discoverable invariants only), package reusable procedures as progressive-disclosure `SKILL.md` directories (`agentskills.io`), capture session lessons via AGY `/learn` (human-reviewed `learning_proposal.md` -> `L9` eval gate), and escalate repeated violations into `L8` deterministic checks/linters (deleting superseded prose). Leverage **Antigravity App `v2.36.0` + `agy 1.5.19` native `~/.agents/skills` discovery**, eliminating manual App-to-CLI skill symlinks while maintaining unified cross-harness AAIF parity across AGY, Claude Code, Codex, OpenCode, and Pi.
 2. **Episodic Plane (Trace Continuity & Offline Consolidation):** Retain immutable AGY `transcript.jsonl` / `transcript_full.jsonl` logs and typed `handoff_packet` artifacts (`L4`) for cross-session continuity; for long-lived autonomous background workers requiring self-editing memory, adopt **Letta (`0.34.12`)** Git-backed **MemFS / Context Repositories** with asynchronous **Sleep-Time Compute** consolidation ([arXiv:2504.13171](https://arxiv.org/abs/2504.13171), [Context Repos](https://www.letta.com/blog/context-repositories/)).
-3. **Semantic, Temporal & Structural Plane (MCP-Mounted Upstream Engines):** Adopt **`graphiti-core` (`0.32.1`)** for bi-temporal knowledge graphs (`t_valid`/`t_invalid` fact succession; [arXiv:2501.13956](https://arxiv.org/html/2501.13956v1)), **`mem0ai` (`2.2.1`)** for lightweight per-user preference/entity extraction ([arXiv:2504.19413](https://arxiv.org/abs/2504.19413)), **`codebase-memory-mcp` (`0.12.1`)** for tree-sitter AST/call-graph + `manage_adr` queries, and **`xerj` (`v1.0.0-rc.105`)** for local hybrid BM25+kNN documentation/corpus search—all queried on demand via MCP.
+3. **Semantic, Temporal & Structural Plane (MCP-Mounted Upstream Engines + Local Neural Specialization):**
+   - **Global Domain-Agnostic Neural Search & Memory (`org.xerj.node` managed `launchd`, `xerj v1.0.0-rc.105` on `:9200`):** Runs real in-process Candle neural embeddings using **`thenlper/gte-small`** (`BertModel`, `384`-dim mean-pooling + L2 normalization, no query prefix)—matching XERJ `memory_api.rs`'s hardcoded `384`-dim `/_memory/{ns}` constraint 100% while upgrading BEIR/MTEB retrieval by **+7.5 nDCG@10** over `all-MiniLM-L6-v2` and avoiding CLS/projection mismatches (`bge-small`, `snowflake-arctic-embed-s`, `mdbr-leaf-ir`).
+   - **Tier-B Apple Silicon Local Embedding & Reranking Plane (`Ollama v0.40.19` + optional MLX):** Dedicated exclusively to SOTA local RAG/retrieval corpora (zero local coding spillover): live Ollama installed **`nemotron-3.5-embed:8b-q8_0`** (`8.5 GB`, `#1 RTEB-16 = 78.46`, MMTEB Retrieval `75.45`), plus optional MLX/Ollama retrieval targets **`google/embeddinggemma-2`** (MTEB Code `78.68`) and Apache-2.0 **`Qwen/Qwen3-Reranker-4B`** (RTEB `77.68`).
+   - **AST / Call-Graph & ADR Index (`codebase-memory-mcp 0.12.1`):** Provisioned via `mise` shim across all 5 global coding harnesses (`AGY`, `Claude Code`, `Codex`, `OpenCode`, `Pi`) for tree-sitter AST/call-graph + `manage_adr` queries.
+   - **Strict Global / Project Separation:** Global `:9200` XERJ and global MCP configs stay strictly domain-agnostic (`0` trading indices, `0` live-broker or domain-specific MCPs globally); domain-specific corpora (e.g., quant/trading research labs) run exclusively inside isolated project-scoped indices/ports.
+   - **Bi-Temporal Cloud/Enterprise Graph & Entity Memory:** Adopt **`graphiti-core` (`0.32.1`)** for bi-temporal knowledge graphs (`t_valid`/`t_invalid` fact succession; [arXiv:2501.13956](https://arxiv.org/html/2501.13956v1)) and **`mem0ai` (`2.2.1`)** for lightweight per-user preference/entity extraction ([arXiv:2504.19413](https://arxiv.org/abs/2504.19413))—all queried on demand via MCP.
 
 ### Consequences
 
@@ -49,14 +54,14 @@ Chosen option: **"Option 1: Strictly Partitioned Tri-Layer Compounding Memory"**
 Verify repository procedural anti-bloat budgets (`AGENTS.md` + `.agents/rules/*.md`), read-only host hygiene, and clean upstream memory tool availability from the repository root:
 
 ```bash
-# 1. Verify AGENTS.md & .agents/rules budgets via Gate [15] and standalone host hygiene audit
-python3 scripts/verify_manifest.py --verify && python3 scripts/audit_ecosystem_hygiene.py --json
+# 1. Verify AGENTS.md & .agents/rules budgets via Gate [15] and standalone host hygiene audit (strict)
+python3 scripts/verify_manifest.py --verify && python3 scripts/audit_ecosystem_hygiene.py --json --strict
 
 # 2. Verify pinned local structural & hybrid-search MCP binaries respond cleanly
 codebase-memory-mcp --version && xerj --version
 
-# 3. Verify optional Python temporal/semantic memory libraries import cleanly in isolated uv env
-uv run python -c 'import graphiti_core, mem0; print("OK: graphiti-core & mem0ai importable")'
+# 3. Verify optional Python temporal/semantic memory libraries import cleanly in isolated ephemeral uv env
+uv run --no-project --with graphiti-core==0.32.1 --with mem0ai==2.2.1 python -c 'import graphiti_core, mem0; print("OK: graphiti-core & mem0ai importable")'
 ```
 
 ## Pros and Cons of the Options
@@ -86,14 +91,14 @@ uv run python -c 'import graphiti_core, mem0; print("OK: graphiti-core & mem0ai 
 
 All `L7` memory engines are installed from exact pinned official releases (zero unpinned version specs, zero vendored forks, zero custom vector/graph engines):
 
-| Memory Modality & Upstream | Exact Pinned Version (`2026-11-26`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
+| Memory Modality & Upstream | Exact Pinned Version (`2026-11-28`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
 | :--- | :--- | :--- | :--- | :--- |
-| **Procedural / Episodic Base** *(AGY native `/learn`, `AGENTS.md`, `SKILL.md`, transcripts)* | Bundled in AGY App `2.35.2` / CLI `1.5.18` | Native (zero separate install) | `agy --version` | Repo-checked `AGENTS.md` (`<= 45L / 1,600c`), `.agents/skills/*/SKILL.md`, and `L4` `handoff_packet` JSON. |
+| **Procedural / Episodic Base** *(AGY native `/learn`, `AGENTS.md`, `~/.agents/skills`, transcripts)* | Bundled in AGY App `2.36.0` / CLI `1.5.19` | Native (zero separate install; App `v2.36.0` discovers `~/.agents/skills` natively) | `agy --version` | Repo-checked `AGENTS.md` (`<= 45L / 1,600c`), `.agents/skills/*/SKILL.md`, and `L4` `handoff_packet` JSON. |
 | **Bi-Temporal Knowledge Graph** *(`graphiti-core`)* | `0.32.1` (PyPI, `2026-11-24`) | `uv add "graphiti-core==0.32.1"` | `uv run python -c "import graphiti_core; print(graphiti_core.__file__)"` | Declarative MCP server config + graph-store env URI; zero custom temporal resolution engine. |
 | **Self-Editing / Sleep-Time MemFS** *(`letta` / `letta-client`)* | `letta==0.34.12` (`2026-10-12`); `letta-client==1.12.1` (`2026-06-02`) | `uv tool install "letta==0.34.12"` / `uv add "letta-client==1.12.1"` | `letta --version` / `uv run python -c "import letta_client; print('ok')"` | Declarative `/memfs` & `/sleeptime` config; zero custom context-paging OS. |
 | **Entity / User Preference Memory** *(`mem0ai` / OpenMemory)* | `2.2.1` (PyPI, `2026-09-25`) | `uv add "mem0ai==2.2.1"` | `uv run python -c "import mem0; print(mem0.__version__)"` | Mounted over MCP (`OpenMemory`); zero custom fact-extraction pipeline. |
-| **AST / Call-Graph & ADR Memory** *(`codebase-memory-mcp`)* | `0.12.1` (PyPI / GitHub, `2026-10-16`) | `uv tool install "codebase-memory-mcp==0.12.1"` | `codebase-memory-mcp --version` | Mounted in `mcp_config.json`; exposes `search_graph`, `trace_call_path`, `manage_adr`. |
-| **Hybrid BM25+kNN Docs/Corpus Search** *(`xerj`)* | `v1.0.0-rc.105` (GitHub release) | `nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version` *(or pinned `v1.0.0-rc.105` binary from GitHub Releases; interactive: `curl -fsSL https://xerj.org/get \| sh`)* | `xerj --version` | Mounted via MCP + `xerj autoindex`; zero custom search index code. |
+| **AST / Call-Graph & ADR Memory** *(`codebase-memory-mcp`)* | `0.12.1` (PyPI / GitHub / `mise`, `2026-10-16`) | `uv tool install "codebase-memory-mcp==0.12.1"` *(or `mise` shim across all harnesses)* | `codebase-memory-mcp --version` | Mounted in `mcp_config.json`; exposes `search_graph`, `trace_call_path`, `manage_adr`. |
+| **Hybrid BM25+Neural Docs/Corpus Search** *(`xerj` managed `launchd` `org.xerj.node`)* | `v1.0.0-rc.105` (GitHub release) + Candle **`thenlper/gte-small`** (`384`-dim) | `nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version` *(or pinned `v1.0.0-rc.105` binary + `xerj service` `launchd` on `:9200` with `neural_model = "thenlper/gte-small"`)* | `xerj --version && xerj service status` | Mounted via MCP + `xerj autoindex --fresh` *(add `--stub uv.lock` on repos committing `uv.lock`)*; domain-agnostic global index (`0` trading indices globally); paired with live Ollama `v0.40.19` `nemotron-3.5-embed:8b-q8_0` and optional MLX `embeddinggemma-2` / `Qwen3-Reranker-4B` for heavy RAG. |
 
 ## More Information
 

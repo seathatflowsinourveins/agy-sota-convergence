@@ -235,7 +235,7 @@ Treat the model's context window as **scarce RAM, not archival disk** (see [SOTA
 | **Charters (`AGENTS.md` / `GEMINI.md`)** | Shared `20,000`-token rule pool; `24,000` B/file cap | `<= 45` lines, `<= 1,600` chars, `0` HTML comments; use `@path` pointers rather than inlined `@[label](path)`. |
 | **Modular Rules (`.agents/rules/*.md`)** | `24,000` B/file (post-include truncation); over-budget demotes to `- <path>: <description>` | Always populate `description:` even on `always_on` rules; push scoped rules to `glob`/`model_decision`. |
 | **Skills (`SKILL.md`)** | `name` 1–64c, `description` 1–1,024c; body truncates at `24,000` B | Keep descriptions `< 950`c (`<= 200`c optimal, `"Use when ..."` + `"Do not use for ..."`); offload manuals to `references/`; set `disable-model-invocation: true` on manual-only runbooks. |
-| **MCP Servers** | Lazy-loaded cache (`<appDataDir>/mcp/<server>/<tool>.json`), `10 KB` inline cap | `<= 3` `"eager": true` tools/server; use `enabledTools` allowlists; front `> 20–30`-tool catalogs with Code Mode / PTC. |
+| **MCP Servers** | Lazy-loaded cache (`<appDataDir>/mcp/<server>/<tool>.json`), `10 KB` inline cap | `<= 3` `"eager": true` tools **project-wide** (`mcpServers.<server>.tools.<toolName>.eager`); use `enabledTools` allowlists; front `> 20–30`-tool catalogs with Code Mode / PTC. |
 | **Compaction** | Auto-compacts near window limit keeping summary, artifacts, tasks & live subagents | Run `/compact <focus + next step>` manually at phase transitions instead of waiting for auto-compaction. |
 
 ### Active Session Hygiene & Model Tiering
@@ -283,7 +283,7 @@ AGY enforces zero-startup OS sandboxing without Docker overhead ([ADR-0002](adrs
 
 1. **CaMeL Control/Data Separation (`arXiv:2503.18813`):** Ingest untrusted repos, PR comments, issues, and web pages inside read-only subagents with zero write/shell/network tools so external data cannot steer privileged actions.
 2. **Host-Verified Facts Only:** Approve actions strictly from host-rendered ground truth (parsed command line, canonical path, raw `/diff`, origin/redirect chain)—never from the model's prose explanation.
-3. **Fail-Closed `PreToolUse` Shim (`.agents/scripts/pre_tool_fail_closed.py` & `tests/test_host_shim_contract.py`):** Normalize `file://`/`file://localhost/` URIs, percent-encoded `%2e`/`%2f` traversals, and `os.path.realpath` symlink targets; block secret/config reads, hook/policy self-tampering writes, `$ANTIGRAVITY_CSRF_TOKEN` exfiltration, immutable upstream pin directories, and live broker endpoints; and guarantee `exit 0` + `{"decision":"deny"}` on every parse, import, timeout, or runtime exception.
+3. **Fail-Closed `PreToolUse` Adapter (`.agents/scripts/pre_tool_fail_closed.py` & `tests/test_hooks_and_handoff.py`):** Defense-in-depth behind AGY's OS sandbox (`L0`) and native `permissions.deny`: normalize `file://`/`file://localhost/` URIs, percent-encoded `%2e`/`%2f` traversals, case-insensitive APFS paths, and `os.path.realpath` symlink targets; block secret/config reads, hook/policy/script self-tampering writes, `$ANTIGRAVITY_CSRF_TOKEN` exfiltration, and immutable upstream pin directories; and guarantee `exit 0` + `{"decision":"deny"}` on every parse, import, timeout, or runtime exception.
 
 ### 4.4 Browser Actuation Security Matrix
 

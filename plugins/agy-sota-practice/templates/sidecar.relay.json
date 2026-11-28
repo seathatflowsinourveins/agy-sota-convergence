@@ -1,9 +1,9 @@
 {
-  "display_name": "Cross-Session Event Relay",
-  "description": "Persistent daemon sidecar that tracks a deduplication cursor in $ANTIGRAVITY_EXECUTABLE_DATA_DIR/cursor.json and delivers follow-up notifications into an active Antigravity conversation via agentapi send-message.",
+  "display_name": "Cross-Session Event Relay (Illustrative Skeleton)",
+  "description": "Illustrative sidecar skeleton template (no relay daemon script is bundled in this repository; operators supply their own relay binary or script). Tracks a deduplication cursor in $ANTIGRAVITY_EXECUTABLE_DATA_DIR/cursor.json and delivers follow-up notifications into an active Antigravity conversation via agentapi send-message.",
   "command": "/usr/bin/python3",
   "args": [
-    "/Users/<your-user>/.gemini/config/sidecars/cross-session-relay/relay.py"
+    "<operator-supplied-sidecar-relay-script.py>"
   ],
   "restart_policy": "always",
   "env": {

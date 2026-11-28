@@ -1,8 +1,8 @@
 # AGY SOTA Convergence Repository
 
-A clean, self-contained, cryptographically sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-11-26`).
+A clean, self-contained, tamper-evident SHA-256 sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-11-28`).
 
-Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **63 live-verified upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including `CVE-2026-59726` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/`, `agy plugin validate --strict` `0` findings)**, a **reusable `/run-workflow` audit pipeline**, a **full 3-workflow GitHub SOTA supply-chain suite** (`40`-char SHA-pinned + `harden-runner v2.23.0` + `workflow_call`), a **strict-verified 26-page Zensical (`0.1.3`) portal**, a **one-command 13-step verifier (`scripts/check.sh`)**, and an **18-gate SHA-256 sealed manifest verifier (`v3.2.0`)**.
+Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **65 live-verified upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.3.1`, `agy plugin validate --strict` `0` findings)**, a **reusable `/run-workflow` audit pipeline**, a **full 3-workflow GitHub SOTA supply-chain suite** (`40`-char SHA-pinned + `harden-runner v2.23.0` + `workflow_call`), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 13-step verifier (`scripts/check.sh`, `12/13` executed + `1/13` skipped in CI)**, and an **18-gate SHA-256 sealed manifest verifier (`v3.3.1`, schema `2.2.0`)**.
 
 ---
 
@@ -14,25 +14,25 @@ agy-sota-convergence/
 ├── README.md                         # This overview & unified verification quickstart
 ├── LICENSE                           # MIT License (2026)
 ├── SECURITY.md                       # Fail-closed security policy & immutable boundaries
-├── UPSTREAM.md                       # Canonical 63-entry L0-L10 upstream & SPDX registry
+├── UPSTREAM.md                       # Canonical 65-entry L0-L10 upstream & SPDX registry
 ├── upstream-map.toml                 # Machine-verified 1:1 runtime .py -> upstream mapping
 ├── Makefile                          # Shortcuts (check, seal, sync-plugin, audit, docs, sbom)
-├── orca.yaml                         # Orca worktree lifecycle automation (no defaultTabs)
+├── orca.yaml                         # Orca worktree lifecycle automation (3 upstream keys; no defaultTabs)
 ├── .gitleaks.toml                    # Custom Gitleaks secret scanning config
 ├── .gitignore                        # Ignores site/, .cache/, .venv/, sbom*.json & reports/
-├── pyproject.toml                    # Segregated uv dependency groups + ruff/ty config
-├── mise.toml                         # Pinned CLI toolchain versions (2026-11-26)
+├── pyproject.toml                    # Segregated uv dependency groups + ruff/ty config (v3.3.1)
+├── mise.toml                         # Pinned CLI toolchain versions (2026-11-28)
 ├── sgconfig.yml                      # ast-grep (0.51.3) rule discovery configuration
-├── zensical.toml                     # Zensical (0.1.3) MADR 4.0 docs portal config (25 nav pages)
+├── zensical.toml                     # Zensical (0.1.4) MADR 4.0 docs portal config (25 nav pages)
 ├── .agents/
 │   ├── hooks.json                    # Fail-closed PreToolUse + dedup SessionStart/Stop hooks
 │   ├── rules/                        # Path-scoped ADR & manifest rules (snake_case trigger:)
 │   ├── skills/                       # Progressive-disclosure AAIF skills (SKILL.md, Grade A 100)
-│   ├── scripts/                      # Fail-closed PreToolUse & cross-session hook scripts
+│   ├── scripts/                      # Fail-closed PreToolUse & cross-session hook scripts (<=220 SLOC)
 │   ├── schemas/                      # Typed 15-field handoff_packet.schema.json
-│   └── templates/                    # Resolved-path permissions & sidecar templates
+│   └── templates/                    # Operator permissions template & illustrative sidecar templates
 ├── plugins/
-│   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (19 files, 0 findings)
+│   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (v3.3.1, 19 files, 0 findings)
 ├── rules/ast-grep/                   # 5 structural AST ban rules (models/brokers/MCP/hooks/0.0.0.0)
 ├── workflows/                        # Reusable AGY /run-workflow programmatic audit pipeline
 ├── docs/
@@ -44,25 +44,24 @@ agy-sota-convergence/
 │   ├── agy-harness-frameworks-and-full-landscape.md # 19-project meta-harness audit & 6-pillar practice
 │   ├── convergence-stack.md          # Disjoint L0-L10 stack & cross-session routing
 │   ├── compounding-flywheel.md       # 7-stage flywheel, anti-bloat ratchets & KPIs
-│   ├── clean-install-registry.md     # 63 live-verified L0-L10 upstream install pins
+│   ├── clean-install-registry.md     # 65 live-verified L0-L10 upstream install pins
 │   ├── context-manifest-audit.md     # Startup context telemetry & zero-secret scorecard
 │   ├── github-sota-workflows.md      # Live public ecosystem GitHub SOTA workflow & reusable gate guide
-│   ├── manifest-guide.md             # Sealed manifest v3.2.0 SHA-256 ledger & verifier guide
+│   ├── manifest-guide.md             # Sealed manifest v3.3.1 SHA-256 ledger & verifier guide
 │   └── adrs/
 │       ├── CATALOG.md                # Indexed catalog across all 12 bounded ADRs
 │       └── ADR-0001..ADR-0012.md     # Bounded 12-ADR MADR 4.0.0 set (META + L0-L10)
 ├── manifest/
 │   ├── compounding_manifest.v2.schema.json
-│   └── compounding_manifest.v2.json  # Cryptographically sealed canonical manifest (v3.2.0)
+│   └── compounding_manifest.v2.json  # Tamper-evident SHA-256 sealed canonical manifest (v3.3.1)
 ├── scripts/
 │   ├── check.sh                      # One-command 13-step fail-closed verification harness
-│   ├── verify_manifest.py            # Stdlib-only 18-gate --seal / --verify engine
+│   ├── verify_manifest.py            # Stdlib-only 18-gate --seal / --verify governance verifier
 │   └── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor
 ├── tests/
-│   ├── test_hooks_and_handoff.py     # Fail-closed hook, dedup, Stop & template tests (12)
-│   ├── test_manifest_v2.py           # 18-gate pass + 17 adversarial guards + scorecard (19)
-│   ├── test_plugin_pack_contract.py  # Native plugin pack parity, hook & agy validate suite (3)
-│   └── test_host_shim_contract.py    # Portable live workstation PreToolUse shim suite (10)
+│   ├── test_hooks_and_handoff.py     # Fail-closed hook, dedup, Stop, workflow & template tests (16)
+│   ├── test_manifest_v2.py           # 18-gate pass + 20+ adversarial guards + hygiene/scorecard (27)
+│   └── test_plugin_pack_contract.py  # Native plugin pack v3.3.1 parity, hook & agy validate suite (3)
 └── .github/
     ├── CODEOWNERS                    # Repository ownership (@seathatflowsinourveins)
     ├── dependabot.yml                # Weekly uv & github-actions updates (limit 5)
@@ -90,7 +89,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 44 unit, adversarial manifest mutation, plugin contract, and live host-shim tests
+# 2. Run all 46 unit, adversarial manifest mutation, and plugin contract tests (0 skipped on Mac)
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly
@@ -102,13 +101,13 @@ python3 scripts/audit_ecosystem_hygiene.py --json --strict
 # 5. Run ast-grep structural ban rules across scripts, workflows, plugins, and hidden .agents/ hooks
 ast-grep scan && ast-grep scan --no-ignore hidden
 
-# 6. Build the Zensical (0.1.3) MADR 4.0 portal in strict mode (zero warnings, 26 HTML pages)
+# 6. Build the Zensical (0.1.4) MADR 4.0 portal in strict mode (zero warnings, 26 HTML pages)
 zensical build --clean --strict
 
 # 7. Run static code, type, shell, secret, skill, SBOM/OSV, and CI-workflow security gates
 ruff check . && ruff format --check . && ty check
 shellcheck scripts/*.sh
-gitleaks detect --no-git --redact --source . && gitleaks git --redact .
+gitleaks dir --redact . && gitleaks git --redact .
 zizmor --offline .github/workflows/
 ```
 
@@ -124,11 +123,11 @@ make seal
 
 ## Publishing the Zensical ADR Portal
 
-This repository ships a strict-verified `zensical.toml` configuration targeting **Zensical `0.1.3`** (the Rust-core successor to Material for MkDocs):
+This repository ships a strict-verified `zensical.toml` configuration targeting **Zensical `0.1.4`** (the Rust-core successor to Material for MkDocs):
 
 ```bash
 # Provision Zensical cleanly in an isolated tool environment (zero global pip)
-uv tool install "zensical==0.1.3" && zensical --version
+uv tool install "zensical==0.1.4" && zensical --version
 
 # Preview locally with live reload or execute a strict CI build (outputs to ignored site/)
 make docs-serve   # zensical serve
@@ -141,7 +140,7 @@ make docs         # zensical build --clean --strict
 
 * **Portal Index:** [`docs/index.md`](docs/index.md)
 * **ADR Catalog (`12/12` Bounded ADRs):** [`docs/adrs/CATALOG.md`](docs/adrs/CATALOG.md)
-* **Canonical Upstream Registry (`63` Pins & SPDX):** [`UPSTREAM.md`](UPSTREAM.md) + [`upstream-map.toml`](upstream-map.toml)
+* **Canonical Upstream Registry (`65` Pins & SPDX):** [`UPSTREAM.md`](UPSTREAM.md) + [`upstream-map.toml`](upstream-map.toml)
 * **AGY Surfaces, Extensions & Changelogs:** [`docs/agy-surfaces-and-changelogs.md`](docs/agy-surfaces-and-changelogs.md)
 * **Cross-Session Messaging & Operational Practice:** [`docs/cross-session-and-agy-practice.md`](docs/cross-session-and-agy-practice.md)
 * **Late-2026 Ecosystem & Frameworks Matrix:** [`docs/ecosystem-frameworks-matrix.md`](docs/ecosystem-frameworks-matrix.md)
@@ -150,9 +149,9 @@ make docs         # zensical build --clean --strict
 * **Disjoint `L0`–`L10` Convergence Stack:** [`docs/convergence-stack.md`](docs/convergence-stack.md)
 * **7-Stage Compounding Flywheel & KPIs:** [`docs/compounding-flywheel.md`](docs/compounding-flywheel.md)
 * **ADR Practice, Saturation Gate & Zero-Self-Invention Rubric:** [`docs/adr-and-convergence-practice.md`](docs/adr-and-convergence-practice.md)
-* **Clean Upstream Installation Registry (`63` Pins):** [`docs/clean-install-registry.md`](docs/clean-install-registry.md)
+* **Clean Upstream Installation Registry (`65` Pins):** [`docs/clean-install-registry.md`](docs/clean-install-registry.md)
 * **Context Telemetry & Scorecard Audit:** [`docs/context-manifest-audit.md`](docs/context-manifest-audit.md)
 * **GitHub SOTA Workflows & Reusable Gate:** [`docs/github-sota-workflows.md`](docs/github-sota-workflows.md)
-* **Manifest v3.2.0 Cryptographic Guide:** [`docs/manifest-guide.md`](docs/manifest-guide.md)
+* **Manifest v3.3.1 Tamper-Evident Guide:** [`docs/manifest-guide.md`](docs/manifest-guide.md)
 * **Security Policy:** [`SECURITY.md`](SECURITY.md)
 * **Meta-ADR (`ADR-0001`):** [`docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)

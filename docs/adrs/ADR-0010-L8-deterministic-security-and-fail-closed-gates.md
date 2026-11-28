@@ -2,8 +2,8 @@
 id: ADR-0010
 layer: L8
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -12,7 +12,7 @@ informed: [verifier, coordinator]
 
 ## Context and Problem Statement
 
-Autonomous coding agents execute shell commands, read and write repository files, invoke remote MCP tools, and actuate browser sessions across multi-surface Google Antigravity (AGY) workflows (`App v2.35.2`, `agy CLI v1.5.18`, `IDE v2.8.0`, 7 IDE Extensions, and `google-antigravity SDK 0.1.24`). Prompt-level Markdown instructions (`AGENTS.md`, `.agents/rules/*.md`) are probabilistic model guidance and cannot guarantee enforcement against prompt injection, shell metacharacter chaining, secret exfiltration, or credential-bearing browser sessions. Furthermore, Antigravity's native hook runtime fails open when a hook process exits with a non-zero exit code (logging the error and allowing execution to proceed).
+Autonomous coding agents execute shell commands, read and write repository files, invoke remote MCP tools, and actuate browser sessions across multi-surface Google Antigravity (AGY) workflows (`App v2.36.0`, `agy CLI v1.5.19`, `IDE v2.8.0`, 7 IDE Extensions, and `google-antigravity SDK 0.1.24`). Prompt-level Markdown instructions (`AGENTS.md`, `.agents/rules/*.md`) are probabilistic model guidance and cannot guarantee enforcement against prompt injection, shell metacharacter chaining, secret exfiltration, or credential-bearing browser sessions. At the same time, layering custom global `PreToolUse` Python shims across all workstation harnesses creates security over-engineering, hook-maintenance drift, and unnecessary latency when native OS sandboxes (`macOS Seatbelt`, Linux namespaces, Windows AppContainer) and native harness permission modes (`agentMode: "auto"`, Codex `workspace-write`, Claude `autoMode`/`--restricted`) already enforce deterministic host isolation. Where an opt-in repository or enterprise deployment *does* enable a security `PreToolUse` hook, Antigravity's native hook runtime fails open on non-zero exit codes and therefore requires a strict fail-closed wrapper (`exit 0` + `{"decision":"deny"}`).
 
 How must Layer `L8` enforce least-privilege access, deterministic tool gating, browser actuation isolation, secret hygiene, and enterprise IAM/network perimeters strictly without duplicating `L0` OS/microVM sandboxes or inventing custom policy engines?
 
@@ -36,11 +36,12 @@ How must Layer `L8` enforce least-privilege access, deterministic tool gating, b
 Chosen option: **Option 1 — AGY Native Permission Engine + Fail-Closed `PreToolUse` Hook Wrapper + Built-In Isolated Browser + Pinned Upstream Static Security Gates + Enterprise IAM/VPC-SC & CaMeL Separation**, because it delivers non-probabilistic, defense-in-depth enforcement directly atop AGY's native primitives and industry-standard static scanners while maintaining a strict thin-adapter boundary and zero self-invention.
 
 Specifically, Layer `L8` mandates:
-1. **Standing Permission Baseline (`Deny > Ask > Allow`):** Configure explicit `Deny` rules using **resolved absolute paths** (never unexpanded `~/` since Antigravity does not expand `~` in permission or customization manifests): `command(rm -rf)`, `command(sudo)`, `command(regex:curl .*)`, `write_file(.git/)`, `read_file(/Users/<your-user>/.ssh)`, and `read_file(/Users/<your-user>/.aws)`. Rely on AGY's shell metacharacter exact-match defense (preventing prefix-allowlists from authorizing `&&`, `||`, `;`, `|`, backticks, or `$()` chains).
-2. **Fail-Closed `PreToolUse` Lifecycle Hook Wrapper:** Every security `PreToolUse` hook MUST execute inside a catch-all exception trap that emits valid JSON `{"decision":"deny","reason":"..."}` and exits with code **`0`** on any violation, malformed stdin, or runtime failure (compensating for AGY failing open on non-zero hook exits). Validate hook decisions against all 6 live `hooks.md` values (`allow`, `deny`, `ask`, `force_ask`, `auto_approve`, `deny_unless_prior_grant`).
-3. **Browser Actuation Isolation & Masking:** Default to AGY's **Built-in Isolated Browser** (`App v2.30.0+`: IdP/payment page blocking, cross-origin iframe masking, scrubbed network logs, per-port `localhost` isolation, explicit-only sensitive Google subdomains, prompt-gated file uploads & blob downloads, blocked executable/markup downloads). When Chrome `/browser` is required, keep JavaScript execution policy strictly at `Request Review` or `Disabled`.
-4. **Least-Privilege Credentials, Plugin Accounts & Enterprise Perimeter:** Authenticate via OAuth 2.0 PKCE (CIMD/DCR), Google ADC (`AGY_ADC_AUTH=true` / `google_credentials`), or plugin `variables` prompts; never hardcode bearer tokens or read/commit `.env*`, `~/.gemini/config/config.json`, or `mcp_oauth_tokens.json`. Scope MCP servers via `enabledTools` allowlists, pin multi-account CLI invocations with `AGY_ACCOUNT=<account-name>` (inspected via `list_plugin_accounts`), never rely on `_meta.ui.visibility: ["app"]` to hide tools in `agy` CLI, and enforce Gemini Enterprise SSO, BYOID/Workforce Identity Federation, `admin_settings.json` MDM policies, and Google Cloud VPC-SC (`businessaicode.googleapis.com`, `aiplatform.googleapis.com`) + regional PSC endpoints. Apply CaMeL capability separation (`arXiv:2503.18813`) by ingesting untrusted external content inside read-only subagents lacking shell, write, or network tools.
-5. **Pinned Static Security & Supply-Chain Gates:** Enforce deterministic CI and pre-commit checks using upstream pinned `ruff`, `ty`, `ast-grep-cli`, `zizmor`, `gitleaks`, `trivy`, `osv-scanner`, `shellcheck`, and `syft` (SBOM generation fed into vulnerability gates).
+1. **Zero Custom Global Hooks / LLM-Native Full Automation (2026-11-28 Resolution):** On local developer workstations, AGY OS-native macOS Seatbelt sandbox (`enableTerminalSandbox: true`) + expanded `agentMode: "auto"` (`artifactReviewPolicy: "always-proceed"`) + native harness permissions (AGY `Deny > Ask > Allow`, Codex `workspace-write` + `canon-worker` denying `auth.json`, Claude `autoMode` / `--restricted`) replace custom global `PreToolUse` shims completely (**`0` custom global hooks across all `14` macOS harness configs**; zero security over-engineering; `scripts/audit_ecosystem_hygiene.py --json --strict` passes with `native_sandbox_assumed: true` and `0` findings). Domain-specific guardrails (such as trading/broker restrictions) remain strictly scoped to their dedicated project repositories—never global configs or generic plugins.
+2. **Standing Permission Baseline (`Deny > Ask > Allow`):** Configure explicit `Deny` rules using **resolved absolute paths** (never unexpanded `~/` since Antigravity does not expand `~` in permission or customization manifests): `command(rm -rf)`, `command(sudo)`, `command(regex:curl .*)`, `write_file(.git/)`, `read_file(/Users/<your-user>/.ssh)`, and `read_file(/Users/<your-user>/.aws)`. Rely on AGY's shell metacharacter exact-match defense (preventing prefix-allowlists from authorizing `&&`, `||`, `;`, `|`, backticks, or `$()` chains).
+3. **Opt-In Fail-Closed `PreToolUse` Lifecycle Hook Contract (Disabled by Default):** Opt-in fail-closed hooks ship **disabled by default** (`"enabled": false`) inside `plugins/agy-sota-practice/hooks.json` for regulated or untrusted repositories requiring custom synchronous interception. Whenever a security `PreToolUse` hook *is* enabled in a repo or plugin, it MUST execute inside a catch-all exception trap that emits valid JSON `{"decision":"deny","reason":"..."}` and exits with code **`0`** on any violation, malformed stdin, or runtime failure (compensating for AGY failing open on non-zero hook exits), validated against all 6 live `hooks.md` values (`allow`, `deny`, `ask`, `force_ask`, `auto_approve`, `deny_unless_prior_grant`).
+4. **Browser Actuation Isolation & Masking:** Default to AGY's **Built-in Isolated Browser** (`App v2.30.0+`: IdP/payment page blocking, cross-origin iframe masking, scrubbed network logs, per-port `localhost` isolation, explicit-only sensitive Google subdomains, prompt-gated file uploads & blob downloads, blocked executable/markup downloads). When Chrome `/browser` is required, keep JavaScript execution policy strictly at `Request Review` or `Disabled`.
+5. **Least-Privilege Credentials, Plugin Accounts & Enterprise Perimeter:** Authenticate via OAuth 2.0 PKCE (CIMD/DCR + App `v2.36.0` offline refresh tokens), Google ADC (`AGY_ADC_AUTH=true` / `google_credentials`), or plugin `variables` prompts; never hardcode bearer tokens or read/commit `.env*`, `~/.gemini/config/config.json`, or `mcp_oauth_tokens.json`. Scope MCP servers via `enabledTools` allowlists, pin multi-account CLI invocations with `AGY_ACCOUNT=<account-name>` (inspected via `list_plugin_accounts`), never rely on `_meta.ui.visibility: ["app"]` to hide tools in `agy` CLI, and enforce Gemini Enterprise SSO, BYOID/Workforce Identity Federation, `admin_settings.json` MDM policies, and Google Cloud VPC-SC (`businessaicode.googleapis.com`, `aiplatform.googleapis.com`) + regional PSC endpoints. Apply CaMeL capability separation (`arXiv:2503.18813`) by ingesting untrusted external content inside read-only subagents lacking shell, write, or network tools, and when automated compounding cycles consume cross-session handoffs, validate strict JSON schemas, host allowlists, and structured `(package, version)` tuples deterministically before any privileged mutation.
+6. **Pinned Static Security & Supply-Chain Gates:** Enforce deterministic CI checks using upstream pinned `ruff`, `ty`, `ast-grep-cli`, `zizmor`, `gitleaks`, `osv-scanner`, `shellcheck`, and `syft` (note: in this zero-third-party-runtime stdlib repository without a committed `uv.lock`, `syft dir:.` inventories GitHub Actions workflows and repo files into CycloneDX for `osv-scanner`, and Python lockfile scanning activates whenever a `uv.lock` is committed; `trivy` is pinned in `mise.toml` for companion container/IaC repos and is not executed by this repository's `check.sh` or a `.pre-commit-config.yaml`).
 
 ### Consequences
 
@@ -54,18 +55,19 @@ Specifically, Layer `L8` mandates:
 Execute the following deterministic fitness functions from the repository root (all commands MUST exit `0`):
 
 ```bash
-# 1. Fail-closed PreToolUse hook self-test (malformed stdin + forbidden .env must return exit 0 + decision=deny)
+# 1. Fail-closed PreToolUse hook self-test (malformed stdin + real AGY schema protected .env deny + benign allow)
 printf '{invalid-json' | python3 .agents/scripts/pre_tool_fail_closed.py | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="deny", d'
-printf '{"tool_name":"read_file","tool_input":{"path":".env.local"}}' | python3 .agents/scripts/pre_tool_fail_closed.py | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="deny", d'
+printf '{"toolCall":{"name":"view_file","args":{"AbsolutePath":".env.local"}},"workspacePaths":["/tmp/ws"]}' | python3 .agents/scripts/pre_tool_fail_closed.py | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="deny" and "protected file" in d.get("reason","").lower(), d'
+printf '{"toolCall":{"name":"view_file","args":{"AbsolutePath":"/tmp/ws/README.md"}},"workspacePaths":["/tmp/ws"]}' | python3 .agents/scripts/pre_tool_fail_closed.py | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="allow", d'
 
 # 2. Repo hook unit tests, static lint, type, GitHub Actions, and secret gates
 python3 -m unittest tests/test_hooks_and_handoff.py -v
 ruff check . && ruff format --check .
 ty check
 zizmor --offline .github/workflows/sota-convergence-gates.yml
-gitleaks detect --no-git --redact --source .
+gitleaks dir --redact .
 
-# 3. Verify standing deny rules contain zero unexpanded tilde (~/) paths and all 15 manifest gates pass
+# 3. Verify standing deny rules contain zero unexpanded tilde (~/) paths and all 18 manifest gates pass
 python3 scripts/verify_manifest.py --verify
 ```
 
@@ -74,7 +76,7 @@ python3 scripts/verify_manifest.py --verify
 ### Option 1: AGY Native Permission Engine + Fail-Closed `PreToolUse` Hook Wrapper + Built-In Isolated Browser + Pinned Static Security Gates + Enterprise IAM/VPC-SC & CaMeL Separation
 
 - **Good:** Zero custom policy engine to maintain; directly leverages AGY's host-verified approval facts, shell metacharacter parser, built-in browser masking, and enterprise IAM/VPC-SC.
-- **Good:** Passes all 5 Zero-Self-Invention falsification checks: upstream primitives exist natively, the fail-closed hook wrapper stays a thin declarative adapter (`<150` LOC stdlib Python), all scanners are version-pinned, zero upstream forks are required, and prose rules are deleted on escalation.
+- **Good:** Passes all 5 Zero-Self-Invention falsification checks: upstream primitives exist natively, the fail-closed hook wrapper stays a thin declarative adapter (`<=220` SLOC stdlib Python, programmatically verified in Gate `[15]`) serving as defense-in-depth behind AGY's OS sandbox (`L0`) and native `permissions.deny`, all scanners are version-pinned, zero upstream forks are required, and prose rules are deleted on escalation.
 - **Bad:** Requires maintaining pinned versions across 9 upstream static security CLIs in `mise.toml` and `pyproject.toml`.
 
 ### Option 2: Probabilistic Markdown Guardrails Only (`AGENTS.md` / `.agents/rules/*.md`)
@@ -94,11 +96,11 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-All versions below are verified live against PyPI JSON API and GitHub Releases API on `2026-11-26` (zero global `pip` pollution; zero unpinned `curl | sh` installers):
+All versions below are verified live against PyPI JSON API and GitHub Releases API as of `2026-11-28` (zero global `pip` pollution; zero unpinned `curl | sh` installers):
 
-| Component | Channel | Verified Pin (`2026-11-26`) | Clean Pinned Install Command | Post-Install Verify Command |
+| Component | Channel | Verified Pin (`2026-11-28`) | Clean Pinned Install Command | Post-Install Verify Command |
 | :--- | :--- | :--- | :--- | :--- |
-| AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.35.2` / CLI `1.5.18` | Bundled natively (zero extra install) | `agy --version` |
+| AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.36.0` / CLI `1.5.19` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
 | `ruff` | PyPI (`uv tool`) | `0.17.6` | `uv tool install ruff==0.17.6` | `ruff --version` |
 | `ty` | PyPI (`uv tool`) | `0.0.112` | `uv tool install ty==0.0.112` | `ty --version` |
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
@@ -109,7 +111,7 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 | `shellcheck` | GitHub Release (`mise`) | `v0.11.0` | `mise use shellcheck@0.11.0` | `shellcheck --version` |
 | `syft` | GitHub Release (`mise`) | `v1.57.2` | `mise use syft@1.57.2` | `syft version` |
 
-**Thin-Adapter Boundary:** Custom code in `L8` is strictly restricted to declarative JSON permission/hook manifests (`.agents/hooks.json`, `.agents/templates/permissions.baseline.json`, `admin_settings.json`, `ast-grep` YAML rules) and minimal stdlib-only fail-closed `PreToolUse` / `Stop` Python adapters (`.agents/scripts/pre_tool_fail_closed.py`, `<=150` LOC) that map stdin tool payloads to AGY's documented `{"decision":"deny"}` schema. Never re-implement secret regex engines, vulnerability databases, SBOM parsers, or browser sandboxes.
+**Thin-Adapter Boundary:** Custom code in `L8` is strictly restricted to declarative JSON permission/hook manifests (`.agents/hooks.json`, `.agents/templates/permissions.baseline.json`, `admin_settings.json`, `ast-grep` YAML rules) and minimal stdlib-only fail-closed `PreToolUse` / `Stop` Python adapters (`.agents/scripts/pre_tool_fail_closed.py`, `<=220` SLOC enforced programmatically in Gate `[15]`) that provide defense-in-depth pattern/path checks behind AGY's OS sandbox (`L0`) and native `permissions.deny`, mapping stdin tool payloads to AGY's documented `{"decision":"deny"}` schema. Regex checks in hooks are defense-in-depth—never a substitute for kernel/OS confinement or native `permissions.deny`. Never re-implement secret regex engines, vulnerability databases, SBOM parsers, or browser sandboxes.
 
 ## More Information
 

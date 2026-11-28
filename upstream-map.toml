@@ -1,5 +1,5 @@
 schema_version = "1.0.0"
-as_of_date = "2026-11-26"
+as_of_date = "2026-11-28"
 doctrine = "upstream_only_native_first_thin_layer"
 upstream_registry = "UPSTREAM.md"
 manifest_path = "manifest/compounding_manifest.v2.json"
@@ -24,7 +24,7 @@ kind = "thin_security_hook_adapter"
 runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l8_agy_permissions_hooks_browser"]
 upstream_contract = "https://antigravity.google/docs/hooks.md"
-adapter_boundary = "Thin stdlib fail-closed PreToolUse wrapper converting any malformed JSON, exception, secret path, file:/// traversal, policy tamper, or live broker port into exit 0 with explicit deny JSON."
+adapter_boundary = "Thin stdlib fail-closed PreToolUse wrapper converting any malformed JSON, exception, secret path, file:/// traversal, policy tamper, or CSRF token exposure into exit 0 with explicit deny JSON (opt-in disabled by default in plugins/agy-sota-practice/)."
 non_duplication_proof = "Augments AGY native permissions engine solely because non-zero hook exits fail open in AGY; zero custom sandbox or container runtime."
 verification_command = "python3 -m unittest tests/test_hooks_and_handoff.py -v"
 

@@ -2,8 +2,8 @@
 id: ADR-0011
 layer: L9
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -35,10 +35,10 @@ Chosen option: **"Option 1: Four-Pillar Isolated Eval & Trace-Optimization Stack
 1. **Skill & Plugin CI Gate (`skillevaluator==1.2.1` + `agy plugin validate --strict`):**
    * **Tier 1 (Static, Security & Rubric):** Quality score `>= 70` with **`0` HIGH/CRITICAL** findings (SkillSpector + Gitleaks); all 9 rubric criteria `>= 7` when LLM-scored.
    * **Tier 2 (Deduplication & Trigger Collision Check):** `skillevaluator similarity-check` blocks semantic overlap across the skill collection before merge.
-   * **Tier 3 (Sandboxed A/B Skill Lift via Harbor):** Runs Docker-isolated with-skill vs. baseline trials with `>=1` explicit negative trigger case (`"expected_skill": null`). Promotion requires **all 5 dimensions `>= 0.50`** (*Security, Correctness, Discoverability, Effectiveness, Efficiency*), **`skill_lift >= +0.05`**, and **`publication_status == "pass"`**.
-2. **Frontier & Behavioral Isolated-Verifier Evals (`inspect-ai==0.3.292` + `inspect-harbor==1.0.0` + `harbor==0.27.0`):** Executes **Terminal-Bench 2.0**, **SWE-bench Pro Public V2** fresh-sandbox protocols, **OSWorld-Verified**, and custom containerized Harbor tasks under isolated verifier boundaries immune to `git log` / oracle tampering.
+   * **Tier 3 (Sandboxed A/B Skill Lift via Harbor):** Runs Docker-isolated with-skill vs. baseline trials with `>=1` explicit negative trigger case (`"expected_skill": null`) and `--n-attempts 3`. Because `skillevaluator validate` treats Tier 3 as advisory (`exit 0` on failure) by default, promotion CI MUST invoke **`skillevaluator validate <skill> --tiers 1,3 --block-on-agent-eval --n-attempts 3`** (or assert **`publication_status == "pass"`**, all 5 dimensions `>= 0.50` [*Security, Correctness, Discoverability, Effectiveness, Efficiency*], and **`skill_lift >= +0.05`** directly from the JSON report).
+2. **Frontier & Behavioral Isolated-Verifier Evals (`inspect-ai==0.3.292` + `inspect-harbor==1.0.0` + `harbor==0.27.0`):** Executes **Terminal-Bench 4.1.0** (`harbor run -d terminal-bench/terminal-bench@4.1.0`, superseding the `2.0` dataset baseline with 66 verifier/reproducibility-hardened tasks plus a 63-task CPU-only split), **SWE-bench Pro Public V2** fresh-sandbox protocols, **OSWorld-Verified**, and custom containerized Harbor tasks under isolated verifier boundaries immune to `git log` / oracle tampering.
 3. **CI Security Red-Teaming (`promptfoo@0.126.0`):** Runs automated prompt-injection, data-leakage, policy-bypass, and coding-agent SDK regression suites on every PR.
-4. **Offline Trace-to-Skill Reflection (`dspy==3.5.0` + `gepa==0.1.4`):** Consumes failed Harbor/Tier-3 traces offline using **Genetic-Pareto (GEPA)** reflection ([arXiv:2507.19457](https://arxiv.org/abs/2507.19457), up to 35× fewer rollouts than GRPO RL) and ACE-style itemized deltas ([arXiv:2510.04618](https://arxiv.org/abs/2510.04618)); every candidate patch **must re-clear the exact same isolated CI gate** before human merge.
+4. **Offline Trace-to-Skill Reflection & Cross-Vendor Verification (`dspy==3.5.0` + `gepa==0.1.4` + `marimo==0.26.0` + Cross-Vendor Reviews):** Consumes failed Harbor/Tier-3 traces offline using **Genetic-Pareto (GEPA)** reflection ([arXiv:2507.19457](https://arxiv.org/abs/2507.19457), up to 35× fewer rollouts than GRPO RL) and ACE-style itemized deltas ([arXiv:2510.04618](https://arxiv.org/abs/2510.04618)); inspect eval trajectories interactively via reactive **`marimo==0.26.0`** notebooks; pair local deterministic gates with cross-vendor **`codex exec review --base main --ephemeral --output-schema "$SCHEMA"`** (or `--json`, running `gpt-6.2-astra xhigh`) and cloud-reproduced **`claude ultrareview`** on high-stakes PRs. Every candidate patch **must re-clear the exact same isolated CI gate** before human merge.
 
 ### Consequences
 
@@ -53,17 +53,19 @@ Chosen option: **"Option 1: Four-Pillar Isolated Eval & Trace-Optimization Stack
 Execute repository unit/negative-guard tests, keyless SkillEvaluator Tier 1 gates, and pinned-version smoke checks for the `L9` stack from the repository root:
 
 ```bash
-# 1. Verify repository adversarial hook & 12-mutation manifest suites pass with 0 failures
+# 1. Verify repository adversarial hook & 20+ manifest mutation suites (46 tests, 0 skipped on Mac) pass with 0 failures
 python3 -m unittest discover -s tests -v
 
-# 2. Verify SkillEvaluator Tier 1 keyless gate on repo skills + Tier 2 similarity check
+# 2. Verify SkillEvaluator Tier 1 keyless gate on repo skills (temp output dir) + Tier 2 similarity check
 skillevaluator --version && \
-skillevaluator validate .agents/skills --profile default --tiers 1 -r json,markdown,sarif -o reports && \
+skillevaluator validate .agents/skills --profile default --tiers 1 -r json,markdown,sarif -o "$(mktemp -d)" && \
 skillevaluator similarity-check .agents/skills
+# Note: Promotion PRs with evals/evals.json + Docker Harbor must gate Tier 3 via:
+# skillevaluator validate <skill-dir> --tiers 1,3 --block-on-agent-eval --n-attempts 3 -o "$(mktemp -d)"
 
-# 3. Verify Inspect AI, Harbor, Promptfoo, DSPy & GEPA pinned tooling availability
-inspect --version && harbor --version && npx --no-install promptfoo --version && \
-uv run python -c 'import inspect_ai, inspect_harbor, dspy, gepa; print("OK: L9 eval/opt stack ready")'
+# 3. Verify Inspect AI, Harbor, Promptfoo, DSPy & GEPA pinned tooling availability (eval dependency group)
+uv run --group eval inspect --version && uv run --group eval harbor --version && npx -y promptfoo@0.126.0 --version && \
+uv run --group eval python -c 'import inspect_ai, inspect_harbor, dspy, gepa; print("OK: L9 eval/opt stack ready")'
 ```
 
 ## Pros and Cons of the Options
@@ -93,17 +95,17 @@ uv run python -c 'import inspect_ai, inspect_harbor, dspy, gepa; print("OK: L9 e
 
 Every `L9` tool is provisioned from exact pinned official releases (zero unpinned version specs, zero vendored forks; host API keys injected via CI secrets only—never committed to `evals/config.yml`):
 
-| Eval / Optimization Capability | Exact Pinned Version (`2026-11-26`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
+| Eval / Optimization Capability | Exact Pinned Version (`2026-11-28`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
 | :--- | :--- | :--- | :--- | :--- |
-| **Skill & Rule CI Gate** *(`skillevaluator`, NVIDIA)* | `1.2.1` (PyPI, `2026-11-25`) | `uv tool install --python 3.13 "skillevaluator[all]==1.2.1"` | `skillevaluator --version && skillevaluator health-check --tier 1` | Declarative `<skill-dir>/evals/EVAL.md`, `evals.json`, and `config.yml` fixtures; zero custom skill grader framework. |
-| **Frontier Isolated Evals** *(`inspect-ai`, UK AISI)* | `0.3.292` (PyPI, `2026-11-23`) | `uv add --group eval "inspect-ai==0.3.292"` | `uv run inspect --version` | Declarative task/scorer definitions + Docker/K8s sandbox specs. |
-| **Containerized Benchmark & Rollout Harness** *(`harbor` + `inspect-harbor`)* | `harbor==0.27.0` (`2026-11-21`); `inspect-harbor==1.0.0` (`2026-09-23`) | `uv tool install "harbor==0.27.0"` / `uv add --group eval "inspect-harbor==1.0.0"` | `harbor --version` / `uv run python -c "import inspect_harbor; print('ok')"` | Declarative Harbor task directories (`instruction.md`, `Dockerfile`, isolated `tests/`); zero custom container runner. |
-| **CI Security Red-Teaming** *(`promptfoo`)* | `0.126.0` (npm) | `npm install --save-dev --save-exact "promptfoo@0.126.0"` | `npx --no-install promptfoo --version` | Declarative `promptfooconfig.yaml` attack & regression assertions; zero custom injection scanner. |
-| **Offline Reflective Trace Optimizer** *(`dspy` + `gepa`)* | `dspy==3.5.0` (`2026-11-10`); `gepa==0.1.4` (`2026-07-15`) | `uv add --group eval "dspy==3.5.0" "gepa==0.1.4"` | `uv run python -c "import dspy, gepa; print(dspy.__version__)"` | Thin offline reflection script feeding traces -> candidate diff proposals -> mandatory CI re-gating. |
+| **Skill & Rule CI Gate** *(`skillevaluator`, NVIDIA)* | `1.2.1` (PyPI, `2026-11-25`) | `uv tool install --python 3.13 "skillevaluator[all]==1.2.1"` | `skillevaluator --version && skillevaluator health-check --tier 1` | Declarative `<skill-dir>/evals/EVAL.md`, `evals.json`, and `config.yml` fixtures; promotion runs require `--block-on-agent-eval --n-attempts 3` / `publication_status == "pass"`; zero custom skill grader framework. |
+| **Frontier Isolated Evals** *(`inspect-ai`, UK AISI)* | `0.3.292` (PyPI, `2026-11-23`) | `uv add --group eval "inspect-ai==0.3.292"` | `uv run --group eval inspect --version` | Declarative task/scorer definitions + Docker/K8s sandbox specs. |
+| **Containerized Benchmark & Rollout Harness** *(`harbor` + `inspect-harbor`)* | `harbor==0.27.0` (`2026-11-21`); `inspect-harbor==1.0.0` (`2026-09-23`) | `uv tool install "harbor==0.27.0"` / `uv add --group eval "inspect-harbor==1.0.0"` | `uv run --group eval harbor --version` / `uv run --group eval python -c "import inspect_harbor; print('ok')"` | Declarative Harbor task directories (`instruction.md`, `Dockerfile`, isolated `tests/`); zero custom container runner. |
+| **CI Security Red-Teaming** *(`promptfoo`)* | `0.126.0` (npm) | `npm install --save-dev --save-exact "promptfoo@0.126.0"` | `npx -y promptfoo@0.126.0 --version` | Declarative `promptfooconfig.yaml` attack & regression assertions; zero custom injection scanner. |
+| **Offline Reflective Trace Optimizer** *(`dspy` + `gepa`)* | `dspy==3.5.0` (`2026-11-10`); `gepa==0.1.4` (`2026-07-15`) | `uv add --group eval "dspy==3.5.0" "gepa==0.1.4"` | `uv run --group eval python -c "import dspy, gepa; print(dspy.__version__)"` | Thin offline reflection script feeding traces -> candidate diff proposals -> mandatory CI re-gating. |
 
 ## More Information
 
-* [UK AISI Inspect AI](https://inspect.aisi.org.uk/) | [Meridian Labs `inspect_harbor`](https://github.com/meridianlabs-ai/inspect_harbor) | [Harbor Framework](https://www.harborframework.com/) | [Terminal-Bench 2.0 (arXiv:2601.11868)](https://arxiv.org/abs/2601.11868)
+* [UK AISI Inspect AI](https://inspect.aisi.org.uk/) | [Meridian Labs `inspect_harbor`](https://github.com/meridianlabs-ai/inspect_harbor) | [Harbor Framework](https://www.harborframework.com/) | [Terminal-Bench v4.1.0 (Harbor)](https://github.com/harbor-framework/terminal-bench/releases/tag/v4.1.0) | [Terminal-Bench 2.0 Paper (arXiv:2601.11868)](https://arxiv.org/abs/2601.11868)
 * [NVIDIA SkillEvaluator (`1.2.1`)](https://github.com/NVIDIA/SkillEvaluator)
 * [Promptfoo (`0.126.0`) — Joining OpenAI (Mar 9, 2026)](https://www.promptfoo.dev/blog/promptfoo-joining-openai/)
 * [SkillsBench (arXiv:2602.12670, Feb 13, 2026)](https://arxiv.org/abs/2602.12670) | [Scale SWE-bench Pro Public V2](https://labs.scale.com/leaderboard/swe_bench_pro_public_v2) | [OSWorld-Verified (Jul 28, 2025)](https://xlang.ai/blog/osworld-verified)

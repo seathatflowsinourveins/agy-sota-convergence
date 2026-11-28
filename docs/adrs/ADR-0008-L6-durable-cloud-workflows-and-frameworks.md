@@ -2,8 +2,8 @@
 id: ADR-0008
 layer: L6
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -24,7 +24,7 @@ Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-m
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Layered Upstream Durability (`DBOS` / `Restate` / `Temporal`) Hosting Typed Production Frameworks (`Google ADK`, `PydanticAI v2`, `LangGraph 1.0`, `Mastra 1.0`, `MAF 1.0`)** — with AGY App `v2.35.1` auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
+1. **Option 1 (Chosen): Layered Upstream Durability (`DBOS` / `Restate` / `Temporal`) Hosting Typed Production Frameworks (`Google ADK`, `PydanticAI v2`, `LangGraph 1.0`, `Mastra 1.0`, `MAF 1.0`)** — with AGY App `v2.35.1+` (`2.36.0`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
 2. **Option 2 (Rejected): Maintenance-Mode Legacy Frameworks (`AutoGen` / `Semantic Kernel`) or Bare In-Memory Async Loops with Cron/SQL Polling Retries.**
 3. **Option 3 (Rejected): Custom In-House Distributed Workflow / State-Machine Queue Engine Built on Redis/Postgres.**
 
@@ -36,14 +36,15 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
   - **Lightweight / Zero-Cluster (Postgres/SQLite already present):** **`DBOS`** (`dbos==3.7.0`) — checkpoints every LLM/tool/MCP call directly into Postgres or SQLite; pairs natively with PydanticAI (`DBOSDurability`) and LangGraph.
   - **Serverless / Scale-to-Zero Event Services:** **`Restate`** (`restate-sdk==1.5.5`) — replicated execution log + embedded KV state for pausable, steerable agents (OpenAI Agents SDK, PydanticAI `RestateAgent`).
   - **Enterprise Multi-Service / Multi-Week Workflows:** **`Temporal`** (`temporalio==1.37.0`) — gold-standard deterministic event-sourced replay wrapping LLM/tool calls as Activities with native Signals for indefinite HITL pauses (Temporal LangGraph Plugin, PydanticAI `TemporalDurability`, OpenAI Agents SDK).
-  - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1` restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
+  - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.36.0`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
 - **Typed Framework Selection (Disjoint by Stack):**
   - **Google Cloud / Polyglot / Native A2A+MCP:** **Google ADK** (`google-adk==2.15.1`).
-  - **Python Strict Type Safety + Multi-Durability Adapters:** **PydanticAI v2** (`pydantic-ai==2.75.0`, 9 native durability adapters).
+  - **Python Strict Type Safety + Multi-Durability Adapters:** **PydanticAI v2** (`pydantic-ai==2.77.0`, 9 native durability adapters).
   - **Explicit Cyclical State Graphs + Time-Travel Checkpoints:** **LangGraph 1.0** (`langgraph==1.2.24` / `@langchain/langgraph@1.7.5`).
   - **TypeScript Full-Stack (Next.js/Node):** **Mastra 1.0** (`mastra@1.40.2`, `@mastra/core@1.86.0`).
   - **Microsoft / .NET / Azure Enterprise:** **Microsoft Agent Framework 1.0 GA** (`agent-framework==1.26.0`, NuGet `Microsoft.Agents.AI 1.28.0`, officially superseding AutoGen + Semantic Kernel).
-  - **First-Party Lab / AWS Cloud Native:** **OpenAI Agents SDK** (`openai-agents==0.26.0`), **Claude Agent SDK** (`claude-agent-sdk==0.2.189`), **AWS Strands Agents** (`strands-agents==1.67.0`).
+  - **First-Party Lab / AWS Cloud Native:** **OpenAI Agents SDK** (`openai-agents==0.26.0`), **Claude Agent SDK** (`claude-agent-sdk==0.2.189`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache + Message Batches), **AWS Strands Agents** (`strands-agents==1.68.0`).
+- **Max-Utilization Tier-5 Escalation Path (`2026-11-28`):** Graduate interactive/Orca research & engineering workflows cleanly to `PydanticAI` / `Google ADK` backed by **`DBOS`** (zero-daemon local/Mac SQLite/Postgres durability), **`Restate`** (single-binary serverless durability), or **`Temporal`** (distributed enterprise replay), paired with reactive **`Marimo` (`0.26.0`)** notebooks for reproducible eval/analysis visualization and `L9` `Inspect AI` / `Harbor` verification. Keep persistent off-laptop autonomous agents (e.g., `NousResearch/hermes-agent`) strictly on isolated remote/serverless sandboxes (Modal/Daytona/VPS)—never polluting the local workstation global stack.
 
 ### Consequences
 
@@ -57,14 +58,16 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
 Run the following executable fitness gates from the repository root:
 
 ```bash
-# 1. Verify zero legacy maintenance-mode AutoGen or Semantic Kernel dependencies in project manifests
-! grep -rnE "(pyautogen|autogen-agentchat|semantic-kernel)" pyproject.toml requirements*.txt package.json 2>/dev/null
+# 1. Verify zero legacy maintenance-mode AutoGen, AG2, or Semantic Kernel dependencies in pyproject.toml (explicit exit 1 = no matches)
+grep -nEi "(pyautogen|autogen-(agentchat|core|ext)|ag2|semantic[-_]kernel)" pyproject.toml; test $? -eq 1
 
-# 2. Verify AGY SDK persistence conversation_id conforms to >=32-char alphanumeric+hyphen rule (no underscores)
+# 2. Verify manifest schema's sdk_conversation_id_pattern enforces >=32-char alphanumeric+hyphen rule (rejecting underscores)
 python3 -c '
-import re
-sample_id = "session-12345678901234567890123456789012"
-assert re.fullmatch(r"[A-Za-z0-9-]{32,}", sample_id), "Invalid AGY SDK conversation_id"
+import json, pathlib, re
+schema = json.loads(pathlib.Path("manifest/compounding_manifest.v2.schema.json").read_text(encoding="utf-8"))
+pat = schema["properties"]["cross_session_routing"]["properties"]["security_and_idempotency_invariants"]["properties"]["sdk_conversation_id_pattern"]["const"]
+assert re.fullmatch(pat, "session-12345678901234567890123456789012"), "Valid ID rejected"
+assert not re.fullmatch(pat, "session_12345678901234567890123456789012"), "Underscore ID must fail"
 print("L6_SDK_CONVERSATION_ID_RULE_OK")
 '
 
@@ -88,17 +91,17 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-26`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Zero-Cluster Durability** | DBOS Python (`dbos`) | PyPI | `3.7.0` (`2026-11-24`) | `uv add "dbos==3.7.0"` | `uv run python -c "import dbos; print(dbos.__version__)"` |
 | **Enterprise Durability** | Temporal Python SDK (`temporalio`) | PyPI | `1.37.0` (`2026-11-24`) | `uv add "temporalio==1.37.0"` | `uv run python -c "import temporalio; print(temporalio.__version__)"` |
 | **Serverless Durability** | Restate Python SDK (`restate-sdk`) | PyPI | `1.5.5` (`2026-11-24`) | `uv add "restate-sdk==1.5.5"` | `uv run python -c "import restate; print(restate.__file__)"` |
 | **Google Cloud / Polyglot** | Google ADK (`google-adk`) | PyPI | `2.15.1` (`2026-11-25`) | `uv add "google-adk==2.15.1"` | `uv run adk --version` |
-| **Typed Python + 9 Durability Adapters** | PydanticAI v2 (`pydantic-ai`) | PyPI | `2.75.0` (`2026-11-25`) | `uv add "pydantic-ai==2.75.0"` | `uv run python -c "import pydantic_ai; print(pydantic_ai.__version__)"` |
+| **Typed Python + 9 Durability Adapters** | PydanticAI v2 (`pydantic-ai`) | PyPI | `2.77.0` (`2026-11-28`) | `uv add "pydantic-ai==2.77.0"` | `uv run python -c "import pydantic_ai; print(pydantic_ai.__version__)"` |
 | **Cyclical State Graph** | LangGraph 1.0 (`langgraph` / `@langchain/langgraph`) | PyPI / npm | `1.2.24` (`2026-11-20`) / `1.7.5` | `uv add "langgraph==1.2.24"` *(TS: `npm install --save-exact @langchain/langgraph@1.7.5`)* | `uv run python -c "import langgraph; print(langgraph.__file__)"` |
 | **Microsoft Enterprise** | Microsoft Agent Framework 1.0 (`agent-framework`) | PyPI | `1.26.0` (`2026-11-12`) | `uv add "agent-framework==1.26.0"` | `uv run python -c "import agent_framework; print(agent_framework.__file__)"` |
 | **TypeScript Full-Stack** | Mastra 1.0 (`mastra`, `@mastra/core`) | npm | `1.40.2` / `1.86.0` | `npm install --save-exact mastra@1.40.2 @mastra/core@1.86.0` | `npx mastra --version` |
-| **Lab / AWS SDKs** | `openai-agents` / `claude-agent-sdk` / `strands-agents` | PyPI | `0.26.0` / `0.2.189` / `1.67.0` | `uv add "openai-agents==0.26.0"` *(or `"claude-agent-sdk==0.2.189"`, `"strands-agents==1.67.0"`)* | `uv run python -c "import agents; print(agents.__file__)"` |
+| **Lab / AWS SDKs** | `openai-agents` / `claude-agent-sdk` / `strands-agents` | PyPI | `0.26.0` / `0.2.189` / `1.68.0` | `uv add "openai-agents==0.26.0" "claude-agent-sdk==0.2.189" "strands-agents==1.68.0"` *(install individually as needed)* | `uv run python -c "import agents, claude_agent_sdk, strands; print('ok')"` |
 
 **Thin-Adapter Boundary:** Application code defines only declarative typed schemas/graphs and thin Activity/Step wrappers binding chosen `L6` frameworks to `DBOS`/`Restate`/`Temporal` (or local AGY SDK `save_dir` + `conversation_id`). Never write custom replay logs, distributed lock managers, or retry state machines.
 

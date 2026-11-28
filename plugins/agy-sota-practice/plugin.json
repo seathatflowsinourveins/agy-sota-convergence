@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agy-sota-practice",
   "displayName": "SOTA Convergence Practice",
-  "version": "3.2.0",
-  "description": "Zero-wrapper SOTA harness practice: progressive rules, Grade-A audit/ADR/handoff skills, read-only auditor subagents, opt-in fail-closed hooks, and reusable workflows.",
+  "version": "3.3.1",
+  "description": "Zero-wrapper SOTA harness practice: progressive rules, Grade-A audit/ADR/handoff skills, least-privilege verification subagents, opt-in fail-closed hooks, and reusable workflows.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Run a zero-secret SOTA workspace audit and report verbatim pass/fail gate counts",

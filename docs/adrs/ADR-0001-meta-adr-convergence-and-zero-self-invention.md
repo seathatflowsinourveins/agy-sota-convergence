@@ -2,8 +2,8 @@
 id: ADR-0001
 layer: META
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -24,20 +24,20 @@ AI-native software engineering platforms (such as Google Antigravity spanning Ap
 
 ## Considered Options
 
-* **Option 1 (Chosen): Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.2.0`) + Zensical / `codebase-memory-mcp` / `XERJ` Indexing.**
+* **Option 1 (Chosen): Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.3.1`) + Zensical / `codebase-memory-mcp` / `XERJ` Indexing.**
 * **Option 2: Unbounded Per-Feature Nygard ADRs in Git without Manifest Sealing or Automated Fitness Gates.**
 * **Option 3: Informal Wiki / Technical Design Docs / Chat Transcripts Only (No Formal ADR Log).**
 * **Option 4: Custom Proprietary Governance Service / Database Portal Built In-House.**
 
 ## Decision Outcome
 
-Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.2.0`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate cryptographic verification (`scripts/verify_manifest.py`), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`), and enforces zero-self-invention + zero-sunset + zero-wrapper drift automatically in CI.
+Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.3.1`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate drift-detection verification (`scripts/verify_manifest.py`, scanning explicit non-secret file allowlists only), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, enforced by disk-set equality in Gate `[11]`), and enforces programmatic SLOC caps in Gate `[15]` (thin-adapter hook scripts `<= 220` SLOC and `/run-workflow` scripts `<= 300` SLOC, explicitly distinct from scoped stdlib governance verifiers `scripts/audit_ecosystem_hygiene.py <= 800` SLOC and `scripts/verify_manifest.py <= 2500` SLOC), zero-sunset pins, and zero-wrapper drift automatically in CI.
 
 ### Consequences
 
-* Good, because every architectural layer (`L0`–`L10`) has **exactly one** authoritative MADR 4.0.0 ADR whose byte-level SHA-256 digest is sealed inside `manifest/compounding_manifest.v2.json`, making silent drift or unauthorized edits fail CI immediately (`exit 1`).
-* Good, because the **5-Question Zero-Self-Invention Falsification Gate** (Upstream Existence, Thin Declarative LOC Ratchet, Pin/Provenance, Clean-Install-Without-Fork, Delete-to-Add & Fitness Proof) eliminates subjective debates over custom glue vs. upstream adoption.
-* Good, because `Zensical` (`0.1.3`), `codebase-memory-mcp` (`0.12.1` `manage_adr`), and `XERJ` (`v1.0.0-rc.105`) expose the exact same Markdown source files to both human browsers and AI agents without duplicating content.
+* Good, because every architectural layer (`L0`–`L10`) has **exactly one** authoritative MADR 4.0.0 ADR whose byte-level SHA-256 digest is sealed inside `manifest/compounding_manifest.v2.json` and checked against the exact `docs/adrs/ADR-*.md` disk set in Gate `[11]`, making silent drift, rogue `ADR-0013` creation, or unauthorized edits fail CI immediately (`exit 1`).
+* Good, because the **5-Question Zero-Self-Invention Falsification Gate** (Upstream Existence, Thin-Adapter SLOC Ratchet vs. Scoped Governance Verifiers, Pin/Provenance, Clean-Install-Without-Fork, Delete-to-Add & Fitness Proof) eliminates subjective debates over custom glue vs. upstream adoption.
+* Good, because Git-checked Markdown files (`docs/adrs/ADR-0001..0012.md`) remain the single source of truth (`SSOT`) rendered directly by `Zensical` (`0.1.4`) and indexed directly by `XERJ` (`v1.0.0-rc.105` Candle neural `thenlper/gte-small`), while `codebase-memory-mcp` (`0.12.1` `manage_adr`) maintains an optional index-stored ADR mirror inside CBM's graph database (separate from Git Markdown).
 * Bad, because every legitimate architectural update requires updating the corresponding ADR, syncing pinned versions/hashes, and running `--seal` + double `--verify` before merge.
 * Neutral, because historical superseded rationale lives in Git commit history and prior manifest tags rather than multiplying active ADR files past `N = 12`.
 
@@ -59,17 +59,17 @@ assert "project" in cfg and "nav" in cfg["project"]
 print("OK: 12 bounded ADRs & zensical.toml verified")
 '
 
-# 3. Verify static portal compiles cleanly when zensical==0.1.3 is provisioned
+# 3. Verify static portal compiles cleanly when zensical==0.1.4 is provisioned
 zensical --version && zensical build --strict
 ```
 
 ## Pros and Cons of the Options
 
-### Option 1: Bounded 12-ADR MADR 4.0.0 Set + Zero-Self-Invention Gate + SHA-256 Sealed Manifest (`v3.2.0`)
+### Option 1: Bounded 12-ADR MADR 4.0.0 Set + Zero-Self-Invention Gate + SHA-256 Sealed Manifest (`v3.3.1`)
 
 * Good, because MADR 4.0.0 ([Sep 17, 2024](https://github.com/adr/madr/releases/tag/4.0.0)) natively supports machine-parseable YAML frontmatter (`status`, `date`, `decision-makers`, `consulted`, `informed`) and executable confirmation sections.
 * Good, because capping the core convergence log at `12` records enforces a strict 1:1 bijection with `L0`–`L10`, eliminating multi-ADR ambiguity and context rot.
-* Good, because passing the **5-Question Zero-Self-Invention Gate** is auditable: adopts upstream MADR 4.0.0, upstream `zensical==0.1.3`, upstream `codebase-memory-mcp==0.12.1`, and upstream `xerj` `v1.0.0-rc.105` with only a thin stdlib Python SHA-256 sealer/verifier.
+* Good, because passing the **5-Question Zero-Self-Invention Gate** is auditable: adopts upstream MADR 4.0.0, upstream `zensical==0.1.4`, upstream `codebase-memory-mcp==0.12.1`, and upstream `xerj` `v1.0.0-rc.105` with only a thin stdlib Python SHA-256 sealer/verifier.
 * Bad, because cross-cutting changes touching multiple layers require coordinated updates across the affected layer ADRs and a fresh manifest seal.
 
 ### Option 2: Unbounded Per-Feature Nygard ADRs without Manifest Sealing
@@ -92,17 +92,17 @@ zensical --version && zensical build --strict
 
 All governance, publishing, and agent-indexing tooling is installed strictly from pinned official upstream releases (zero vendoring, zero forks, zero global `pip install` pollution):
 
-| Component | Exact Pinned Version (`2026-11-26`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
+| Component | Exact Pinned Version (`2026-11-28`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
 | :--- | :--- | :--- | :--- | :--- |
-| **Zensical** *(MADR 4.0 static portal)* | `0.1.3` (PyPI, `2026-11-20`) | `uv tool install "zensical==0.1.3"` | `zensical --version` | Declarative `zensical.toml` pointing at `docs/` and `docs/adrs/`; zero custom SSG plugins. |
-| **codebase-memory-mcp** *(`manage_adr` + AST graph)* | `0.12.1` (PyPI / GitHub, `2026-10-16`) | `uv tool install "codebase-memory-mcp==0.12.1"` | `codebase-memory-mcp --version` | Mounted declaratively in `mcp_config.json`; zero custom AST/ADR server code. |
-| **XERJ** *(hybrid ADR/docs search MCP)* | `v1.0.0-rc.105` (GitHub release) | `nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version` *(or download pinned `v1.0.0-rc.105` release tarball from `https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105`; interactive installer: `curl -fsSL https://xerj.org/get \| sh`)* | `xerj --version` | Declarative `xerj autoindex` + MCP config; zero custom search engine code. |
-| **Manifest Sealer / Verifier** *(thin declarative fitness gate)* | Stdlib Python 3.12+ (zero third-party deps) | Checked directly into repository (`scripts/verify_manifest.py`) | `python3 scripts/verify_manifest.py --verify` | Thin stdlib SHA-256 + schema/bijection/hygiene validator only; zero duplicated runtime or framework logic. |
+| **Zensical** *(MADR 4.0 static portal)* | `0.1.4` (PyPI, `2026-11-27`) | `uv tool install "zensical==0.1.4"` | `zensical --version` | Declarative `zensical.toml` pointing at `docs/` and `docs/adrs/`; zero custom SSG plugins. |
+| **codebase-memory-mcp** *(AST graph + index-stored `manage_adr`)* | `0.12.1` (PyPI / GitHub, `2026-10-16`) | `uv tool install "codebase-memory-mcp==0.12.1"` | `codebase-memory-mcp --version` | Mounted declaratively in `mcp_config.json`; Git Markdown remains ADR SSOT while CBM `manage_adr` stores its index mirror. |
+| **XERJ** *(hybrid ADR/docs search MCP)* | `v1.0.0-rc.105` (GitHub release) | `nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version` *(or download pinned `v1.0.0-rc.105` release archive from `https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105`)* | `xerj --version` | Declarative `xerj autoindex` + MCP config (`thenlper/gte-small` neural 384d); zero custom search engine code. |
+| **Manifest Sealer / Verifier** *(stdlib governance verifier)* | JSON Schema Draft 2020-12 & Python 3.12+ stdlib (zero third-party deps) | Checked directly into repository (`scripts/verify_manifest.py`) | `python3 scripts/verify_manifest.py --verify` | Scoped stdlib governance verifier checking schema, bijection, explicit allowlists, hook SLOC caps, and tamper-evident SHA-256 drift seals; zero duplicated runtime framework. |
 
 ## More Information
 
 * [MADR 4.0.0 Official Specification](https://adr.github.io/madr/) & [Release 4.0.0 (Sep 17, 2024)](https://github.com/adr/madr/releases/tag/4.0.0)
 * [Michael Nygard — Documenting Architecture Decisions (Nov 15, 2011)](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)
 * [Thoughtworks Technology Radar — Lightweight ADRs](https://www.thoughtworks.com/radar/techniques/lightweight-architecture-decision-records) & [Fitness Function-Driven Development](https://www.thoughtworks.com/insights/articles/fitness-function-driven-development)
-* [Zensical Docs Engine (`0.1.3`)](https://zensical.org/) | [codebase-memory-mcp (`0.12.1`)](https://github.com/DeusData/codebase-memory-mcp) | [XERJ (`v1.0.0-rc.105`)](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105)
+* [Zensical Docs Engine (`0.1.4`)](https://zensical.org/) | [codebase-memory-mcp (`0.12.1`)](https://github.com/DeusData/codebase-memory-mcp) | [XERJ (`v1.0.0-rc.105`)](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105)
 * Repository Guides: [`docs/adr-and-convergence-practice.md`](../adr-and-convergence-practice.md), [`docs/convergence-stack.md`](../convergence-stack.md), [`docs/clean-install-registry.md`](../clean-install-registry.md), [`docs/manifest-guide.md`](../manifest-guide.md)

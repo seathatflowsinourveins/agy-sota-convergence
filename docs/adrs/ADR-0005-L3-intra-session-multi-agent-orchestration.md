@@ -2,8 +2,8 @@
 id: ADR-0005
 layer: L3
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -46,28 +46,33 @@ Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matr
 
 ### Confirmation
 
-Run the following executable fitness checks from the repository root:
+Distinguish **static CI verification** (deterministic repo checks below) from the **per-run operational `@verifier` gate** (`manifest` `L3` gate: every multi-worker swarm run requires zero overlapping file edits across concurrent writers, landed worktrees before `kill`, and explicit `@verifier` sign-off on diffs). Run the static fitness checks from the repository root:
 
 ```bash
-# 1. Verify custom agent markdown definitions (when present) have valid YAML frontmatter
+# 1. Validate packaged plugin agents strictly (adr-steward & sota-auditor) and verify YAML frontmatter
+agy plugin validate --strict --json plugins/agy-sota-practice
 python3 -c '
 import pathlib, re
-for p in pathlib.Path(".agents/agents").glob("*.md") if pathlib.Path(".agents/agents").exists() else []:
+expected = ["plugins/agy-sota-practice/agents/adr-steward.md", "plugins/agy-sota-practice/agents/sota-auditor.md"]
+for rel in expected:
+    p = pathlib.Path(rel)
+    assert p.is_file(), f"Missing required agent: {rel}"
     txt = p.read_text(encoding="utf-8")
     assert txt.startswith("---\n") and re.search(r"^name:\s*\S+", txt, re.M), f"Invalid agent frontmatter: {p}"
-print("L3_CUSTOM_AGENTS_OK")
+print("L3_PLUGIN_AGENTS_OK")
 '
 
-# 2. Validate saved Dynamic Workflow Python scripts (when present) parse cleanly
+# 2. Validate shipped Dynamic Workflow Python script parses cleanly on Python 3.8+ (matching AGY /run-workflow runtime)
 python3 -c '
 import ast, pathlib
-for p in pathlib.Path(".agents/workflows").glob("*.py") if pathlib.Path(".agents/workflows").exists() else []:
-    ast.parse(p.read_text(encoding="utf-8"))
-print("L3_WORKFLOW_SCRIPTS_OK")
+p = pathlib.Path("workflows/sota_convergence_audit.py")
+assert p.is_file(), f"Missing required workflow: {p}"
+ast.parse(p.read_text(encoding="utf-8"), feature_version=(3, 8))
+print("L3_WORKFLOW_SCRIPT_OK")
 '
 
-# 3. Ensure no custom polling loops target read_board or subagent status in .agents/
-! grep -rnE "while\s+True.*(read_board|manage_subagents)" .agents/
+# 3. Ensure no custom polling loops target read_board or subagent status in .agents/ or workflows/ (explicit exit 1)
+grep -rnE "while\s+True.*(read_board|manage_subagents)" .agents/ workflows/; test $? -eq 1
 
 # 4. Verify manifest seal & L3 disjointness gate pass cleanly
 python3 scripts/verify_manifest.py --verify
@@ -76,7 +81,7 @@ python3 scripts/verify_manifest.py --verify
 ## Pros and Cons of the Options
 
 ### Option 1: AGY 4-Tier Native Intra-Session Orchestration Matrix
-- **Pros:** Covers every intra-session topology natively across App `v2.35.2`, CLI `v1.5.18`, and SDK `v0.1.24`; enforces structured schemas (`run_workflow`), public audit trails (`/swarm`), and adversarial verification (`@verifier`, `/boost`, `/teamwork`); passes the 5-Question Zero-Self-Invention test completely (declarative `.agents/agents/*.md` and short workflow scripts only).
+- **Pros:** Covers every intra-session topology natively across App `v2.36.0`, CLI `v1.5.19`, and SDK `v0.1.24`; enforces structured schemas (`run_workflow`), public audit trails (`/swarm`), and adversarial verification (`@verifier`, `/boost`, `/teamwork`); passes the 5-Question Zero-Self-Invention test completely (declarative `.agents/agents/*.md` and short workflow scripts only).
 - **Cons:** Requires operator discipline to pick the lightest sufficient tier (avoiding `/swarm` for single-file edits or `run_workflow` when peers need organic mid-flight negotiation).
 
 ### Option 2: Single-Agent Monolithic Context with Manual `/compact` Only
@@ -89,9 +94,9 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-26`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.35.2` / CLI `1.5.18` *(docs `1.5.16`)* | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime included; optional `ANTIGRAVITY_PYTHON` override) | `agy --version && agy agents` |
+| **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.36.0` / CLI `1.5.19` | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime; shipped `workflows/sota_convergence_audit.py` uses `TypeVar` + `from __future__ import annotations` for clean Python `3.8+` AST parsing; optional `ANTIGRAVITY_PYTHON` override for `3.12+`) | `agy --version && agy agents` |
 | **Programmatic Python** | `google-antigravity` SDK (`SubagentConfig`, `beta.workflows`) | PyPI | `0.1.24` (`2026-11-19`) | `uv add "google-antigravity==0.1.24"` *(wheel includes compiled `localharness` binary)* | `uv run python -c "import google.antigravity as ag; print(ag.__file__)"` |
 
 **Thin-Adapter Boundary:** Repositories contain only declarative `.agents/agents/<name>.md` personas (verifying exact tool names to avoid known hangs on misspelled tools) and concise `run_workflow` `.py` + `workflow.json` scripts (using `agent()`, `parallel()`, `pipeline()`, `call_tool()`, `trajectory()`). Zero custom agent-loop runners or polling supervisors.

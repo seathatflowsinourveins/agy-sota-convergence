@@ -57,15 +57,20 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.2.0")
+        self.assertEqual(meta["version"], "3.3.1")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
+
+        auditor_text = (PLUGIN_ROOT / "agents" / "sota-auditor.md").read_text(encoding="utf-8")
+        self.assertIn("inheritMcp: false", auditor_text)
+        self.assertNotIn("strictly read-only", auditor_text.lower())
 
         hooks = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
         self.assertEqual(len(hooks), 2)
         for group_name, group_cfg in hooks.items():
-            self.assertFalse(
+            self.assertIs(
                 group_cfg.get("enabled"),
-                msg=f"Hook group {group_name} must ship disabled by default",
+                False,
+                msg=f"Hook group {group_name} must ship explicitly disabled ('enabled': false)",
             )
 
         for src_rel, dst_rel in SYNC_PAIRS:

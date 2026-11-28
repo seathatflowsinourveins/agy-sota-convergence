@@ -1,7 +1,7 @@
 # GitHub SOTA Workflows & Live Public Ecosystem Governance Standard
 
-**As-of Date:** 2026-11-26  
-**Manifest Baseline:** `v3.2.0` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
+**As-of Date:** 2026-11-28  
+**Manifest Baseline:** `v3.3.1` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
 
 This guide defines the fail-closed GitHub Actions, supply-chain hardening, and reusable workflow standard shared across the four converged engineering repositories in our workspace ecosystem.
 
@@ -9,11 +9,11 @@ This guide defines the fail-closed GitHub Actions, supply-chain hardening, and r
 
 ## 1. Unified GitHub & Local Workspace Ecosystem Topology
 
-Every repository in the ecosystem adheres to one non-overlapping ownership boundary, one pinned CLI toolchain (`2026-11-26`), and one deterministic GitHub supply-chain baseline:
+Every repository in the ecosystem adheres to one non-overlapping ownership boundary, one pinned CLI toolchain (`2026-11-28`), and one deterministic GitHub supply-chain baseline:
 
-| Repository | GitHub Visibility & Status (`2026-11-26`) | Exclusive Role | Primary CI & Docs Workflows | Governance Anchor |
+| Repository | GitHub Visibility & Status (`2026-11-28`) | Exclusive Role | Primary CI & Docs Workflows | Governance Anchor |
 | :--- | :--- | :--- | :--- | :--- |
-| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 63-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/`, drop-in `.agents/` pack, and reusable GitHub practice gate. | `sota-convergence-gates.yml`, `sota-docs-pages.yml`, `reusable-agy-sota-practice-gate.yml` | `manifest/compounding_manifest.v2.json` (`v3.2.0`, 18 gates) |
+| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 65-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.3.1`), drop-in `.agents/` pack, and reusable GitHub practice gate. | `sota-convergence-gates.yml`, `sota-docs-pages.yml`, `reusable-agy-sota-practice-gate.yml` | `manifest/compounding_manifest.v2.json` (`v3.3.1`, 18 gates) |
 | **[`native-agent-stack/.github`](https://github.com/native-agent-stack/.github)** | **Public (Active)** | Organization control plane, shared governance ADRs (`ADR-0045`), `ECOSYSTEM_ORG_MANIFEST.json`, and org-level reusable practice workflow (`reusable-agy-sota-practice.yml`). | `ci.yml`, `reusable-agy-sota-practice.yml` | Organization governance ledger (`45/45` ADRs) |
 | **[`seathatflowsinourveins/noesis`](https://github.com/seathatflowsinourveins/noesis)** | **Public (Active)** | Active Tier-0 quantitative research & execution successor to archived `tier0-quant`, governed under zero-live-broker isolation and AGY SOTA CI standards. | Active Tier-0 quant CI & docs suites | Public Tier-0 quant successor |
 | **`seathatflowsinourveins/tier0-quant`** | **Archived Private** *(retained locally for continuity)* | Historical Tier-0 quant research baseline audited read-only against `v3.1.0` AGY practice & GitHub supply-chain controls. | `tier0-ci.yml`, `tier0-docs-pages.yml`, `tier0-workstation-dispatch.yml` | Archived private continuity snapshot |
@@ -31,15 +31,15 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 4. **Zero Template Injection (`zizmor` Clean):** Never interpolate `${{ inputs.* }}`, `${{ github.event.* }}`, or untrusted context expressions directly inside `run:` shell scripts. Pass all dynamic values via `env:` variables and quote them safely.
 5. **Bounded Concurrency & Timeouts:** Declare `concurrency` (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`) and explicit `timeout-minutes` (`<= 15`) on every job to prevent runaway runners.
 6. **Weekday Scheduled Drift Sweeps + Manual Dispatch:** Primary CI gates run on `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), and `workflow_dispatch` so sunset or upstream drift is caught even during quiet periods.
-7. **Pinned Security & Supply-Chain Tooling (`2026-11-26`):**
+7. **Pinned Security & Supply-Chain Tooling (`2026-11-28`):**
    - `zizmor==1.33.1` (`--offline .github/workflows/` scanning every workflow file, `0` findings)
-   - `gitleaks@8.30.1` (`git --redact .` + `detect --no-git --redact --source .`, `0` secrets)
+   - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator==1.2.1` (`tier1 --no-llm` keyless quality & security gate, Grade `A`)
-   - `ruff==0.17.6`, `ty==0.0.112`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.3`
+   - `ruff==0.17.6`, `ty==0.0.112`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
 8. **Repository Governance Metadata:** Every repository ships `.github/CODEOWNERS`, `.github/dependabot.yml` (weekly `uv` + `github-actions`, `open-pull-requests-limit: 5`), and `.github/pull_request_template.md`.
 
-### Pinned GitHub Action Reference Table (`2026-11-26`)
+### Pinned GitHub Action Reference Table (`2026-11-28`)
 
 | Action | Immutable 40-Char SHA Pin | Release Comment | Role |
 | :--- | :--- | :--- | :--- |
@@ -56,8 +56,8 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, `44/44` `unittest` (34 portable on CI), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `--no-git`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --offline .github/workflows/`, and strict `zensical` build. |
-| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push`/`pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`) + `workflow_dispatch` | Strict `zensical==0.1.3 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, `46/46` `unittest` (portable CI suite; `0` skipped on Mac), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --offline .github/workflows/`, and strict `zensical` (`0.1.4`) build. |
+| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push`/`pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 | `.github/workflows/reusable-agy-sota-practice-gate.yml` | `workflow_call` (`check-docs`, `skill-path` inputs) | Portable drop-in compliance gate for any repository enforcing `AGENTS.md` (`<=45L/1,600c`, `0` HTML comments), `.agents/rules/*.md` (snake_case `trigger:`, `<=24KB`), `.agents/skills/*/SKILL.md` (`<=1,024c` + `skillevaluator`), `0` `~/` deny rules, `0` Nov-30 retiring models, 40-char SHA workflow pins, SHA-256-verified `gitleaks v8.30.1`, `zizmor v1.33.1`, and optional Zensical build. |
 
 ---
@@ -96,7 +96,7 @@ jobs:
 Run the exact same workflow and repository supply-chain checks locally before opening a pull request:
 
 ```bash
-# Run full 12-step local verification suite (including zizmor across all .github/workflows/)
+# Run full 13-step local verification suite (12/13 executed + 1/13 skipped when agy CLI absent in CI)
 bash scripts/check.sh
 
 # Or inspect GitHub Actions supply-chain hygiene standalone

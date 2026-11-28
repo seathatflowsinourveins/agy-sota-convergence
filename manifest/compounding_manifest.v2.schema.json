@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://antigravity.google/local/schemas/compounding-convergence-manifest.v2.schema.json",
-  "title": "SOTA Convergence & Compounding Manifest v3.0.0 (Definitive Landed Repository)",
-  "description": "Strict Draft 2020-12 JSON Schema validating the standalone Google Antigravity (AGY) & SOTA Convergence Compounding Manifest (v2.x/v3.x), enforcing disjoint L0-L10 architecture layers, cross-session routing contracts, 7-stage compounding flywheel, sunset tracker, security invariants, 12 bounded MADR 4.0.0 ADRs under docs/adrs/ with SHA-256 parity, live-verified L0-L10 clean-install registry, saturation proof, and canonical SHA-256 root seal.",
+  "title": "SOTA Convergence & Compounding Manifest v3.3.1 (Multi-Hours Compounding Edition)",
+  "description": "Strict Draft 2020-12 JSON Schema (v2.2.0, backward-compatible across v2.x/v3.x) validating the standalone Google Antigravity (AGY) & SOTA Convergence Compounding Manifest, enforcing disjoint L0-L10 architecture layers, cross-session routing contracts, 7-stage compounding flywheel (with optional multi_hour_cadence required semantically for manifest_version >= 3.3.0), sunset tracker, security invariants, 12 bounded MADR 4.0.0 ADRs under docs/adrs/ with SHA-256 parity, live-verified L0-L10 clean-install registry, saturation proof, and canonical SHA-256 root seal.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -194,6 +194,89 @@
         "inputs": { "$ref": "#/$defs/nonEmptyStringArray" },
         "outputs": { "$ref": "#/$defs/nonEmptyStringArray" },
         "gate_condition": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "compoundingCadenceCycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "automation_name",
+        "host_scope",
+        "deployment_state",
+        "provider",
+        "model",
+        "effort",
+        "extra_agent_args",
+        "reviewer_provider",
+        "trigger_cron",
+        "timezone",
+        "missed_run_grace_minutes",
+        "workspace_mode",
+        "flywheel_stages",
+        "precheck_contract",
+        "gate_command",
+        "handoff_contract"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "automation_name": { "$ref": "#/$defs/nonEmptyString" },
+        "host_scope": {
+          "type": "string",
+          "enum": ["mac_local", "noesis_remote"]
+        },
+        "deployment_state": {
+          "type": "string",
+          "enum": ["active_mac", "active_noesis", "queued_noesis"]
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["codex", "claude", "antigravity", "opencode", "pi"]
+        },
+        "model": { "$ref": "#/$defs/nonEmptyString" },
+        "effort": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "xhigh"]
+        },
+        "extra_agent_args": { "type": "string" },
+        "reviewer_provider": {
+          "type": "string",
+          "enum": ["codex", "claude", "antigravity", "opencode", "pi"]
+        },
+        "trigger_cron": { "$ref": "#/$defs/nonEmptyString" },
+        "timezone": {
+          "type": "string",
+          "const": "America/New_York"
+        },
+        "missed_run_grace_minutes": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 1440
+        },
+        "workspace_mode": {
+          "type": "string",
+          "enum": ["existing_sentinel_worktree", "new_per_run_worktree"]
+        },
+        "flywheel_stages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "capture",
+              "distill",
+              "deduplicate",
+              "evaluate_gate",
+              "promote_escalate",
+              "consolidate_memory",
+              "prune_gc_ratchet"
+            ]
+          }
+        },
+        "precheck_contract": { "$ref": "#/$defs/nonEmptyString" },
+        "gate_command": { "$ref": "#/$defs/nonEmptyString" },
+        "handoff_contract": { "$ref": "#/$defs/nonEmptyString" }
       }
     },
     "sunsetEntry": {
@@ -632,6 +715,46 @@
             "temporal_invalidation_required": { "type": "boolean", "const": true },
             "forbid_duplicate_static_preinvocation_injection": { "type": "boolean", "const": true },
             "compaction_milestone_discipline": { "type": "boolean", "const": true }
+          }
+        },
+        "multi_hour_cadence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scheduler_primitives",
+            "forbidden_scheduler_wrappers",
+            "cross_vendor_author_reviewer_required",
+            "precheck_watermark_gating_required",
+            "human_merge_required",
+            "zero_global_hook_bloat",
+            "anti_worktree_sprawl_policy",
+            "extra_agent_args_contract",
+            "cycles"
+          ],
+          "properties": {
+            "scheduler_primitives": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": ["orca_automations", "agy_sidecar_schedule", "github_actions_cron"]
+              }
+            },
+            "forbidden_scheduler_wrappers": { "$ref": "#/$defs/nonEmptyStringArray" },
+            "cross_vendor_author_reviewer_required": { "type": "boolean", "const": true },
+            "precheck_watermark_gating_required": { "type": "boolean", "const": true },
+            "human_merge_required": { "type": "boolean", "const": true },
+            "zero_global_hook_bloat": { "type": "boolean", "const": true },
+            "anti_worktree_sprawl_policy": { "$ref": "#/$defs/nonEmptyString" },
+            "extra_agent_args_contract": { "$ref": "#/$defs/nonEmptyString" },
+            "cycles": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 8,
+              "items": { "$ref": "#/$defs/compoundingCadenceCycle" }
+            }
           }
         }
       }

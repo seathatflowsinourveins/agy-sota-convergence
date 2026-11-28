@@ -1,7 +1,7 @@
 # AGY Harness Frameworks, Meta-Harness Audit & Full-Landscape SOTA Practice
 
-**As-of Date:** 2026-11-26  
-**Manifest Baseline:** `v3.2.0` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
+**As-of Date:** 2026-11-28  
+**Manifest Baseline:** `v3.3.1` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
 
 This guide answers the decisive architectural question for late-2026 **Google Antigravity (`AGY 2.0`)** teams: **should you install a third-party meta-harness wrapper daemon (`OMC`, `OMX`, `OmO`, `OmA`, `Ruflo`, `BMAD`) on top of AGY, or build directly on native AGY primitives plus a thin, `agy plugin validate`-verified plugin pack?**
 
@@ -16,13 +16,13 @@ Four primary empirical sources anchor this doctrine:
 1. **Harness Design Drives Performance — Not Persona Bloat (Stanford *Meta-Harness*, Mar 2026 — [`arXiv:2603.28052`](https://arxiv.org/abs/2603.28052)):** Automated harness optimization over raw execution traces produced `+7pp` to `+15pp` gains on Terminal-Bench 2.0 on frozen model weights by improving tool interfaces, context selection, and error feedback — *not* by injecting dozens of eager role personas.
 2. **Curated Lean Skills Beat Bulk Skill Dumps (*SkillsBench*, Feb 2026 — [`arXiv:2602.12670`](https://arxiv.org/abs/2602.12670)):** Controlled ablations across 84+ tasks prove that tightly scoped, evaluated skills deliver measurable Skill Lift, whereas uncurated or self-generated skill dumps degrade reliability and inflate variance.
 3. **Bloated Context Files Hurt Cost Without Lifting Accuracy (ETH Zurich *Evaluating AGENTS.md*, Feb 2026 — [`arXiv:2602.11988`](https://arxiv.org/abs/2602.11988)):** Over-specified repository context files failed to lift SWE-bench pass rates while raising inference costs by `>20%` via redundant exploration — directly motivating our `AGENTS.md <= 45L / <= 1,600c` (`0` HTML comments) + progressive-disclosure `.agents/rules/*.md` ratchet.
-4. **Wrapper Daemons & Unauthenticated Bridges Create Catastrophic Risk (Ruflo *"RufRoot"* — [`CVE-2026-59726`](https://nvd.nist.gov/vuln/detail/CVE-2026-59726) / [`GHSA-c4hm-4h84-2cf3`](https://github.com/advisories/GHSA-c4hm-4h84-2cf3), CVSS `10.0`):** `ruvnet/ruflo < v3.16.3` shipped a default Docker Compose MCP bridge (`POST /mcp`) bound to `0.0.0.0:3001` with zero authentication and no tool deny-list, enabling unauthenticated Remote Code Execution (`ruflo__terminal_execute`), container `process.env` API-key exfiltration, and persistent `AgentDB` memory poisoning. This repository blocks that entire vulnerability class structurally via `rules/ast-grep/no-wildcard-mcp-bridge-bind.yml`.
+4. **Wrapper Daemons & Unauthenticated Bridges Create Catastrophic Risk (Ruflo *"RufRoot"* — [`CVE-2026-59726`](https://nvd.nist.gov/vuln/detail/CVE-2026-59726) / [`GHSA-c4hm-4h84-2cf3`](https://github.com/advisories/GHSA-c4hm-4h84-2cf3), CVSS `10.0`):** `ruvnet/ruflo < v3.16.3` shipped a default Docker Compose MCP bridge (`POST /mcp`) bound to `0.0.0.0:3001` with zero authentication and no tool deny-list, enabling unauthenticated Remote Code Execution (`ruflo__terminal_execute`), container `process.env` API-key exfiltration, and persistent `AgentDB` memory poisoning. This repository blocks unauthenticated `0.0.0.0` **Python** socket/server binds structurally via `rules/ast-grep/no-wildcard-mcp-bridge-bind.yml` (`language: python`; Docker Compose / IaC YAML wildcard-bind audits apply in companion container repos via `trivy` / IaC linters).
 
 ---
 
-## 2. Live-Verified (`2026-11-26`) 19-Project Meta-Harness & AGY Kit Census
+## 2. Live-Verified (`2026-11-28`) 19-Project Meta-Harness & AGY Kit Census
 
-Every star count, license, release tag, and URL below was verified live on `2026-11-26` (all URLs HTTP `200`).
+Every star count, license, release tag, and URL below was verified live (`2026-11-26` initial star census, verified baseline `2026-11-28`, all URLs HTTP `200`).
 
 ### 2.1 Group A — CLI Wrapper Daemons & Multi-Model Meta-Harnesses
 
@@ -55,7 +55,7 @@ Every star count, license, release tag, and URL below was verified live on `2026
 
 | Project / Channel | Live URL | Stars | License | Verified Release (`Date`) | Evaluation & AGY 2.0 Verdict |
 | :--- | :--- | ---: | :--- | :--- | :--- |
-| **Official AGY Marketplaces** (`antigravity-plugins-official`, `antigravity-plugins-partners`) | [`plugins.md`](https://antigravity.google/docs/plugins.md) & [`marketplace.md`](https://antigravity.google/docs/marketplace.md) | Official | Proprietary / Partner | Live (`App 2.35.2` / `CLI 1.5.18`) | **ADOPT NATIVELY (Primary Distribution Channel)** — signed/curated, atomic enable/disable, native `agy plugin validate` compliance |
+| **Official AGY Marketplaces** (`antigravity-plugins-official`, `antigravity-plugins-partners`) | [`plugins.md`](https://antigravity.google/docs/plugins.md) & [`marketplace.md`](https://antigravity.google/docs/marketplace.md) | Official | Proprietary / Partner | Live (`App 2.36.0` / `CLI 1.5.19`) | **ADOPT NATIVELY (Primary Distribution Channel)** — curated global core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `scientific-literature`, `google-antigravity-sdk`, `google-developer-knowledge`), atomic enable/disable, native `agy plugin validate` compliance |
 | **`Conductor` (`gemini-cli-extensions`)** | [`gemini-cli-extensions/conductor`](https://github.com/gemini-cli-extensions/conductor) | `3,808` | `Apache-2.0` | Active (`2026-09-01`) | **ADOPT ARCHITECTURE PATTERN** — gold-standard thin dual-harness (`plugin.json` + `.claude-plugin/`, `1` rule, `6` skills) reference |
 | **`Agentic Awesome Skills` (fka `antigravity-awesome-skills`)** | [`sickn33/agentic-awesome-skills`](https://github.com/sickn33/agentic-awesome-skills) | `50,397` | `MIT` | `v21.4.0` (`2026-11-26`) | **QUARANTINE BULK INSTALL / CHERRY-PICK ONLY** — `3,151` skills; never bulk-install; cherry-pick single skills gated by `skillevaluator==1.2.1` + SHA lock |
 | **`oh-my-antigravity` (`OmA` — Joonghyun-Lee-Frieren)** | [`Joonghyun-Lee-Frieren/oh-my-antigravity`](https://github.com/Joonghyun-Lee-Frieren/oh-my-antigravity) | `229` | `MIT` | `v1.2.0` (`2026-11-17`) | **QUARANTINE WRAPPER** — reproduces `OMC` bloat (`16` agents + `64` skills) on top of native AGY 2.0 primitives |
@@ -63,11 +63,20 @@ Every star count, license, release tag, and URL below was verified live on `2026
 | **`agy-fast`** | [`INK-Q/agy-fast`](https://github.com/INK-Q/agy-fast) | `1,730` | `MIT` | Active (`2026-11-27`) | **DO NOT LAYER (Redundant with `L7`)** — disjoint `codebase-memory-mcp 0.12.1` + `xerj v1.0.0-rc.105` already eliminates redundant file-read turns cleanly |
 | **`wshobson/agents` & `awesome-antigravity-plugins`** | [`wshobson/agents`](https://github.com/wshobson/agents) (`42,935★`) / [`awesome-antigravity-plugins`](https://github.com/biTQ-m/awesome-antigravity-plugins) (`80★`) | `42.9k` / `80` | `MIT` / Index | Active (`2026-11-24` / `26`) | **DISCOVERY / CHERRY-PICK ONLY** — audit any individual plugin against `agy plugin validate --strict` + `skillevaluator` + `gitleaks`; pair authoring style with [`anthropics/skills`](https://github.com/anthropics/skills) (`201k★`) and [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills) (`35k★`) |
 
+### 2.5 Group E — Multi-Provider API-Key Gateways vs. Consumer-OAuth Proxies (`2026-11-28`)
+
+| Project | Repository | License | Verified Release | Architectural Role & Risk Boundary | Verdict |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`Bifrost`** | [`maximhq/bifrost`](https://github.com/maximhq/bifrost) | `Apache-2.0` (core) | `transports/v2.7.0` (`2026-11-27`) · Go | `<200µs` overhead; native OpenAI + Anthropic `/v1/messages` + Ollama/vLLM + OTel + semantic cache + MCP Gateway / Code Mode; zero consumer-OAuth scraping | **ADOPT (API-Key / SDK / Eval Gateway Only)** |
+| **`OpenRouter` (BYOK)** | [`openrouter.ai`](https://openrouter.ai) | SaaS | Managed (`2026`) | `0%` BYOK fee up to `$25k/mo` list-price volume for zero-ops cloud evals (`promptfoo`/`inspect-ai`) | **CONDITIONAL (Cloud Evals)** |
+| **`OmniRoute`** | [`cheaper-inference/OmniRoute`](https://github.com/cheaper-inference/OmniRoute) | `MIT` | `v3.8.54` (`2026-11-17`) · Node | Ships consumer-OAuth pooling, TLS stealth & MITM modes; **NEVER connect Claude/Codex/AGY consumer OAuth** | **HARD BAN OAuth Mode** *(API-key lab only)* |
+| **`CLIProxyAPI`** | [`router-for-me/CLIProxyAPI`](https://github.com/router-for-me/CLIProxyAPI) | `MIT` | `v8.1.8` (`2026-11-27`) · Go | Pure consumer-OAuth-to-API wrapper; high account-ban hazard and 100% obsolete under Orca native multi-account dispatch (`5` Claude + `3/5` paid frontier Codex on Mac & paid `promax` Codex on Noesis) | **HARD SKIP / BAN** |
+
 ---
 
 ## 3. Exhaustive 14-Row Meta-Harness → Native AGY 2.0 Primitive Mapping
 
-Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineering`, `Beads`, and `hcom` maps directly onto a native AGY 2.0 primitive (verified live on `App 2.35.2` / `agy 1.5.18` / `SDK 0.1.24`), leaving only **six thin, zero-daemon declarative gaps** filled by `plugins/agy-sota-practice/`:
+Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineering`, `Beads`, and `hcom` maps directly onto a native AGY 2.0 primitive (verified live on `App 2.36.0` / `agy 1.5.19` / `SDK 0.1.24`), leaving only **six thin, zero-daemon declarative gaps** filled by `plugins/agy-sota-practice/`:
 
 | # | Meta-Harness Capability | Native AGY 2.0 Primitive | Surface Coverage | Native vs. Thin Gap Verdict |
 | :---: | :--- | :--- | :--- | :--- |
@@ -77,13 +86,13 @@ Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineeri
 | **4** | **Scripted Fan-Out / Staged DAG** | Dynamic Workflows (`/run-workflow` & SDK `beta.workflows`: `phase()`, `agent()`, `parallel()`, `pipeline()`, `call_tool()`, JSON Schema `finish`) | App, CLI, SDK | **Native Engine + Thin Gap** — ship reusable `workflows/*.py` + `workflow.json` audit pipelines. |
 | **5** | **Structured Planning & Design Interview** (`ralplan`, `brainstorming`) | `/plan` (read-only exploration + reviewable artifact) + `/grill-me` + `ask_question` UI widget | All Surfaces | **Native Wins** — reviewable UI artifacts beat terminal prompt macros. |
 | **6** | **Live HUD / Progress Tracker** (`OMC`/`OMX` tmux HUD) | CLI `/statusline` + `update_steps` / `update_focus` + App Overview panel & Sidecar pills | App, CLI | **Native Wins** — structured status widgets without scraping PTY streams. |
-| **7** | **Specialized Role Subagents** (`OMC` 19–30 agents) | `agents/<name>.md` (`mainAgent`, `subagent`, `model`, least-privilege `tools`, `commandExecutionPolicy`) + `invoke_subagent` | All Surfaces | **Native Engine + Thin Gap** — avoid 30-agent bloat; ship **2** surgical read-only subagents (`sota-auditor`, `adr-steward`). |
+| **7** | **Specialized Role Subagents** (`OMC` 19–30 agents) | `agents/<name>.md` (`mainAgent`, `subagent`, `model`, least-privilege `tools`, `commandExecutionPolicy`) + `invoke_subagent` | All Surfaces | **Native Engine + Thin Gap** — avoid 30-agent bloat; ship **2** surgical subagents (`adr-steward` pure read-only, `sota-auditor` sandboxed verifier with `inheritMcp: false`). |
 | **8** | **Verification Before Completion** (`superpowers`, `ultraqa`) | `hooks.json` (`PreToolUse`/`Stop`) + pinned static gates (`ast-grep`, `ruff`, `ty`, `gitleaks`, `zizmor`, `shellcheck`, `syft`->`osv-scanner`, `verify_manifest.py`) | All Surfaces + CI | **Thin Declarative Gap (High Leverage)** — fail-closed exit-0 hooks, `ast-grep` bans, and unified `scripts/check.sh`. |
 | **9** | **Persistent Memory & Task Graph** (`beads`, `OMC` notepad) | Tri-Layer Memory (`ADR-0009`): Procedural (`AGENTS.md` + rules + `/learn`), Episodic/Code (`codebase-memory-mcp` + `xerj` + SQLite + `/compact`), Semantic (`Graphiti`/`Letta`/`Mem0`) | All Surfaces + MCP | **Native + Pinned Upstreams Win** — AST call graphs & hybrid search replace fragile JSON notepads and Dolt daemons. |
 | **10** | **Cross-Session Relay & Multi-Harness Mail** (`hcom`) | `ConversationService` (`v2.35.0+` lifecycle only) + Sidecars (`agentapi`) + typed SHA-256 `handoff_packet.json` + `agy acp` + `Orca` + `A2A v1.0` | App, CLI, Cross-Org | **Native + Thin Gap** — ship typed `handoff_packet.schema.json` + SHA-256-dedup `cross_session_hooks.py`. |
 | **11** | **Reusable Skill Packs & Slash Commands** (`superpowers`, `gstack`) | Native AGY Plugin (`plugin.json` + `skills/<name>/SKILL.md` -> `/<name>`) gated by `agy plugin validate --strict` + `skillevaluator 1.2.1` | All Surfaces | **Native Engine + Thin Gap** — ship `1–3` orthogonal Grade-A (`>=95/100`) domain skills, never mega-packs. |
 | **12** | **Compounding Retrospective Loop** (`/workflows:compound`) | Native `/learn` + `/compact` + `/btw` + 7-Stage Compounding Flywheel + `DSPy`/`GEPA` | App, CLI, Eval CI | **Native + Thin Gap** — enforce delete-to-add anti-bloat ratchet & prose -> `ast-grep`/hook escalation. |
-| **13** | **Execution Isolation & Security Guardrails** | Native OS Sandboxing (Linux namespaces, macOS Seatbelt, Windows AppContainer) + `Deny > Ask > Allow` (`Auto` reviewer) + fail-closed `PreToolUse` + isolated browser | App, CLI, SDK | **Native + Thin Gap** — wrap `PreToolUse` fail-closed (`exit 0` + `deny`) for URI decoding, symlinks, CSRF tokens & live broker ports. |
+| **13** | **Execution Isolation & Security Guardrails** | Native OS Sandboxing (Linux namespaces, macOS Seatbelt, Windows AppContainer) + `Deny > Ask > Allow` (`agentMode: "auto"`, `0` custom global hooks across all 14 macOS harness configs) + opt-in fail-closed `PreToolUse` + isolated browser | App, CLI, SDK | **Native Wins Globally / Opt-In Thin Gap** — zero custom global hooks on workstations; opt-in fail-closed (`exit 0` + `deny`) ships disabled by default in `plugins/agy-sota-practice/`. |
 | **14** | **Interactive Dashboards & Tool UIs** | Native Generative UI + MCP Apps (`SEP-1865`, `io.modelcontextprotocol/ui` + `com.google.antigravity/ui` `ui://` iframes) | App + CLI fallback | **Native Wins** — sandboxed iframes eliminate side-running web dashboards. |
 
 ---
@@ -92,27 +101,27 @@ Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineeri
 
 ### 4.1 The 6 Pillars Mapped to Disjoint Layers `L0`–`L10`
 
-| Pillar | Layers | Native AGY 2.0 Core | Portable Cross-Harness SOTA Stack (`2026-11-26`) | Wrapper Permanently Eliminated |
+| Pillar | Layers | Native AGY 2.0 Core | Portable Cross-Harness SOTA Stack (`2026-11-28`) | Wrapper Permanently Eliminated |
 | :--- | :--- | :--- | :--- | :--- |
-| **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces + `agy acp` | Cloud microVMs (`E2B 2.66.0`, `Daytona 2.3.0`, `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; 10 interoperable harnesses | `OMP` side-by-side install; `OmO` multi-model proxies |
-| **P2 — Progressive Customizations & Thin Plugin** | `L2`, `L3` | `AGENTS.md` (`<=45L/1,600c`, `0` HTML comments), snake_case `.agents/rules/*.md`, `SKILL.md` (`<=1,024c`), `plugins/agy-sota-practice/` (`agy plugin validate --strict` `0` findings) | Dual-harness SSOT: `AGENTS.md` (+ `CLAUDE.md` symlink), AAIF `SKILL.md`, `1–3` Grade-A skills + `2` read-only subagents | `OMC` (`85` skills), `OmA` (`64` skills), `agentic-awesome-skills` bulk dumps |
-| **P3 — Tiered Orchestration & Durability** | `L3`, `L4`, `L6` | `/swarm`, `/teamwork`, `/goal`, `/run-workflow`, `/plan`, `/grill-me`, `ConversationService`, Sidecars, `agy acp` | `Orca v1.4.278` (no `defaultTabs`), `A2A v1.0`, `DBOS 3.7.0`, `Temporal 1.37.0`, `Restate 1.5.5`, `Google ADK`, `PydanticAI`, `LangGraph`, `MAF` | `OMC`/`OMX`/`OmO`/`Ruflo` swarm daemons; `hcom`; `BMAD-METHOD` |
-| **P4 — Protocol-Native Tools & Disjoint Memory** | `L5`, `L7` | `MCP 2026-07-28` (`0` `SEP-2577`), MCP Apps (`ui://`), `/learn`, `/compact` | `codebase-memory-mcp 0.12.1` + `xerj v1.0.0-rc.105` + `Graphiti 0.32.1` / `Letta 0.34.12` / `Mem0 2.2.1` | `Beads` Dolt daemon; `Ruflo` `0.0.0.0` MCP bridges; `agy-fast` |
-| **P5 — Fail-Closed Policy & Supply-Chain CI** | `L8` | `Deny > Ask > Allow` (`0` `~/`), root `hooks.json` (`exit 0` + `deny`), isolated browser | `ast-grep 0.51.3` (incl. `no-wildcard-mcp-bridge-bind`), `ruff`, `ty`, `shellcheck`, `gitleaks 8.30.1`, `zizmor 1.33.1`, `trivy`, `syft`->`osv-scanner`, 40-char SHA + `harden-runner v2.23.0` | Unvetted third-party shell hooks; prose-only safety rules |
-| **P6 — Adversarial Evals & Sealed Governance** | `L9`, `L10` | Native SDK OTel GenAI tracing, 18-gate sealed manifest, bounded 12 MADR 4.0.0 ADRs | `Inspect AI 0.3.292` + `Harbor 0.27.0` + `Promptfoo 0.126.0` + `skillevaluator 1.2.1` + `DSPy 3.5.0`/`GEPA 0.1.4` + `OTel 1.45.2` + `Zensical 0.1.3` | Unmeasured prompt packs; drifting `Spec Kit`/`BMAD` markdown |
+| **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces (`App 2.36.0` / `agy 1.5.19`) + `agy acp` | Tier-1 Artificial Analysis frontier roster (`Claude Fable 5.2`, `GPT-6.2 Astra` + `-p sol`, `Gemini 4 Neon/Carbon`, `Opus 5.5`), cloud microVMs (`E2B 2.66.0`, `Daytona 2.3.0`, `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; 10 interoperable harnesses | `OMP` global install; `OmO` multi-model proxies; `CLIProxyAPI` |
+| **P2 — Progressive Customizations & Thin Plugin** | `L2`, `L3` | `AGENTS.md` (`<=45L/1,600c`, `0` HTML comments), native `~/.agents/skills` discovery (`App 2.36.0`), snake_case `.agents/rules/*.md`, `SKILL.md` (`<=1,024c`), `plugins/agy-sota-practice/` `v3.3.1` (`agy plugin validate --strict` `0` findings) | Dual-harness SSOT: `AGENTS.md` (+ `CLAUDE.md` symlink), AAIF `SKILL.md`, `1–3` Grade-A skills + `2` scoped subagents (`adr-steward`, `sota-auditor`) | `OMC` (`85` skills), `OmA` (`64` skills), `agentic-awesome-skills` bulk dumps |
+| **P3 — Tiered Orchestration & Durability** | `L3`, `L4`, `L6` | `/swarm`, `/teamwork`, `/goal`, `/run-workflow`, `/plan`, `/grill-me`, `ConversationService`, Sidecars, `agy acp` | 5-Tier Multi-Runtime Orca Workflow (`Orca v1.4.281` / host `1.4.280`, `5` Claude + `3/5` paid frontier Codex on Mac + paid `promax` Codex on Noesis, `codex@openai-codex v1.0.6`), `A2A v1.0`, `DBOS 3.7.0`, `Temporal 1.37.0`, `Restate 1.5.5`, `Google ADK`, `PydanticAI`, `LangGraph`, `MAF` | `OMC`/`OMX`/`OmO`/`Ruflo` swarm daemons; `hcom`; `BMAD-METHOD` |
+| **P4 — Protocol-Native Tools & Disjoint Memory** | `L5`, `L7` | `MCP 2026-07-28` (`0` `SEP-2577`), App `2.36.0` OAuth offline refresh, clean Marketplace plugin core, MCP Apps (`ui://`), `/learn`, `/compact` | `codebase-memory-mcp 0.12.1` + managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` Candle `thenlper/gte-small` 384d, `0` trading indices globally) + Tier-B `nemotron-3.5-embed` + `bifrost v2.7.0` (API-key gateway) + `Graphiti`/`Letta`/`Mem0` | `Beads` Dolt daemon; `Ruflo` `0.0.0.0` MCP bridges; `agy-fast`; removed `codex mcp-server` |
+| **P5 — Zero Custom Global Hooks & Supply-Chain CI** | `L8` | OS Seatbelt sandbox + `agentMode: "auto"` + `Deny > Ask > Allow` (`0` `~/`), `0` custom global hooks across 14 macOS configs, opt-in `"enabled": false` root `hooks.json` (`exit 0` + `deny`), isolated browser | `ast-grep 0.51.3` (incl. `no-wildcard-mcp-bridge-bind`), `ruff`, `ty`, `shellcheck`, `gitleaks 8.30.1`, `zizmor 1.33.1`, `trivy`, `syft`->`osv-scanner`, 40-char SHA + `harden-runner v2.23.0` | Custom global `PreToolUse` shims; unvetted third-party shell hooks; prose-only safety rules |
+| **P6 — Adversarial Evals & Sealed Governance** | `L9`, `L10` | Native SDK OTel GenAI tracing, 18-gate sealed manifest, bounded 12 MADR 4.0.0 ADRs | `Inspect AI 0.3.292` + `Harbor 0.27.0` + `Promptfoo 0.126.0` + `skillevaluator 1.2.1` + `DSPy 3.5.0`/`GEPA 0.1.4` + `Marimo 0.26.0` + `OTel 1.45.2` + `Zensical 0.1.4` | Unmeasured prompt packs; drifting `Spec Kit`/`BMAD` markdown |
 
-### 4.2 Live-Verified 10-Harness Interoperability Matrix (`2026-11-26`)
+### 4.2 Live-Verified 10-Harness Interoperability Matrix (`2026-11-28`)
 
-| Coding Harness | Live Canonical Source | Verified Release (`2026-11-26`) | License | Charter / Rules | Skills / Plugins | Protocols |
+| Coding Harness | Live Canonical Source | Verified Release (`2026-11-28`) | License | Charter / Rules | Skills / Plugins | Protocols |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Google Antigravity (`AGY 2.0`)** | [`google-antigravity/antigravity-cli`](https://github.com/google-antigravity/antigravity-cli) | `App 2.35.2` / `CLI 1.5.18` / `IDE 2.8.0` / `SDK 0.1.24` | Proprietary (`SDK`: Apache-2.0) | `AGENTS.md` + `.agents/rules/*.md` | `SKILL.md` + native `plugin.json` | `MCP 2026-07-28`, `agy acp`, `A2A` |
-| **Anthropic Claude Code** | [`anthropics/claude-code`](https://github.com/anthropics/claude-code) | `v2.1.332` (`157,226★`) | Proprietary | `CLAUDE.md` (`@AGENTS.md`) + `.claude/rules/` | `SKILL.md` + `.claude-plugin/` | `MCP`, Agent SDK |
-| **OpenAI Codex CLI** | [`openai/codex`](https://github.com/openai/codex) | `rust-v0.172.0` (`136,586★`) | `Apache-2.0` | `AGENTS.md` + `.codex/rules/` | `SKILL.md` + `.agents/skills` | `MCP`, Agents SDK |
-| **OpenCode** | [`anomalyco/opencode`](https://github.com/anomalyco/opencode) | `v1.19.6` (`229,422★`) | `MIT` | `AGENTS.md` + `opencode.json` | `SKILL.md` + plugin hooks | `MCP`, `ACP` |
-| **Gemini CLI** | [`google-gemini/gemini-cli`](https://github.com/google-gemini/gemini-cli) | `v0.71.1` (`109,198★`) | `Apache-2.0` | `AGENTS.md` / `GEMINI.md` | `SKILL.md` + extensions (`conductor`) | `MCP`, `ACP`, `A2A` |
+| **Google Antigravity (`AGY 2.0`)** | [`google-antigravity/antigravity-cli`](https://github.com/google-antigravity/antigravity-cli) | `App 2.36.0` / `CLI 1.5.19` / `IDE 2.8.0` / `SDK 0.1.24` | Proprietary (`SDK`: Apache-2.0) | `AGENTS.md` + `.agents/rules/*.md` | Native `~/.agents/skills` + `SKILL.md` + `plugin.json` | `MCP 2026-07-28`, `agy acp`, `A2A` |
+| **Anthropic Claude Code** | [`anthropics/claude-code`](https://github.com/anthropics/claude-code) | `v2.1.332` (`157,226★`) | Proprietary | `CLAUDE.md` (`@AGENTS.md`) + `.claude/rules/` | `SKILL.md` + `.claude-plugin/` (`codex@openai-codex v1.0.6`) | `MCP`, Agent SDK |
+| **OpenAI Codex CLI** | [`openai/codex`](https://github.com/openai/codex) | `rust-v0.172.0` (`136,586★`) | `Apache-2.0` | `AGENTS.md` + `.codex/rules/` | `SKILL.md` + `.agents/skills` | `MCP` client, `codex app-server` (`mcp-server` removed), Agents SDK |
+| **OpenCode** | [`anomalyco/opencode`](https://github.com/anomalyco/opencode) | `v2.4.2` | `MIT` | `AGENTS.md` + `opencode.json` | `SKILL.md` + plugin hooks | `MCP`, `ACP` (`opencode acp`) |
+| **Gemini CLI** | [`google-gemini/gemini-cli`](https://github.com/google-gemini/gemini-cli) | `v0.71.1` (`109,198★`) | `Apache-2.0` | `AGENTS.md` / `GEMINI.md` | `SKILL.md` + extensions (`conductor`) | `MCP`, `ACP`, `A2A` *(API/Enterprise only)* |
 | **AAIF Goose** | [`aaif-goose/goose`](https://github.com/aaif-goose/goose) | `v1.61.1` (`57,042★`) | `Apache-2.0` | `AGENTS.md` / recipes | `SKILL.md` + MCP extensions | `MCP`, `ACP`, `A2A` |
-| **OpenHands** | [`OpenHands/OpenHands`](https://github.com/OpenHands/OpenHands) | `v1.46.0` (`94,423★`) | `MIT` | Repo instructions / microagents | `SKILL.md` + microagents | `MCP`, Cloud SDK |
-| **Pi (`earendil-works/pi`)** | [`earendil-works/pi`](https://github.com/earendil-works/pi) | `v1.6.1` (`124,091★`) | `MIT` | `AGENTS.md` | Minimalist composable extensions | Unified LLM API |
+| **OpenHands** | [`OpenHands/OpenHands`](https://github.com/OpenHands/OpenHands) | `v1.46.0` (`94,493★`) | `MIT` | Repo instructions / microagents | `SKILL.md` + microagents | `MCP`, `ACP`, Cloud SDK |
+| **Pi (`earendil-works/pi`)** | [`earendil-works/pi`](https://github.com/earendil-works/pi) | `v1.7.0` | `MIT` | `AGENTS.md` | `codemode` + `tool_search` + MCP | Unified LLM API, `MCP` |
 | **Cursor** | [`cursor.com/docs`](https://cursor.com/docs) | Rolling (`2026`) | Proprietary | `AGENTS.md` + `.cursor/rules/` | `SKILL.md` + marketplace plugins | `MCP`, `ACP` |
 | **Windsurf** | [`docs.windsurf.com`](https://docs.windsurf.com/) | Rolling (`2026`) | Proprietary | `AGENTS.md` + `.windsurf/rules/` | `SKILL.md` + workflows | `MCP` |
 
@@ -130,12 +139,12 @@ flowchart TD
         RU[".agents/rules/*.md (snake_case trigger:, <=24KB)"]
         PL["plugins/agy-sota-practice/ (Self-contained AGY plugin, opt-in hooks)"]
         HK[".agents/hooks.json + .agents/scripts/*.py (Fail-closed stdlib)"]
-        OR["orca.yaml (No defaultTabs, setup/check/seal/audit/docs/archive)"]
+        OR["orca.yaml (No defaultTabs, scripts.setup & scripts.archive)"]
         GT["scripts/check.sh (13/13) + .github/workflows/* (40-char SHA, harden-runner v2.23.0, zizmor)"]
     end
 
     subgraph RUNTIMES["5 Native Upstream Harnesses (Zero OMC/OMX/OMO/OMP Overlays)"]
-        AGY["AGY 2.0 (App 2.35.2 / Go agy 1.5.18 / IDE / 7 Exts / SDK / agy acp)"]
+        AGY["AGY 2.0 (App 2.36.0 / Go agy 1.5.19 / IDE / 7 Exts / SDK / agy acp)"]
         CC["Claude Code (CLAUDE.md -> AGENTS.md, native hooks/skills)"]
         CX["Codex CLI (reads AGENTS.md + .agents/skills + Seatbelt/Landlock)"]
         OC["OpenCode (reads AGENTS.md + .agents/skills + MCP/ACP)"]
@@ -169,7 +178,7 @@ This repository ships a self-contained, `agy plugin validate --strict --json`-cl
 
 - **Zero Idle Token Tax:** Ships two progressive-disclosure rules (`rules/sota-harness-guardrails.md` [`model_decision`] and `rules/governance-files-guard.md` [`glob`]) and intentionally omits `rules/AGENTS.md` (`0` tokens on unrelated turns).
 - **Three Orthogonal Grade-A Skills (`skillevaluator tier1 --no-llm >= 95/100`, `0` HIGH/CRIT):** `skills/sota-practice-audit/SKILL.md`, `skills/adr-madr4-review/SKILL.md`, and `skills/cross-session-handoff/SKILL.md`.
-- **Two Least-Privilege Read-Only Subagents:** `agents/sota-auditor.md` (`commandExecutionPolicy: sandbox`, zero write tools) and `agents/adr-steward.md` (`commandExecutionPolicy: off`, `inheritMcp: false`, pure read-only).
+- **Two Least-Privilege Scoped Subagents:** `agents/sota-auditor.md` (sandboxed verifier: `commandExecutionPolicy: sandbox`, `inheritMcp: false`) and `agents/adr-steward.md` (pure read-only: `commandExecutionPolicy: off`, `inheritMcp: false`).
 - **Zero Global Hook Collision:** Root `hooks.json` ships both `sota-practice-fail-closed-opt-in` and `sota-practice-continuity-opt-in` with `"enabled": false` and relative `./scripts/*.py` (`0755`) commands.
 - **Mathematically Guaranteed Zero Drift:** All `8` packaged scripts, workflow pipelines, schemas, and templates are synced via `make sync-plugin` and verified byte-for-byte via SHA-256 in Gate `[18]`.
 
@@ -177,8 +186,10 @@ This repository ships a self-contained, `agy plugin validate --strict --json`-cl
 # Validate the packaged plugin strictly with AGY CLI (must exit 0 with findings: [])
 agy plugin validate --strict --json plugins/agy-sota-practice
 
-# Install directly from the live public GitHub repository into any AGY 2.0 workstation
-agy plugin install https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/main/plugins/agy-sota-practice
+# Install reproducibly from a local pinned checkout (or replace <40-char-commit-sha> with an immutable tagged SHA — never floating main)
+agy plugin install ./plugins/agy-sota-practice
+# Or remote pinned SHA:
+# agy plugin install https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/<40-char-commit-sha>/plugins/agy-sota-practice
 
 # Sync canonical .agents/ and workflows/ into the plugin pack after any authorized edit
 make sync-plugin && bash scripts/check.sh

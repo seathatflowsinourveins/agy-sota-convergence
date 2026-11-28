@@ -1,6 +1,6 @@
 [project]
 site_name = "AGY SOTA Convergence Portal"
-site_description = "Bounded 12-ADR MADR 4.0.0 architecture, disjoint L0-L10 upstream-only convergence stack, zero-wrapper AGY plugin pack, GitHub SOTA workflows, and SHA-256 sealed compounding manifest (v3.2.0)."
+site_description = "Bounded 12-ADR MADR 4.0.0 architecture, disjoint L0-L10 upstream-only convergence stack, zero-wrapper AGY plugin pack, GitHub SOTA workflows, and SHA-256 sealed compounding manifest (v3.3.1)."
 docs_dir = "docs"
 site_dir = "site"
 nav = [
@@ -16,7 +16,7 @@ nav = [
     { "Clean Upstream Install Registry" = "clean-install-registry.md" },
     { "Context & Manifest Audit" = "context-manifest-audit.md" },
     { "GitHub SOTA Workflows" = "github-sota-workflows.md" },
-    { "Sealed Manifest v3.2 Guide" = "manifest-guide.md" },
+    { "Sealed Manifest v3.3 Guide" = "manifest-guide.md" },
   ] },
   { "Architecture Decision Records (ADRs)" = [
     { "ADR Catalog (12 Bounded ADRs)" = "adrs/CATALOG.md" },

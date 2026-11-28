@@ -2,8 +2,8 @@
 id: ADR-0003
 layer: L1
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -14,17 +14,18 @@ informed: [verifier, coordinator]
 
 Layer `L1` governs foundation model selection, reasoning-effort budgeting, dual-model planning/execution routing, on-device/local inference fallback, and active sunset enforcement across all Google Antigravity (AGY) surfaces and programmatic pipelines.
 
-As of November 26, 2026, two urgent operational risks demand an explicit, enforceable decision:
+As of November 28, 2026, three operational imperatives govern `L1`:
 
-1. **Imminent Model Removals (`2026-11-30`):** Per live `https://antigravity.google/docs/models.md`, four hosted model families are scheduled for permanent removal in four days (`Gemini 4 Argon`, `Gemini 3.8 Flash`, `GPT-OSS-120b`, and `Claude Sonnet/Opus 4.6`). Any unpinned default or hardcoded legacy slug in CLI scripts, `settings.json` `"orchestrator"` configs, CI workflows, or SDK pipelines will suffer hard outages on November 30, 2026.
-2. **Quota & Latency Burn from Static Single-Model Pinning:** Running maximum-reasoning models (`Extra` / `xhigh` or flagship long-horizon models) for every routine edit, formatting pass, or high-fan-out subagent check wastes 5-hour/weekly quota windows and degrades interactive latency, while conversely relying on ad-hoc custom LLM proxy routers duplicates AGY's native `Orchestrator` and effort-tier controls and risks violating consumer OAuth Terms of Service.
+1. **Imminent Model Removals (`2026-11-30` — 2 Days Away):** Per live `https://antigravity.google/docs/models.md`, four hosted model families are permanently removed on November 30, 2026 (`Gemini 4 Argon`, `Gemini 3.8 Flash`, `GPT-OSS-120b`, and `Claude Sonnet/Opus 4.6`), alongside Anthropic `claude-sonnet-4-5-20250929` / Opus 4.8 Fast Mode and OpenAI Agent Builder / `/v1/prompts`. Any unpinned default or hardcoded legacy slug in CLI scripts, `settings.json` `"orchestrator"` configs, CI workflows, or SDK pipelines will suffer hard outages.
+2. **Quality-Priority Frontier Utilization Across All Harnesses (Zero Sub-Frontier Coding Spillover):** Live `2026-11-28` Artificial Analysis Intelligence Index (`II v5.0.2`) and Coding Agent Index (`CAI`) telemetry shows a steep `22.6`–`44.7`-point capability cliff between Tier-1 frontier models (`Claude Fable 5.2` II `64.8` / CAI `58.2`, `GPT-6.2 Astra` II `62.2` / CAI `53.1`, `Gemini 4 Neon XHigh` II `61.5`, `Gemini 4 Carbon High` II `60.1`, `Claude Opus 5.5` II `59.1` / CAI `58.2`) and sub-frontier / local coding models (`Claude Haiku 5.5` II `36.5` — `22.6`–`28.3` pts behind; `DeepSeek V4.1 Flash` II `32.4`; widening to a `>40`-point cliff of `44.7` pts vs. local `Qwen3.8 27B` II `20.1` / TB 4.1 `5.6%`). Routing coding or architectural reasoning to sub-frontier or local 27B models degrades reliability without justification when multi-account frontier capacity is available.
+3. **Apple Silicon GPU Specialization & Native Routing Hygiene:** Local Apple Silicon unified memory delivers orders-of-magnitude higher leverage when dedicated strictly to **SOTA local embeddings and rerankers** (`thenlper/gte-small` in XERJ Candle + `nemotron-3.5-embed:8b-q8_0` / `google/embeddinggemma-2` / `Qwen3-Reranker-4B`) rather than sub-frontier local code generation, while hosted inference stays strictly on native AGY/Claude/Codex routing without consumer-OAuth proxy middleware.
 
-How should `L1` standardize model selection, multi-tier reasoning routing, local/offline execution, and deterministic sunset hygiene with zero custom router self-invention?
+How should `L1` standardize quality-priority frontier model utilization across all active runtimes, effort tiers, local embedding specialization, and deterministic sunset hygiene with zero custom router self-invention?
 
 ## Decision Drivers
 
 - **Zero Outage Across the `2026-11-30` Model Sunset:** Eliminate all active dependencies on retiring slugs (`Gemini 4 Argon`, `Gemini 3.8 Flash`, `GPT-OSS-120b`, `Claude 4.6`) and block re-introduction via CI/manifest regex gates.
-- **Cost, Latency & Context-Window Optimization:** Pair frontier planning depth (up to 512K context on Gemini 4 Neon, deep long-horizon reasoning on Gemini 4 Carbon) with fast execution (`Gemini 4 Hydrogen`) and explicit thinking effort budgets (`low`, `medium`, `high`, `xhigh`).
+- **Cost, Latency & Context-Window Optimization:** Pair frontier planning depth (up to 512K context on Gemini 4 Neon, deep long-horizon reasoning on Gemini 4 Carbon) with fast execution (`Gemini 4 Hydrogen`) and explicit thinking effort budgets (`low`, `medium`, `high`, `xhigh`, `max`).
 - **Native-First Routing & Zero Custom Proxy Glue:** Adopt AGY's built-in `Orchestrator` and SDK `ModelTarget` / `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` rather than writing bespoke prompt-routing middleware.
 - **Compliance & Billing Boundary Integrity:** Respect plan entitlements (Free/Plus vs. Paid Pro/Ultra vs. Gemini Enterprise / GCP Pay As You Go) and never wrap consumer OAuth sessions inside unauthorized third-party routers.
 - **Air-Gapped & Reproducible Local Inference:** Support deterministic, keyless on-device execution (LiteRT-LM + Gemma 4 26B A4B or local OpenAI-compatible servers) for privacy-sensitive or offline SDK workloads.
@@ -40,16 +41,18 @@ How should `L1` standardize model selection, multi-tier reasoning routing, local
 
 Chosen option: **Option 1 — Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + SDK Local Runtimes**, because it maximizes reasoning quality per quota unit using zero-glue native AGY primitives while deterministically guaranteeing zero `2026-11-30` sunset breakage and preserving an official offline/local escape hatch in Python SDK pipelines.
 
-Canonical active `L1` model slots (strictly post-Nov-30 compliant):
+Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-28`, Artificial Analysis `II v5.0.2` / `CAI`, strictly post-Nov-30 compliant):
 
-| Slot / Role | Canonical Active Selection | Effort / Config Default | Plan / Surface Scope |
+| Slot / Role | Canonical Active Selection | Live Benchmark (`2026-11-28`) & Effort Calibration | Plan / Surface Scope |
 | :--- | :--- | :--- | :--- |
-| **Interactive Paid Default** | `gemini-4-neon` (up to 512K context) | `medium` (default) / `high` / `xhigh` (`Extra`) | Paid Google AI Pro, Ultra, Gemini Enterprise (App, CLI, IDE, Extensions) |
-| **Long-Horizon Frontier SWE / Science / Security** | `gemini-4-carbon` | `high` (or `medium`) | Paid Pro, Ultra, Gemini Enterprise |
-| **Fast Everyday Executor / Free & SDK Default** | `gemini-4-hydrogen` | `medium` / `high` (`low` for high-fan-out checks, `xhigh` when needed) | All plans (Free, Plus, Pro, Ultra, Enterprise) & SDK `0.1.24` default |
-| **Dual-Model Interactive Routing** | Native **`Orchestrator`** (`Gemini 4 Neon` or `Carbon` Planner + `Gemini 4 Hydrogen` Executor) | `high` default (`App v2.35.0` / `CLI v1.5.15+`; Enterprise locked to Carbon High + Hydrogen High) | Paid Pro, Ultra, Gemini Enterprise |
-| **Hosted Cross-Model Verifier / Peer** | `claude-opus-5-5` / `claude-sonnet-5-5` (thinking) | `medium` / `high` | Paid Pro (non-trial), Ultra, Enterprise (if enabled on GCP project) |
-| **Local / Air-Gapped SDK Runtime** | `LiteRTAgentConfig` (`litert-lm==0.20.0`, e.g., Gemma 4 26B A4B) or `LocalOpenAIAgentConfig` (Ollama/LM Studio/vLLM) | Auto-lightweight presets + KV prefix caching (`SDK 0.1.24`) | Local Python SDK (`google-antigravity==0.1.24`) |
+| **#1 Frontier Architect & Claude Code Primary** | **`claude-fable-5-2`** (1M ctx) | **II `64.8`** (Max) · **CAI `58.2`** (`high`; `high`/`xhigh` outperforms `max` `55.7` on multi-step agent loops; `xhigh`/`max` for single-turn proofs) | Claude Code `2.1.332` (`5` accounts = `4` Orca + `1` system; `advisorModel: claude-fable-5-2`), OpenCode `2.4.2`, Pi `1.7.0` |
+| **#2 Frontier Deep Coder & Adversarial Reviewer** | **`gpt-6.2-astra`** (1M ctx) + **`codex -p sol`** (`gpt-6.2-sol`) | **Astra II `62.2`** · **CAI `53.1`** (`xhigh`, TB-Sci `78.1%`); **Sol II `57.3`** (`xhigh` + `ultrafast_mode` for rapid Tier-1 sweeps) | Codex CLI `0.172.0` (`3/5` paid frontier-capable Orca accounts out of `5` total; `2/5` Free-tier excluded from `gpt-6.2-*` turns), `codex@openai-codex v1.0.6`, Pi `1.7.0` |
+| **#3 AGY Primary Interactive Default** | **`gemini-4-neon`** (`gemini-4-neon-xhigh`, 512K ctx in AGY) | **II `61.5`** (`XHigh`), FC 2.0 `44.4%` (`low`/`medium`/`high`/`xhigh`/`max`) | Paid Google AI Pro, Ultra, Gemini Enterprise (`App 2.36.0`, `agy 1.5.19`, IDE Extensions) |
+| **#4 Long-Horizon SWE / Science / >512K Ctx** | **`gemini-4-carbon`** (`gemini-4-carbon-high`) | **II `60.1`** (`High`), TB 4.1 `66.2%`, **CAI `55.5`** | Paid Pro, Ultra, Gemini Enterprise (AGY) |
+| **#5 Hosted Cross-Vendor Reviewer & Subagent Lead** | **`claude-opus-5-5`** / **`claude-sonnet-5-5`** (thinking) | **Opus II `59.1`** / **CAI `58.2`** (Max) / GDPval `1866`; **Sonnet II `54.7`** / **CAI `56.3`** | AGY hosted partner roster (`claude-opus-5-5-high`), Claude Code `teammateDefaultModel: opus` & `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: claude-opus-5-5` |
+| **Fast Frontier Executor / Free & SDK Default** | **`gemini-4-hydrogen`** (`gemini-4-hydrogen-xhigh`) | **II `54.1`** (`XHigh`), **CAI `52.3`** (4 thinking levels) | **All AGY plans** (Free, Plus, Pro, Ultra, Enterprise) & Python SDK `0.1.24` default |
+| **Dual-Model Planner/Executor Router** | AGY **`Orchestrator`** (`gemini-pro-orchestrator*`) | Native dual-model router (`Neon`/`Carbon`/`Claude Opus 5.5` Planner + `Hydrogen` Executor; Enterprise locked to Carbon High + Hydrogen High) | **Paid AGY plans only** (Pro, Ultra, Enterprise — unavailable on Free/Plus; bypass CLI `Orchestrator` on pure quality-priority turns where `Neon XHigh` / `Carbon High` dominates) |
+| **Apple Silicon Local GPU Plane (Embeddings & Reranking ONLY)** | **XERJ Candle `thenlper/gte-small`** (`384`-dim) + **Live Ollama `v0.40.19` installed:** `nemotron-3.5-embed:8b-q8_0` (`8.5 GB`); **Optional MLX/Ollama retrieval targets:** `google/embeddinggemma-2`, `Qwen3-Reranker-4B` *(SDK air-gapped fallback: `LiteRTAgentConfig` `litert-lm==0.20.0` / `LocalOpenAIAgentConfig`)* | `gte-small` (+7.5 nDCG@10 over MiniLM, 384d `/_memory` exact match); `nemotron-3.5-embed` `#1 RTEB-16 = 78.46`; optional `embeddinggemma-2` MTEB Code `78.68` & `Qwen3-Reranker-4B` Apache-2.0 RTEB `77.68` | Local `org.xerj.node` (`:9200`), Ollama `v0.40.19` (`:11434`), optional Apple Silicon MLX; **zero sub-frontier coding spillover** (local `qwen3.8:27b` `18 GB` II `20.1` / TB4.1 `5.6%`, `Haiku 5.5` II `36.5`, `DeepSeek V4.1 Flash` II `32.4` excluded from coding paths) |
 | **Explicitly Banned Active Slots (`2026-11-30` Sunset)** | **None allowed:** `gemini-4-argon`, `gemini-3.8-flash`, `gpt-oss-120b`, `claude-sonnet-4-6`, `claude-opus-4-6` | Hard CI & manifest verification fail (`exit 1`) | All surfaces, scripts, manifests, and CI workflows |
 
 ### Consequences
@@ -65,15 +68,21 @@ Canonical active `L1` model slots (strictly post-Nov-30 compliant):
 Run the following executable fitness checks from the repository root (every command must exit `0`):
 
 ```bash
-# 1. Confirm live AGY CLI exposes post-Nov-30 Gemini 4 & Claude 5.5 targets
-agy models | grep -E "gemini-4-(neon|carbon|hydrogen)|claude-(opus|sonnet)-5-5"
+# 1. Confirm live AGY CLI exposes required post-Nov-30 slugs (Free plans stop after gemini-4-hydrogen)
+MODELS="$(agy models 2>/dev/null)"
+printf '%s\n' "$MODELS" | grep -Fq "gemini-4-hydrogen"
+# Paid plans (Google AI Pro / Ultra / Enterprise; skip this loop on Free plans):
+for slug in gemini-4-neon gemini-4-carbon gemini-pro-orchestrator claude-opus-5-5 claude-sonnet-5-5; do
+  printf '%s\n' "$MODELS" | grep -Fq "$slug"
+done
 
-# 2. Enforce zero retiring Nov-30 model slugs across repo customizations & workflows
-! rg -i '(gemini[-_ ]?4[-_ ]?argon|gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|claude[-_ ]?(sonnet|opus)?[-_ ]?4[._-]6)' \
-  .agents/ .github/ 2>/dev/null
+# 2. Enforce zero retiring Nov-30 model slugs across repo customizations & workflows (explicit exit 1 = no matches)
+rg -i '(gemini[-_ ]?4[-_ ]?argon|gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|claude[-_ ]?(sonnet|opus)?[-_ ]?4[._-]6)' \
+  .agents/ .github/
+test $? -eq 1
 
-# 3. Verify host non-secret ecosystem hygiene (including zero Nov-30 model refs in user skills/rules)
-python3 scripts/audit_ecosystem_hygiene.py --json >/dev/null
+# 3. Verify host non-secret ecosystem hygiene strictly (fails on HIGH retiring-model hits)
+python3 scripts/audit_ecosystem_hygiene.py --json --strict >/dev/null
 
 # 4. Run sealed 18-gate Compounding Manifest verifier (enforces RETIRING_NOV30_RE across all active slots)
 python3 scripts/verify_manifest.py --verify
@@ -84,7 +93,7 @@ python3 scripts/verify_manifest.py --verify
 ### Option 1: Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + SDK Local Runtimes
 
 - **Pro:** Zero custom routing code (passes the 5-Question Zero-Self-Invention Gate cleanly: upstream feature exists natively, 0 wrapper LOC, exact version/model pins, clean install, removes legacy pins).
-- **Pro:** Native thinking-effort budgeting (`low`/`medium`/`high`/`xhigh`), mid-turn model switching (`App v2.35.2`), and SDK `RetryConfig` / `Retry-After` handling out of the box.
+- **Pro:** Native thinking-effort budgeting (`low`/`medium`/`high`/`xhigh`/`max`), mid-turn model switching (`App v2.35.2`–`v2.36.0`), and SDK `RetryConfig` / `Retry-After` handling out of the box.
 - **Pro:** Seamless headless billing via `modelProvider: "gemini"` + `GEMINI_API_KEY` or `vertex=True` / GCP Pay As You Go without consumer OAuth ToS risk.
 - **Con:** Bounded to AGY's hosted model roster on interactive surfaces unless routing through Enterprise custom LLM gateways or SDK local backends.
 
@@ -107,12 +116,12 @@ python3 scripts/verify_manifest.py --verify
 
 Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) (`L1`) and [`../../pyproject.toml`](../../pyproject.toml):
 
-- **Hosted Frontier Models & `Orchestrator`:** Zero separate installation; authenticated through Antigravity App (`2.35.2`) or `agy` CLI (`1.5.18`). Select via `/model`, `--model gemini-4-neon-high`, or `--effort low|medium|high|xhigh`. For headless CI using API billing, set `"modelProvider": "gemini"` in `~/.gemini/antigravity-cli/settings.json` with host env `GEMINI_API_KEY` (never commit keys).
+- **Hosted Frontier Models & `Orchestrator`:** Zero separate installation; authenticated through Antigravity App (`2.36.0`) or `agy` CLI (`1.5.19`). Select via `/model`, `--model gemini-4-neon-xhigh` (or `gemini-4-carbon-high` / `claude-opus-5-5-high`), or `--effort low|medium|high|xhigh|max`. For headless CI using API billing without mutating global host config, pass session-only `agy --settings '{"modelProvider":"gemini"}'` with host env `GEMINI_API_KEY` (never commit keys or hand-edit global settings for ephemeral CI). Peer Claude Code (`2.1.332`) and Codex CLI (`0.172.0`) harnesses maximize Tier-1 utilization across `5` Claude (`claude-fable-5-2` + `opus`) and `3/5` paid frontier-capable Codex (`gpt-6.2-astra xhigh` + `gpt-6.2-sol xhigh`; `5` total, excluding `2/5` Free-tier accounts from `gpt-6.2-*` turns) accounts via Orca (`L4`).
 - **On-Device Local Models (Python SDK + LiteRT):**
   ```bash
   uv add google-antigravity==0.1.24
   uv add --group local-ml litert-lm==0.20.0
-  uv run python -c "import litert_lm; from google.antigravity import LiteRTAgentConfig; print('ok')"
+  uv run --group local-ml python -c "import litert_lm; from google.antigravity import LiteRTAgentConfig; print('ok')"
   ```
 - **External Local OpenAI-Compatible Endpoints (Ollama / LM Studio / vLLM):**
   ```bash

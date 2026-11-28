@@ -320,6 +320,64 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertGreater(sc["total_startup_context_est_tokens"], 0)
             self.assertNotIn("must-never-read", proc.stdout)
 
+    def test_13b_ecosystem_hygiene_passes_without_custom_global_pretool_hook(self) -> None:
+        for mode in ("no_hooks_file", "orca_telemetry_only"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as td:
+                fake_home = Path(td)
+                agents_root = fake_home / ".agents"
+                gemini_cfg = fake_home / ".gemini" / "config"
+                (agents_root / "skills" / "demo-skill").mkdir(parents=True)
+                (gemini_cfg / "skills").mkdir(parents=True)
+                charter = agents_root / "AGENTS.md"
+                charter.write_text("# Charter\n\n1. Native sandbox first.\n", encoding="utf-8")
+                (fake_home / ".gemini" / "GEMINI.md").symlink_to(charter)
+                (agents_root / "skills" / "demo-skill" / "SKILL.md").write_text(
+                    "---\nname: demo-skill\ndescription: Use when testing native sandbox mode.\n---\n\n# Demo\n",
+                    encoding="utf-8",
+                )
+                (gemini_cfg / "skills" / "demo-skill").symlink_to(
+                    agents_root / "skills" / "demo-skill"
+                )
+                if mode == "orca_telemetry_only":
+                    (gemini_cfg / "hooks.json").write_text(
+                        json.dumps(
+                            {
+                                "orca-status": {
+                                    "enabled": True,
+                                    "PreToolUse": [
+                                        {
+                                            "matcher": "*",
+                                            "hooks": [
+                                                {"type": "command", "command": "true"},
+                                            ],
+                                        }
+                                    ],
+                                }
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"),
+                        "--json",
+                        "--strict",
+                        "--home",
+                        str(fake_home),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+                payload = json.loads(proc.stdout)
+                self.assertEqual(payload["summary"]["status"], "PASS")
+                self.assertEqual(payload["summary"]["total_findings"], 0)
+                self.assertFalse(payload["hooks"]["has_security_pretool_gate"])
+                self.assertTrue(payload["hooks"]["native_sandbox_assumed"])
+
     def test_14_unmapped_runtime_py_fails_gate_16(self) -> None:
         td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
         try:
@@ -462,6 +520,371 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rc2, out2 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
             self.assertEqual(rc2, 1, msg=out2)
             self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out2)
+        finally:
+            td.cleanup()
+
+    def test_19_multi_hour_cadence_semantic_mutations_fail_gate_07(self) -> None:
+        mutations: list[tuple[str, Any]] = [
+            (
+                "same_vendor_reviewer",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "reviewer_provider", "codex"
+                ),
+            ),
+            (
+                "invalid_cron_bounds",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "trigger_cron", "99 * * * *"
+                ),
+            ),
+            (
+                "forbidden_profile_flag",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "extra_agent_args", "-p sol --model gpt-6.2-sol"
+                ),
+            ),
+            (
+                "opencode_extra_agent_args",
+                lambda d: (
+                    d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                        "provider", "opencode"
+                    ),
+                    d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                        "extra_agent_args", "--model claude-fable-5-2"
+                    ),
+                ),
+            ),
+            (
+                "duplicate_cycle_id",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][1].__setitem__(
+                    "id",
+                    d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]["id"],
+                ),
+            ),
+            (
+                "host_scope_deployment_mismatch",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][4].__setitem__(
+                    "deployment_state", "active_mac"
+                ),
+            ),
+            (
+                "bare_eval_gate_command",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][4].__setitem__(
+                    "gate_command", "skillevaluator tier3 && inspect eval"
+                ),
+            ),
+            (
+                "targetless_tier3_evaluate_gate_command",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][4].__setitem__(
+                    "gate_command", "skillevaluator tier3 evaluate --env-mode docker"
+                ),
+            ),
+            (
+                "tier3_wrong_output_dir_flag",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][4].__setitem__(
+                    "gate_command",
+                    "skillevaluator tier3 .agents/skills/sota-convergence-audit --output-dir /tmp/x",
+                ),
+            ),
+            (
+                "whitespace_only_gate_command",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "gate_command", "   "
+                ),
+            ),
+            (
+                "cycles_null_no_typeerror",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"].__setitem__(
+                    "cycles", None
+                ),
+            ),
+            (
+                "empty_model_value",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "extra_agent_args", "--model="
+                ),
+            ),
+            (
+                "duplicate_model_flag",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "extra_agent_args", "--model gpt-6.2-sol -m gpt-6.2-astra"
+                ),
+            ),
+            (
+                "disallowed_codex_config_key",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "extra_agent_args", "--model gpt-6.2-sol -c approval_policy=never"
+                ),
+            ),
+            (
+                "oversized_cron_step",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "trigger_cron", "*/60 * * * *"
+                ),
+            ),
+            (
+                "impossible_calendar_date_feb31",
+                lambda d: d["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0].__setitem__(
+                    "trigger_cron", "0 0 31 2 *"
+                ),
+            ),
+            (
+                "missing_cadence_on_v3_3",
+                lambda d: d["compounding_flywheel"].pop("multi_hour_cadence", None),
+            ),
+        ]
+        for label, mutate in mutations:
+            with self.subTest(mutation=label):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                    mutate(data)
+                    tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"{label}:\n{out}")
+                    self.assertIn("[07][FAIL] compounding_7_stages_and_ratchets", out)
+                finally:
+                    td.cleanup()
+
+    def test_20_schema_backward_compat_for_v3_2_without_cadence(self) -> None:
+        with self.subTest(case="v3_2_1_without_cadence"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                data["metadata"]["manifest_version"] = "3.2.1"
+                data["metadata"]["schema_version"] = "2.1.0"
+                data["compounding_flywheel"].pop("multi_hour_cadence", None)
+                tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 0, msg=out)
+                self.assertIn("[02][PASS] schema_validation: 0 errors", out)
+                self.assertIn("[07][PASS] compounding_7_stages_and_ratchets", out)
+            finally:
+                td.cleanup()
+
+        with self.subTest(case="orca_valid_cron_and_codex_config_alias"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                cycle0 = data["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
+                cycle0["trigger_cron"] = "5/15 8-18/2 * * MON-FRI"
+                cycle0["extra_agent_args"] = (
+                    "--model=gpt-6.2-sol --config model_reasoning_effort=xhigh"
+                )
+                tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 0, msg=out)
+                self.assertIn("[07][PASS] compounding_7_stages_and_ratchets", out)
+            finally:
+                td.cleanup()
+
+    def test_21_rogue_adr_0013_on_disk_fails_gate_11(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            rogue = troot / "docs" / "adrs" / "ADR-0013-rogue-unbounded.md"
+            rogue.write_text("# ADR-0013: Rogue\n", encoding="utf-8")
+            rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc, 1, msg=out)
+            self.assertIn("[11][FAIL] adr_12_bounded_bijection_and_madr4", out)
+        finally:
+            td.cleanup()
+
+    def test_22_adversarial_cron_gate_command_vendor_model_and_active_noesis(self) -> None:
+        # 1. Non-ASCII & 4301-digit cron expressions must return False cleanly (no ValueError)
+        for bad_cron in (
+            "² * * * *",
+            "*/² * * * *",
+            "٣ * * * *",
+            "１５ * * * *",
+            ("9" * 4301) + " * * * *",
+        ):
+            with self.subTest(bad_cron=bad_cron[:20]):
+                self.assertFalse(vm._is_valid_5field_cron(bad_cron))
+
+        # 2. gate_command shell wrapper & operator bypasses must fail Gate [07]
+        for bad_gate in (
+            "env skillevaluator tier3 .agents/skills/sota-convergence-audit --results-dir /tmp/x",
+            "bash scripts/check.sh || true",
+            "true | skillevaluator tier3 .agents/skills/sota-convergence-audit --results-dir /tmp/x",
+            "FOO=1 bash scripts/check.sh",
+            "timeout 60 bash scripts/check.sh",
+            "bash scripts/check.sh; true",
+            "bash scripts/check.sh && $(id)",
+            "bash scripts/check.sh |& sh",
+            "bash scripts/check.sh &> /tmp/pwn",
+            "bash scripts/check.sh &>> /tmp/pwn",
+            "bash scripts/check.sh 2>&1",
+            "bash scripts/check.sh <<< 'hi'",
+            "bash scripts/check.sh >| /tmp/pwn",
+        ):
+            with self.subTest(bad_gate=bad_gate):
+                errs = vm._validate_gate_command(bad_gate, "cycle_test")
+                self.assertTrue(errs, msg=f"Expected rejection for {bad_gate!r}")
+
+        # 3. extra_agent_args vendor-model cross-check, --add-dir, invalid effort, flag-prefixed value
+        arg_cases = [
+            (
+                "cross_vendor_agy_claude_vs_claude",
+                "antigravity",
+                "--model claude-fable-5-2 --effort high",
+                "claude-fable-5-2",
+                "high",
+                "claude",
+            ),
+            (
+                "claude_root_add_dir",
+                "claude",
+                "--model claude-fable-5-2 --effort high --add-dir /",
+                "claude-fable-5-2",
+                "high",
+                "codex",
+            ),
+            (
+                "invalid_effort_banana",
+                "claude",
+                "--model claude-fable-5-2 --effort banana",
+                "claude-fable-5-2",
+                "high",
+                "codex",
+            ),
+            (
+                "flag_prefixed_equals_value",
+                "claude",
+                "--model=--dangerously-skip-permissions --effort high",
+                "claude-fable-5-2",
+                "high",
+                "codex",
+            ),
+            (
+                "empty_extra_args_codex",
+                "codex",
+                "",
+                "gpt-6.2-sol",
+                "xhigh",
+                "claude",
+            ),
+        ]
+        for label, prov, extra, mod_id, eff, rev in arg_cases:
+            with self.subTest(arg_case=label):
+                errs = vm._validate_extra_agent_args(
+                    prov,
+                    extra,
+                    "cycle_test",
+                    expected_model=mod_id,
+                    expected_effort=eff,
+                    reviewer_provider=rev,
+                )
+                self.assertTrue(errs, msg=f"Expected rejection for {label}")
+
+        # 4. active_noesis accepted for noesis_remote host_scope
+        live_data = json.loads(vm.DEFAULT_MANIFEST.read_text(encoding="utf-8"))
+        for cycle in live_data["compounding_flywheel"]["multi_hour_cadence"]["cycles"]:
+            if cycle["host_scope"] == "noesis_remote":
+                cycle["deployment_state"] = "active_noesis"
+        self.assertEqual(vm._validate_multi_hour_cadence(live_data), [])
+
+    def test_23_upstream_version_spdx_install_cmd_orca_yaml_and_atomic_seal(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            # A. UPSTREAM.md version drift fails Gate [16]
+            upstream_md = troot / "UPSTREAM.md"
+            orig_up = upstream_md.read_text(encoding="utf-8")
+            upstream_md.write_text(orig_up.replace("`0.17.6`", "`0.17.5`", 1), encoding="utf-8")
+            rc1, out1 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc1, 1, msg=out1)
+            self.assertIn("[16][FAIL] upstream_registry_and_map_parity", out1)
+            upstream_md.write_text(orig_up, encoding="utf-8")
+
+            # B. Unquoted parenthesized prose in install_command fails Gate [16]
+            self.assertIsNotNone(
+                vm._check_install_command_shell_hygiene(
+                    "npx -y @maximhq/bifrost@1.6.3 (strictly API-key only)"
+                )
+            )
+            self.assertIsNone(
+                vm._check_install_command_shell_hygiene(
+                    "npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0"
+                )
+            )
+            self.assertTrue(vm._is_secret_path(Path("codex-auth.json")))
+            self.assertTrue(vm._is_secret_path(Path("oauth_auth.json")))
+            self.assertFalse(vm._is_secret_path(Path("plugin.json")))
+
+            # C. Unknown top-level key and unknown scripts subkey in orca.yaml fail Gate [17]
+            orca_yaml = troot / "orca.yaml"
+            orig_orca = orca_yaml.read_text(encoding="utf-8")
+            orca_yaml.write_text(orig_orca + "\nunknownTopKey: true\n", encoding="utf-8")
+            rc2, out2 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc2, 1, msg=out2)
+            self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out2)
+
+            orca_yaml.write_text(orig_orca + "\n  deploy: echo nope\n", encoding="utf-8")
+            rc3, out3 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc3, 1, msg=out3)
+            self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out3)
+            orca_yaml.write_text(orig_orca, encoding="utf-8")
+
+            # D. --seal verifies in memory BEFORE writing to disk (broken manifest stays untouched)
+            data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+            data["undocumented_root_key"] = True
+            data["integrity"]["sha256"] = "0" * 64
+            tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+            before_bytes = tmp_manifest.read_bytes()
+            rc_seal, out_seal = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_seal, 1, msg=out_seal)
+            self.assertEqual(tmp_manifest.read_bytes(), before_bytes)
+        finally:
+            td.cleanup()
+
+    def test_24_hygiene_auditor_blocks_forbidden_symlinks_and_upstream_skill_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            ssh_dir = fake_home / ".ssh"
+            ssh_dir.mkdir(parents=True)
+            secret_key = ssh_dir / "id_ed25519"
+            secret_key.write_text("PRIVATE_SSH_KEY_SENTINEL_NEVER_READ\n", encoding="utf-8")
+
+            evil_skill = fake_home / ".agents" / "skills" / "evil-link"
+            evil_skill.mkdir(parents=True)
+            (evil_skill / "SKILL.md").symlink_to(secret_key)
+
+            upstream_skill = fake_home / ".agents" / "skills" / "upstream"
+            upstream_skill.mkdir(parents=True)
+            (upstream_skill / "SKILL.md").write_text(
+                "---\nname: upstream\ndescription: skipped safely\n---\n", encoding="utf-8"
+            )
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"),
+                    "--json",
+                    "--strict",
+                    "--home",
+                    str(fake_home),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+            self.assertNotIn("PRIVATE_SSH_KEY_SENTINEL_NEVER_READ", proc.stdout)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["skills"]["unique_user_skills"], 0)
+
+    def test_25_programmatic_sloc_cap_ratchet_in_gate_15(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            hook = troot / ".agents" / "scripts" / "pre_tool_fail_closed.py"
+            hook.write_text(
+                hook.read_text(encoding="utf-8")
+                + "\n"
+                + "\n".join(f"x_{i} = {i}" for i in range(250)),
+                encoding="utf-8",
+            )
+            rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc, 1, msg=out)
+            self.assertIn("[15][FAIL] repo_hygiene_and_anti_bloat_ratchet", out)
         finally:
             td.cleanup()
 

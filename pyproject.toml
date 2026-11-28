@@ -1,6 +1,6 @@
 [project]
 name = "agy-sota-convergence"
-version = "3.2.0"
+version = "3.3.1"
 description = "Google Antigravity (AGY) SOTA Convergence Architecture, MADR 4.0.0 ADRs, Drop-In Harness Pack & Cryptographically Sealed Compounding Manifest"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -14,7 +14,7 @@ dependencies = [
 
 [dependency-groups]
 cloud = [
-  "pydantic-ai==2.75.0",
+  "pydantic-ai==2.77.0",
   "dbos==3.7.0",
   "a2a-sdk==1.3.1",
 ]
@@ -33,7 +33,7 @@ dev = [
   "ruff==0.17.6",
   "ty==0.0.112",
   "zizmor==1.33.1",
-  "zensical==0.1.3",
+  "zensical==0.1.4",
 ]
 
 [tool.ruff]

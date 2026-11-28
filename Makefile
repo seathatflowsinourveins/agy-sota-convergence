@@ -37,7 +37,13 @@ sbom:
 skill-eval:
 	@tmp_dir=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp_dir"' EXIT; \
-	skillevaluator tier1 .agents/skills/sota-convergence-audit --no-llm --output-dir "$$tmp_dir"
+	for skill_dir in \
+	  .agents/skills/sota-convergence-audit \
+	  plugins/agy-sota-practice/skills/sota-practice-audit \
+	  plugins/agy-sota-practice/skills/adr-madr4-review \
+	  plugins/agy-sota-practice/skills/cross-session-handoff; do \
+	  skillevaluator tier1 "$$skill_dir" --no-llm --output-dir "$$tmp_dir/$$(basename "$$skill_dir")"; \
+	done
 
 clean:
 	rm -rf site .cache .ruff_cache .pytest_cache reports sbom*.json

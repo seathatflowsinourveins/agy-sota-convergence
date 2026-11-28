@@ -2,8 +2,8 @@
 id: ADR-0002
 layer: L0
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -46,13 +46,13 @@ Execute the following automated fitness checks from the repository root:
 
 ```bash
 # 1. Verify AGY CLI supports OS-native sandbox execution mode
-agy --help | grep -q -- "--sandbox"
+agy --help 2>&1 | grep -Fq -- '--sandbox'
 
 # 2. Verify repository baseline permissions enable terminal sandbox with zero tilde deny rules
 python3 -m unittest tests/test_hooks_and_handoff.py -v
 
-# 3. Verify zero custom Dockerfile/chroot/privileged wrappers exist in .agents/
-! grep -rnE "(chroot|docker run.*--privileged|--dangerously-skip-permissions)" .agents/
+# 3. Verify zero custom Dockerfile/chroot/privileged wrappers exist in .agents/ (explicit exit 1 = no matches)
+grep -rnE "(chroot|docker run.*--privileged|--dangerously-skip-permissions)" .agents/; test $? -eq 1
 
 # 4. Verify manifest seal & L0 disjointness gate pass cleanly
 python3 scripts/verify_manifest.py --verify
@@ -74,15 +74,15 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-26`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.35.2` / CLI `1.5.18` | Bundled (zero extra install; enable via `agy --sandbox` or `agentMode: "auto"`) | `agy --version && agy --help \| grep -- --sandbox` |
-| **Cloud Firecracker microVM** | E2B Python SDK (`e2b`) | PyPI | `2.66.0` (`2026-11-26`) | `uv add "e2b==2.66.0"` *(or `e2b-code-interpreter==2.11.12`)* | `uv run python -c "import e2b; print(e2b.__version__)"` |
-| **Cloud Stateful Workspaces** | Daytona Python SDK (`daytona`) | PyPI *(replaces deprecated `daytona-sdk`)* | `2.3.0` (`2026-11-26`) | `uv add "daytona==2.3.0"` | `uv run python -c "import daytona; print(daytona.__file__)"` |
+| **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.36.0` / CLI `1.5.19` | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy --version && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
+| **Cloud Firecracker microVM** | E2B Python SDK (`e2b`) | PyPI | `2.66.0` (`2026-11-26`) | `uv add "e2b==2.66.0"` *(or `e2b-code-interpreter==2.11.12`)* | `uv run python -c "import importlib.metadata as m; assert m.version('e2b') == '2.66.0'; print('ok')"` |
+| **Cloud Stateful Workspaces** | Daytona SDKs (`daytona` / `@daytona/sdk`) | PyPI / npm *(replaces deprecated `daytona-sdk` & `@daytonaio/sdk`)* | `2.3.0` (`2026-11-26`) | `uv add "daytona==2.3.0"` *(TS: `npm install --save-exact @daytona/sdk@2.3.0`)* | `uv run python -c "import importlib.metadata as m; assert m.version('daytona') == '2.3.0'; print('ok')"` |
 | **Cloud gVisor Burst / GPU** | Modal Python SDK (`modal`) | PyPI | `1.6.4` (`2026-11-12`) | `uv add "modal==1.6.4"` | `uv run modal --version` |
-| **Cloud Edge Containers** | Cloudflare Sandbox SDK (`@cloudflare/sandbox`) + Wrangler | npm | `@cloudflare/sandbox@1.0.3` / `wrangler@4.168.0` | `npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.168.0` | `npx wrangler --version` |
+| **Cloud Edge Containers** | Cloudflare Sandbox SDK (`@cloudflare/sandbox`) + Wrangler | npm | `@cloudflare/sandbox@1.0.3` / `wrangler@4.169.0` | `npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.169.0` | `npx wrangler --version` |
 
-**Thin-Adapter Boundary:** Repository code supplies only declarative sandbox configuration (`.agents/templates/permissions.baseline.json` compiled by `L8` into AGY's OS sandbox, or `<= 50`-LOC cloud sandbox session wrappers invoking `e2b.Sandbox`, `daytona.Daytona`, `modal.Sandbox.create`, or `@cloudflare/sandbox`). Never vendor container runtimes, mutate host Docker daemons, or re-implement syscall filtering.
+**Thin-Adapter Boundary:** Repository code supplies only declarative sandbox configuration—an **operator template** (`.agents/templates/permissions.baseline.json`, whose `/Users/<your-user>/...` placeholders MUST be substituted with resolved absolute host paths before deploying into AGY's OS sandbox and validating live mount/egress isolation on disposable paths) or `<= 50`-LOC cloud sandbox session wrappers invoking `e2b.Sandbox`, `daytona.Daytona`, `modal.Sandbox.create`, or `@cloudflare/sandbox`. Never vendor container runtimes, mutate host Docker daemons, or re-implement syscall filtering.
 
 ## More Information
 

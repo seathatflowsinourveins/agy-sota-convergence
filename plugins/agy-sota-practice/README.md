@@ -9,7 +9,7 @@ A **zero-wrapper, zero-daemon, zero-idle-token** native Google Antigravity (`AGY
   - `/sota-practice-audit` — Cross-repo SOTA harness, context-budget, hook, and supply-chain compliance audit.
   - `/adr-madr4-review` — Bounded `1..12` MADR 4.0.0 ADR authoring and 5-Question Zero-Self-Invention Gate.
   - `/cross-session-handoff` — Typed SHA-256 `handoff_packet.json` creation and 9-route continuity selection.
-- **2 Least-Privilege Read-Only Subagents (`agents/`):** `sota-auditor` (`commandExecutionPolicy: sandbox`, no write tools) and `adr-steward` (`commandExecutionPolicy: off`, `inheritMcp: false`).
+- **2 Least-Privilege Verification Subagents (`agents/`):** `sota-auditor` (sandboxed verifier: `commandExecutionPolicy: sandbox`, `inheritMcp: false`, no file-edit tools) and `adr-steward` (strictly read-only: `commandExecutionPolicy: off`, `inheritMcp: false`).
 - **Opt-In Fail-Closed & Continuity Hooks (`hooks.json` + `scripts/`):** Ships with `"enabled": false` on both hook groups so installing the plugin never collides with an existing host security policy.
 - **Reusable `/run-workflow` Pipeline & Templates (`workflows/`, `templates/`):** Byte-for-byte synced via `make sync-plugin` and verified cryptographically in CI.
 

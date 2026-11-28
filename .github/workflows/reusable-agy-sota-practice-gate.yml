@@ -209,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$CHECK_DOCS" = "true" ] && [ -f zensical.toml ]; then
-            uvx zensical==0.1.3 build --clean --strict
+            uvx zensical==0.1.4 build --clean --strict
           else
             echo "Skipping Zensical docs build (check-docs=$CHECK_DOCS)."
           fi

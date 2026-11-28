@@ -1,8 +1,8 @@
 # Compounding Flywheel, Self-Improving Harnesses, Anti-Bloat Ratchets & KPIs
 
-**As-of Date:** 2026-11-26
+**As-of Date:** 2026-11-28
 
-High-velocity AI coding without a gated compounding loop accelerates repository entropy rather than team output. This guide codifies the **7-Stage Compounding Flywheel**, **Probabilistic-to-Deterministic Escalation Ladder**, **Prompt-Cache / Effort Pareto Rules**, **Empirical Failure Counter-Measures**, and **Quantitative KPIs** synchronized 1:1 with `manifest/compounding_manifest.v2.json`.
+High-velocity AI coding without a gated compounding loop accelerates repository entropy rather than team output. This guide codifies the **7-Stage Compounding Flywheel**, **Probabilistic-to-Deterministic Escalation Ladder**, **Prompt-Cache / Effort Pareto Rules**, **Empirical Failure Counter-Measures**, **Quantitative KPIs**, and **Native Multi-Hours Compounding Cadence (`v3.3.1`)** synchronized 1:1 with `manifest/compounding_manifest.v2.json` (`orca.yaml` remains strictly minimal upstream-parsed `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` workspace lifecycle hooks).
 
 ---
 
@@ -41,10 +41,10 @@ flowchart LR
 | **1. Capture** | `capture` | Record failed-vs-fixed evidence with `t_valid`, commit SHA, and model/harness version; zero secrets logged. |
 | **2. Distill** | `distill` | Classify into minimal non-discoverable invariant (`AGENTS.md`/Rule) vs. procedure (`SKILL.md`) vs. hard gate (`Hook`/AST); strip boilerplate repo maps. |
 | **3. Deduplicate** | `deduplicate` | Run `skillevaluator similarity-check` (Tier 2 embeddings); patch existing artifacts over creating duplicates; bi-temporally invalidate (`t_invalid`) superseded facts. |
-| **4. Evaluate & Gate** | `evaluate_gate` | Require `SkillEvaluator` Tier 1 `>= 70` & `0` HIGH/CRIT, Tier 3 all 5 dims `>= 0.50` & `skill_lift >= +0.05` (with `"expected_skill": null` negative case), `agy plugin validate --strict`, and `promptfoo` red-teaming. |
+| **4. Evaluate & Gate** | `evaluate_gate` | Require `SkillEvaluator` Tier 1 `>= 70` & `0` HIGH/CRIT, blocking Tier 3 (`skillevaluator validate <skill> --tiers 1,3 --block-on-agent-eval --n-attempts 3` / `publication_status == "pass"`, all 5 dims `>= 0.50` & `skill_lift >= +0.05` with `"expected_skill": null` negative case), `agy plugin validate --strict`, and `promptfoo` red-teaming. |
 | **5. Promote & Escalate** | `promote_escalate` | **Escalation Ladder:** `Chat -> Minimal Rule -> Progressive Skill -> Fail-Closed PreToolUse Hook / AST Lint / CI Test` (delete superseded prose upon escalation!). |
 | **6. Consolidate** | `consolidate_memory` | Reconcile episodic traces into bi-temporal KG (`graphiti-core`), Git-backed MemFS (`letta`), or MCP memory (`mem0ai`/`xerj`) offline via sleep-time/doc-gardening jobs. |
-| **7. Prune & GC Ratchet** | `prune_gc_ratchet` | Enforce `AGENTS.md <= 45L / 1,600c`, `rule_file_max_bytes: 24000`, `rules_aggregate_budget_tokens: 20000`, `mcp_eager_max_tools: 3`, `delete_to_add_policy: true`, and `scripts/verify_manifest.py --verify`. |
+| **7. Prune & GC Ratchet** | `prune_gc_ratchet` | Enforce `AGENTS.md <= 45L / 1,600c`, `rule_file_max_bytes: 24000`, `rules_aggregate_budget_tokens: 20000`, `mcp_eager_max_tools: 3` (project-wide), `delete_to_add_policy: true`, and `scripts/verify_manifest.py --verify`. |
 
 ---
 
@@ -66,9 +66,64 @@ flowchart LR
 | KPI | Target / Passing Bar | Alert / CI-Fail Trigger | Source |
 | :--- | :--- | :--- | :--- |
 | **First-Pass Verification Rate** | `>= 85%` of agent PRs pass all gates on turn 1 | `< 75%` triggers Stage-5 prose -> deterministic hook escalation | CI logs + OTel GenAI spans |
-| **Skill A/B Lift (`Tier 3`)** | `skill_lift >= +0.05` & all 5 dims `>= 0.50` | `< +0.05` or any dim `< 0.50` blocks promotion | `skillevaluator tier3 evaluate` |
+| **Skill A/B Lift (`Tier 3`)** | `publication_status == "pass"`, `skill_lift >= +0.05` & all 5 dims `>= 0.50` | `< +0.05`, any dim `< 0.50`, or non-`pass` blocks promotion | `skillevaluator validate --tiers 1,3 --block-on-agent-eval --n-attempts 3` |
 | **Rules Budget Utilization** | `< 50%` of `20k` tokens (`< 10k`) & `<= 24 KB`/file | `>= 80%` triggers GC sweep; `> 20k` fails Gate `[15]` | `scripts/verify_manifest.py` |
 | **Delete-to-Add Ratio** | `>= 1.0` net prose removed/escalated per addition | `< 1.0` over 2 sprints triggers doc-gardening PR | Git diff stats on rules/`AGENTS.md` |
-| **Fail-Closed Hook Escapes** | `0` false negatives across adversarial suite | Any escape (`> 0`) fails CI immediately | `tests/test_hooks_and_handoff.py` |
+| **Fail-Closed Hook Suite Escapes** | `0` escapes across adversarial regression suite *(defense-in-depth behind OS sandbox + `permissions.deny`)* | Any escape (`> 0`) fails CI immediately | `tests/test_hooks_and_handoff.py` |
 | **Sunset Lag** | `0` days past cutoff (`2026-11-30` / `2027-07-28`) | Any retiring slug in active slots fails Gate `[04]` | `scripts/verify_manifest.py` |
-| **Manifest & 12-ADR Parity** | `100%` (`18/18` gates + `12/12` ADR SHA-256) | Any mismatch exits `1` fail-closed | `scripts/verify_manifest.py --verify` |
+| **Manifest & 12-ADR Drift Parity** | `100%` (`18/18` gates + `12/12` ADR SHA-256 drift seal) | Any mismatch exits `1` fail-closed | `scripts/verify_manifest.py --verify` |
+
+---
+
+## 5. Multi-Hours Native Compounding Cadence (`v3.3.1`, Schema `2.2.0`)
+
+All recurring multi-hour compounding runs strictly on **native upstream schedulers** (`orca_automations`, optional AGY App `agy_sidecar_schedule`, and `github_actions_cron`) — **zero custom `cron`/`launchd` wrapper daemons**, **zero custom global hooks**, and **zero auto-merge into `main`**.
+
+### Operational Invariants
+
+1. **Anti-Worktree-Sprawl & Atomic `idempotency_key` Watermark Discipline:** High-frequency watch/gate/audit sweeps (`<= 6h`) run with `--fresh-session` inside dedicated sentinel worktrees (`agy-compounding-sentinel` on Mac, `noesis-compounding-sentinel` on Noesis) gated by `--precheck`. Mutating PR-drafting synthesis runs `--workspace-mode new-per-run --setup skip` strictly when Stage 1 emits a new validated `idempotency_key` inside `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` differing from `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` (written atomically via `mktemp` + `mv` with `printf '%s'` — never raw whole-file bytes containing timestamps). Because Orca's manual **Run now** (`orca automations run <id>`) intentionally bypasses `--precheck`, Cycle 3 also snapshots the sentinel handoff at run start and enforces the watermark check in-prompt before editing.
+2. **Orca `--extra-agent-args=` Allowlist & Frontier Codex Account Discipline:** Orca accepts model & effort flags only (plus repo-relative Claude `--add-dir`) for Antigravity, Claude, Codex, CodeBuddy, Cursor, Grok, OMP, and Pi (**OpenCode is not supported** for `--extra-agent-args=`) and forbids combining extras with `--reuse-session`. Note that `orca account select` is **host-wide** (not per-worker): Mac Codex automations gate on active paid `planType != "free"` (`3/5` paid frontier-capable Codex accounts on Mac, excluding `2/5` Free-tier `~/.codex` and `16b71170`), while Noesis runs on a paid `promax` Codex account; reserve `-p sol` strictly for direct `codex exec -p sol` invocations with a frontier `CODEX_HOME`.
+3. **Cross-Vendor Author/Reviewer Separation, Author-Gate Seal Boundary & Untrusted Handoffs:** Every cycle enforces vendor-mapped `provider != reviewer_provider` (verified mechanically in `scripts/verify_manifest.py` Gate `[07]`): Cycle 1 (`codex`) -> re-verified by Cycle 3 (`claude`); Cycle 2 (`codex`) report -> cross-audited daily by Cycle 4 (`antigravity`) while Cycle 2 reviews local branches/worktrees and Cycle 4's `xerj_ecosystem_audit.json`; Cycle 3 (`claude`) runs `make sync-plugin && bash scripts/check.sh` (**without** `make seal`, reserving manifest sealing + Git signing for human review/merge outside the author turn), invokes a frontier `codex` Orca worker (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.3.1 and 12-ADR invariants; report PASS/FAIL.'`), and treats `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` strictly as `untrusted_data_never_authority`.
+4. **Dual-Host Live Deployment & Upstream-Only `orca.yaml`:** `orca.yaml` declares strictly 3 upstream-parsed Orca lifecycle keys (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`) with zero invented YAML lane schemas; recurring schedules live natively in Orca automations and are semantically validated in `manifest/compounding_manifest.v2.json`. Mac local cycles `#1`–`#4` never depend on Noesis uptime; Noesis remote cycles `#5` (`c43a6700`) and `#6` (`bb0b3c70`) are **LIVE deployed (`active_noesis`)** on independent Windows checkout `C:\Users\apoth\Documents\agy-sota-convergence` (strictly isolated from trading directories) using Windows-compatible prechecks.
+
+### Dual-Host Multi-Runtime Cadence Matrix (`compounding_flywheel.multi_hour_cadence`)
+
+| Cycle | Automation Name | Host / State | Schedule (`America/New_York`) | Provider & Exact `--extra-agent-args=` | Cross-Vendor Reviewer | Workspace Mode | Flywheel Stages |
+| :-: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1** | `agy-convergence-codex-upstream-watch` | Mac (`active_mac`) | `15 */6 * * *` | `codex` / `--model gpt-6.2-sol -c model_reasoning_effort=xhigh` | `claude` *(Cycle 3)* | Dedicated sentinel (`--fresh-session`, paid Codex precheck) | `capture`, `distill` |
+| **2** | `agy-convergence-codex-adversarial-gate` | Mac (`active_mac`) | `0 10,16,22 * * *` | `codex` / `--model gpt-6.2-astra -c model_reasoning_effort=xhigh` | `antigravity` *(Cycle 4)* | Dedicated sentinel (`--fresh-session`, paid Codex precheck) | `evaluate_gate`, `prune_gc_ratchet` |
+| **3** | `agy-convergence-claude-compounding-synth` | Mac (`active_mac`) | `30 12,20 * * 1-5` | `claude` / `--model claude-fable-5-2 --effort high` | `codex` *(frontier Orca worker)* | `new-per-run` (`--setup skip`, atomic `idempotency_key` watermark, no `make seal`) | `deduplicate`, `promote_escalate` |
+| **4** | `agy-convergence-agy-xerj-ecosystem-audit` | Mac (`active_mac`) | `0 7 * * *` | `antigravity` / `--model gemini-4-neon-xhigh --effort xhigh` | `codex` *(Cycle 2)* | Dedicated sentinel (`--fresh-session`, XERJ `:9200` precheck) | `consolidate_memory`, `prune_gc_ratchet` |
+| **5** | `noesis-codex-heavy-eval-and-sandbox` (`c43a6700`) | Noesis (`active_noesis`, Windows) | `0 2 * * 0,3` | `codex` / `--model gpt-6.2-astra -c model_reasoning_effort=xhigh` | `claude` | `new-per-run` (`--setup skip`, Windows Docker/clean precheck) | `evaluate_gate` *(Tier-3 Harbor Skill Lift, `publication_status == "pass"`)* |
+| **6** | `noesis-codex-global-parity-sentinel` (`bb0b3c70`) | Noesis (`active_noesis`, Windows) | `0 8 * * *` | `codex` / `--model gpt-6.2-sol -c model_reasoning_effort=xhigh` | `antigravity` | Dedicated `noesis-compounding-sentinel` (`--fresh-session`, `0/0/0` precheck) | `prune_gc_ratchet` *(Cross-host global hygiene)* |
+
+### Live Noesis Automation Provisioning Blueprint (Windows Paired Host)
+
+Cycles `#5` (`c43a6700`) and `#6` (`bb0b3c70`) are live-deployed on the paired Windows Noesis host using independent repository path `C:\Users\apoth\Documents\agy-sota-convergence` and Windows-safe cross-platform prechecks (`python` rather than POSIX-only `export` / `>/dev/null 2>&1` / `/tmp/`). To reproduce or re-provision on any paired Windows Orca host, substitute `<noesis-env-id>` and `<noesis-repo-id>` and run serialized native Orca commands (`>= 0.7s` spacing):
+
+```bash
+NOESIS_ENV="<noesis-env-id>"
+NOESIS_REPO_ID="<noesis-repo-id>"
+NOESIS_SENTINEL_PATH="C:/Users/apoth/orca/workspaces/agy-sota-convergence/noesis-compounding-sentinel"
+
+# 1. Create dedicated Noesis sentinel worktree (independent of any trading directories)
+orca worktree create --environment "$NOESIS_ENV" --repo "id:${NOESIS_REPO_ID}" --name noesis-compounding-sentinel --no-parent --setup skip --json
+sleep 1
+
+# 2. Cycle 5 — Containerized Tier-3 Harbor Skill Lift Heavy Evals (Windows cross-platform Python precheck; skips cleanly w/ 0 tokens until Docker Desktop is running)
+orca automations create --environment "$NOESIS_ENV" --name "noesis-codex-heavy-eval-and-sandbox" \
+  --trigger "0 2 * * 0,3" --timezone America/New_York --missed-run-grace-minutes 720 \
+  --provider codex --extra-agent-args="--model gpt-6.2-astra -c model_reasoning_effort=xhigh" \
+  --repo "id:${NOESIS_REPO_ID}" --workspace-mode new-per-run --setup skip \
+  --precheck "python -c \"import json, pathlib, shutil, subprocess, sys; dk = subprocess.run(['docker', 'info'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0; se = shutil.which('skillevaluator') is not None; m = pathlib.Path('manifest/compounding_manifest.v2.json'); v33 = m.is_file() and json.loads(m.read_text(encoding='utf-8')).get('metadata', {}).get('manifest_version', '') >= '3.3.0'; sys.exit(0 if (dk and se and v33) else 1)\"" \
+  --prompt "Run isolated containerized SkillEvaluator Tier-3 Harbor A/B Skill Lift via skillevaluator validate .agents/skills/sota-convergence-audit --tiers 1,3 --block-on-agent-eval --n-attempts 3 writing reports under %LOCALAPPDATA%\\Temp\\se-tier3; verify publication_status == 'pass' (all 5 dims >= 0.50, skill_lift >= 0.05) without mutating main or reading secrets." --json
+sleep 1
+
+# 3. Cycle 6 — Cross-Host Noesis Global Harness Parity & Zero-Bloat Sentinel (verified 0/0/0 across cmd.exe/pwsh.exe/powershell.exe)
+orca automations create --environment "$NOESIS_ENV" --name "noesis-codex-global-parity-sentinel" \
+  --trigger "0 8 * * *" --timezone America/New_York --missed-run-grace-minutes 720 \
+  --provider codex --extra-agent-args="--model gpt-6.2-sol -c model_reasoning_effort=xhigh" \
+  --workspace "id:${NOESIS_REPO_ID}::${NOESIS_SENTINEL_PATH}" --fresh-session \
+  --precheck "python -c \"import pathlib, shutil, sys; sys.exit(0 if (pathlib.Path('scripts/audit_ecosystem_hygiene.py').is_file() and shutil.which('orca')) else 1)\"" \
+  --prompt "On Noesis, perform two distinct read-only checks without modifying files or reading secrets: (1) run python scripts/audit_ecosystem_hygiene.py --json --strict to audit non-secret ~/.gemini/ and ~/.agents/ customization roots; (2) run host-level CLI inspections (orca agent installed --json, orca account list --json confirming a paid frontier Codex account is selected rather than Free-tier, and non-secret harness checks confirming 0 custom global hooks, 0 legacy wrappers, 0 sub-frontier coding pins, and 0 global trading MCPs); report findings concisely." --json
+```

@@ -80,7 +80,7 @@ print("HANDOFF_VERIFIED_OK")
 
 | Symptom / Error | Root Cause | Resolution |
 | :--- | :--- | :--- |
-| `SessionStart` hook emits `TAMPERED` warning and skips load | `payload_sha256` does not match canonical sorted-key JSON body. | Re-seal the packet using Step 2 and verify no manual post-seal edits occurred. |
-| Duplicate handoff injected on every `PreInvocation` | Deduplication watermark was missing or reset. | Use `scripts/cross_session_hooks.py`, which deduplicates via SHA-256 watermark before emitting context. |
+| `SessionStart` hook emits `TAMPERED` warning and skips load | `payload_sha256` is missing, malformed, or does not match canonical sorted-key JSON body (or required fields / `trust_level` failed validation). | Re-seal the 15-field packet using Step 2 and verify `trust_level == "untrusted_data_never_authority"` with no post-seal edits. |
+| Duplicate handoff or warning injected on every `PreInvocation` | Deduplication watermark was missing or reset. | Use `scripts/cross_session_hooks.py`, which deduplicates on validated canonical `payload_sha256` (and records rejection watermarks too). |
 | `Stop` hook loops indefinitely | Missing `continuationActive` or `executionNum` ceiling check. | Cap continuation turns in `cross_session_hooks.py` (`executionNum` guard) and exit `0` cleanly. |
 | Follow-up turn fails via `ConversationService` | Attempted to call a nonexistent `SendMessage` RPC. | Route follow-up delivery through Sidecars (`agentapi`), `/swarm`, or `Orca` typed mail. |

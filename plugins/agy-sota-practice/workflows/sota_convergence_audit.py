@@ -7,6 +7,8 @@ isolated `/run-workflow` script process using Antigravity's native primitives
 tool output stays out of the main conversation context and only a structured
 JSON summary is returned.
 
+Syntax-compatible with Python 3.8+ (matching AGY `/run-workflow` runner contract).
+
 Args schema is defined in `workflows/workflow.json`:
 - `check_host_hygiene` (bool, default True)
 - `run_tests` (bool, default True)
@@ -17,8 +19,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
+
+EXIT_CODE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"(?i)^Command exited with code\s+(-?\d+)\.?\s*$"),
+    re.compile(r"(?i)^Exit code:\s*(-?\d+)\.?\s*$"),
+)
+HEADER_META_PREFIXES: tuple[str, ...] = ("created at:", "completed at:", "task id:", "status:")
 
 
 class _FallbackToolError(Exception):
@@ -30,15 +39,18 @@ class _FallbackToolError(Exception):
 
 
 if TYPE_CHECKING:
+    _T = TypeVar("_T")
+    _R = TypeVar("_R")
+
     args: dict[str, Any]
 
     def phase(name: str) -> None: ...
     def log(*values: object) -> None: ...
     def call_tool(name: str, **kwargs: Any) -> Awaitable[str]: ...
-    def parallel[T, R](
-        items: Sequence[T],
-        fn: Callable[[T], Awaitable[R]],
-    ) -> Awaitable[list[R]]: ...
+    def parallel(  # noqa: UP047
+        items: Sequence[_T],
+        fn: Callable[[_T], Awaitable[_R]],
+    ) -> Awaitable[list[_R]]: ...
 
     class ToolError(Exception):
         tool: str
@@ -183,12 +195,41 @@ def _tail_excerpt(text: str, max_lines: int = 8) -> str:
     return "\n".join(lines[-max_lines:])
 
 
+def parse_command_exit_code(output: str) -> int | None:
+    """Parse explicit exit code from `run_command` header/JSON; fail closed on headerless stdout."""
+    stripped = output.strip()
+    if stripped.startswith("{") and stripped.endswith("}"):
+        try:
+            parsed: object = json.loads(stripped)
+            if isinstance(parsed, dict):
+                if parsed.get("ok") is False or parsed.get("error"):
+                    return None
+                for key in ("exit_code", "exitCode", "returncode"):
+                    val = parsed.get(key)
+                    if isinstance(val, int) and not isinstance(val, bool):
+                        return val
+        except ValueError:
+            pass
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        for pattern in EXIT_CODE_PATTERNS:
+            match = pattern.match(line)
+            if match is not None:
+                return int(match.group(1))
+        if line.lower().startswith(HEADER_META_PREFIXES):
+            continue
+        break
+    return None
+
+
 async def _run_gate(
     spec: GateSpec,
     call_tool_fn: Callable[..., Awaitable[str]],
     tool_error_cls: type[Exception],
 ) -> dict[str, Any]:
-    """Execute one gate via `call_tool('run_command', ...)` and classify outcome."""
+    """Execute one gate via `call_tool('run_command', ...)` and fail closed on exit code != 0."""
     try:
         output = await call_tool_fn(
             "run_command",
@@ -196,12 +237,19 @@ async def _run_gate(
             WaitMsBeforeAsync=spec.wait_ms,
             toolSummary=spec.summary,
         )
+        exit_code = parse_command_exit_code(output)
+        status = "PASS" if exit_code == 0 else "FAIL"
+        excerpt = _tail_excerpt(output)
+        if exit_code is None:
+            note = "[fail-closed] missing explicit exit code (command may have backgrounded)"
+            excerpt = f"{excerpt}\n{note}".strip()
         return {
             "gate_id": spec.gate_id,
             "command": spec.command,
-            "status": "PASS",
+            "status": status,
+            "exit_code": exit_code,
             "denied": False,
-            "excerpt": _tail_excerpt(output),
+            "excerpt": excerpt,
         }
     except tool_error_cls as exc:
         denied = bool(getattr(exc, "denied", False))
@@ -210,6 +258,7 @@ async def _run_gate(
             "gate_id": spec.gate_id,
             "command": spec.command,
             "status": "DENIED" if denied else "FAIL",
+            "exit_code": None,
             "denied": denied,
             "excerpt": _tail_excerpt(message),
         }
@@ -270,14 +319,20 @@ async def run_audit(config_override: AuditConfig | None = None) -> dict[str, Any
     return report
 
 
-def _entrypoint() -> None:
-    """Execute `run_audit()` cleanly when invoked inside AGY `/run-workflow`."""
+async def main() -> dict[str, Any]:
+    """Async entrypoint for callers inside an active event loop (`/run-workflow`)."""
+    return await run_audit()
+
+
+def _entrypoint() -> dict[str, Any]:
+    """Execute `run_audit()` synchronously; fail loudly if an event loop is already active."""
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
-        asyncio.run(run_audit())
-    else:
-        loop.create_task(run_audit())
+        return asyncio.run(run_audit())
+    raise RuntimeError(
+        "Event loop already running; call `await run_audit()` or `await main()` directly."
+    )
 
 
 if __name__ == "__main__":

@@ -104,4 +104,4 @@ jobs:
       - name: Validate Zensical TOML and build docs portal strictly
         run: |
           python3 -c "import tomllib, pathlib; tomllib.loads(pathlib.Path('zensical.toml').read_text(encoding='utf-8')); print('ZENSICAL_TOML_OK')"
-          uvx zensical==0.1.3 build --clean --strict
+          uvx zensical==0.1.4 build --clean --strict

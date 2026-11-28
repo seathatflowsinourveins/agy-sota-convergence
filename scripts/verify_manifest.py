@@ -17,10 +17,14 @@ from __future__ import annotations
 
 import argparse
 import copy
+import functools
 import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -93,7 +97,10 @@ SKILL_DESC_MAX_CHARS = 1024
 RULE_FILE_MAX_BYTES = 24000
 
 RETIRING_NOV30_RE = re.compile(
-    r"(?i)(gemini[-_ ]?4[-_ ]?argon|gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|claude[-_ ]?(?:sonnet|opus)?[-_ ]?4[._-]6)"
+    r"(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
+    r"argon[-_ ]?(?:low|medium|high|xhigh)|"
+    r"gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|"
+    r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b"
 )
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -102,8 +109,51 @@ UPSTREAM_ROW_RE = re.compile(
     r"^\|\s*\*\*(L(?:10|[0-9]))\*\*\s*\|\s*`([a-z0-9_]+)`\s*\|\s*"
     r"\[[^\]]+\]\((https://[^)\s]+)\)\s*\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|$"
 )
+VALID_SPDX_LICENSES: frozenset[str] = frozenset(
+    {
+        "MIT",
+        "Apache-2.0",
+        "PSF-2.0",
+        "GPL-3.0-or-later",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "ISC",
+        "MPL-2.0",
+        "Proprietary",
+    }
+)
 VALID_ADR_IDS = {aid for aid, _ in EXPECTED_ADR_BIJECTION}
 RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts")
+OWNED_AGENTS_JSON_FILES: tuple[str, ...] = (
+    ".agents/hooks.json",
+    ".agents/schemas/handoff_packet.schema.json",
+    ".agents/templates/permissions.baseline.json",
+    ".agents/templates/sidecar.scheduled.json",
+    ".agents/templates/sidecar.relay.json",
+)
+RUNTIME_SLOC_CAPS: tuple[tuple[str, int, str], ...] = (
+    (".agents/scripts/pre_tool_fail_closed.py", 220, "thin-adapter hook"),
+    (".agents/scripts/cross_session_hooks.py", 220, "thin-adapter hook"),
+    ("workflows/sota_convergence_audit.py", 300, "workflow adapter"),
+    ("scripts/audit_ecosystem_hygiene.py", 800, "stdlib governance auditor"),
+    ("scripts/verify_manifest.py", 2500, "stdlib governance verifier"),
+)
+ORCA_ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
+    {"setupAgentStartupPolicy", "scripts", "worktree"}
+)
+ORCA_ALLOWED_SCRIPT_KEYS: frozenset[str] = frozenset({"setup", "archive"})
+SECRET_BASENAMES: frozenset[str] = frozenset(
+    {
+        ".env",
+        "auth.json",
+        "config.json",
+        "mcp_config.json",
+        "mcp_oauth_tokens.json",
+        ".git-credentials",
+        ".netrc",
+        "_netrc",
+    }
+)
 REQUIRED_REPO_SCAFFOLDING_FILES = (
     "LICENSE",
     "SECURITY.md",
@@ -123,8 +173,11 @@ REQUIRED_REPO_SCAFFOLDING_FILES = (
     ".github/workflows/sota-docs-pages.yml",
     ".github/workflows/reusable-agy-sota-practice-gate.yml",
 )
-WORKFLOW_USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)")
+WORKFLOW_USES_RE = re.compile(
+    r"""^\s*(?:-\s*|\{\s*)?['"]?uses['"]?\s*:\s*['"]?([^\s#,'"}]+)['"]?"""
+)
 WORKFLOW_SHA_PIN_RE = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+DOCKER_SHA_PIN_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 HARDEN_RUNNER_RE = re.compile(r"step-security/harden-runner@[0-9a-f]{40}\b")
 PLUGIN_ROOT_REL = "plugins/agy-sota-practice"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -210,6 +263,683 @@ WORKSTATION_PATH_RE = re.compile(
     r"(?:/Users/|/home/|C:\\Users\\)[A-Za-z0-9._-]+/|antigravity/brain/[0-9a-f-]{36}"
 )
 FULL_LANDSCAPE_DOC_TARGET = "agy-harness-frameworks-and-full-landscape.md"
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+CRON_BOUNDS: tuple[tuple[int, int], ...] = (
+    (0, 59),
+    (0, 23),
+    (1, 31),
+    (1, 12),
+    (0, 7),
+)
+CRON_MONTH_NAMES: dict[str, int] = {
+    "JAN": 1,
+    "FEB": 2,
+    "MAR": 3,
+    "APR": 4,
+    "MAY": 5,
+    "JUN": 6,
+    "JUL": 7,
+    "AUG": 8,
+    "SEP": 9,
+    "OCT": 10,
+    "NOV": 11,
+    "DEC": 12,
+}
+CRON_DOW_NAMES: dict[str, int] = {
+    "SUN": 0,
+    "MON": 1,
+    "TUE": 2,
+    "WED": 3,
+    "THU": 4,
+    "FRI": 5,
+    "SAT": 6,
+}
+CRON_MONTH_MAX_DAYS: dict[int, int] = {
+    1: 31,
+    2: 29,
+    3: 31,
+    4: 30,
+    5: 31,
+    6: 30,
+    7: 31,
+    8: 31,
+    9: 30,
+    10: 31,
+    11: 30,
+    12: 31,
+}
+ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
+    "codex": frozenset({"--model", "-m", "-c", "--config"}),
+    "claude": frozenset({"--model", "--effort", "--add-dir"}),
+    "antigravity": frozenset({"--model", "--effort"}),
+    "pi": frozenset({"--model", "--thinking"}),
+    "opencode": frozenset(),
+}
+CODEX_ALLOWED_EFFORTS: frozenset[str] = frozenset({"minimal", "low", "medium", "high", "xhigh"})
+ALLOWED_EFFORT_LEVELS: frozenset[str] = frozenset(
+    {"minimal", "low", "medium", "high", "xhigh", "max"}
+)
+ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(
+    {
+        "python3",
+        "python",
+        "bash",
+        "make",
+        "skillevaluator",
+        "inspect",
+        "promptfoo",
+        "uv",
+        "npx",
+        "ast-grep",
+        "ruff",
+        "ty",
+        "zensical",
+        "agy",
+    }
+)
+GATE_SHELL_PUNCT_CHARS: frozenset[str] = frozenset(";|&<>")
+EVAL_BOOL_FLAGS: frozenset[str] = frozenset(
+    {
+        "-h",
+        "--help",
+        "-v",
+        "--verbose",
+        "-q",
+        "--quiet",
+        "--json",
+        "--dry-run",
+        "--no-llm",
+        "--strict",
+        "--block-on-agent-eval",
+        "--skip-baseline",
+        "--skip-with-skill",
+        "--stop-on-pass",
+        "--no-stop-on-pass",
+        "--fail-on-error",
+        "--no-fail-on-error",
+        "--sandbox-cleanup",
+        "--no-sandbox-cleanup",
+        "--no-cache",
+        "--no-write",
+        "--no-progress-bar",
+    }
+)
+
+
+def _is_secret_path(path: Path) -> bool:
+    name_cf = path.name.casefold()
+    return (
+        name_cf in SECRET_BASENAMES
+        or name_cf.startswith(".env.")
+        or name_cf.endswith(("-auth.json", "_auth.json"))
+    )
+
+
+def _count_python_sloc(path: Path) -> int:
+    """Count non-blank, non-comment lines in a Python source file."""
+    return sum(
+        1
+        for ln in path.read_text(encoding="utf-8").splitlines()
+        if (stripped := ln.strip()) and not stripped.startswith("#")
+    )
+
+
+def _provider_vendor(provider: str) -> str | None:
+    return {
+        "codex": "openai",
+        "claude": "anthropic",
+        "antigravity": "google",
+    }.get(provider.strip().lower())
+
+
+def _model_vendor(model: str) -> str | None:
+    low = model.strip().lower()
+    if low.startswith(("gpt-", "o1", "o3", "o4", "codex-")):
+        return "openai"
+    if low.startswith("claude-"):
+        return "anthropic"
+    if low.startswith("gemini-"):
+        return "google"
+    return None
+
+
+@functools.lru_cache(maxsize=512)
+def _check_install_command_shell_hygiene(icmd: str) -> str | None:
+    """Verify install_command passes POSIX/bash syntax parsing with zero unquoted prose parens."""
+    shell_bin = shutil.which("bash") or shutil.which("sh")
+    if shell_bin:
+        proc = subprocess.run(
+            [shell_bin, "-n", "-c", icmd],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or "shell syntax error").strip().splitlines()[0]
+            return f"failed {Path(shell_bin).name} -n syntax check ({err})"
+        return None
+    if "(" in icmd or ")" in icmd:
+        return "contains parentheses prohibited in shell install_command"
+    try:
+        shlex.split(icmd)
+    except ValueError as exc:
+        return f"failed shell token check ({exc})"
+    return None
+
+
+def _parse_semver_tuple(version: str) -> tuple[int, int, int] | None:
+    match = SEMVER_RE.match(version.strip())
+    if not match:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+def _parse_ascii_cron_int(token: str) -> int | None:
+    """Parse strictly 1-2 ASCII decimal digits (rejects non-ASCII digits and oversized ints)."""
+    if not token or len(token) > 2 or not (token.isascii() and token.isdigit()):
+        return None
+    return int(token)
+
+
+def _parse_cron_atom(
+    atom: str, low: int, high: int, names: dict[str, int] | None = None
+) -> int | None:
+    val = _parse_ascii_cron_int(atom)
+    if val is not None:
+        return val if low <= val <= high else None
+    if names is not None and atom.isascii():
+        return names.get(atom.upper())
+    return None
+
+
+def _parse_cron_field(
+    field: str, low: int, high: int, names: dict[str, int] | None = None
+) -> set[int] | None:
+    if not field or not field.isascii():
+        return None
+    values: set[int] = set()
+    for segment in field.split(","):
+        if not segment:
+            return None
+        if "/" in segment:
+            parts = segment.split("/")
+            if len(parts) != 2:
+                return None
+            base, step_str = parts
+            step = _parse_ascii_cron_int(step_str)
+            if step is None or step < 1:
+                return None
+            if base == "*":
+                if step > (high - low):
+                    return None
+                values.update(range(low, high + 1, step))
+            elif "-" in base:
+                bounds = base.split("-")
+                if len(bounds) != 2:
+                    return None
+                start = _parse_cron_atom(bounds[0], low, high, names)
+                end = _parse_cron_atom(bounds[1], low, high, names)
+                if start is None or end is None or start > end:
+                    return None
+                if step > max(1, end - start):
+                    return None
+                values.update(range(start, end + 1, step))
+            else:
+                start = _parse_cron_atom(base, low, high, names)
+                if start is None:
+                    return None
+                if step > max(1, high - start):
+                    return None
+                values.update(range(start, high + 1, step))
+        elif segment == "*":
+            values.update(range(low, high + 1))
+        elif "-" in segment:
+            bounds = segment.split("-")
+            if len(bounds) != 2:
+                return None
+            start = _parse_cron_atom(bounds[0], low, high, names)
+            end = _parse_cron_atom(bounds[1], low, high, names)
+            if start is None or end is None or start > end:
+                return None
+            values.update(range(start, end + 1))
+        else:
+            val = _parse_cron_atom(segment, low, high, names)
+            if val is None:
+                return None
+            values.add(val)
+    return values or None
+
+
+def _is_valid_5field_cron(expr: str) -> bool:
+    if not expr or not expr.isascii():
+        return False
+    parts = expr.strip().split()
+    if len(parts) != 5:
+        return False
+    field_names: tuple[dict[str, int] | None, ...] = (
+        None,
+        None,
+        None,
+        CRON_MONTH_NAMES,
+        CRON_DOW_NAMES,
+    )
+    parsed: list[set[int]] = []
+    for part, (low, high), names in zip(parts, CRON_BOUNDS, field_names, strict=True):
+        vals = _parse_cron_field(part, low, high, names)
+        if vals is None:
+            return False
+        parsed.append(vals)
+    dom_vals, month_vals = parsed[2], parsed[3]
+    return any(day <= CRON_MONTH_MAX_DAYS[month] for month in month_vals for day in dom_vals)
+
+
+def _is_safe_repo_relative_dir(raw_dir: str) -> bool:
+    if not raw_dir or raw_dir.startswith(("/", "~", "\\")) or ":" in raw_dir:
+        return False
+    parts = Path(raw_dir).parts
+    return bool(parts) and ".." not in parts
+
+
+def _validate_extra_agent_args(
+    provider: str,
+    extra_args: str,
+    cid: str,
+    expected_model: str = "",
+    expected_effort: str = "",
+    reviewer_provider: str = "",
+) -> list[str]:
+    errors: list[str] = []
+    stripped = extra_args.strip()
+    if provider == "opencode":
+        if stripped:
+            return [
+                f"{cid}: provider 'opencode' does not support --extra-agent-args= in Orca automations"
+            ]
+        return errors
+    if not stripped:
+        return [f"{cid}: provider {provider!r} requires non-empty extra_agent_args"]
+    try:
+        tokens = shlex.split(stripped)
+    except ValueError as exc:
+        return [f"{cid}: malformed extra_agent_args ({exc})"]
+
+    allowed = ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset())
+    parsed_model: str | None = None
+    parsed_effort: str | None = None
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(
+            ("-p=", "--profile=", "--reuse-session=")
+        ):
+            errors.append(f"{cid}: forbidden option {tok!r} in extra_agent_args")
+            idx += 1
+            continue
+        if not tok.startswith("-"):
+            errors.append(f"{cid}: unexpected positional token {tok!r} in extra_agent_args")
+            idx += 1
+            continue
+
+        if "=" in tok:
+            flag_name, raw_val = tok.split("=", 1)
+            next_idx = idx + 1
+        else:
+            flag_name = tok
+            raw_val = None
+            next_idx = idx + 1
+
+        if flag_name not in allowed:
+            errors.append(
+                f"{cid}: disallowed flag {flag_name!r} for provider {provider!r} "
+                f"(allowed: {sorted(allowed)})"
+            )
+            idx = next_idx
+            continue
+
+        if raw_val is None:
+            if idx + 1 >= len(tokens) or tokens[idx + 1].startswith("-"):
+                errors.append(f"{cid}: flag {flag_name!r} missing value in extra_agent_args")
+                idx += 1
+                continue
+            flag_val = tokens[idx + 1].strip()
+            next_idx = idx + 2
+        else:
+            flag_val = raw_val.strip()
+
+        if not flag_val or flag_val.startswith("-"):
+            errors.append(
+                f"{cid}: flag {flag_name!r} has empty or flag-prefixed value {flag_val!r} "
+                "in extra_agent_args"
+            )
+            idx = next_idx
+            continue
+
+        if flag_name in {"--model", "-m"}:
+            if parsed_model is not None:
+                errors.append(f"{cid}: duplicate model flag {flag_name!r} in extra_agent_args")
+            parsed_model = flag_val
+        elif flag_name in {"--effort", "--thinking"}:
+            if parsed_effort is not None:
+                errors.append(f"{cid}: duplicate effort flag {flag_name!r} in extra_agent_args")
+            if flag_val not in ALLOWED_EFFORT_LEVELS:
+                errors.append(
+                    f"{cid}: invalid effort {flag_val!r} in extra_agent_args "
+                    f"(allowed: {sorted(ALLOWED_EFFORT_LEVELS)})"
+                )
+            parsed_effort = flag_val
+        elif flag_name == "--add-dir":
+            if not _is_safe_repo_relative_dir(flag_val):
+                errors.append(
+                    f"{cid}: --add-dir {flag_val!r} must be a safe repo-relative path "
+                    "(no leading '/', '~', or '..')"
+                )
+        elif provider == "codex" and flag_name in {"-c", "--config"}:
+            if "=" not in flag_val:
+                errors.append(
+                    f"{cid}: codex {flag_name!r} value {flag_val!r} must be "
+                    "'model_reasoning_effort=<level>'"
+                )
+            else:
+                cfg_key, cfg_val = flag_val.split("=", 1)
+                cfg_key = cfg_key.strip()
+                cfg_val_clean = cfg_val.strip().strip('"').strip("'")
+                if cfg_key != "model_reasoning_effort":
+                    errors.append(
+                        f"{cid}: disallowed codex config key {cfg_key!r} in extra_agent_args "
+                        "(only 'model_reasoning_effort' is allowed by Orca)"
+                    )
+                elif cfg_val_clean not in CODEX_ALLOWED_EFFORTS:
+                    errors.append(
+                        f"{cid}: invalid codex model_reasoning_effort={cfg_val_clean!r} "
+                        f"(allowed: {sorted(CODEX_ALLOWED_EFFORTS)})"
+                    )
+                elif parsed_effort is not None:
+                    errors.append(
+                        f"{cid}: duplicate model_reasoning_effort override in extra_agent_args"
+                    )
+                else:
+                    parsed_effort = cfg_val_clean
+
+        idx = next_idx
+
+    if expected_model and parsed_model != expected_model:
+        errors.append(
+            f"{cid}: extra_agent_args model={parsed_model!r} does not match "
+            f"cycle.model={expected_model!r}"
+        )
+    if expected_effort and parsed_effort != expected_effort:
+        errors.append(
+            f"{cid}: extra_agent_args effort={parsed_effort!r} does not match "
+            f"cycle.effort={expected_effort!r}"
+        )
+
+    effective_model = parsed_model or expected_model
+    mv = _model_vendor(effective_model) if effective_model else None
+    if provider == "codex" and mv not in {None, "openai"}:
+        errors.append(f"{cid}: codex provider incompatible with model {effective_model!r} ({mv})")
+    elif provider == "claude" and mv not in {None, "anthropic"}:
+        errors.append(f"{cid}: claude provider incompatible with model {effective_model!r} ({mv})")
+    elif provider == "antigravity" and mv not in {None, "google", "anthropic"}:
+        errors.append(
+            f"{cid}: antigravity provider incompatible with model {effective_model!r} ({mv})"
+        )
+
+    rev_vendor = _provider_vendor(reviewer_provider) if reviewer_provider else None
+    author_vendor = mv or _provider_vendor(provider)
+    if author_vendor is not None and rev_vendor is not None and author_vendor == rev_vendor:
+        errors.append(
+            f"{cid}: cross-vendor separation violated (model/provider vendor={author_vendor!r} "
+            f"matches reviewer_provider={reviewer_provider!r})"
+        )
+
+    return errors
+
+
+def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
+    stripped = gate_cmd.strip()
+    if not stripped:
+        return [f"{cid}: gate_command must be a non-empty executable command"]
+    if any(ch in stripped for ch in ("\n", "\r", "`", "$")):
+        return [f"{cid}: gate_command contains forbidden shell metacharacter (` / $ / newline)"]
+
+    errors: list[str] = []
+    try:
+        lex = shlex.shlex(stripped, posix=True, punctuation_chars=";&|<>")
+        lex.whitespace_split = True
+        raw_tokens = list(lex)
+    except ValueError as exc:
+        return [f"{cid}: malformed gate_command ({exc})"]
+
+    subcommands: list[list[str]] = []
+    current: list[str] = []
+    for tok in raw_tokens:
+        if tok == "&&":
+            if not current:
+                errors.append(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
+            else:
+                subcommands.append(current)
+                current = []
+        elif tok and all(ch in GATE_SHELL_PUNCT_CHARS for ch in tok):
+            errors.append(
+                f"{cid}: forbidden shell operator {tok!r} in gate_command={gate_cmd!r} "
+                "(only '&&' chaining is permitted)"
+            )
+            return errors
+        else:
+            current.append(tok)
+    if not current:
+        errors.append(f"{cid}: empty trailing subcommand in gate_command={gate_cmd!r}")
+    else:
+        subcommands.append(current)
+
+    for tokens in subcommands:
+        exe = tokens[0]
+        if "=" in exe or exe not in ALLOWED_GATE_EXECUTABLES:
+            errors.append(
+                f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}"
+            )
+            continue
+        if len(tokens) < 2:
+            errors.append(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
+            continue
+
+        head = (tokens[0], tokens[1])
+        if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
+            rest = tokens[2:]
+            if head[1] == "tier3" and rest and rest[0] == "evaluate":
+                rest = rest[1:]
+            positionals: list[str] = []
+            i = 0
+            while i < len(rest):
+                tok = rest[i]
+                if head[1] == "tier3" and (
+                    tok == "--output-dir" or tok.startswith("--output-dir=")
+                ):
+                    errors.append(
+                        f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'"
+                    )
+                if tok.startswith("-"):
+                    if "=" not in tok and tok not in EVAL_BOOL_FLAGS:
+                        if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
+                            i += 2
+                        else:
+                            i += 1
+                    else:
+                        i += 1
+                else:
+                    if tok.strip():
+                        positionals.append(tok.strip())
+                    i += 1
+            if not positionals:
+                errors.append(
+                    f"{cid}: skillevaluator {head[1]} requires a non-flag SKILL_PATH target in "
+                    f"gate_command={gate_cmd!r}"
+                )
+        elif head == ("inspect", "eval"):
+            rest = tokens[2:]
+            positionals = []
+            i = 0
+            while i < len(rest):
+                tok = rest[i]
+                if tok.startswith("-"):
+                    if "=" not in tok and tok not in EVAL_BOOL_FLAGS:
+                        if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
+                            i += 2
+                        else:
+                            i += 1
+                    else:
+                        i += 1
+                else:
+                    if tok.strip():
+                        positionals.append(tok.strip())
+                    i += 1
+            if not positionals:
+                errors.append(
+                    f"{cid}: inspect eval requires a task target path/name in "
+                    f"gate_command={gate_cmd!r}"
+                )
+        elif head == ("promptfoo", "eval"):
+            rest = tokens[2:]
+            has_config = False
+            positionals = []
+            i = 0
+            while i < len(rest):
+                tok = rest[i]
+                if (
+                    tok in {"-c", "--config"}
+                    and i + 1 < len(rest)
+                    and not rest[i + 1].startswith("-")
+                    and rest[i + 1].strip()
+                ):
+                    has_config = True
+                    i += 2
+                elif tok.startswith(("-c=", "--config=")) and tok.split("=", 1)[1].strip():
+                    has_config = True
+                    i += 1
+                elif tok.startswith("-"):
+                    if "=" not in tok and tok not in EVAL_BOOL_FLAGS:
+                        if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
+                            i += 2
+                        else:
+                            i += 1
+                    else:
+                        i += 1
+                else:
+                    if tok.strip():
+                        positionals.append(tok.strip())
+                    i += 1
+            if not has_config and not positionals:
+                errors.append(
+                    f"{cid}: promptfoo eval requires --config/-c or target path in "
+                    f"gate_command={gate_cmd!r}"
+                )
+    return errors
+
+
+def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
+    """Validate compounding_flywheel.multi_hour_cadence semantically (required for v3.3.0+)."""
+    errors: list[str] = []
+    ver_str = str(manifest.get("metadata", {}).get("manifest_version", ""))
+    ver_tuple = _parse_semver_tuple(ver_str)
+    cadence = manifest.get("compounding_flywheel", {}).get("multi_hour_cadence")
+
+    if cadence is None:
+        if ver_tuple is not None and ver_tuple >= (3, 3, 0):
+            errors.append(
+                f"manifest_version {ver_str!r} >= 3.3.0 requires compounding_flywheel.multi_hour_cadence"
+            )
+        return errors
+
+    if not isinstance(cadence, dict):
+        return ["compounding_flywheel.multi_hour_cadence must be an object"]
+
+    for bool_key in (
+        "cross_vendor_author_reviewer_required",
+        "precheck_watermark_gating_required",
+        "human_merge_required",
+        "zero_global_hook_bloat",
+    ):
+        if cadence.get(bool_key) is not True:
+            errors.append(f"multi_hour_cadence.{bool_key} must be true")
+
+    cycles = cadence.get("cycles")
+    if not isinstance(cycles, list) or len(cycles) < 4:
+        return errors + ["multi_hour_cadence.cycles must contain at least 4 cycle entries"]
+
+    seen_ids: set[str] = set()
+    seen_names: set[str] = set()
+    covered_stages: set[str] = set()
+    for idx, cycle in enumerate(cycles):
+        if not isinstance(cycle, dict):
+            errors.append(f"multi_hour_cadence.cycles[{idx}] must be an object")
+            continue
+        cid = str(cycle.get("id", "")).strip()
+        aname = str(cycle.get("automation_name", "")).strip()
+        provider = str(cycle.get("provider", "")).strip()
+        cycle_model = str(cycle.get("model", "")).strip()
+        cycle_effort = str(cycle.get("effort", "")).strip()
+        reviewer = str(cycle.get("reviewer_provider", "")).strip()
+        host_scope = str(cycle.get("host_scope", "")).strip()
+        dep_state = str(cycle.get("deployment_state", "")).strip()
+        cron_expr = str(cycle.get("trigger_cron", "")).strip()
+        extra_args = str(cycle.get("extra_agent_args", ""))
+        gate_cmd = str(cycle.get("gate_command", "")).strip()
+
+        if not cid or cid in seen_ids:
+            errors.append(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate id {cid!r}")
+        else:
+            seen_ids.add(cid)
+
+        if not aname or aname in seen_names:
+            errors.append(
+                f"multi_hour_cadence.cycles[{idx}]: missing or duplicate automation_name {aname!r}"
+            )
+        else:
+            seen_names.add(aname)
+
+        if not provider or not reviewer or provider == reviewer:
+            errors.append(
+                f"{cid}: cross-vendor review violated (provider={provider!r} == reviewer_provider={reviewer!r})"
+            )
+
+        if not _is_valid_5field_cron(cron_expr):
+            errors.append(f"{cid}: invalid 5-field cron trigger_cron={cron_expr!r}")
+
+        errors.extend(
+            _validate_extra_agent_args(
+                provider,
+                extra_args,
+                cid,
+                expected_model=cycle_model,
+                expected_effort=cycle_effort,
+                reviewer_provider=reviewer,
+            )
+        )
+
+        if host_scope == "mac_local" and dep_state != "active_mac":
+            errors.append(
+                f"{cid}: host_scope='mac_local' incompatible with deployment_state={dep_state!r}"
+            )
+        elif host_scope == "noesis_remote" and dep_state not in {"active_noesis", "queued_noesis"}:
+            errors.append(
+                f"{cid}: host_scope='noesis_remote' incompatible with deployment_state={dep_state!r}"
+            )
+
+        errors.extend(_validate_gate_command(gate_cmd, cid))
+
+        stages_val = cycle.get("flywheel_stages", [])
+        if isinstance(stages_val, list):
+            for st in stages_val:
+                if isinstance(st, str):
+                    covered_stages.add(st)
+
+    missing_stages = [s for s in EXPECTED_FLYWHEEL_STAGES if s not in covered_stages]
+    if missing_stages:
+        errors.append(
+            f"multi_hour_cadence.cycles must cover all 7 flywheel stages; missing={missing_stages}"
+        )
+
+    return errors
 
 
 def compute_canonical_digest(manifest: dict[str, Any]) -> tuple[str, int]:
@@ -464,6 +1194,21 @@ def check_adr_governance(
             "adr_governance.required_madr4_headings does not match canonical 9 MADR 4.0 headings"
         )
 
+    adr_dir = repo_root / "docs" / "adrs"
+    disk_adr_files = (
+        sorted(p.relative_to(repo_root).as_posix() for p in adr_dir.glob("ADR-*.md"))
+        if adr_dir.is_dir()
+        else []
+    )
+    manifest_adr_files = sorted(str(a.get("file", "")) for a in adrs if isinstance(a, dict))
+    if disk_adr_files != manifest_adr_files:
+        extra_disk = sorted(set(disk_adr_files) - set(manifest_adr_files))
+        missing_disk = sorted(set(manifest_adr_files) - set(disk_adr_files))
+        madr_errors.append(
+            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): "
+            f"extra_on_disk={extra_disk}, missing_on_disk={missing_disk}"
+        )
+
     for entry in adrs:
         if not isinstance(entry, dict):
             madr_errors.append("non-object ADR entry")
@@ -622,20 +1367,36 @@ def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
         except json.JSONDecodeError as exc:
             errors.append(f".agents/hooks.json invalid JSON: {exc}")
 
-    # 5. Zero unexpanded tilde deny rules in any .agents/**/*.json file
-    agents_dir = repo_root / ".agents"
-    if agents_dir.is_dir():
-        for jf in sorted(agents_dir.rglob("*.json")):
-            raw_text = jf.read_text(encoding="utf-8")
-            if "(~/" in raw_text:
-                errors.append(f"{jf.relative_to(repo_root)}: contains unexpanded tilde rule '(~/'")
+    # 5. Zero unexpanded tilde deny rules across explicit non-secret owned .agents JSON allowlist
+    for rel_json in OWNED_AGENTS_JSON_FILES:
+        jf = resolve_safe_repo_path(repo_root, rel_json)
+        if jf is None or not jf.is_file() or _is_secret_path(jf):
+            errors.append(f"missing or forbidden owned config {rel_json!r}")
+            continue
+        raw_text = jf.read_text(encoding="utf-8")
+        if "(~/" in raw_text:
+            errors.append(f"{rel_json}: contains unexpanded tilde rule '(~/'")
+
+    # 6. Programmatic SLOC caps (thin-adapter hooks <= 220 SLOC; workflow <= 300; governance verifiers scoped explicitly)
+    sloc_summary: list[str] = []
+    for rel_py, max_sloc, role in RUNTIME_SLOC_CAPS:
+        pf = resolve_safe_repo_path(repo_root, rel_py)
+        if pf is None or not pf.is_file():
+            errors.append(f"missing runtime Python file for SLOC check: {rel_py!r}")
+            continue
+        sloc = _count_python_sloc(pf)
+        sloc_summary.append(f"{pf.name}={sloc}/{max_sloc}")
+        if sloc > max_sloc:
+            errors.append(f"{rel_py} ({role}): {sloc} SLOC exceeds cap {max_sloc}")
 
     ok = len(errors) == 0
     return (
         "repo_hygiene_and_anti_bloat_ratchet",
         ok,
         f"AGENTS.md ({agents_lines}L/{agents_chars}c), {len(skill_files)} skill(s) <=1024c, "
-        f"{len(rule_files)} rule(s) snake_case <=24KB, .agents/hooks.json valid, 0 tilde deny rules"
+        f"{len(rule_files)} rule(s) snake_case <=24KB, .agents/hooks.json valid, "
+        f"0 tilde deny rules ({len(OWNED_AGENTS_JSON_FILES)} owned JSONs), "
+        f"SLOC ok ({', '.join(sloc_summary)})"
         if ok
         else "; ".join(errors),
     )
@@ -663,12 +1424,20 @@ def check_upstream_registry_and_map_parity(
 
     reg_entries = manifest.get("clean_install_registry", {}).get("entries", [])
     manifest_layers_by_id: dict[str, str] = {}
+    manifest_entries_by_id: dict[str, dict[str, Any]] = {}
     if isinstance(reg_entries, list):
         for entry in reg_entries:
             if isinstance(entry, dict) and entry.get("id"):
-                manifest_layers_by_id[str(entry["id"])] = str(entry.get("layer", ""))
+                wid = str(entry["id"])
+                manifest_layers_by_id[wid] = str(entry.get("layer", ""))
+                manifest_entries_by_id[wid] = entry
+                icmd = str(entry.get("install_command", "")).strip()
+                if icmd:
+                    sh_err = _check_install_command_shell_hygiene(icmd)
+                    if sh_err is not None:
+                        errors.append(f"clean_install_registry ({wid}) install_command: {sh_err}")
 
-    # 1. UPSTREAM.md 1:1 parity with manifest clean_install_registry (63/63 winners)
+    # 1. UPSTREAM.md 1:1 parity with manifest clean_install_registry (layer, pinned_version, URL, SPDX)
     upstream_md = repo_root / "UPSTREAM.md"
     upstream_layers_by_id: dict[str, str] = {}
     if not upstream_md.is_file():
@@ -685,20 +1454,40 @@ def check_upstream_registry_and_map_parity(
                 errors.append(f"UPSTREAM.md:{lineno}: malformed layer table row")
                 continue
             layer, winner_id, url, spdx, pinned_version, role = match.groups()
+            spdx_clean = spdx.strip()
+            pver_clean = pinned_version.strip()
             if winner_id in upstream_layers_by_id:
                 errors.append(f"UPSTREAM.md:{lineno}: duplicate winner id {winner_id!r}")
                 continue
             if not HTTPS_RE.match(url):
                 errors.append(f"UPSTREAM.md:{lineno}: invalid HTTPS URL {url!r}")
-            if not spdx.strip():
-                errors.append(f"UPSTREAM.md:{lineno}: empty SPDX license for {winner_id!r}")
-            if not pinned_version.strip() or PLACEHOLDER_RE.search(pinned_version):
+            if spdx_clean not in VALID_SPDX_LICENSES:
                 errors.append(
-                    f"UPSTREAM.md:{lineno}: unpinned/placeholder version {pinned_version!r}"
+                    f"UPSTREAM.md:{lineno}: unrecognized SPDX license {spdx_clean!r} for {winner_id!r}"
                 )
+            if winner_id == "l4_orca_cli" and spdx_clean != "MIT":
+                errors.append(
+                    f"UPSTREAM.md:{lineno}: l4_orca_cli SPDX must be 'MIT', got {spdx_clean!r}"
+                )
+            if not pver_clean or PLACEHOLDER_RE.search(pver_clean):
+                errors.append(f"UPSTREAM.md:{lineno}: unpinned/placeholder version {pver_clean!r}")
             if not role.strip():
                 errors.append(f"UPSTREAM.md:{lineno}: empty role for {winner_id!r}")
             upstream_layers_by_id[winner_id] = layer
+            if winner_id in manifest_entries_by_id:
+                m_entry = manifest_entries_by_id[winner_id]
+                m_ver = str(m_entry.get("pinned_version", "")).strip()
+                m_url = str(m_entry.get("official_url", "")).strip()
+                if pver_clean != m_ver:
+                    errors.append(
+                        f"UPSTREAM.md:{lineno} version drift for {winner_id!r}: "
+                        f"UPSTREAM.md={pver_clean!r} != manifest={m_ver!r}"
+                    )
+                if url != m_url:
+                    errors.append(
+                        f"UPSTREAM.md:{lineno} URL drift for {winner_id!r}: "
+                        f"UPSTREAM.md={url!r} != manifest={m_url!r}"
+                    )
 
         missing_in_upstream = sorted(set(manifest_layers_by_id) - set(upstream_layers_by_id))
         extra_in_upstream = sorted(set(upstream_layers_by_id) - set(manifest_layers_by_id))
@@ -828,8 +1617,43 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
         orca_text = orca_yaml.read_text(encoding="utf-8")
         if not orca_text.strip():
             errors.append("orca.yaml is empty")
-        if re.search(r"(?m)^\s*defaultTabs\s*:", orca_text):
-            errors.append("orca.yaml must not declare forbidden 'defaultTabs:' key")
+        else:
+            top_keys: set[str] = set()
+            script_keys: set[str] = set()
+            current_top: str | None = None
+            for lineno, raw_line in enumerate(orca_text.splitlines(), start=1):
+                stripped = raw_line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                indent = len(raw_line) - len(raw_line.lstrip(" "))
+                if indent == 0:
+                    m_top = re.match(r"""^['"]?([A-Za-z0-9_-]+)['"]?\s*:""", raw_line)
+                    if not m_top:
+                        errors.append(f"orca.yaml:{lineno}: unparseable top-level key")
+                        current_top = None
+                        continue
+                    key = m_top.group(1)
+                    top_keys.add(key)
+                    current_top = key
+                    if key == "defaultTabs":
+                        errors.append("orca.yaml must not declare forbidden 'defaultTabs:' key")
+                    elif key not in ORCA_ALLOWED_TOP_KEYS:
+                        errors.append(
+                            f"orca.yaml:{lineno}: unknown top-level key {key!r} "
+                            f"(allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})"
+                        )
+                elif current_top == "scripts":
+                    m_sub = re.match(r"""^\s+['"]?([A-Za-z0-9_-]+)['"]?\s*:""", raw_line)
+                    if m_sub:
+                        skey = m_sub.group(1)
+                        script_keys.add(skey)
+                        if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
+                            errors.append(
+                                f"orca.yaml:{lineno}: unknown scripts subkey {skey!r} "
+                                f"(allowed: {sorted(ORCA_ALLOWED_SCRIPT_KEYS)})"
+                            )
+            if not top_keys:
+                errors.append("orca.yaml declares no valid top-level keys")
 
     nav_targets: list[str] = []
     zensical_toml = repo_root / "zensical.toml"
@@ -868,20 +1692,35 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
     else:
         for wf_path in workflow_files:
             wf_rel = wf_path.relative_to(repo_root).as_posix()
-            wf_text = wf_path.read_text(encoding="utf-8")
-            if not HARDEN_RUNNER_RE.search(wf_text):
-                errors.append(f"{wf_rel}: missing 40-char SHA-pinned step-security/harden-runner")
-            for lineno, raw_line in enumerate(wf_text.splitlines(), start=1):
-                match = WORKFLOW_USES_RE.match(raw_line)
+            wf_lines = wf_path.read_text(encoding="utf-8").splitlines()
+            has_harden_runner = False
+            for lineno, raw_line in enumerate(wf_lines, start=1):
+                stripped = raw_line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                code_part = raw_line.split("#", 1)[0]
+                match = WORKFLOW_USES_RE.match(code_part)
                 if not match:
                     continue
                 target = match.group(1).strip().strip('"').strip("'")
-                if target.startswith("./") or target.startswith("docker://"):
+                if HARDEN_RUNNER_RE.match(target):
+                    has_harden_runner = True
+                if target.startswith("./"):
+                    continue
+                if target.startswith("docker://"):
+                    if not DOCKER_SHA_PIN_RE.match(target):
+                        errors.append(
+                            f"{wf_rel}:{lineno}: docker uses target {target!r} must pin @sha256:"
+                        )
                     continue
                 if not WORKFLOW_SHA_PIN_RE.match(target):
                     errors.append(
                         f"{wf_rel}:{lineno}: unpinned uses target {target!r} (40-char SHA required)"
                     )
+            if not has_harden_runner:
+                errors.append(
+                    f"{wf_rel}: missing active 40-char SHA-pinned step-security/harden-runner"
+                )
 
     ok = len(errors) == 0
     return (
@@ -1083,6 +1922,10 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             errors.append(
                 f"{af.relative_to(repo_root)}: commandExecutionPolicy={cep!r} must be off|sandbox"
             )
+        if str(fm.get("inheritMcp", "")).lower() != "false":
+            errors.append(
+                f"{af.relative_to(repo_root)}: least-privilege subagent must set inheritMcp: false"
+            )
         tools = fm.get("tools")
         if not isinstance(tools, list) or not tools:
             errors.append(f"{af.relative_to(repo_root)}: missing tools allowlist")
@@ -1090,7 +1933,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             bad_tools = sorted(set(str(t) for t in tools) - PLUGIN_ALLOWED_AGENT_TOOLS)
             if bad_tools:
                 errors.append(
-                    f"{af.relative_to(repo_root)}: disallowed/write tools in read-only subagent: "
+                    f"{af.relative_to(repo_root)}: disallowed/write tools in verification subagent: "
                     f"{bad_tools}"
                 )
 
@@ -1112,15 +1955,24 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         else:
             parity_ok_count += 1
 
-    # 18.6 Zero-wrapper daemon invariant & full-landscape guide wired in zensical.toml
+    # 18.6 Zero-wrapper daemon invariant & explicit non-secret owned plugin file scan
     wrapper_scan_paths: list[Path] = []
-    for rel_cfg in ("pyproject.toml", "mise.toml", "orca.yaml", ".agents/hooks.json"):
-        cp = repo_root / rel_cfg
-        if cp.is_file():
+    for rel_cfg in (
+        "pyproject.toml",
+        "mise.toml",
+        "orca.yaml",
+        *OWNED_AGENTS_JSON_FILES,
+        f"{PLUGIN_ROOT_REL}/plugin.json",
+        f"{PLUGIN_ROOT_REL}/hooks.json",
+        f"{PLUGIN_ROOT_REL}/templates/handoff_packet.schema.json",
+        f"{PLUGIN_ROOT_REL}/templates/permissions.baseline.json",
+        f"{PLUGIN_ROOT_REL}/templates/sidecar.scheduled.json",
+        f"{PLUGIN_ROOT_REL}/templates/sidecar.relay.json",
+        f"{PLUGIN_ROOT_REL}/workflows/workflow.json",
+    ):
+        cp = resolve_safe_repo_path(repo_root, rel_cfg)
+        if cp is not None and cp.is_file() and not _is_secret_path(cp):
             wrapper_scan_paths.append(cp)
-    for json_root in (repo_root / ".agents" / "templates", plugin_root):
-        if json_root.is_dir():
-            wrapper_scan_paths.extend(sorted(json_root.rglob("*.json")))
     for wp in wrapper_scan_paths:
         wmatch = BANNED_WRAPPER_RE.search(wp.read_text(encoding="utf-8", errors="ignore"))
         if wmatch:
@@ -1129,13 +1981,33 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 f"{wmatch.group(0)!r}"
             )
 
-    if plugin_root.is_dir():
-        for pf in sorted(plugin_root.rglob("*")):
-            if not pf.is_file():
-                continue
-            ptxt = pf.read_text(encoding="utf-8", errors="ignore")
-            if WORKSTATION_PATH_RE.search(ptxt):
-                errors.append(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")
+    owned_plugin_files: list[Path] = []
+    for rel_pf in (
+        "plugin.json",
+        "README.md",
+        "hooks.json",
+        "assets/logo.svg",
+        "scripts/pre_tool_fail_closed.py",
+        "scripts/cross_session_hooks.py",
+        "templates/handoff_packet.schema.json",
+        "templates/permissions.baseline.json",
+        "templates/sidecar.scheduled.json",
+        "templates/sidecar.relay.json",
+        "workflows/workflow.json",
+        "workflows/sota_convergence_audit.py",
+    ):
+        cand = resolve_safe_repo_path(plugin_root, rel_pf)
+        if cand is not None and cand.is_file() and not _is_secret_path(cand):
+            owned_plugin_files.append(cand)
+    owned_plugin_files.extend(plugin_rules)
+    owned_plugin_files.extend(plugin_skills)
+    owned_plugin_files.extend(plugin_agents)
+    for pf in owned_plugin_files:
+        if _is_secret_path(pf):
+            continue
+        ptxt = pf.read_text(encoding="utf-8", errors="ignore")
+        if WORKSTATION_PATH_RE.search(ptxt):
+            errors.append(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")
 
     landscape_doc = repo_root / "docs" / FULL_LANDSCAPE_DOC_TARGET
     if not landscape_doc.is_file():
@@ -1155,7 +2027,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         "agy_practice_plugin_and_zero_wrapper_contract",
         ok,
         f"plugins/agy-sota-practice valid ({len(plugin_rules)} rules, {len(plugin_skills)} skills, "
-        f"{len(plugin_agents)} read-only agents, {hook_group_count} opt-in disabled hook groups, "
+        f"{len(plugin_agents)} least-privilege agents, {hook_group_count} opt-in disabled hook groups, "
         f"{parity_ok_count}/{len(PLUGIN_SYNC_PAIRS)} byte-parity synced files, 0 shadow files, "
         "0 banned wrappers, full-landscape guide wired in zensical.toml)"
         if ok
@@ -1259,6 +2131,7 @@ def check_semantic_and_saturation_invariants(
     ratchets = flywheel.get("anti_bloat_ratchets", {})
     promo = flywheel.get("promotion_criteria", {})
     mcp_eager = ratchets.get("mcp_eager_max_tools")
+    cadence_errors = _validate_multi_hour_cadence(manifest)
     flywheel_ok = (
         stage_ids == EXPECTED_FLYWHEEL_STAGES
         and stage_orders == [1, 2, 3, 4, 5, 6, 7]
@@ -1272,15 +2145,24 @@ def check_semantic_and_saturation_invariants(
         and promo.get("skillevaluator_tier1_max_high_or_critical") == 0
         and promo.get("skillevaluator_tier3_min_per_dimension", 0) >= 0.50
         and promo.get("skillevaluator_tier3_min_skill_lift", 0) >= 0.05
+        and len(cadence_errors) == 0
+    )
+    cadence_obj = flywheel.get("multi_hour_cadence")
+    cadence_cycles = cadence_obj.get("cycles") if isinstance(cadence_obj, dict) else None
+    cadence_note = (
+        f", multi_hour_cadence ({len(cadence_cycles)} cycles, "
+        "cross-vendor/cron/allowlist/host-scope verified)"
+        if isinstance(cadence_cycles, list)
+        else ""
     )
     checks.append(
         (
             "compounding_7_stages_and_ratchets",
             flywheel_ok,
             "7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), "
-            "ratchets (24KB/20k/<=3 eager/delete-to-add)"
+            f"ratchets (24KB/20k/<=3 eager/delete-to-add){cadence_note}"
             if flywheel_ok
-            else f"stage_ids={stage_ids}, orders={stage_orders}",
+            else f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}",
         )
     )
 
@@ -1445,15 +2327,13 @@ def check_semantic_and_saturation_invariants(
     return checks
 
 
-def run_verify(
+def _verify_manifest_data(
+    manifest: dict[str, Any],
+    schema: dict[str, Any],
+    effective_root: Path,
     manifest_path: Path,
     schema_path: Path,
-    repo_root: Path | None = None,
 ) -> int:
-    effective_root = infer_repo_root(manifest_path, repo_root)
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-
     schema_draft = schema.get("$schema")
     schema_draft_ok = schema_draft == "https://json-schema.org/draft/2020-12/schema"
     schema_errors = validate_against_schema(manifest, schema, schema)
@@ -1510,12 +2390,24 @@ def run_verify(
     return 0 if passed else 1
 
 
+def run_verify(
+    manifest_path: Path,
+    schema_path: Path,
+    repo_root: Path | None = None,
+) -> int:
+    effective_root = infer_repo_root(manifest_path, repo_root)
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path)
+
+
 def run_seal(
     manifest_path: Path,
     schema_path: Path,
     repo_root: Path | None = None,
 ) -> int:
     effective_root = infer_repo_root(manifest_path, repo_root)
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     adr_gov = manifest.get("adr_governance")
@@ -1545,6 +2437,15 @@ def run_seal(
     digest, payload_bytes = compute_canonical_digest(manifest)
     manifest["integrity"]["sha256"] = digest
 
+    # Fail-closed: verify full 18/18 candidate in memory BEFORE writing to disk
+    verify_rc = _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path)
+    if verify_rc != 0:
+        print(
+            "SEAL ABORTED: candidate manifest failed verification; disk file left untouched.",
+            file=sys.stderr,
+        )
+        return 1
+
     manifest_path.write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -1553,7 +2454,7 @@ def run_seal(
         f"SEALED: {manifest_path} ({payload_bytes} canonical bytes, 12 ADR SHA-256 embedded) "
         f"sha256={digest}"
     )
-    return run_verify(manifest_path, schema_path, effective_root)
+    return 0
 
 
 def main() -> int:

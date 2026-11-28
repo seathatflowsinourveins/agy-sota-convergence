@@ -1,8 +1,8 @@
 # AGY SOTA Convergence Portal
 
-Welcome to the **Google Antigravity (AGY 2.0) SOTA Convergence & Compounding Engineering** documentation portal (`as-of 2026-11-26`).
+Welcome to the **Google Antigravity (AGY 2.0) SOTA Convergence & Compounding Engineering** documentation portal (`as-of 2026-11-28`).
 
-This portal publishes a strictly disjoint **11-layer upstream-only architecture (`L0`–`L10`)**, governed by **12 bounded MADR 4.0.0 ADRs**, backed by **63 live-verified package pins** (`UPSTREAM.md` + `upstream-map.toml`), packaged as a **zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/`)**, hardened by a **3-workflow GitHub SOTA supply-chain suite**, and sealed cryptographically via `manifest/compounding_manifest.v2.json` (`v3.2.0`, 18 automated gates).
+This portal publishes a strictly disjoint **11-layer upstream-only architecture (`L0`–`L10`)**, governed by **12 bounded MADR 4.0.0 ADRs**, backed by **65 live-verified package pins** (`UPSTREAM.md` + `upstream-map.toml`), paired with **native Orca multi-hour compounding automations** (`compounding_flywheel.multi_hour_cadence` across 4 active Mac + 2 live Noesis cycles + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]), packaged as a **zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.3.1`)**, hardened by a **3-workflow GitHub SOTA supply-chain suite**, and sealed via tamper-evident SHA-256 `manifest/compounding_manifest.v2.json` (`v3.3.1`, schema `2.2.0`, 18 automated gates).
 
 ---
 
@@ -17,10 +17,10 @@ This portal publishes a strictly disjoint **11-layer upstream-only architecture 
 | [AGY Harness Frameworks & Full Landscape](agy-harness-frameworks-and-full-landscape.md) | 19-project meta-harness audit (`OMC`/`OMX`/`OmO`/`Ruflo`/`Superpowers`), 14-row native AGY 2.0 mapping, 6-Pillar 10-Harness matrix, and zero-wrapper plugin pack guide. |
 | [Disjoint L0–L10 Convergence Stack](convergence-stack.md) | Zero-overlap layer ownership, Mermaid architecture diagrams, cross-session routing, and drop-in `.agents/` safety templates. |
 | [Compounding Flywheel & KPIs](compounding-flywheel.md) | 2025–2026 compounding & self-improving harness research, 7-stage flywheel, probabilistic-to-deterministic escalation ladder, anti-bloat ratchets, and operational KPIs. |
-| [Clean Upstream Install Registry](clean-install-registry.md) | Exact `2026-11-26` pinned versions, isolated `uv`/`mise`/`npm` install commands, and post-install smoke checks across `L0`–`L10`. |
+| [Clean Upstream Install Registry](clean-install-registry.md) | Exact `2026-11-28` pinned versions, isolated `uv`/`mise`/`npm` install commands, and post-install smoke checks across `L0`–`L10`. |
 | [Context & Manifest Audit](context-manifest-audit.md) | Empirical startup token telemetry, zero-secret `context_manifest_scorecard`, and live workstation parity evidence. |
 | [GitHub SOTA Workflows](github-sota-workflows.md) | Live public ecosystem topology (`agy-sota-convergence`, `native-agent-stack/.github`, `noesis`), 40-char SHA pins, `harden-runner v2.23.0`, `zizmor`, and reusable `workflow_call` adoption guide. |
-| [Sealed Manifest v3.2 Guide](manifest-guide.md) | Canonical SHA-256 seal, 12/12 ADR hash ledger, 18-gate `--verify` instructions, and adversarial negative-guard evidence. |
+| [Sealed Manifest v3.3 Guide](manifest-guide.md) | Canonical SHA-256 seal (`v3.3.1` / schema `2.2.0`), multi-hour cadence governance, 12/12 ADR hash ledger, 18-gate `--verify` instructions, and adversarial negative-guard evidence. |
 
 ---
 

@@ -2,8 +2,8 @@
 id: ADR-0012
 layer: L10
 status: accepted
-date: 2026-11-26
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-26)
+date: 2026-11-28
+decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -19,7 +19,7 @@ How must Layer `L10` standardize distributed agent telemetry, bounded MADR 4.0.0
 ## Decision Drivers
 
 - **Standards-Based Distributed Telemetry:** Emit vendor-neutral OpenTelemetry GenAI semantic spans (`invoke_agent`, `execute_tool`, `invoke_workflow`) with W3C `traceparent` propagation across AGY SDK, MCP `params._meta`, and cloud backends rather than proprietary logging schemas.
-- **Two-Level Cryptographic Provenance Seal:** Bind every architectural decision (`docs/adrs/ADR-0001`..`ADR-0012`) and pinned upstream version into a Draft 2020-12 JSON manifest (`manifest/compounding_manifest.v2.json`) sealed with deterministic SHA-256 (`json-utf8-sort-keys-compact`) plus byte-for-byte SHA-256 parity across all 12 ADR markdown files.
+- **Two-Level Tamper-Evident Drift Seal:** Bind every architectural decision (`docs/adrs/ADR-0001`..`ADR-0012`) and pinned upstream version into a Draft 2020-12 JSON manifest (`manifest/compounding_manifest.v2.json`) sealed with deterministic SHA-256 (`json-utf8-sort-keys-compact`) plus byte-for-byte SHA-256 parity across all 12 ADR markdown files. Because an unkeyed SHA-256 hash provides **deterministic drift-evidence rather than cryptographic authenticity**, manifest re-sealing is excluded from autonomous author gates (Cycle `#3`) and performed only during human review/merge (paired with signed Git commits/tags for authenticity).
 - **Bounded Evolvable Governance & Anti-Bloat Ratchets:** Keep the ADR registry strictly bounded (`1 <= N <= 12`, `1` Meta-ADR + `11` layer ADRs bijected 1:1 to `L0`–`L10`), enforce hard customization budgets (`AGENTS.md <= 45` lines and `<= 1,600` chars, `24,000` B per rule file, `20,000` aggregate rule tokens, `<=1,024` char skill descriptions, `<=3` eager MCP tools), and apply a strict **delete-to-add** GC ratchet.
 - **Zero-Dependency CI Verifiability:** The manifest sealer/verifier (`scripts/verify_manifest.py`) MUST run using Python 3 stdlib only so any developer laptop, container, or CI runner verifies all 18 gates deterministically without third-party package drift.
 - **Disjoint Layer Separation (`L10` vs. `L7` / `L8` / `L9`):** `L10` exclusively owns `otel_genai_distributed_tracing`, `deprecation_and_doc_drift_governance`, and `cryptographic_manifest_sealing_and_gc_ratchets`. Memory storage belongs to `L7`, security/vulnerability enforcement belongs to `L8`, and behavioral evals/optimization belong to `L9`.
@@ -37,9 +37,9 @@ Chosen option: **Option 1 — OpenTelemetry GenAI Semantic Conventions + AGY Nat
 
 Specifically, Layer `L10` mandates:
 1. **OpenTelemetry GenAI Distributed Tracing:** Enable `google-antigravity` SDK (`0.1.24`, native OTel since `0.1.5`) tracing alongside `opentelemetry-sdk==1.45.2`, `opentelemetry-exporter-otlp==1.45.2`, and `opentelemetry-semantic-conventions==0.66b2`, adhering to `open-telemetry/semantic-conventions-genai` (`invoke_agent`, `execute_tool`, `invoke_workflow`, W3C `traceparent` in MCP `params._meta`). Pair with AGY CLI `/context` token-category grid, `/usage` quota monitor, App Project Customizations token breakdown, and Gemini Enterprise Google Cloud Audit logging.
-2. **Bounded MADR 4.0.0 Architectural Provenance (`zensical` Portal):** Maintain exactly 12 accepted MADR 4.0.0 ADRs (`docs/adrs/ADR-0001` `META` + `docs/adrs/ADR-0002`..`ADR-0012` bijected 1:1 to `L0`–`L10`), rendered cleanly via upstream `zensical==0.1.3` (`zensical.toml`) when publishing a static documentation portal. When an architectural choice evolves, supersede or revise the owning layer ADR in-place rather than spawning unbounded duplicate ADRs.
-3. **Cryptographically Sealed Compounding Convergence Manifest (`v3.2.0`):** Govern all pinned surfaces, disjoint `L0`–`L10` layers, 9 cross-session routes, 7 flywheel stages, sunset calendars, security invariants, 12/12 ADR file SHA-256 digests, clean-install registry pins (`UPSTREAM.md` + `upstream-map.toml`), zero-wrapper native plugin pack (`plugins/agy-sota-practice/`), and saturation proof inside `manifest/compounding_manifest.v2.json`, validated against Draft 2020-12 `manifest/compounding_manifest.v2.schema.json` by stdlib-only `scripts/verify_manifest.py` across 18 deterministic gates (`--verify` exit `0` required in CI, including Gate `[15] repo_hygiene_and_anti_bloat_ratchet`, Gate `[16] upstream_registry_and_map_parity`, Gate `[17] repo_scaffolding_and_portal_integrity`, and Gate `[18] agy_practice_plugin_and_zero_wrapper_contract`).
-4. **Sunset Watchlist & Anti-Bloat GC Ratchet:** Run scheduled audits against every `deprecations_and_sunsets.sunsets[].detection_pattern` (including the imminent `2026-11-30` retiring model cohort and the `2027-07-28` MCP `SEP-2577` window), run `scripts/audit_ecosystem_hygiene.py --json` for read-only non-secret host hygiene checks, reconcile local builtin doc drifts against live `https://antigravity.google/llms.txt` `.md` endpoints, and never raise token/byte/rule caps to accommodate bloat.
+2. **Bounded MADR 4.0.0 Architectural Provenance (`zensical` Portal):** Maintain exactly 12 accepted MADR 4.0.0 ADRs (`docs/adrs/ADR-0001` `META` + `docs/adrs/ADR-0002`..`ADR-0012` bijected 1:1 to `L0`–`L10`), rendered cleanly via upstream `zensical==0.1.4` (`zensical.toml`) when publishing a static documentation portal. When an architectural choice evolves, supersede or revise the owning layer ADR in-place rather than spawning unbounded duplicate ADRs.
+3. **Tamper-Evident Multi-Hours Compounding Convergence Manifest (`v3.3.1`, Schema `2.2.0`):** Govern all pinned surfaces, disjoint `L0`–`L10` layers, 9 cross-session routes, 7 flywheel stages plus semantically enforced `compounding_flywheel.multi_hour_cadence` (optional in schema for `v2.x`–`v3.2.x` backward compatibility; required and semantically validated in `scripts/verify_manifest.py` Gate `[07]` for `v3.3.0+` across **`4` active Mac + `2` LIVE active Noesis** native Orca automation cycles [`c43a6700`, `bb0b3c70`]: unique IDs, ASCII-only 1–2 digit 5-field cron, vendor-mapped `provider != reviewer_provider`, cross-checked `--extra-agent-args=` allowlist excluding `-p` and `opencode`, `host_scope` <-> `deployment_state` bijection accepting `active_noesis` or `queued_noesis` for `noesis_remote`, non-bypassable `gate_command` allowlist excluding `make seal` from Cycle `#3`'s author gate, and zero custom scheduler wrappers; `orca.yaml` restricted strictly to upstream-parsed `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`), sunset calendars, security invariants, 12/12 ADR file SHA-256 digests + disk-set equality in Gate `[11]`, clean-install registry pins (`UPSTREAM.md` + `upstream-map.toml` with version/SPDX parity and shell-safe `install_command` hygiene in Gate `[16]`), zero-wrapper native plugin pack (`plugins/agy-sota-practice/`), and saturation proof inside `manifest/compounding_manifest.v2.json`, validated against Draft 2020-12 `manifest/compounding_manifest.v2.schema.json` by stdlib-only `scripts/verify_manifest.py` across 18 deterministic gates (`--verify` exit `0` required in CI, including Gate `[15]` programmatic thin-adapter hook SLOC enforcement vs. scoped governance verifiers, Gate `[16]`, Gate `[17]`, and Gate `[18]`). Unkeyed SHA-256 sealing detects silent drift and tampering; cryptographic authenticity derives from signed Git commits/tags at human merge.
+4. **Sunset Watchlist & Anti-Bloat GC Ratchet:** Run scheduled audits against every `deprecations_and_sunsets.sunsets[].detection_pattern` (including the imminent `2026-11-30` retiring model cohort and the `2027-07-28` MCP `SEP-2577` window), run `scripts/audit_ecosystem_hygiene.py --json --strict` for read-only non-secret host hygiene checks (supporting zero custom global hooks under native OS sandboxing via `native_sandbox_assumed: true`), reconcile local builtin doc drifts against live `https://antigravity.google/llms.txt` `.md` endpoints, and never raise token/byte/rule caps to accommodate bloat.
 
 ### Consequences
 
@@ -57,11 +57,11 @@ Execute the following deterministic fitness functions from the repository root (
 python3 scripts/verify_manifest.py --verify
 python3 scripts/verify_manifest.py --verify
 
-# 2. Execute full manifest + 17 adversarial mutation + scorecard unit test suite
+# 2. Execute full manifest + 20+ adversarial mutation + scorecard unit test suite (27 tests)
 python3 -m unittest tests/test_manifest_v2.py -v
 
-# 3. Run read-only zero-secret host ecosystem hygiene audit
-python3 scripts/audit_ecosystem_hygiene.py --json
+# 3. Run read-only zero-secret host ecosystem hygiene audit (strict)
+python3 scripts/audit_ecosystem_hygiene.py --json --strict
 
 # 4. Validate Zensical portal TOML syntax (and build strictly when zensical CLI is installed)
 python3 -c "import tomllib, pathlib; tomllib.loads(pathlib.Path('zensical.toml').read_text(encoding='utf-8')); print('ZENSICAL_TOML_OK')"
@@ -92,17 +92,17 @@ python3 -c "import tomllib, pathlib; tomllib.loads(pathlib.Path('zensical.toml')
 
 ## Clean Upstream Installation & Adapter Boundary
 
-All versions below are verified live against PyPI JSON API and GitHub Releases API on `2026-11-26` (isolated via `uv`; zero global `pip` pollution):
+All versions below are verified live against PyPI JSON API and GitHub Releases API as of `2026-11-28` (isolated via `uv`; zero global `pip` pollution):
 
-| Component | Channel | Verified Pin (`2026-11-26`) | Clean Pinned Install Command | Post-Install Verify Command |
+| Component | Channel | Verified Pin (`2026-11-28`) | Clean Pinned Install Command | Post-Install Verify Command |
 | :--- | :--- | :--- | :--- | :--- |
 | `google-antigravity` (native OTel since `0.1.5`) | PyPI (`uv`) | `0.1.24` | `uv add google-antigravity==0.1.24` | `uv run python -c "import google.antigravity as ag; print(ag.__name__)"` |
 | `opentelemetry-sdk` | PyPI (`uv`) | `1.45.2` | `uv add opentelemetry-sdk==1.45.2` | `uv run python -c "import importlib.metadata as m; print(m.version('opentelemetry-sdk'))"` |
 | `opentelemetry-exporter-otlp` | PyPI (`uv`) | `1.45.2` | `uv add opentelemetry-exporter-otlp==1.45.2` | `uv run python -c "import importlib.metadata as m; print(m.version('opentelemetry-exporter-otlp'))"` |
 | `opentelemetry-semantic-conventions` | PyPI (`uv`) | `0.66b2` | `uv add opentelemetry-semantic-conventions==0.66b2` | `uv run python -c "import importlib.metadata as m; print(m.version('opentelemetry-semantic-conventions'))"` |
-| `zensical` (MADR 4.0 ADR docs portal) | PyPI (`uv tool`) | `0.1.3` | `uv tool install zensical==0.1.3` | `zensical --version` |
+| `zensical` (MADR 4.0 ADR docs portal) | PyPI (`uv tool`) | `0.1.4` | `uv tool install zensical==0.1.4` | `zensical --version` |
 | `MADR` Specification | GitHub Release (Spec) | `4.0.0` | Spec template (`https://adr.github.io/madr/`) | Enforced by `python3 scripts/verify_manifest.py --verify` |
-| `scripts/verify_manifest.py` | Python 3 Stdlib | Python `3.12+` stdlib | Zero external install required | `python3 scripts/verify_manifest.py --verify` |
+| `JSON Schema Draft 2020-12 & Python 3.12+ Stdlib` | Spec / Python Stdlib | Draft `2020-12` / Python `3.12+` stdlib | Zero external install required (implemented in-repo by governance verifier `scripts/verify_manifest.py`) | `python3 scripts/verify_manifest.py --verify` |
 
 **Thin-Adapter Boundary:** Custom code in `L10` is strictly limited to declarative JSON Schema (`manifest/compounding_manifest.v2.schema.json`), declarative OTLP exporter configuration (`OTEL_EXPORTER_OTLP_ENDPOINT`), Zensical site config (`zensical.toml`), and the stdlib-only SHA-256 manifest/ADR seal verifier (`scripts/verify_manifest.py`). Never build custom trace collectors, custom span wire formats, or custom static-site generators.
 

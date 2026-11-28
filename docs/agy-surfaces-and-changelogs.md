@@ -1,12 +1,12 @@
 # Google Antigravity (AGY) Surfaces, Changelogs, Sunsets & Drift Guardrails
 
-**Verified Baseline:** 2026-11-26  
+**Verified Baseline:** 2026-11-28  
 **Scope:** Canonical cross-surface reference for Google Antigravity's five official product surfaces, seven IDE integrations, 2025–2026 capability waves, time-bound deprecation/sunset calendar, and upstream documentation-drift guardrails.  
 **Authoritative Live Sources:** `https://antigravity.google/llms.txt`, `https://antigravity.google/docs/changelog.md` (5 product headings, 270 versioned entries), `https://github.com/google-antigravity/antigravity-cli/releases`, `https://pypi.org/pypi/google-antigravity/json`, `https://antigravity.google/docs/models.md`, and `https://blog.modelcontextprotocol.io/posts/2026-07-28/`.
 
 ---
 
-## 1. Strategic Evolution Arc (Nov 2025 – Nov 26, 2026)
+## 1. Strategic Evolution Arc (Nov 2025 – Nov 28, 2026)
 
 Google Antigravity evolved across three architectural eras in its first twelve months:
 
@@ -14,23 +14,23 @@ Google Antigravity evolved across three architectural eras in its first twelve m
    Launched as a VS Code-derived standalone IDE with an embedded Agent Manager, Chrome browser loop, rich Artifacts, and knowledge management. Key 1.x milestones introduced Secure/Strict Mode (`v1.11.17`), Gemini 3 Flash (`v1.12.4`), Agent Skills (`v1.14.2`, `2026-01-13`), macOS (`v1.15.6`) and Linux (`v1.21.6`) terminal sandboxing, Gemini 3.1 Pro (`v1.18.3`), Nano Banana 2 (`v1.19.6`), `AGENTS.md` rule support (`v1.20.5`), and the unified Agent Permissions engine (`v1.22.2`).
 2. **Era 2 — Antigravity 2.0 Multi-Surface Split (`2026-05-19` – `2026-09-30`):**  
    At Google I/O on May 19, 2026, Antigravity unbundled around one shared core agent harness into **five product surfaces**: standalone **Antigravity App** (`v2.0.1+`), Go-based **Antigravity CLI** (`agy`, superseding consumer Gemini CLI on `2026-06-18`), Apache-2.0 **Antigravity Python SDK** (`google-antigravity` `0.1.0+`), refreshed **Antigravity IDE** (`v2.0.1+`), and first-party **IDE Extensions** starting `2026-08-18` (VS Code, Visual Studio, ACP-powered JetBrains/Zed/Xcode, plus Eclipse on `2026-10-27` and Android Studio via ACP Registry). Era 2 delivered Gemini Enterprise & Workforce Identity Federation (Jul 31 – Aug 3), Remote Control (Aug 20), Generative UI (Aug 26), Windows sandboxing/WSL (Sep 19–22), `/plan` + dedicated `20,000`-token rules budget (Sep 22), SDK local models (`LiteRTAgentConfig` / `LocalOpenAIAgentConfig`, Jul 9 – Sep 21), and the Plugin Marketplace (Sep 28).
-3. **Era 3 — Frontier Gemini 4, Multi-Agent Orchestration & Platform Expansion (`2026-10-01` – `2026-11-26`):**  
-   Shipped the **Gemini 4 element series** (`Argon` Oct 13 → `Carbon` Nov 10 → `Hydrogen` Nov 12 → `Neon` Nov 18) with the dual-model **Orchestrator**, **Auto permission mode** GA (CLI `v1.3.5` / default `v1.5.7`; App GA `v2.30.0`), **UI Extensions & MCP Apps** (`v2.22.0` / `v2.34.0`), **Voice Mode (Gemini Live)** and **Cloud Remote Agents** (`v2.29.0`–`v2.30.0`, CLI `v1.5.0`), **Native Swarms (`/swarm`)** (`v2.31.0`, CLI `v1.5.5`), **Dynamic Workflows (`/run-workflow`)** (SDK `v0.1.22`, App `v2.32.0`, CLI `v1.5.9`), **SSH Host Connections** (`v2.33.0`), **Conversation Management API & unlimited history** (`v2.35.0`, CLI `v1.5.15`), restart auto-resume (`v2.35.1`), mid-turn model switching (`v2.35.2`), and CLI `file:///` permission resolution hardening (`v1.5.18`).
+3. **Era 3 — Frontier Gemini 4, Multi-Agent Orchestration & Platform Expansion (`2026-10-01` – `2026-11-28`):**  
+   Shipped the **Gemini 4 element series** (`Argon` Oct 13 → `Carbon` Nov 10 → `Hydrogen` Nov 12 → `Neon` Nov 18) with the dual-model **Orchestrator**, **Auto permission mode** GA (CLI `v1.3.5` / default `v1.5.7`; App GA `v2.30.0`, expanded in `v2.36.0`), **UI Extensions & MCP Apps** (`v2.22.0` / `v2.34.0`), **Voice Mode (Gemini Live)** and **Cloud Remote Agents** (`v2.29.0`–`v2.30.0`, CLI `v1.5.0`), **Native Swarms (`/swarm`)** (`v2.31.0`, CLI `v1.5.5`), **Dynamic Workflows (`/run-workflow`)** (SDK `v0.1.22`, App `v2.32.0`, CLI `v1.5.9`), **SSH Host Connections** (`v2.33.0`), **Conversation Management API & unlimited history** (`v2.35.0`, CLI `v1.5.15`), restart auto-resume (`v2.35.1`), mid-turn model switching (`v2.35.2`), **App `v2.36.0`** (`2026-11-27`: native `~/.agents/skills` discovery eliminating App/CLI symlinks, expanded `Auto` mode, MCP OAuth offline refresh tokens), and Go CLI **`v1.5.19`** (`2026-11-28`: following `v1.5.18` `file:///` permission resolution hardening).
 
 ---
 
-## 2. Master 5-Surface & 7-IDE-Extension Release Matrix (`2026-11-26`)
+## 2. Master 5-Surface & 7-IDE-Extension Release Matrix (`2026-11-28`)
 
 | Product Surface | Earliest Verified Release | Latest in `changelog.md` | Authoritative Upstream Pin | Enterprise Auth | Canonical Role & Reference |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **Antigravity App (2.0)** | `v2.0.1` (`2026-05-19`) | `v2.35.2` (`2026-11-25`) | **`2.35.2`** | Yes (WIF/SSO/PAYG) | Desktop command center, visual diffs/artifacts, built-in browser, Voice Mode, Sidecars, MCP Apps, SSH ([changelog](https://antigravity.google/docs/changelog.md)) |
-| **Antigravity CLI (`agy`)** | `v1.0.4` GitHub (`2026-06-01`) *(launch `2026-05-19`)* | `v1.5.16` (`2026-11-24`) | **`1.5.18`** (`2026-11-26`, GitHub Releases) | Yes (WIF/SSO/ADC/API Key) | Terminal TUI, headless CI (`-p --output-format stream-json --json-schema`), **`agy acp`** stdio JSON-RPC server ([releases](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.18)) |
+| **Antigravity App (2.0)** | `v2.0.1` (`2026-05-19`) | `v2.36.0` (`2026-11-27`) | **`2.36.0`** | Yes (WIF/SSO/PAYG) | Desktop command center, native `~/.agents/skills`, expanded `Auto`, MCP OAuth offline refresh, built-in browser, Voice Mode, Sidecars, MCP Apps, SSH ([changelog](https://antigravity.google/docs/changelog.md)) |
+| **Antigravity CLI (`agy`)** | `v1.0.4` GitHub (`2026-06-01`) *(launch `2026-05-19`)* | `v1.5.16` (`2026-11-24`) | **`1.5.19`** (`2026-11-28`, GitHub Releases) | Yes (WIF/SSO/ADC/API Key) | Terminal TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`), headless CI (`agy -p "$PROMPT" --output-format stream-json --json-schema "$SCHEMA"`), **`agy acp`** stdio JSON-RPC server ([releases](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.19)) |
 | **Antigravity Python SDK** | `0.1.0` PyPI (`2026-05-19`) | `v0.1.24` (`2026-11-16`) | **`0.1.24`** (`2026-11-19`, PyPI wheel) | Yes (`vertex=True` / Express / API Key) | Programmatic Python harness embedding compiled `localharness`, hooks, subagents, `beta.workflows`, OTel, LiteRT ([PyPI](https://pypi.org/project/google-antigravity/0.1.24/)) |
 | **Antigravity IDE (Standalone)** | `v1.11.2` (`2025-11-18`) / `v2.0.1` (`2026-05-19`) | `v2.8.0` (`2026-11-19`) | **`2.8.0`** | **No** *(consumer only)* | Optional personal all-in-one editor; excluded from Gemini Enterprise deployments ([FAQ](https://antigravity.google/docs/faq.md)) |
 | **IDE Ext — VS Code** | `v1.0.0` (`2026-08-18`) | `v1.13.0` (`2026-11-16`) | **`1.13.0`** *(VS Code `1.90+`)* | Yes | Native inline diffs, `@terminal` pills, voice dictation ([docs](https://antigravity.google/docs/ide/extensions/vscode.md)) |
 | **IDE Ext — Visual Studio** | `v1.0.260818.0` (`2026-08-18`) | `v1.0.261116.0` (`2026-11-16`) | **`1.0.261116.0`** *(VS 2022 `17.14+` / VS 2026)* | Yes | Native MSBuild/solution diffs, chat & voice dictation ([docs](https://antigravity.google/docs/ide/extensions/visual-studio.md)) |
 | **IDE Ext — Eclipse** | `v1.0.0` (`2026-10-27`) | `v1.2.0` (`2026-11-19`) | **`1.2.0`** *(Eclipse `2026-06+`)* | Yes | Native compare editor diffs & workspace trust ([docs](https://antigravity.google/docs/ide/extensions/eclipse.md)) |
-| **IDE Exts — JetBrains, Zed, Xcode** | `v1.0.0` (`2026-08-20`) | `v1.5.0` (`2026-11-10`) | **`antigravity-acp 1.5.0`** / `agy 1.5.18` | Yes | Shared Agent Client Protocol (ACP) integration (`JetBrains 2026.2.1+`, `Zed 0.140.0+`, `Xcode 27 beta 6+`; [ACP docs](https://antigravity.google/docs/ide/extensions/acp.md)) |
+| **IDE Exts — JetBrains, Zed, Xcode** | `v1.0.0` (`2026-08-20`) | `v1.5.0` (`2026-11-10`) | **`antigravity-acp 1.5.0`** / `agy 1.5.19` | Yes | Shared Agent Client Protocol (ACP) integration (`JetBrains 2026.2.1+`, `Zed 0.140.0+`, `Xcode 27 beta 6+`; [ACP docs](https://antigravity.google/docs/ide/extensions/acp.md)) |
 | **IDE Integration — Android Studio** | Referenced ACP `v1.4.1` (`2026-10-16`) | Shared under ACP notes | **ACP Registry** *(Enterprise Preview)* | Yes (Preview) | Installed via native Android Studio Agent Picker ([docs](https://antigravity.google/docs/ide/extensions/android-studio.md)) |
 
 ---
@@ -75,7 +75,7 @@ Per live `https://antigravity.google/docs/models.md`, four hosted model families
 | **Hardened `--dangerously-skip-permissions` & Domain Grants** | `2026-10-28` (`v1.4.9`) – `2026-11-06` (`v1.5.2`) | Enterprise org policies and protected commands cannot be bypassed by `--dangerously-skip-permissions`; `www.google.com` grants no longer cover `mail.google.com`. |
 | **Python SDK `0.1.x` Breaking API Shifts** | `2026-06-04` (`0.1.2`) – `2026-11-16` (`0.1.24`) | `McpSseServer` removed (`0.1.2`, banned by `rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml`); `gemini_config` → `models` & post-init hook/trigger registration removed (`0.1.4`); `AgentBehavior.AUTONOMOUS` default (`0.1.11`); `TriggerDelivery` removed (`0.1.15`); `CompactionConfig(token_threshold=...)`, `ASK_QUESTION` excluded from defaults, `modified_arguments_json` → `modified_args` (`0.1.17`–`0.1.18`); `START_SUBAGENT` → `INVOKE_SUBAGENT` (`0.1.22`); explicit `model` pin mandatory due to default drift (`3.5 → 3.6 → 3.7 → 3.8 → gemini-4-hydrogen`). |
 | **AutoGen & Semantic Kernel Maintenance Mode** | `2026-04-02` | Superseded by **Microsoft Agent Framework (`MAF`) `1.0` GA** (or Google ADK / PydanticAI v2 / LangGraph 1.0); legacy imports banned by `rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml`. |
-| **SWE-bench Verified Retired** | `2026-02-23` | Replace with **SWE-bench Pro Public V2**, **Terminal-Bench 2.0** (Harbor), **Inspect AI**, and **SkillsBench** (`arXiv:2602.12670`; [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md)). |
+| **SWE-bench Verified Retired** | `2026-02-23` | Replace with **SWE-bench Pro Public V2**, **Terminal-Bench 4.1.0** (Harbor), **Inspect AI**, and **SkillsBench** (`arXiv:2602.12670`; [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md)). |
 
 ### 4.3 P2 — Medium-Horizon Protocol Cutoff (`2027-07-28`, MCP `2026-07-28` Window)
 
@@ -93,9 +93,9 @@ Empirically audited discrepancies that automated tooling and engineers MUST acco
 
 ### 5.1 Four Verified Upstream Registry vs. `changelog.md` Lags
 
-| # | Surface / Artifact | `antigravity.google/docs/changelog.md` | Authoritative Reality (`2026-11-26`) | Guardrail |
+| # | Surface / Artifact | `antigravity.google/docs/changelog.md` | Authoritative Reality (`2026-11-28`) | Guardrail |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **CLI (`agy`) version** | Stops at `v1.5.16` (`2026-11-24`) | GitHub Releases & auto-updated binary at **`v1.5.18`** (`2026-11-26`: `v1.5.17` adds `NotificationTimeoutSeconds` + OAuth 1h auto-refresh; `v1.5.18` fixes `file:///` permission resolution) | Pin CLI tracking against GitHub Releases API, not `changelog.md` alone. |
+| **1** | **CLI (`agy`) version** | Stops at `v1.5.16` (`2026-11-24`) | GitHub Releases & auto-updated binary at **`v1.5.19`** (`2026-11-28`: following `v1.5.17` `NotificationTimeoutSeconds` + OAuth 1h auto-refresh and `v1.5.18` `file:///` permission resolution hardening) | Pin CLI tracking against GitHub Releases API, not `changelog.md` alone. |
 | **2** | **CLI `v1.0.0`–`v1.0.3` dates** | Stamped `January 1, 2026` below May 19 launch | Placeholder epoch-year docs artifact; public launch was `2026-05-19` and GitHub Releases start at `1.0.4` (`2026-06-01`) | Cite `2026-05-19` launch + `2026-06-01` GitHub `1.0.4` in audit timelines. |
 | **3** | **Python SDK release count** | Lists `22` releases (`v0.1.1` → `v0.1.24`) | PyPI has **`25`** releases (`0.1.0` → `0.1.24`, uploaded `2026-11-19`); GitHub repo has `0` GitHub Releases | Treat PyPI JSON API as version truth; always install binary-coupled wheels (`uv add google-antigravity==0.1.24`). |
 | **4** | **Android Studio changelog** | No dedicated subsection in `changelog.md` | Tracked under shared `antigravity-acp` notes + `docs/ide/extensions/android-studio.md` (ACP Registry Enterprise Preview) | Monitor `antigravity-acp` releases for Android Studio updates. |
@@ -104,7 +104,7 @@ Empirically audited discrepancies that automated tooling and engineers MUST acco
 
 Never rely blindly on offline built-in skill docs bundled inside `~/.gemini/antigravity/builtin/skills/` without cross-checking live `https://antigravity.google/docs/*.md`:
 
-| # | Offline Built-In Reference | Stale Offline Claim | Live Official Truth (`2026-11-26`) |
+| # | Offline Built-In Reference | Stale Offline Claim | Live Official Truth (`2026-11-28`) |
 | :---: | :--- | :--- | :--- |
 | **1** | `antigravity_guide/references/app.md` | Calls feature *"Scheduled Tasks"* and model *"Gemini Next"*; omits `/swarm`, `/run-workflow`, Voice Mode, MCP Apps, SSH | Renamed **Automations** (`v2.21.1`); active models are **Gemini 4 Neon / Carbon / Hydrogen**. |
 | **2** | `automation/SKILL.md` (Quick Start) | Cites legacy path `~/.gemini/jetski/sidecars/<slug>/sidecar.json` | Live `sidecars.md` requires **`~/.gemini/config/sidecars/<id>/sidecar.json`** (legacy `jetski` path is ignored). |

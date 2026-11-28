@@ -10,6 +10,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
+SKIPPED=0
+
 echo "=== [1/13] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
 python3 scripts/verify_manifest.py --verify
@@ -18,11 +20,10 @@ echo "=== [2/13] Stdlib Unittest Suite ==="
 python3 -m unittest discover -s tests -v
 
 echo "=== [3/13] Zero-Secret Ecosystem Hygiene Audit ==="
+python3 scripts/audit_ecosystem_hygiene.py --json --strict >/dev/null
 if [[ -n "${CI:-}" && ! -d "${HOME}/.agents" ]]; then
-  python3 scripts/audit_ecosystem_hygiene.py --json >/dev/null
-  echo "CI environment without \$HOME/.agents: ran non-strict schema check (PASS)"
+  echo "CI environment without \$HOME/.agents: strict audit executed on empty home (PASS)"
 else
-  python3 scripts/audit_ecosystem_hygiene.py --json --strict >/dev/null
   echo "Host ecosystem hygiene audit: PASS (strict)"
 fi
 
@@ -41,7 +42,7 @@ echo "=== [7/13] ShellCheck Static Analysis ==="
 shellcheck scripts/*.sh
 
 echo "=== [8/13] Gitleaks Secret Scan ==="
-gitleaks detect --no-git --redact --source .
+gitleaks dir --redact .
 if git rev-parse --verify HEAD >/dev/null 2>&1; then
   gitleaks git --redact .
 fi
@@ -73,7 +74,13 @@ elif [[ -z "${CI:-}" ]]; then
   echo "[ERROR] agy binary missing on local workstation" >&2
   exit 1
 else
-  echo "CI runner without agy CLI: Gate [18] stdlib plugin contract verifier passed"
+  SKIPPED=$((SKIPPED + 1))
+  echo "CI runner without agy CLI: skipped live agy CLI check (Gate [18] stdlib verifier passed)"
 fi
 
-echo "=== ALL 13 CHECKS PASSED ==="
+EXECUTED=$((13 - SKIPPED))
+if [[ "$SKIPPED" -eq 0 ]]; then
+  echo "=== ALL 13 CHECKS PASSED (${EXECUTED}/13 executed, 0 skipped) ==="
+else
+  echo "=== CHECKS PASSED (${EXECUTED}/13 executed, ${SKIPPED}/13 skipped (CI)) ==="
+fi

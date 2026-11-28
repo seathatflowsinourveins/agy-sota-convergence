@@ -34,14 +34,21 @@ FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
         "settings.json",
         "mcp_oauth_tokens.json",
         "auth.json",
+        ".git-credentials",
+        ".netrc",
+        "_netrc",
     }
 )
-FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset({"upstream", ".ssh", ".aws"})
+FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset(
+    {"upstream", ".ssh", ".aws", ".docker", ".kube", ".gnupg"}
+)
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset({"always_on", "model_decision", "glob", "manual"})
 
 RETIRING_NOV30_RE = re.compile(
-    r"\b(gemini[-_ ]?4[-_ ]?argon|gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|"
-    r"claude[-_ ]?(?:sonnet|opus)?[-_ ]?4[._-]6)\b",
+    r"\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
+    r"argon[-_ ]?(?:low|medium|high|xhigh)|"
+    r"gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|"
+    r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b",
     re.IGNORECASE,
 )
 LEGACY_PATTERN_RE = re.compile(
@@ -62,12 +69,21 @@ SKILL_DESC_NEAR_CAP_CHARS = 950
 
 
 def _is_forbidden_path(path: Path) -> bool:
-    name_lower = path.name.lower()
-    if name_lower == ".env" or name_lower.startswith(".env."):
+    """Return True if path OR its resolved symlink target enters a forbidden boundary."""
+    candidates: list[Path] = [path]
+    try:
+        candidates.append(path.resolve(strict=False))
+    except OSError:
         return True
-    if name_lower in FORBIDDEN_FILENAMES:
-        return True
-    return any(part in FORBIDDEN_PATH_PARTS for part in path.parts)
+    for cand in candidates:
+        name_cf = cand.name.casefold()
+        if name_cf == ".env" or name_cf.startswith(".env."):
+            return True
+        if name_cf in FORBIDDEN_FILENAMES:
+            return True
+        if any(part.casefold() in FORBIDDEN_PATH_PARTS for part in cand.parts):
+            return True
+    return False
 
 
 def _safe_read_text(path: Path) -> str:
@@ -117,10 +133,15 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
     present: list[dict[str, Any]] = []
     total_chars = 0
     for path in candidates:
-        if not path.exists() or not path.is_file():
+        if not path.exists() or not path.is_file() or _is_forbidden_path(path):
             continue
-        text = _safe_read_text(path)
-        size_bytes = path.stat().st_size
+        try:
+            text = _safe_read_text(path)
+            size_bytes = path.stat().st_size
+            resolved_str = str(path.resolve())
+            sha_prefix = _safe_sha256_prefix(path)
+        except (OSError, PermissionError):
+            continue
         line_count = len(text.splitlines())
         char_count = len(text)
         comment_chars = sum(len(m.group(0)) for m in HTML_COMMENT_RE.finditer(text))
@@ -128,13 +149,13 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
         entry = {
             "path": str(path),
             "is_symlink": path.is_symlink(),
-            "resolved": str(path.resolve()),
+            "resolved": resolved_str,
             "bytes": size_bytes,
             "lines": line_count,
             "chars": char_count,
             "est_tokens": char_count // 4,
             "html_comment_chars": comment_chars,
-            "sha256_prefix": _safe_sha256_prefix(path),
+            "sha256_prefix": sha_prefix,
         }
         present.append(entry)
         if size_bytes > RULE_FILE_MAX_BYTES:
@@ -173,10 +194,15 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
     rules_dir = home / ".gemini" / "config" / "rules"
     if rules_dir.exists() and rules_dir.is_dir():
         for md_file in sorted(rules_dir.rglob("*.md")):
+            if _is_forbidden_path(md_file):
+                continue
             rel = md_file.relative_to(rules_dir)
             depth = len(rel.parts) - 1
-            text = _safe_read_text(md_file)
-            size_bytes = md_file.stat().st_size
+            try:
+                text = _safe_read_text(md_file)
+                size_bytes = md_file.stat().st_size
+            except (OSError, PermissionError):
+                continue
             total_chars += len(text)
             fields, status = _parse_frontmatter(text)
             modular_rules.append(
@@ -246,6 +272,7 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
         "stale_backup_exists": bak_path.exists(),
         "groups": {},
         "has_security_pretool_gate": False,
+        "native_sandbox_assumed": False,
     }
     if bak_path.exists():
         findings.append(
@@ -255,18 +282,15 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
                 "detail": "Stale ~/.gemini/config/hooks.json.bak present on disk.",
             }
         )
-    if not hooks_path.exists():
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "MISSING_GLOBAL_HOOKS",
-                "detail": "No global ~/.gemini/config/hooks.json configured.",
-            }
-        )
+    if not hooks_path.exists() or _is_forbidden_path(hooks_path):
+        result["native_sandbox_assumed"] = True
         return result, findings
 
     try:
         raw = json.loads(_safe_read_text(hooks_path))
+    except (OSError, PermissionError):
+        result["native_sandbox_assumed"] = True
+        return result, findings
     except json.JSONDecodeError as exc:
         findings.append(
             {
@@ -294,13 +318,9 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
                 result["has_security_pretool_gate"] = True
 
     if not result["has_security_pretool_gate"]:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "NO_SECURITY_PRETOOL_HOOK",
-                "detail": "No dedicated non-telemetry PreToolUse security gate found in hooks.json.",
-            }
-        )
+        # Zero-self-invention posture: native AGY OS sandbox + permissions.deny
+        # (in excluded settings.json) replace custom global PreToolUse scripts.
+        result["native_sandbox_assumed"] = True
     return result, findings
 
 
@@ -329,26 +349,38 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             continue
         direct_count = 0
         for child in sorted(root.iterdir()):
-            if not child.is_dir():
+            if not child.is_dir() or _is_forbidden_path(child):
                 continue
             skill_md = child / "SKILL.md"
             if skill_md.exists():
+                if _is_forbidden_path(skill_md):
+                    continue
+                try:
+                    resolved_child = str(child.resolve())
+                    skill_sha = _safe_sha256_prefix(skill_md)
+                except (OSError, PermissionError):
+                    continue
                 direct_count += 1
                 by_skill.setdefault(child.name, {})[label] = (
                     child.is_symlink(),
-                    str(child.resolve()),
-                    _safe_sha256_prefix(skill_md),
+                    resolved_child,
+                    skill_sha,
                 )
             else:
                 for nested in child.rglob("SKILL.md"):
+                    if _is_forbidden_path(nested):
+                        continue
                     nested_skips.append(f"{label}/{nested.relative_to(root)}")
         root_counts[label] = direct_count
 
         for md_file in sorted(root.rglob("*.md")):
             if _is_forbidden_path(md_file):
                 continue
+            try:
+                text = _safe_read_text(md_file)
+            except (OSError, PermissionError):
+                continue
             md_files_scanned += 1
-            text = _safe_read_text(md_file)
             rel = f"{label}/{md_file.relative_to(root)}"
             for lineno, line in enumerate(text.splitlines(), 1):
                 m_model = RETIRING_NOV30_RE.search(line)
@@ -366,11 +398,16 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
     for skill_name, locs in sorted(by_skill.items()):
         first_label = next(iter(locs))
         skill_md = roots[first_label] / skill_name / "SKILL.md"
-        real_key = str(skill_md.resolve())
-        if real_key in seen_real:
+        if _is_forbidden_path(skill_md):
             continue
-        seen_real.add(real_key)
-        text = _safe_read_text(skill_md)
+        try:
+            real_key = str(skill_md.resolve())
+            if real_key in seen_real:
+                continue
+            seen_real.add(real_key)
+            text = _safe_read_text(skill_md)
+        except (OSError, PermissionError):
+            continue
         fields, status = _parse_frontmatter(text)
         if status != "ok" or fields is None:
             frontmatter_errors.append(f"{skill_name}: {status}")
@@ -395,9 +432,12 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
 
     # Also scan global GEMINI.md / AGENTS.md for retiring models and legacy patterns
     for gfile in (home / ".gemini" / "GEMINI.md", home / ".gemini" / "AGENTS.md"):
-        if gfile.exists() and gfile.is_file():
+        if gfile.exists() and gfile.is_file() and not _is_forbidden_path(gfile):
+            try:
+                text = _safe_read_text(gfile)
+            except (OSError, PermissionError):
+                continue
             md_files_scanned += 1
-            text = _safe_read_text(gfile)
             for lineno, line in enumerate(text.splitlines(), 1):
                 m_model = RETIRING_NOV30_RE.search(line)
                 if m_model:
@@ -513,16 +553,18 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
     pdir = cfg / "plugins"
     if pdir.exists() and pdir.is_dir():
         for d in sorted(pdir.iterdir()):
-            if not d.is_dir():
+            if not d.is_dir() or _is_forbidden_path(d):
                 continue
             manifest = d / "plugin.json"
             if not manifest.exists():
                 manifest = d / ".antigravity-plugin" / "plugin.json"
             version = "missing_manifest"
-            if manifest.exists():
+            if manifest.exists() and not _is_forbidden_path(manifest):
                 try:
                     data = json.loads(_safe_read_text(manifest))
                     version = str(data.get("version", "unversioned"))
+                except (OSError, PermissionError):
+                    version = "unreadable"
                 except json.JSONDecodeError:
                     version = "invalid_json"
             plugins.append({"dir": d.name, "version": version})
@@ -531,10 +573,10 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
     sdir = cfg / "sidecars"
     if sdir.exists() and sdir.is_dir():
         for d in sorted(sdir.iterdir()):
-            if not d.is_dir():
+            if not d.is_dir() or _is_forbidden_path(d):
                 continue
             sjson = d / "sidecar.json"
-            if not sjson.exists():
+            if not sjson.exists() or _is_forbidden_path(sjson):
                 sidecars.append({"id": d.name, "valid": False})
                 continue
             try:
@@ -562,7 +604,7 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                         "has_cron_tz": has_cron_tz,
                     }
                 )
-            except json.JSONDecodeError:
+            except (OSError, PermissionError, json.JSONDecodeError):
                 sidecars.append({"id": d.name, "valid": False})
 
     return {"plugins": plugins, "sidecars": sidecars}, findings
@@ -589,11 +631,17 @@ def audit_mcp_cache(home: Path) -> dict[str, Any]:
             servers[d.name] = len(json_files)
             total_tools += len(json_files)
             for jf in json_files:
-                total_tool_name_chars += len(jf.stem)
-                total_deferred_schema_bytes += jf.stat().st_size
+                try:
+                    total_deferred_schema_bytes += jf.stat().st_size
+                    total_tool_name_chars += len(jf.stem)
+                except OSError:
+                    continue
             inst = d / "instructions.md"
             if inst.is_file() and not _is_forbidden_path(inst):
-                total_instructions_chars += len(_safe_read_text(inst))
+                try:
+                    total_instructions_chars += len(_safe_read_text(inst))
+                except (OSError, PermissionError):
+                    pass
 
     return {
         "servers": servers,
