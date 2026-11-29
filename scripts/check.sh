@@ -179,6 +179,10 @@ SEALED_ACTION_PINS: dict[tuple[str, str], str] = {
     ("astral-sh/setup-uv", "1db35dd8eee11c5894872e0b383ae6c406cf738d"): "v10.4.0",
     ("jdx/mise-action", "924e7c586e33d7d4bae9c14e26c5d22e2beb6e78"): "v5.3.0",
     ("actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"): "v7.0.2",
+    (
+        "native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml",
+        "ab9cf32a1081102b7b3c17c1c2801b690f06ba6a",
+    ): "ab9cf32a",
 }
 if action_pins_arg:
     raw_pins = json.loads(Path(action_pins_arg).read_text(encoding="utf-8"))
@@ -201,11 +205,16 @@ def _norm_pep503(name: str) -> str:
 
 def _split_gh_purl(purl: str) -> tuple[str, str]:
     action_ref = purl.removeprefix("pkg:github/")
+    subpath = ""
+    if "#" in action_ref:
+        action_ref, subpath = action_ref.split("#", 1)
     if "@" not in action_ref:
         sys.exit(f"[ERROR] Malformed Syft GitHub Actions PURL: {purl!r}")
     act, ver = action_ref.split("@", 1)
     if not act or not ver:
         sys.exit(f"[ERROR] Malformed Syft GitHub Actions PURL: {purl!r}")
+    if subpath:
+        act = f"{act}/{subpath.lstrip('/')}"
     return act, ver
 
 
