@@ -154,7 +154,8 @@ verify_sbom_osv() {
   local py_sbom="$2"
   local osv_json="$3"
   local req_file="$4"
-  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" <<'PY'
+  local workflows_dir="${5:-}"
+  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" "$workflows_dir" <<'PY'
 import json
 import re
 import sys
@@ -165,6 +166,7 @@ sbom = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 py_sbom = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
 req_lines = [ln.strip() for ln in Path(sys.argv[4]).read_text(encoding="utf-8").splitlines() if ln.strip()]
+wf_dir_arg = sys.argv[5] if len(sys.argv) > 5 else ""
 
 pin_re = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[A-Za-z0-9._,-]+\])?==([^\s,;]+)$")
 
@@ -185,6 +187,39 @@ if not expected:
 gh_components = [c for c in sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:github/")]
 if len(gh_components) < 1:
     sys.exit(f"[ERROR] Syft repo SBOM cataloged {len(gh_components)} GitHub Actions components (<1)")
+syft_gh_purls: set[str] = set()
+for comp in gh_components:
+    purl = str(comp.get("purl", "")).strip()
+    action_ref = purl.removeprefix("pkg:github/")
+    if "@" not in action_ref or not action_ref.split("@", 1)[0] or not action_ref.split("@", 1)[1]:
+        sys.exit(f"[ERROR] Malformed Syft GitHub Actions PURL: {purl!r}")
+    syft_gh_purls.add(purl)
+
+if wf_dir_arg:
+    wf_dir = Path(wf_dir_arg)
+    if not wf_dir.is_dir():
+        sys.exit(f"[ERROR] Workflows directory not found for Gate 13 reconciliation: {wf_dir}")
+    uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)['\"]?")
+    wf_actions: set[str] = set()
+    for wf in sorted(wf_dir.glob("*.y*ml")):
+        for ln in wf.read_text(encoding="utf-8").splitlines():
+            um = uses_re.match(ln)
+            if not um:
+                continue
+            target = um.group(1).strip()
+            if target.startswith("./") or target.startswith("docker://"):
+                continue
+            wf_actions.add(target.split("@", 1)[0].lower())
+    syft_actions = {
+        p.removeprefix("pkg:github/").split("@", 1)[0].lower() for p in syft_gh_purls
+    }
+    if syft_actions != wf_actions:
+        missing_wf = sorted(wf_actions - syft_actions)
+        extra_wf = sorted(syft_actions - wf_actions)
+        sys.exit(
+            f"[ERROR] Workflow vs Syft GitHub Actions set mismatch: "
+            f"missing={missing_wf}, extra={extra_wf}"
+        )
 
 syft_py: Counter[tuple[str, str]] = Counter(
     (_norm_pep503(str(c.get("name", ""))), str(c.get("version", "")))
@@ -226,8 +261,21 @@ if osv_py != expected:
         f"[ERROR] OSV-Scanner Python pins multiset mismatch: expected {sum(expected.values())} pins, "
         f"missing={missing}, extra={extra}"
     )
-if len(sbom_pkgs) < 1:
-    sys.exit(f"[ERROR] OSV-Scanner SBOM coverage mismatch: sbom={len(sbom_pkgs)}")
+osv_gh_purls: set[str] = set()
+for item in sbom_pkgs:
+    pkg = item.get("package")
+    if not isinstance(pkg, dict):
+        continue
+    purl = str(pkg.get("purl", "")).strip()
+    if purl.startswith("pkg:github/"):
+        osv_gh_purls.add(purl)
+if osv_gh_purls != syft_gh_purls:
+    missing_gh = sorted(syft_gh_purls - osv_gh_purls)
+    extra_gh = sorted(osv_gh_purls - syft_gh_purls)
+    sys.exit(
+        f"[ERROR] OSV-Scanner GitHub Actions PURL set mismatch: "
+        f"expected {len(syft_gh_purls)} unique PURLs, missing={missing_gh}, extra={extra_gh}"
+    )
 
 vulns = 0
 for pkgs in (lock_pkgs, sbom_pkgs):
@@ -239,7 +287,8 @@ if vulns != 0:
     sys.exit(f"[ERROR] OSV-Scanner reported {vulns} vulnerabilities")
 expected_total = sum(expected.values())
 print(
-    f"Syft + OSV-Scanner: PASS ({len(gh_components)} GitHub SBOM components -> {len(sbom_pkgs)} unique + "
+    f"Syft + OSV-Scanner: PASS ({len(gh_components)} GitHub SBOM components -> "
+    f"{len(osv_gh_purls)}/{len(syft_gh_purls)} exact GitHub Actions PURLs + "
     f"{expected_total}/{expected_total} exact normalized (name,version) pyproject.toml Python pins scanned, 0 vulnerabilities)"
 )
 PY
@@ -278,7 +327,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=71
+MIN_UNITTESTS=74
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
@@ -400,7 +449,7 @@ syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json"
 syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
 osv-scanner scan source --no-resolve --format json --all-packages \
   -L "$TMP_DIR/sbom.cdx.json" -L "$TMP_DIR/requirements.txt" >"$TMP_DIR/osv.json"
-verify_sbom_osv "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$TMP_DIR/requirements.txt"
+verify_sbom_osv "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$TMP_DIR/requirements.txt" ".github/workflows"
 
 echo "=== [14/15] Zensical Strict Portal Build ==="
 mkdir -p "$TMP_DIR/zensical-portal"

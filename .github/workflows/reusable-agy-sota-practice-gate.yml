@@ -90,6 +90,40 @@ jobs:
                   return None
               return resolved
 
+          reported_dir_errors: set[str] = set()
+
+          def safe_dir(path: Path) -> Path | None:
+              try:
+                  rel = path.relative_to(root)
+              except ValueError:
+                  rel = path
+              cur = root
+              for part in rel.parts:
+                  cur = cur / part
+                  if cur.is_symlink():
+                      msg = f"{cur.relative_to(root)}: symlinked directory traversal rejected (incomplete coverage)"
+                      if msg not in reported_dir_errors:
+                          reported_dir_errors.add(msg)
+                          errors.append(msg)
+                      return None
+                  if not cur.exists():
+                      return None
+              try:
+                  resolved = cur.resolve(strict=True)
+              except OSError:
+                  msg = f"{rel}: unreadable directory rejected (incomplete coverage)"
+                  if msg not in reported_dir_errors:
+                      reported_dir_errors.add(msg)
+                      errors.append(msg)
+                  return None
+              if not resolved.is_relative_to(root) or not resolved.is_dir():
+                  msg = f"{rel}: path escapes repository root or is not a directory"
+                  if msg not in reported_dir_errors:
+                      reported_dir_errors.add(msg)
+                      errors.append(msg)
+                  return None
+              return resolved
+
           # 1. AGENTS.md <= 45 lines, <= 1,600 chars, 0 HTML comments
           agents_md_raw = root / "AGENTS.md"
           agents_md = safe_file(agents_md_raw) if (agents_md_raw.exists() or agents_md_raw.is_symlink()) else None
@@ -122,9 +156,9 @@ jobs:
 
           # 2. .agents/rules/*.md snake_case trigger: & <= 24,000 B
           valid_triggers = {"always_on", "glob", "model_decision", "manual"}
-          rules_dir = root / ".agents" / "rules"
+          rules_dir = safe_dir(root / ".agents" / "rules")
           owned_rule_files: list[Path] = []
-          if rules_dir.is_dir() and not rules_dir.is_symlink():
+          if rules_dir is not None:
               for rf_raw in sorted(rules_dir.glob("*.md")):
                   rf = safe_file(rf_raw)
                   if rf is None:
@@ -137,10 +171,18 @@ jobs:
                       errors.append(f"{rf.relative_to(root)}: invalid or missing snake_case trigger:")
 
           # 3. .agents/skills/*/SKILL.md name==dir & description <= 1,024 chars
-          skills_dir = root / ".agents" / "skills"
+          skills_dir = safe_dir(root / ".agents" / "skills")
           owned_skill_files: list[Path] = []
-          if skills_dir.is_dir() and not skills_dir.is_symlink():
-              for sf_raw in sorted(skills_dir.glob("*/SKILL.md")):
+          if skills_dir is not None:
+              for entry in sorted(skills_dir.iterdir()):
+                  if entry.is_symlink():
+                      errors.append(f"{entry.relative_to(root)}: symlinked skill directory rejected (incomplete coverage)")
+                      continue
+                  if not entry.is_dir():
+                      continue
+                  sf_raw = entry / "SKILL.md"
+                  if not (sf_raw.exists() or sf_raw.is_symlink()):
+                      continue
                   sf = safe_file(sf_raw)
                   if sf is None:
                       continue
@@ -156,15 +198,15 @@ jobs:
                       errors.append(f"{sf.relative_to(root)}: description missing or > 1024 chars")
 
           # 4. Zero unexpanded tilde deny rules in owned public .agents JSON configs only
-          agents_dir = root / ".agents"
+          agents_dir = safe_dir(root / ".agents")
           owned_json_candidates: list[Path] = []
-          if agents_dir.is_dir() and not agents_dir.is_symlink():
+          if agents_dir is not None:
               hooks_json = agents_dir / "hooks.json"
               if hooks_json.exists() or hooks_json.is_symlink():
                   owned_json_candidates.append(hooks_json)
               for sub in ("schemas", "templates"):
-                  sub_dir = agents_dir / sub
-                  if sub_dir.is_dir() and not sub_dir.is_symlink():
+                  sub_dir = safe_dir(agents_dir / sub)
+                  if sub_dir is not None:
                       owned_json_candidates.extend(sorted(sub_dir.glob("*.json")))
           owned_json_files: list[Path] = []
           for jf_raw in owned_json_candidates:
@@ -190,15 +232,15 @@ jobs:
           scan_files.extend(owned_rule_files)
           scan_files.extend(owned_skill_files)
           scan_files.extend(owned_json_files)
-          scripts_dir = agents_dir / "scripts"
-          if scripts_dir.is_dir() and not scripts_dir.is_symlink():
+          scripts_dir = safe_dir(agents_dir / "scripts") if agents_dir is not None else None
+          if scripts_dir is not None:
               for py_raw in sorted(scripts_dir.glob("*.py")):
                   py_f = safe_file(py_raw)
                   if py_f is not None:
                       scan_files.append(py_f)
-          wf_dir = root / ".github" / "workflows"
+          wf_dir = safe_dir(root / ".github" / "workflows")
           wf_files: list[Path] = []
-          if wf_dir.is_dir() and not wf_dir.is_symlink():
+          if wf_dir is not None:
               for wf_raw in sorted(wf_dir.glob("*.y*ml")):
                   wf = safe_file(wf_raw)
                   if wf is None:

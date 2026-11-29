@@ -556,6 +556,7 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
 
 def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     findings: list[dict[str, str]] = []
+    unreadable: list[dict[str, str]] = []
     cfg = home / ".gemini" / "config"
 
     plugins: list[dict[str, Any]] = []
@@ -565,17 +566,21 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
             if not d.is_dir() or _is_forbidden_path(d):
                 continue
             manifest = d / "plugin.json"
-            if not manifest.exists():
+            if not (manifest.exists() or manifest.is_symlink()):
                 manifest = d / ".antigravity-plugin" / "plugin.json"
             version = "missing_manifest"
-            if manifest.exists() and not _is_forbidden_path(manifest):
+            if (manifest.exists() or manifest.is_symlink()) and not _is_forbidden_path(manifest):
                 try:
                     data = json.loads(_safe_read_text(manifest))
+                    if not isinstance(data, dict):
+                        raise ValueError("plugin manifest root must be a JSON object")
                     version = str(data.get("version", "unversioned"))
-                except (OSError, PermissionError):
+                except (OSError, PermissionError) as exc:
                     version = "unreadable"
-                except json.JSONDecodeError:
+                    _record_unreadable(unreadable, findings, manifest, "plugin_manifest", exc)
+                except (json.JSONDecodeError, ValueError) as exc:
                     version = "invalid_json"
+                    _record_unreadable(unreadable, findings, manifest, "plugin_manifest", exc)
             plugins.append({"dir": d.name, "version": version})
 
     sidecars: list[dict[str, Any]] = []
@@ -585,11 +590,13 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
             if not d.is_dir() or _is_forbidden_path(d):
                 continue
             sjson = d / "sidecar.json"
-            if not sjson.exists() or _is_forbidden_path(sjson):
+            if not (sjson.exists() or sjson.is_symlink()) or _is_forbidden_path(sjson):
                 sidecars.append({"id": d.name, "valid": False})
                 continue
             try:
                 data = json.loads(_safe_read_text(sjson))
+                if not isinstance(data, dict):
+                    raise ValueError("sidecar manifest root must be a JSON object")
                 args = data.get("args") if isinstance(data.get("args"), list) else []
                 has_cron_tz = bool(
                     args and isinstance(args[0], str) and args[0].startswith("CRON_TZ=")
@@ -613,10 +620,11 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                         "has_cron_tz": has_cron_tz,
                     }
                 )
-            except (OSError, PermissionError, json.JSONDecodeError):
+            except (OSError, PermissionError, json.JSONDecodeError, ValueError) as exc:
+                _record_unreadable(unreadable, findings, sjson, "sidecar_manifest", exc)
                 sidecars.append({"id": d.name, "valid": False})
 
-    return {"plugins": plugins, "sidecars": sidecars}, findings
+    return {"plugins": plugins, "sidecars": sidecars, "unreadable_files": unreadable}, findings
 
 
 def audit_mcp_cache(home: Path) -> dict[str, Any]:
@@ -719,7 +727,11 @@ def run_audit(home: Path) -> dict[str, Any]:
             seen_f.add(fk)
             dedup_findings.append(f)
     unreadable_by_path: dict[str, dict[str, str]] = {}
-    for item in (*rules_data.get("unreadable_files", []), *skills_data.get("unreadable_files", [])):
+    for item in (
+        *rules_data.get("unreadable_files", []),
+        *skills_data.get("unreadable_files", []),
+        *ext_data.get("unreadable_files", []),
+    ):
         unreadable_by_path.setdefault(item["path"], item)
     if any(f["code"] == "HOOKS_JSON_UNREADABLE" for f in f_hooks):
         hp = str(home / ".gemini" / "config" / "hooks.json")

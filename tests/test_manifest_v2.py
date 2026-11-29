@@ -1300,7 +1300,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=71", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=74", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -1753,7 +1753,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
                                 {"source": {"type": "lockfile"}, "packages": osv_pkgs},
                                 {
                                     "source": {"type": "sbom"},
-                                    "packages": [{"package": {"name": "actions/checkout"}}],
+                                    "packages": [
+                                        {
+                                            "package": {
+                                                "name": "actions/checkout",
+                                                "version": "abc",
+                                                "purl": "pkg:github/actions/checkout@abc",
+                                            }
+                                        }
+                                    ],
                                 },
                             ]
                         }
@@ -1995,6 +2003,332 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     rc_bad, out_bad = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
                     self.assertEqual(rc_bad, 1, msg=out_bad)
                     self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out_bad)
+        finally:
+            td.cleanup()
+
+    def test_41_host_hygiene_auditor_fails_closed_on_unreadable_or_malformed_plugin_and_sidecar(
+        self,
+    ) -> None:
+        audit_script = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        targets = (
+            ("plugin_root", Path(".gemini") / "config" / "plugins" / "demo-plugin" / "plugin.json"),
+            (
+                "plugin_nested",
+                Path(".gemini")
+                / "config"
+                / "plugins"
+                / "nested-plugin"
+                / ".antigravity-plugin"
+                / "plugin.json",
+            ),
+            ("sidecar", Path(".gemini") / "config" / "sidecars" / "demo-sidecar" / "sidecar.json"),
+        )
+        modes = (
+            ("dir_unreadable", "invalid_json", "non_dict_json")
+            if os.name == "nt"
+            else ("chmod_000", "dir_unreadable", "invalid_json", "non_dict_json")
+        )
+        for label, rel_path in targets:
+            for mode in modes:
+                with self.subTest(scope=label, mode=mode), tempfile.TemporaryDirectory() as td:
+                    fake_home = Path(td)
+                    target = fake_home / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if mode == "chmod_000":
+                        target.write_text('{"version": "1.0.0"}\n', encoding="utf-8")
+                        target.chmod(0o000)
+                    elif mode == "dir_unreadable":
+                        target.mkdir()
+                    elif mode == "invalid_json":
+                        target.write_text("{broken json\n", encoding="utf-8")
+                    else:
+                        target.write_text('["not-an-object"]\n', encoding="utf-8")
+                    try:
+                        proc = subprocess.run(
+                            [
+                                sys.executable,
+                                str(audit_script),
+                                "--home",
+                                str(fake_home),
+                                "--json",
+                                "--strict",
+                            ],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                        rep = json.loads(proc.stdout)
+                        self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                        self.assertEqual(rep["summary"]["status"], "WARN")
+                        paths = {item["path"] for item in rep["summary"]["unreadable_files"]}
+                        self.assertIn(str(target), paths)
+                        codes = {f["code"] for f in rep["findings"]}
+                        self.assertIn("UNREADABLE_ELIGIBLE_FILE", codes)
+                    finally:
+                        if mode == "chmod_000" and target.exists():
+                            target.chmod(0o600)
+
+        # Valid plugin and sidecar manifests pass --strict with complete coverage
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            p_ok = fake_home / ".gemini" / "config" / "plugins" / "good-plugin" / "plugin.json"
+            p_ok.parent.mkdir(parents=True, exist_ok=True)
+            p_ok.write_text('{"version": "1.2.3"}\n', encoding="utf-8")
+            s_ok = fake_home / ".gemini" / "config" / "sidecars" / "good-sidecar" / "sidecar.json"
+            s_ok.parent.mkdir(parents=True, exist_ok=True)
+            s_ok.write_text(
+                '{"builtin": false, "restart_policy": "on-failure"}\n', encoding="utf-8"
+            )
+            proc = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            rep = json.loads(proc.stdout)
+            self.assertIs(rep["summary"]["incomplete_coverage"], False)
+            self.assertEqual(rep["summary"]["unreadable_files"], [])
+            self.assertEqual(rep["plugins"], [{"dir": "good-plugin", "version": "1.2.3"}])
+
+    def test_42_gate_13_sbom_osv_reconciles_full_github_actions_purl_and_workflow_sets(
+        self,
+    ) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        ci_yml = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('".github/workflows"', ci_yml)
+        m = re.search(
+            r"verify_sbom_osv\(\) \{.*?<<'PY'\n(.*?)\nPY\n\}",
+            check_sh,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, msg="scripts/check.sh missing verify_sbom_osv()")
+        assert m is not None
+        sbom_py = m.group(1)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            req = tmp / "requirements.txt"
+            req.write_text("PyYAML==6.0.3\n", encoding="utf-8")
+            py_f = tmp / "py.cdx.json"
+            py_f.write_text(
+                json.dumps(
+                    {
+                        "components": [
+                            {"purl": "pkg:pypi/pyyaml@6.0.3", "name": "pyyaml", "version": "6.0.3"}
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            wf_dir = tmp / "workflows"
+            wf_dir.mkdir()
+            (wf_dir / "ci.yml").write_text(
+                "jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0\n",
+                encoding="utf-8",
+            )
+
+            good_repo_comps = [
+                {"purl": "pkg:github/actions/checkout@v7.0.1"},
+                {"purl": "pkg:github/actions/checkout@v7.0.1"},
+                {"purl": "pkg:github/actions/setup-python@v7.1.0"},
+            ]
+            good_osv_sbom = [
+                {
+                    "package": {
+                        "name": "actions/checkout",
+                        "version": "v7.0.1",
+                        "purl": "pkg:github/actions/checkout@v7.0.1",
+                    }
+                },
+                {
+                    "package": {
+                        "name": "actions/setup-python",
+                        "version": "v7.1.0",
+                        "purl": "pkg:github/actions/setup-python@v7.1.0",
+                    }
+                },
+            ]
+
+            def _run_gh(
+                repo_comps: list[dict[str, str]],
+                osv_sbom_pkgs: list[dict[str, Any]],
+                use_wf: bool = True,
+            ) -> subprocess.CompletedProcess[str]:
+                repo_sbom = tmp / "sbom.cdx.json"
+                osv_f = tmp / "osv.json"
+                repo_sbom.write_text(json.dumps({"components": repo_comps}), encoding="utf-8")
+                osv_f.write_text(
+                    json.dumps(
+                        {
+                            "results": [
+                                {
+                                    "source": {"type": "lockfile"},
+                                    "packages": [
+                                        {"package": {"name": "PyYAML", "version": "6.0.3"}}
+                                    ],
+                                },
+                                {"source": {"type": "sbom"}, "packages": osv_sbom_pkgs},
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                cmd = [
+                    sys.executable,
+                    "-c",
+                    sbom_py,
+                    str(repo_sbom),
+                    str(py_f),
+                    str(osv_f),
+                    str(req),
+                ]
+                if use_wf:
+                    cmd.append(str(wf_dir))
+                return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+            p_ok = _run_gh(good_repo_comps, good_osv_sbom)
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stderr)
+            self.assertIn("2/2 exact GitHub Actions PURLs", p_ok.stdout)
+
+            # Partial OSV coverage (missing 1 of 2 PURLs) must FAIL closed
+            p_missing = _run_gh(good_repo_comps, good_osv_sbom[:1])
+            self.assertEqual(p_missing.returncode, 1)
+            self.assertIn("OSV-Scanner GitHub Actions PURL set mismatch", p_missing.stderr)
+            self.assertIn("missing=['pkg:github/actions/setup-python@v7.1.0']", p_missing.stderr)
+
+            # Extra unexpected PURL in OSV must FAIL closed
+            p_extra = _run_gh(
+                good_repo_comps,
+                [
+                    *good_osv_sbom,
+                    {
+                        "package": {
+                            "name": "actions/upload-artifact",
+                            "version": "v7.0.2",
+                            "purl": "pkg:github/actions/upload-artifact@v7.0.2",
+                        }
+                    },
+                ],
+            )
+            self.assertEqual(p_extra.returncode, 1)
+            self.assertIn("extra=['pkg:github/actions/upload-artifact@v7.0.2']", p_extra.stderr)
+
+            # Equal count (2==2) with swapped version PURL in OSV must FAIL closed
+            p_swap = _run_gh(
+                good_repo_comps,
+                [
+                    good_osv_sbom[0],
+                    {
+                        "package": {
+                            "name": "actions/setup-python",
+                            "version": "v7.0.0",
+                            "purl": "pkg:github/actions/setup-python@v7.0.0",
+                        }
+                    },
+                ],
+            )
+            self.assertEqual(p_swap.returncode, 1)
+            self.assertIn("missing=['pkg:github/actions/setup-python@v7.1.0']", p_swap.stderr)
+            self.assertIn("extra=['pkg:github/actions/setup-python@v7.0.0']", p_swap.stderr)
+
+            # Workflow action omitted from Syft SBOM must FAIL closed
+            p_wf_miss = _run_gh(good_repo_comps[:1], good_osv_sbom[:1])
+            self.assertEqual(p_wf_miss.returncode, 1)
+            self.assertIn("Workflow vs Syft GitHub Actions set mismatch", p_wf_miss.stderr)
+            self.assertIn("missing=['actions/setup-python']", p_wf_miss.stderr)
+
+            # Malformed Syft GitHub PURL without @version must FAIL closed
+            p_bad_purl = _run_gh(
+                [{"purl": "pkg:github/actions/checkout"}], good_osv_sbom[:1], False
+            )
+            self.assertEqual(p_bad_purl.returncode, 1)
+            self.assertIn("Malformed Syft GitHub Actions PURL", p_bad_purl.stderr)
+
+    def test_43_reusable_workflow_fails_closed_on_symlinked_directories(self) -> None:
+        wf_text = (
+            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
+        ).read_text(encoding="utf-8")
+        m = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, flags=re.DOTALL)
+        self.assertIsNotNone(m, msg="reusable workflow missing inline Python validator")
+        assert m is not None
+        indent = min(len(ln) - len(ln.lstrip(" ")) for ln in m.group(1).splitlines() if ln.strip())
+        wf_py = "\n".join(
+            ln[indent:] if len(ln) >= indent else "" for ln in m.group(1).splitlines()
+        )
+
+        # Minimal consumer repo with only AGENTS.md (no .agents/ or .github/) must PASS
+        with tempfile.TemporaryDirectory() as td:
+            minimal = Path(td)
+            (minimal / "AGENTS.md").write_text("# Charter\nClean.\n", encoding="utf-8")
+            p_min = subprocess.run(
+                [sys.executable, "-c", wf_py],
+                cwd=minimal,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_min.returncode, 0, msg=p_min.stdout + p_min.stderr)
+
+        symlink_targets = (
+            ".agents/rules",
+            ".agents/skills",
+            ".agents/schemas",
+            ".agents/templates",
+            ".agents/scripts",
+            ".agents",
+            ".github/workflows",
+            ".github",
+        )
+        for rel_dir in symlink_targets:
+            with self.subTest(symlink_dir=rel_dir):
+                td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
+                try:
+                    real_dir = troot / rel_dir
+                    moved_dir = troot / "_moved_target_dir"
+                    shutil.move(str(real_dir), str(moved_dir))
+                    real_dir.symlink_to(moved_dir, target_is_directory=True)
+                    p = subprocess.run(
+                        [sys.executable, "-c", wf_py],
+                        cwd=troot,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(p.returncode, 1, msg=f"{rel_dir}: expected FAIL\n{p.stdout}")
+                    self.assertIn("symlinked directory traversal rejected", p.stderr)
+                    self.assertIn("incomplete coverage", p.stderr)
+                finally:
+                    td.cleanup()
+
+        # Symlinked skill directory inside .agents/skills/ must also FAIL closed
+        td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
+        try:
+            ext_skill = troot / "_ext_skill_dir"
+            ext_skill.mkdir()
+            (ext_skill / "SKILL.md").write_text(
+                "---\nname: linked-skill\ndescription: symlinked skill\n---\n",
+                encoding="utf-8",
+            )
+            (troot / ".agents" / "skills" / "linked-skill").symlink_to(
+                ext_skill, target_is_directory=True
+            )
+            p_sk = subprocess.run(
+                [sys.executable, "-c", wf_py],
+                cwd=troot,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_sk.returncode, 1, msg=p_sk.stdout + p_sk.stderr)
+            self.assertIn("symlinked skill directory rejected", p_sk.stderr)
         finally:
             td.cleanup()
 

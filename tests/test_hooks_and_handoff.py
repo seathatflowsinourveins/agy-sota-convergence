@@ -868,7 +868,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             scratch.mkdir(parents=True)
             art.mkdir(parents=True)
             (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
-            good = _build_handoff_packet(goal="Ship v3.3.9")
+            good = _build_handoff_packet(goal="Ship v3.3.10")
             good["status"] = "completed"
             good["source_surface"] = "agy-ide"
             good["git_context"] = {
@@ -899,7 +899,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             )
             c_ss, o_ss = _run_hook(CROSS_SESSION_SCRIPT, ss_ev, "session-start")
             self.assertEqual(c_ss, 0)
-            self.assertIn("Ship v3.3.9", json.dumps(o_ss))
+            self.assertIn("Ship v3.3.10", json.dumps(o_ss))
             self.assertNotIn("TAMPERED", json.dumps(o_ss))
             c_st, o_st = _run_hook(CROSS_SESSION_SCRIPT, st_ev, "stop")
             self.assertEqual(c_st, 0)
