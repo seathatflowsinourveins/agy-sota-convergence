@@ -50,10 +50,10 @@ To prevent global dependency pollution, binary/wheel skew, and non-reproducible 
 
 ### `L2` — Multi-Surface Developer Harness (AGY 5 Surfaces, 7 IDE Extensions & ACP)
 
-| Canonical Upstream | Registry / Channel | Exact Verified Version (2026-11-28) | Clean Pinned Install Command | Post-Install Smoke / Verify Command | Zero-Self-Invention Boundary | Official URL |
+| Canonical Upstream | Registry / Channel | Exact Verified Version (2026-11-28 unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command | Zero-Self-Invention Boundary | Official URL |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Antigravity App (2.0)** | Official OS installer (`antigravity.google/download`) | `2.36.0` (`2026-11-27`) | Install signed release `v2.36.0` from `https://antigravity.google/download` (native `~/.agents/skills` discovery, expanded `Auto` mode, MCP OAuth offline refresh tokens) | `plutil -extract CFBundleShortVersionString raw -o - /Applications/Antigravity.app/Contents/Info.plist` | Desktop multi-agent command center, built-in browser, Voice Mode, SSH, MCP Apps; never fork custom desktop chat shells | `https://antigravity.google/docs/getting-started.md` |
-| **Antigravity CLI (`agy`)** | `mise` (`aqua:google-antigravity/antigravity-cli`) + GitHub Releases | `1.5.20` (`2026-11-29` GitHub/local) | `mise use -g agy@1.5.20` *(or pinned GitHub Release `1.5.20` binary archive)* | `agy --version && agy acp --help` | Native Go TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`), headless `-p`/`stream-json`, `agy acp` stdio JSON-RPC server; zero custom PTY/CLI wrappers | `https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20` |
+| **Antigravity CLI (`agy`)** | `mise` (`aqua:google-antigravity/antigravity-cli`) + GitHub Releases | `1.5.20` (`2026-11-29` GitHub/local) | `mise use -g agy@1.5.20` *(or pinned GitHub Release `1.5.20` binary archive)* | `agy_version=$(agy --version) && test "$agy_version" = 1.5.20 && agy acp --help` | Native Go TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`), headless `-p`/`stream-json`, `agy acp` stdio JSON-RPC server; zero custom PTY/CLI wrappers | `https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20` |
 | **Antigravity Python SDK (`google-antigravity`)** | PyPI (Apache-2.0, binary-coupled wheel) | `0.1.24` (2026-11-19 PyPI; `2026-11-16` changelog) | `uv add google-antigravity==0.1.24` *(always wheel install; never raw GitHub source)* | `uv run python -c "import google.antigravity as ag; print(ag.__name__)"` | Embeds compiled `localharness` with policies, hooks, subagents, `beta.workflows`, OTel tracing | `https://pypi.org/project/google-antigravity/0.1.24/` |
 | **Antigravity IDE (Standalone)** | Official installer (`antigravity.google/download`) | `2.8.0` (2026-11-19) | Download standalone IDE installer from `https://antigravity.google/download` *(consumer auth only; no Gemini Enterprise sign-in)* | Launch IDE → **Help > About** (`2.8.0`) | Standalone VS Code-based IDE; use App/CLI/Extensions for Gemini Enterprise | `https://antigravity.google/product/antigravity-ide` |
 | **IDE Ext — VS Code** | VS Code Marketplace (`Google.google-antigravity`) | `1.13.0` (2026-11-16; VS Code `1.90+`) | `code --install-extension Google.google-antigravity@1.13.0` | `code --list-extensions --show-versions \| grep -i antigravity` | First-party editor integration, inline diffs, `@terminal` pills, voice dictation | `https://antigravity.google/docs/ide/extensions/vscode.md` |
@@ -150,10 +150,10 @@ To prevent global dependency pollution, binary/wheel skew, and non-reproducible 
 
 Verified live on macOS `arm64` using native package managers only (`mise`, isolated `uv tool`, and SHA-256-verified official releases; zero `sudo`, zero global `pip`, `0` custom global hooks under OS Seatbelt + `agentMode: "auto"`):
 
-| CLI / Surface | Verified Local Output (`2026-11-28`) | Registry Pin | Provisioning Channel & Parity Status |
+| CLI / Surface | Verified Local Output (`2026-11-28` unless noted) | Registry Pin | Provisioning Channel & Parity Status |
 | :--- | :--- | :--- | :---: |
 | **`Antigravity.app`** | `2.36.0` | `2.36.0` | Official macOS release (native `~/.agents/skills`, expanded `Auto`, OAuth offline refresh) — **`EXACT PARITY`** |
-| **`agy`** | `1.5.20` *(Mac)* | `1.5.20` | `mise use -g agy@1.5.20` — **`EXACT PARITY`** |
+| **`agy`** | `1.5.20` *(Mac, 2026-11-29)* | `1.5.20` | `mise use -g agy@1.5.20` — **`EXACT PARITY`** |
 | **`claude`** | `2.1.332` | `2.1.332` | Official CLI (`5` accounts, `codex@openai-codex v1.0.6`, `claude-fable-5-2`) — **`EXACT PARITY`** |
 | **`codex`** | `codex-cli 0.172.0` | `0.172.0` | Official Rust CLI (`3/5` paid frontier-capable Orca accounts out of `5` total on Mac [`2/5` Free-tier excluded] + paid `promax` on Noesis, `gpt-6.2-astra xhigh` + `-p sol`, `codex app-server`) — **`EXACT PARITY`** |
 | **`opencode`** | `opencode v2.4.2` | `2.4.2` | Official CLI (`opencode acp`, Tier-1 frontier model) — **`EXACT PARITY`** |
