@@ -81,7 +81,7 @@ python3 scripts/verify_manifest.py --verify
 ## Pros and Cons of the Options
 
 ### Option 1: AGY 4-Tier Native Intra-Session Orchestration Matrix
-- **Pros:** Covers every intra-session topology natively across App `v2.36.0`, CLI `v1.5.19`, and SDK `v0.1.24`; enforces structured schemas (`run_workflow`), public audit trails (`/swarm`), and adversarial verification (`@verifier`, `/boost`, `/teamwork`); passes the 5-Question Zero-Self-Invention test completely (declarative `.agents/agents/*.md` and short workflow scripts only).
+- **Pros:** Covers every intra-session topology natively across App `v2.36.0`, CLI `v1.5.20`, and SDK `v0.1.24`; enforces structured schemas (`run_workflow`), public audit trails (`/swarm`), and adversarial verification (`@verifier`, `/boost`, `/teamwork`); passes the 5-Question Zero-Self-Invention test completely (declarative `.agents/agents/*.md` and short workflow scripts only).
 - **Cons:** Requires operator discipline to pick the lightest sufficient tier (avoiding `/swarm` for single-file edits or `run_workflow` when peers need organic mid-flight negotiation).
 
 ### Option 2: Single-Agent Monolithic Context with Manual `/compact` Only
@@ -96,7 +96,7 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.36.0` / CLI `1.5.19` | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime; shipped `workflows/sota_convergence_audit.py` uses `TypeVar` + `from __future__ import annotations` for clean Python `3.8+` AST parsing; optional `ANTIGRAVITY_PYTHON` override for `3.12+`) | `agy --version && agy agents` |
+| **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.36.0` / CLI `1.5.20` | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime; shipped `workflows/sota_convergence_audit.py` uses `TypeVar` + `from __future__ import annotations` for clean Python `3.8+` AST parsing; optional `ANTIGRAVITY_PYTHON` override for `3.12+`) | `agy --version && agy agents` |
 | **Programmatic Python** | `google-antigravity` SDK (`SubagentConfig`, `beta.workflows`) | PyPI | `0.1.24` (`2026-11-19`) | `uv add "google-antigravity==0.1.24"` *(wheel includes compiled `localharness` binary)* | `uv run python -c "import google.antigravity as ag; print(ag.__file__)"` |
 
 **Thin-Adapter Boundary:** Repositories contain only declarative `.agents/agents/<name>.md` personas (verifying exact tool names to avoid known hangs on misspelled tools) and concise `run_workflow` `.py` + `workflow.json` scripts (using `agent()`, `parallel()`, `pipeline()`, `call_tool()`, `trajectory()`). Zero custom agent-loop runners or polling supervisors.

@@ -1303,7 +1303,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=80", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=82", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -2980,6 +2980,84 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     self.assertIn("retiring Nov-30 model slug matched", p.stderr)
                 finally:
                     td.cleanup()
+
+    def test_50_ast_grep_retiring_nov30_catches_bare_aliases_and_argon(self) -> None:
+        rule_path = REPO_ROOT / "rules" / "ast-grep" / "no-retiring-nov30-models.yml"
+        ast_grep_bin = shutil.which("ast-grep")
+        self.assertIsNotNone(ast_grep_bin, msg="ast-grep binary required for AST parity test")
+        assert ast_grep_bin is not None
+        retiring_samples = ("sonnet-4.6", "opus-4.6", "opus_4_6", "argon-high", "argon-xhigh")
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for idx, slug in enumerate(retiring_samples):
+                (tmp / f"bad_{idx}.py").write_text(f'MODEL = "{slug}"\n', encoding="utf-8")
+                (tmp / f"bad_{idx}.json").write_text(
+                    json.dumps({"model": slug}) + "\n", encoding="utf-8"
+                )
+                (tmp / f"bad_{idx}.yml").write_text(f"model: {slug}\n", encoding="utf-8")
+            (tmp / "clean.py").write_text('MODEL = "gemini-4-neon-xhigh"\n', encoding="utf-8")
+            (tmp / "clean.json").write_text('{"model": "claude-opus-5-5"}\n', encoding="utf-8")
+            (tmp / "clean.yml").write_text("model: claude-sonnet-5-5\n", encoding="utf-8")
+            proc = subprocess.run(
+                [ast_grep_bin, "scan", "--rule", str(rule_path), "--json=compact", str(tmp)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            hits = {
+                Path(item["file"]).name: item["ruleId"] for item in json.loads(proc.stdout or "[]")
+            }
+            for idx in range(len(retiring_samples)):
+                self.assertEqual(hits.get(f"bad_{idx}.py"), "no-retiring-nov30-models-python")
+                self.assertEqual(hits.get(f"bad_{idx}.json"), "no-retiring-nov30-models-json")
+                self.assertEqual(hits.get(f"bad_{idx}.yml"), "no-retiring-nov30-models-yaml")
+            for clean in ("clean.py", "clean.json", "clean.yml"):
+                self.assertNotIn(clean, hits)
+
+    def test_51_hygiene_auditor_scans_modular_rules_and_codex_broad_trust(self) -> None:
+        audit_script = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            rules_dir = fake_home / ".gemini" / "config" / "rules"
+            rules_dir.mkdir(parents=True)
+            (rules_dir / "clean.md").write_text(
+                "---\ntrigger: always_on\n---\nUse gemini-4-neon-xhigh.\n", encoding="utf-8"
+            )
+            codex_cfg = fake_home / ".codex" / "config.toml"
+            codex_cfg.parent.mkdir(parents=True)
+            scoped_repo = fake_home / "Documents" / "my-repo"
+            codex_cfg.write_text(
+                f'[projects."{scoped_repo}"]\ntrust_level = "trusted"\n', encoding="utf-8"
+            )
+            proc_ok = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stdout + proc_ok.stderr)
+            rep_ok = json.loads(proc_ok.stdout)
+            self.assertEqual(rep_ok["summary"]["total_findings"], 0)
+            self.assertIs(rep_ok["summary"]["incomplete_coverage"], False)
+
+            (rules_dir / "bad.md").write_text(
+                "---\ntrigger: manual\n---\nPin opus-4.6 and START_SUBAGENT.\n", encoding="utf-8"
+            )
+            docs_dir = fake_home / "Documents"
+            codex_cfg.write_text(
+                f'[projects."{docs_dir}"]\ntrust_level = "trusted"\n', encoding="utf-8"
+            )
+            proc_bad = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_bad.returncode, 1, msg=proc_bad.stdout + proc_bad.stderr)
+            codes = {f["code"] for f in json.loads(proc_bad.stdout)["findings"]}
+            self.assertIn("RETIRING_NOV30_MODEL_REF", codes)
+            self.assertIn("LEGACY_PATTERN_REF", codes)
+            self.assertIn("CODEX_BROAD_PARENT_TRUST", codes)
 
 
 if __name__ == "__main__":

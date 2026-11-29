@@ -37,7 +37,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator==1.2.1` (`tier1 --no-llm` keyless quality & security gate, Grade `A`)
-   - `ruff==0.17.6`, `ty==0.0.112`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
+   - `ruff==0.17.6`, `ty==0.0.113`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
 8. **Repository Governance Metadata:** Every repository ships `.github/CODEOWNERS`, `.github/dependabot.yml` (weekly `uv` + `github-actions`, `open-pull-requests-limit: 5`), and `.github/pull_request_template.md`.
 
 ### Pinned GitHub Action Reference Table (`2026-11-28`)
@@ -57,7 +57,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, `46/46` `unittest` (portable CI suite; `0` skipped on Mac), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --offline .github/workflows/`, and strict `zensical` (`0.1.4`) build. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, `82/82` `unittest` (portable CI suite; `0` skipped enforced fail-closed), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --offline .github/workflows/`, and strict `zensical` (`0.1.4`) build. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push`/`pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 | `.github/workflows/reusable-agy-sota-practice-gate.yml` | `workflow_call` (`check-docs`, `skill-path` inputs) | Portable drop-in compliance gate for any repository enforcing `AGENTS.md` (`<=45L/1,600c`, `0` HTML comments), `.agents/rules/*.md` (snake_case `trigger:`, `<=24KB`), `.agents/skills/*/SKILL.md` (`<=1,024c` + `skillevaluator`), `0` `~/` deny rules, `0` Nov-30 retiring models, 40-char SHA workflow pins, SHA-256-verified `gitleaks v8.30.1`, `zizmor v1.33.1`, and optional Zensical build. |
 

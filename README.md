@@ -60,7 +60,7 @@ agy-sota-convergence/
 │   └── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor
 ├── tests/
 │   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, Stop & workflow tests (22)
-│   ├── test_manifest_v2.py           # 18-gate pass + 35+ adversarial guards + hygiene/SBOM/CI/Win32 parity (53)
+│   ├── test_manifest_v2.py           # 18-gate pass + 37+ adversarial guards + hygiene/SBOM/CI/Win32 parity (55)
 │   └── test_plugin_pack_contract.py  # Native plugin pack v3.3.13 parity, evals, hook & zero-skip AGY suite (5)
 └── .github/
     ├── CODEOWNERS                    # Repository ownership (@seathatflowsinourveins)
@@ -89,7 +89,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 71 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
+# 2. Run all 82 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly
@@ -152,6 +152,6 @@ make docs         # zensical build --clean --strict
 * **Clean Upstream Installation Registry (`65` Pins):** [`docs/clean-install-registry.md`](docs/clean-install-registry.md)
 * **Context Telemetry & Scorecard Audit:** [`docs/context-manifest-audit.md`](docs/context-manifest-audit.md)
 * **GitHub SOTA Workflows & Reusable Gate:** [`docs/github-sota-workflows.md`](docs/github-sota-workflows.md)
-* **Manifest v3.3.11 Tamper-Evident Guide:** [`docs/manifest-guide.md`](docs/manifest-guide.md)
+* **Manifest v3.3.13 Tamper-Evident Guide:** [`docs/manifest-guide.md`](docs/manifest-guide.md)
 * **Security Policy:** [`SECURITY.md`](SECURITY.md)
 * **Meta-ADR (`ADR-0001`):** [`docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)

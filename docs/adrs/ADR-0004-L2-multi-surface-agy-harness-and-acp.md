@@ -28,7 +28,7 @@ Without a strict `L2` architecture decision, teams suffer three failure modes: (
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Unified AGY Multi-Surface Harness (`App 2.36.0` + Go `agy 1.5.19` [`1.5.20` GitHub] + `7` IDE Extensions / `agy acp` + Python SDK `0.1.24`), Native `~/.agents/skills` Discovery, Peer Multi-Runtime Interoperability (`Claude Code 2.1.332`, `Codex 0.172.0` + `codex app-server`, `OpenCode 2.4.2`, `Pi 1.7.0`, `Orca v1.4.280`/`v1.4.282`), and Enterprise Exclusion of Standalone IDE.**
+1. **Option 1 (Chosen): Unified AGY Multi-Surface Harness (`App 2.36.0` + Go `agy 1.5.20` + `7` IDE Extensions / `agy acp` + Python SDK `0.1.24`), Native `~/.agents/skills` Discovery, Peer Multi-Runtime Interoperability (`Claude Code 2.1.332`, `Codex 0.172.0` + `codex app-server`, `OpenCode 2.4.2`, `Pi 1.7.0`, `Orca v1.4.280`/`v1.4.282`), and Enterprise Exclusion of Standalone IDE.**
 2. **Option 2 (Rejected): Standalone Antigravity IDE (`v2.8.0`) as the Sole Standardized Surface Across Personal and Enterprise Teams.**
 3. **Option 3 (Rejected): Legacy Gemini CLI (`@google/gemini-cli`) + Custom Python/Shell PTY Wrappers Around Interactive Terminals.**
 4. **Option 4 (Rejected): Proprietary Single-Vendor IDE Fork Exclusively (e.g., standardizing on Cursor or Devin Desktop alone without ACP interoperability).**
@@ -42,7 +42,7 @@ Canonical surface routing contract at `L2` (live-verified `2026-11-28`):
 | Surface | Pinned Version (`2026-11-28`) | Canonical Role | Enterprise Auth | Customization Root Contract |
 | :--- | :--- | :--- | :---: | :--- |
 | **Antigravity App (2.0)** | **`2.36.0`** (`2026-11-27`) | Multi-agent desktop command center, visual diff/artifact review, built-in browser QA, Voice Mode, Sidecars/Automations, MCP Apps (`SEP-1865`), SSH hosts, expanded `Auto` mode, MCP OAuth offline refresh tokens | Yes (WIF/SSO/PAYG) | Workspace `.agents/` + `<repo>/.gemini/config.json`; **native `~/.agents/skills` discovery (`v2.36.0`)** eliminating manual App/CLI skill symlinks alongside `~/.gemini/config/` |
-| **Antigravity CLI (`agy`)** | **`1.5.19`** (`2026-11-28`, GitHub/local) | Terminal-first interactive TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`, `enableTerminalSandbox: true`), SSH sessions, headless CI (`agy -p "$PROMPT" --output-format stream-json --json-schema "$SCHEMA"`), **`agy acp`** stdio JSON-RPC server | Yes (WIF/SSO/ADC/API Key) | Native `~/.agents/skills` + `~/.gemini/config/`; **ban** divergent hard copies in CLI-only `~/.gemini/skills/` or `~/.gemini/antigravity-cli/skills/` |
+| **Antigravity CLI (`agy`)** | **`1.5.20`** (`2026-11-29`, GitHub/local) | Terminal-first interactive TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`, `enableTerminalSandbox: true`), SSH sessions, headless CI (`agy -p "$PROMPT" --output-format stream-json --json-schema "$SCHEMA"`), **`agy acp`** stdio JSON-RPC server | Yes (WIF/SSO/ADC/API Key) | Native `~/.agents/skills` + `~/.gemini/config/`; **ban** divergent hard copies in CLI-only `~/.gemini/skills/` or `~/.gemini/antigravity-cli/skills/` |
 | **IDE Extensions (7 IDEs)** | VS Code `1.13.0`, Visual Studio `1.0.261116.0` (VS 2022 `17.14+` or VS 2026), Eclipse `1.2.0`, JetBrains/Zed/Xcode `antigravity-acp 1.5.0`, Android Studio ACP Registry | Native in-editor inline diffs, `@terminal` context pills, editor comments, and ACP-native agent panels without leaving preferred IDEs | Yes (Android Studio Preview) | Shares workspace `.agents/` & personal `~/.gemini/config/` |
 | **Antigravity Python SDK** | `google-antigravity==0.1.24` (PyPI wheel) | Programmatic local/CI agent pipelines, custom Python tools, structured Pydantic outputs, `LiteRTAgentConfig`, native OTel tracing | Yes (`vertex=True` / Express Mode / `GEMINI_API_KEY`) | Declarative `LocalAgentConfig` (`skills_paths` or `inline_skills`, never both) |
 | **Antigravity IDE (Standalone)** | `2.8.0` | **Optional personal/consumer fallback only** (lightweight all-in-one editor) | **No** (excluded by `faq.md` & `enterprise.md`) | Workspace `.agents/` + personal `~/.gemini/config/` |
@@ -50,11 +50,11 @@ Canonical surface routing contract at `L2` (live-verified `2026-11-28`):
 
 ### Consequences
 
-- **Good:** Eliminates "IDE vs. CLI vs. CI drift" by converging all surfaces onto `.agents/` (workspace) and native `~/.agents/skills/` discovery (App `v2.36.0` + CLI `v1.5.19` + Claude/Codex/OpenCode/Pi AAIF parity, eliminating manual App/CLI skill symlinks).
+- **Good:** Eliminates "IDE vs. CLI vs. CI drift" by converging all surfaces onto `.agents/` (workspace) and native `~/.agents/skills/` discovery (App `v2.36.0` + CLI `v1.5.20` + Claude/Codex/OpenCode/Pi AAIF parity, eliminating manual App/CLI skill symlinks).
 - **Good:** Native `agy acp` (strictly the subcommand `agy acp`, with no `--acp` flag) and `opencode acp` future-proof editor workflows across JetBrains, Zed, Xcode, Android Studio, and ACP v2 Preview clients without vendor lock-in; `codex app-server` + `codex@openai-codex v1.0.6` supersede `codex mcp-server` (absent in `0.172.0`) cleanly.
 - **Good:** Prevents enterprise deployment blockers by explicitly routing Gemini Enterprise / Google Cloud teams to App, CLI, and the 7 IDE Extensions rather than standalone Antigravity IDE.
 - **Bad:** Certain rich UI features remain App-only (`MCP Apps` `ui://` iframe rendering, Sidecars, built-in visual browser, full-page Voice Mode), requiring plain-text `content` fallbacks in MCP tools consumed by CLI/IDE surfaces.
-- **Bad:** Upstream `changelog.md` can lag GitHub CLI releases by 1–3 patches (`v1.5.16` vs `v1.5.19`), requiring teams to monitor GitHub Releases (`google-antigravity/antigravity-cli`) and PyPI (`google-antigravity`) directly for exact pins.
+- **Bad:** Upstream `changelog.md` can lag GitHub CLI releases by 1–3 patches (`v1.5.16` vs `v1.5.20`), requiring teams to monitor GitHub Releases (`google-antigravity/antigravity-cli`) and PyPI (`google-antigravity`) directly for exact pins.
 - **Neutral:** Users migrating from consumer Gemini CLI must run `agy plugin import gemini`, move `.gemini/skills/` → `.agents/skills/`, and move inline MCP configs to `mcp_config.json` with `serverUrl`.
 
 ### Confirmation
@@ -64,7 +64,7 @@ Run the following executable verification commands from the repository root (eve
 ```bash
 # 1. Verify pinned Antigravity App (macOS, sandbox-safe plutil) and CLI versions + ACP subcommand availability
 plutil -extract CFBundleShortVersionString raw -o - /Applications/Antigravity.app/Contents/Info.plist | grep -Fxq "2.36.0"
-agy --version | grep -Fxq "1.5.19"
+agy --version | grep -Fxq "1.5.20"
 agy acp --help >/dev/null
 
 # 2. Verify headless structured print mode flags (agy --help writes to stderr)
@@ -108,10 +108,10 @@ python3 scripts/verify_manifest.py --verify
 Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) (`L2`), [`../../mise.toml`](../../mise.toml), and [`../../pyproject.toml`](../../pyproject.toml):
 
 - **Antigravity App (`2.36.0`, `2026-11-27`):** Install official OS package from `https://antigravity.google/download` (adds native `~/.agents/skills` discovery, expanded `Auto` mode, and MCP OAuth offline refresh tokens). Verify with `plutil -extract CFBundleShortVersionString raw -o - /Applications/Antigravity.app/Contents/Info.plist`.
-- **Antigravity CLI (`agy` `1.5.19`, `2026-11-28`):**
+- **Antigravity CLI (`agy` `1.5.20`, `2026-11-29`):**
   ```bash
-  # Primary pinned install via mise (aqua:google-antigravity/antigravity-cli) or pinned GitHub Release 1.5.19 tarball
-  mise use -g agy@1.5.19
+  # Primary pinned install via mise (aqua:google-antigravity/antigravity-cli) or pinned GitHub Release 1.5.20 tarball
+  mise use -g agy@1.5.20
   agy --version && agy acp --help
   ```
 - **Peer Multi-Runtime CLIs & Companion Tooling (`2026-11-29` live pins):** `claude 2.1.332` (+ `codex@openai-codex v1.0.6`), `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.2`, `pi 1.7.0`, `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.280`/`v1.4.282`, `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
@@ -135,6 +135,6 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
 - Official IDE Extensions & ACP Docs: `https://antigravity.google/docs/ide/extensions.md`, `https://antigravity.google/docs/ide/extensions/acp.md`, `https://antigravity.google/docs/ide/extensions/visual-studio.md`, `https://antigravity.google/docs/ide/extensions/eclipse.md`, `https://antigravity.google/docs/ide/extensions/android-studio.md`
 - Official Enterprise & FAQ Boundaries: `https://antigravity.google/docs/enterprise.md`, `https://antigravity.google/docs/faq.md`
 - Gemini CLI Transition & Migration: `https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/`, `https://antigravity.google/docs/cli/gcli-migration.md`, `https://github.com/google-gemini/gemini-cli/blob/main/README.md`
-- Upstream CLI Releases & Python SDK PyPI: `https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.19`, `https://pypi.org/project/google-antigravity/0.1.24/`
+- Upstream CLI Releases & Python SDK PyPI: `https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20`, `https://pypi.org/project/google-antigravity/0.1.24/`
 - Agent Client Protocol Updates (v2 Preview): `https://agentclientprotocol.com/updates`
 - Repository Cross-References: [`../clean-install-registry.md`](../clean-install-registry.md), [`../convergence-stack.md`](../convergence-stack.md), [`../manifest-guide.md`](../manifest-guide.md).
