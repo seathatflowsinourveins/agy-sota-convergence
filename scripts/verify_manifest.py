@@ -115,7 +115,7 @@ REQUIRED_REPO_SCAFFOLDING_FILES = tuple(
     "LICENSE SECURITY.md .gitleaks.toml .gitignore orca.yaml Makefile scripts/check.sh UPSTREAM.md "
     "upstream-map.toml zensical.toml docs/adrs/CATALOG.md .github/CODEOWNERS .github/dependabot.yml "
     ".github/pull_request_template.md .github/workflows/sota-convergence-gates.yml "
-    ".github/workflows/sota-docs-pages.yml .github/workflows/reusable-agy-sota-practice-gate.yml".split()
+    ".github/workflows/sota-docs-pages.yml".split()
 )
 WORKFLOW_USES_RE = re.compile(
     r"""^\s*(?:-\s*|\{\s*)?['"]?uses['"]?\s*:\s*['"]?([^\s#,'"}]+)['"]?"""

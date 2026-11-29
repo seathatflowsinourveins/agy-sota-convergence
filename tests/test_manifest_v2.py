@@ -7,7 +7,6 @@ and isolated zero-secret host ecosystem hygiene scorecard validation.
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import copy
 import errno
@@ -1327,16 +1326,20 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        reuse_wf = (
-            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
-        ).read_text(encoding="utf-8")
+        self.assertFalse(
+            (REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml").exists(),
+            msg="duplicated reusable-agy-sota-practice-gate.yml must stay consolidated into canonical org workflow",
+        )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
             self.assertIn("MIN_UNITTESTS=82", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
-        self.assertIn("--strict-collection --offline .github/workflows/", reuse_wf)
+        self.assertRegex(
+            ci_wf,
+            r"uses:\s+native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml@[0-9a-f]{40}\b",
+        )
 
         # Gate 12 must enforce fail-closed model presence + JSON coverage/severity for Nemotron + EmbeddingGemma
         self.assertIn("nemotron-3.5-embed:8b-q8_0", check_sh)
@@ -1694,53 +1697,36 @@ class TestCompoundingManifestV2(unittest.TestCase):
         finally:
             td.cleanup()
 
-    def test_36_reusable_workflow_owned_file_scoping_and_fixture_excludes_scratch(self) -> None:
-        wf_text = (
-            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
-        ).read_text(encoding="utf-8")
-        self.assertNotIn("agents_dir.rglob(", wf_text)
-        m = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, flags=re.DOTALL)
-        self.assertIsNotNone(m, msg="reusable workflow missing inline Python validator")
-        assert m is not None
-        indent = min(len(ln) - len(ln.lstrip(" ")) for ln in m.group(1).splitlines() if ln.strip())
-        wf_py = "\n".join(
-            ln[indent:] if len(ln) >= indent else "" for ln in m.group(1).splitlines()
+    def test_36_canonical_reusable_workflow_delegation_and_fixture_excludes_scratch(self) -> None:
+        self.assertFalse(
+            (REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml").exists(),
+            msg="duplicated local reusable workflow must remain deleted",
         )
+        ci_text = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        m = re.search(
+            r"uses:\s+(native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml)@([0-9a-f]{40})\b",
+            ci_text,
+        )
+        self.assertIsNotNone(
+            m,
+            msg="sota-convergence-gates.yml must call canonical 40-char SHA-pinned org reusable workflow",
+        )
+        assert m is not None
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        self.assertIn(m.group(1), check_sh)
+        self.assertIn(m.group(2), check_sh)
 
         td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
         try:
             # Verify _copy_repo_to_temp never copies .agents/scratch
             self.assertFalse((troot / ".agents" / "scratch").exists())
-            # Add consumer scratch & unrelated JSON with tilde + retiring model; gate must ignore them
-            scratch = troot / ".agents" / "scratch"
-            scratch.mkdir(parents=True)
-            (scratch / "local_notes.json").write_text(
-                '{"note": "(~/secret) gemini-4-argon"}\n', encoding="utf-8"
-            )
-            (troot / ".agents" / "consumer_custom.json").write_text(
-                '{"note": "(~/custom) claude-sonnet-4-6"}\n', encoding="utf-8"
-            )
-            p_ok = subprocess.run(
-                [sys.executable, "-c", wf_py],
-                cwd=troot,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stdout + p_ok.stderr)
-
-            # Owned file containing unexpanded tilde deny rule must still FAIL closed
-            pb = troot / ".agents" / "templates" / "permissions.baseline.json"
-            pb.write_text(pb.read_text(encoding="utf-8") + '\n"Read(~/.ssh/*)"\n', encoding="utf-8")
-            p_bad = subprocess.run(
-                [sys.executable, "-c", wf_py],
-                cwd=troot,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(p_bad.returncode, 1, msg=p_bad.stdout + p_bad.stderr)
-            self.assertIn("unexpanded tilde", p_bad.stderr)
+            # Verify Gate 17 passes with 2/2 consolidated workflows
+            name, passed, detail = vm.check_repo_scaffolding_and_portal_integrity(troot)
+            self.assertEqual(name, "repo_scaffolding_and_portal_integrity")
+            self.assertTrue(passed, msg=detail)
+            self.assertIn("2/2 workflows 40-char SHA-pinned", detail)
         finally:
             td.cleanup()
 
@@ -2332,85 +2318,114 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(p_bad_purl.returncode, 1)
             self.assertIn("Malformed Syft GitHub Actions PURL", p_bad_purl.stderr)
 
-    def test_43_reusable_workflow_fails_closed_on_symlinked_directories(self) -> None:
-        wf_text = (
-            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
-        ).read_text(encoding="utf-8")
-        m = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, flags=re.DOTALL)
-        self.assertIsNotNone(m, msg="reusable workflow missing inline Python validator")
-        assert m is not None
-        indent = min(len(ln) - len(ln.lstrip(" ")) for ln in m.group(1).splitlines() if ln.strip())
-        wf_py = "\n".join(
-            ln[indent:] if len(ln) >= indent else "" for ln in m.group(1).splitlines()
-        )
-
-        # Minimal consumer repo with only AGENTS.md (no .agents/ or .github/) must PASS
+    def test_43_gate_13_subpath_reusable_workflow_purl_bijection(self) -> None:
+        check_sh = REPO_ROOT / "scripts" / "check.sh"
+        bash_bin = shutil.which("bash")
+        self.assertIsNotNone(bash_bin)
+        assert bash_bin is not None
+        sha = "ab9cf32a1081102b7b3c17c1c2801b690f06ba6a"
+        subpath = ".github/workflows/reusable-agy-sota-practice.yml"
+        act_full = f"native-agent-stack/.github/{subpath}"
+        purl = f"pkg:github/native-agent-stack/.github@{sha}#{subpath}"
         with tempfile.TemporaryDirectory() as td:
-            minimal = Path(td)
-            (minimal / "AGENTS.md").write_text("# Charter\nClean.\n", encoding="utf-8")
-            p_min = subprocess.run(
-                [sys.executable, "-c", wf_py],
-                cwd=minimal,
-                capture_output=True,
-                text=True,
-                check=False,
+            tmp = Path(td)
+            wf_dir = tmp / "workflows"
+            wf_dir.mkdir()
+            (wf_dir / "gate.yml").write_text(
+                f"jobs:\n  c:\n    uses: {act_full}@{sha}\n", encoding="utf-8"
             )
-            self.assertEqual(p_min.returncode, 0, msg=p_min.stdout + p_min.stderr)
-
-        symlink_targets = (
-            ".agents/rules",
-            ".agents/skills",
-            ".agents/schemas",
-            ".agents/templates",
-            ".agents/scripts",
-            ".agents",
-            ".github/workflows",
-            ".github",
-        )
-        for rel_dir in symlink_targets:
-            with self.subTest(symlink_dir=rel_dir):
-                td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
-                try:
-                    real_dir = troot / rel_dir
-                    moved_dir = troot / "_moved_target_dir"
-                    shutil.move(str(real_dir), str(moved_dir))
-                    real_dir.symlink_to(moved_dir, target_is_directory=True)
-                    p = subprocess.run(
-                        [sys.executable, "-c", wf_py],
-                        cwd=troot,
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    self.assertEqual(p.returncode, 1, msg=f"{rel_dir}: expected FAIL\n{p.stdout}")
-                    self.assertIn("symlinked directory traversal rejected", p.stderr)
-                    self.assertIn("incomplete coverage", p.stderr)
-                finally:
-                    td.cleanup()
-
-        # Symlinked skill directory inside .agents/skills/ must also FAIL closed
-        td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
-        try:
-            ext_skill = troot / "_ext_skill_dir"
-            ext_skill.mkdir()
-            (ext_skill / "SKILL.md").write_text(
-                "---\nname: linked-skill\ndescription: symlinked skill\n---\n",
+            (tmp / "req.txt").write_text("ruff==0.17.6\n", encoding="utf-8")
+            (tmp / "py.cdx.json").write_text(
+                json.dumps(
+                    {
+                        "components": [
+                            {"name": "ruff", "version": "0.17.6", "purl": "pkg:pypi/ruff@0.17.6"}
+                        ]
+                    }
+                ),
                 encoding="utf-8",
             )
-            (troot / ".agents" / "skills" / "linked-skill").symlink_to(
-                ext_skill, target_is_directory=True
+            (tmp / "sbom.cdx.json").write_text(
+                json.dumps({"components": [{"name": act_full, "version": sha, "purl": purl}]}),
+                encoding="utf-8",
             )
-            p_sk = subprocess.run(
-                [sys.executable, "-c", wf_py],
-                cwd=troot,
+            (tmp / "sbom.syft.json").write_text(
+                json.dumps(
+                    {
+                        "artifacts": [
+                            {
+                                "type": "github-action",
+                                "name": act_full,
+                                "version": sha,
+                                "purl": purl,
+                                "metadata": {"value": f"{act_full}@{sha}"},
+                                "locations": [{"path": "/.github/workflows/gate.yml"}],
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (tmp / "osv.json").write_text(
+                json.dumps(
+                    {
+                        "results": [
+                            {
+                                "source": {"type": "lockfile"},
+                                "packages": [{"package": {"name": "ruff", "version": "0.17.6"}}],
+                            },
+                            {
+                                "source": {"type": "sbom"},
+                                "packages": [
+                                    {"package": {"name": act_full, "version": sha, "purl": purl}}
+                                ],
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            p_ok = subprocess.run(
+                [
+                    bash_bin,
+                    str(check_sh),
+                    "--verify-sbom-osv",
+                    str(tmp / "sbom.cdx.json"),
+                    str(tmp / "py.cdx.json"),
+                    str(tmp / "osv.json"),
+                    str(tmp / "req.txt"),
+                    str(wf_dir),
+                    str(tmp / "sbom.syft.json"),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            self.assertEqual(p_sk.returncode, 1, msg=p_sk.stdout + p_sk.stderr)
-            self.assertIn("symlinked skill directory rejected", p_sk.stderr)
-        finally:
-            td.cleanup()
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stdout + p_ok.stderr)
+
+            # Unsealed SHA on reusable workflow must FAIL closed
+            bad_sha = "0" * 40
+            (wf_dir / "gate.yml").write_text(
+                f"jobs:\n  c:\n    uses: {act_full}@{bad_sha}\n", encoding="utf-8"
+            )
+            p_bad = subprocess.run(
+                [
+                    bash_bin,
+                    str(check_sh),
+                    "--verify-sbom-osv",
+                    str(tmp / "sbom.cdx.json"),
+                    str(tmp / "py.cdx.json"),
+                    str(tmp / "osv.json"),
+                    str(tmp / "req.txt"),
+                    str(wf_dir),
+                    str(tmp / "sbom.syft.json"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_bad.returncode, 1, msg=p_bad.stdout + p_bad.stderr)
+            self.assertIn("Unsealed workflow action SHA", p_bad.stderr)
 
     def test_44_gate_13_reconciles_pinned_40char_workflow_shas_and_multi_ref_bijection(
         self,
@@ -2919,38 +2934,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         finally:
                             bad_dir.chmod(0o700)
 
-    def test_49_reusable_workflow_and_ledger_catch_bare_retiring_model_aliases(self) -> None:
-        wf_text = (
-            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
-        ).read_text(encoding="utf-8")
-        m_py = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, flags=re.DOTALL)
-        self.assertIsNotNone(m_py, msg="reusable workflow missing inline Python validator")
-        assert m_py is not None
-        indent = min(
-            len(ln) - len(ln.lstrip(" ")) for ln in m_py.group(1).splitlines() if ln.strip()
+    def test_49_manifest_ledger_and_hygiene_catch_bare_retiring_model_aliases(self) -> None:
+        h_spec = importlib.util.spec_from_file_location(
+            "audit_ecosystem_hygiene", REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
         )
-        wf_py = "\n".join(
-            ln[indent:] if len(ln) >= indent else "" for ln in m_py.group(1).splitlines()
-        )
-        tree = ast.parse(wf_py)
-        wf_pattern_str: str | None = None
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id == "retiring_re"
-                and isinstance(node.value, ast.Call)
-                and node.value.args
-                and isinstance(node.value.args[0], ast.Constant)
-                and isinstance(node.value.args[0].value, str)
-            ):
-                wf_pattern_str = node.value.args[0].value
-                break
-        self.assertIsNotNone(wf_pattern_str, msg="reusable workflow missing retiring_re")
-        assert wf_pattern_str is not None
-        wf_re = re.compile(wf_pattern_str)
-
+        assert h_spec is not None and h_spec.loader is not None
+        hygiene_mod = importlib.util.module_from_spec(h_spec)
+        h_spec.loader.exec_module(hygiene_mod)
         manifest_data = json.loads(
             (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
@@ -2981,34 +2971,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
         for sample in retiring_samples:
             with self.subTest(retiring=sample):
                 self.assertIsNotNone(vm.RETIRING_NOV30_RE.search(sample), msg=sample)
-                self.assertIsNotNone(wf_re.search(sample), msg=sample)
+                self.assertIsNotNone(hygiene_mod.RETIRING_NOV30_RE.search(sample), msg=sample)
                 self.assertIsNotNone(ledger_re.search(sample), msg=sample)
         for safe in safe_samples:
             with self.subTest(safe=safe):
                 self.assertIsNone(vm.RETIRING_NOV30_RE.search(safe), msg=safe)
-                self.assertIsNone(wf_re.search(safe), msg=safe)
+                self.assertIsNone(hygiene_mod.RETIRING_NOV30_RE.search(safe), msg=safe)
                 self.assertIsNone(ledger_re.search(safe), msg=safe)
-
-        for alias in ("sonnet-4-6", "opus-4-6"):
-            with self.subTest(consumer_alias=alias):
-                td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
-                try:
-                    rule_file = troot / ".agents" / "rules" / "adr-and-manifest-gates.md"
-                    rule_file.write_text(
-                        rule_file.read_text(encoding="utf-8") + f"\nDefault alias: {alias}\n",
-                        encoding="utf-8",
-                    )
-                    p = subprocess.run(
-                        [sys.executable, "-c", wf_py],
-                        cwd=troot,
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    self.assertEqual(p.returncode, 1, msg=p.stdout + p.stderr)
-                    self.assertIn("retiring Nov-30 model slug matched", p.stderr)
-                finally:
-                    td.cleanup()
 
     def test_50_ast_grep_retiring_nov30_catches_bare_aliases_and_argon(self) -> None:
         rule_path = REPO_ROOT / "rules" / "ast-grep" / "no-retiring-nov30-models.yml"

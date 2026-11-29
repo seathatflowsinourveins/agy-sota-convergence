@@ -161,3 +161,9 @@ jobs:
           cp zensical.toml "$tmp_dir/zensical-portal/zensical.toml"
           cp -R docs "$tmp_dir/zensical-portal/docs"
           uvx zensical==0.1.4 build --clean --strict -f "$tmp_dir/zensical-portal/zensical.toml"
+
+  canonical-agy-practice:
+    name: Canonical Org AGY SOTA Practice Gate
+    uses: native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml@ab9cf32a1081102b7b3c17c1c2801b690f06ba6a
+    permissions:
+      contents: read

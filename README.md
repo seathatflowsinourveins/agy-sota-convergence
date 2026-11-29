@@ -67,9 +67,8 @@ agy-sota-convergence/
     ├── dependabot.yml                # Weekly uv & github-actions updates (limit 5)
     ├── pull_request_template.md      # 5-item AGY SOTA merge checklist
     └── workflows/
-        ├── sota-convergence-gates.yml           # Hardened 18-gate CI + weekday schedule
-        ├── sota-docs-pages.yml                  # Path-filtered Zensical strict artifact build
-        └── reusable-agy-sota-practice-gate.yml  # Portable workflow_call compliance gate
+        ├── sota-convergence-gates.yml           # Hardened 18-gate CI + canonical org reusable AGY practice gate
+        └── sota-docs-pages.yml                  # Path-filtered Zensical strict artifact build
 ```
 
 ---
