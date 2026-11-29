@@ -1,6 +1,6 @@
 ---
 name: cross-session-handoff
-description: Use when creating or verifying SHA-256-sealed cross-session handoff packets or choosing AGY, Orca, and A2A continuity routes. Do not use for single-turn edits or secret transfer.
+description: Use when creating or verifying tamper-evident handoff JSON packets or choosing swarm, sidecar, Orca mail, or A2A v1.0 continuity transports. Do not use for single-turn edits or secrets.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
   tags: [antigravity, handoff, continuity, multi-agent, sha256]

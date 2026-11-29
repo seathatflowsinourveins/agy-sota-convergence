@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -10,9 +11,20 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_ROOT = REPO_ROOT / "plugins" / "agy-sota-practice"
+
+EXPECTED_COMPONENTS = {
+    "agents": 2,
+    "hooks": 2,
+    "mcpServers": 0,
+    "rules": 2,
+    "sidecars": 0,
+    "skills": 3,
+}
 
 SYNC_PAIRS = (
     (
@@ -50,14 +62,46 @@ SYNC_PAIRS = (
 )
 
 
+def _load_verifier() -> Any:
+    script_path = REPO_ROOT / "scripts" / "verify_manifest.py"
+    spec = importlib.util.spec_from_file_location("verify_manifest_plugin_contract", script_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to load spec for {script_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _disk_plugin_components() -> dict[str, int]:
+    hooks_data = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
+    mcp_files = [
+        p
+        for p in (
+            PLUGIN_ROOT / ".mcp.json",
+            PLUGIN_ROOT / "mcp.json",
+            PLUGIN_ROOT / "mcp_config.json",
+        )
+        if p.is_file()
+    ]
+    sidecars_dir = PLUGIN_ROOT / "sidecars"
+    return {
+        "agents": len(list((PLUGIN_ROOT / "agents").glob("*.md"))),
+        "hooks": len(hooks_data) if isinstance(hooks_data, dict) else 0,
+        "mcpServers": len(mcp_files),
+        "rules": len(list((PLUGIN_ROOT / "rules").glob("*.md"))),
+        "sidecars": len(list(sidecars_dir.glob("*.json"))) if sidecars_dir.is_dir() else 0,
+        "skills": len(list((PLUGIN_ROOT / "skills").glob("*/SKILL.md"))),
+    }
+
+
 class TestAgyPracticePluginPack(unittest.TestCase):
-    """Verify plugin manifest, 8-file byte parity, fail-closed hook, and live agy validate."""
+    """Verify plugin manifest, 8-file byte parity, fail-closed hook, and zero-skip AGY validation."""
 
     def test_plugin_manifest_opt_in_hooks_and_byte_parity(self) -> None:
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.3.5")
+        self.assertEqual(meta["version"], "3.3.6")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
 
         auditor_text = (PLUGIN_ROOT / "agents" / "sota-auditor.md").read_text(encoding="utf-8")
@@ -128,29 +172,50 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         self.assertEqual(r_env.returncode, 0)
         self.assertEqual(json.loads(r_env.stdout)["decision"], "deny")
 
-    @unittest.skipUnless(shutil.which("agy"), "agy CLI not installed on runner")
     def test_live_agy_plugin_validate_strict_zero_findings(self) -> None:
-        proc = subprocess.run(
-            ["agy", "plugin", "validate", "--strict", "--json", str(PLUGIN_ROOT)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, msg=proc.stdout + "\n" + proc.stderr)
-        payload = json.loads(proc.stdout)
-        self.assertEqual(payload["name"], "agy-sota-practice")
-        self.assertEqual(payload["findings"], [])
-        self.assertEqual(
-            payload["components"],
-            {
-                "agents": 2,
-                "hooks": 2,
-                "mcpServers": 0,
-                "rules": 2,
-                "sidecars": 0,
-                "skills": 3,
-            },
-        )
+        agy_bin = shutil.which("agy")
+        if agy_bin is not None:
+            proc = subprocess.run(
+                [agy_bin, "plugin", "validate", "--strict", "--json", str(PLUGIN_ROOT)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + "\n" + proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["name"], "agy-sota-practice")
+            self.assertEqual(payload["findings"], [])
+            self.assertEqual(payload["components"], EXPECTED_COMPONENTS)
+            return
+
+        if not os.environ.get("CI"):
+            self.fail(
+                "agy CLI not installed on local workstation "
+                "(zero-skip policy forbids skipping live AGY validation outside CI)"
+            )
+
+        # Headless CI runner without agy CLI: run fail-closed stdlib Gate [18] + component parity (0 skips)
+        vm = _load_verifier()
+        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(REPO_ROOT)
+        self.assertTrue(ok, msg=detail)
+        self.assertEqual(_disk_plugin_components(), EXPECTED_COMPONENTS)
+
+    def test_agy_validation_fails_closed_locally_and_zero_skips_in_ci(self) -> None:
+        # 1. Local workstation (CI unset) with missing agy binary must fail closed (not skip)
+        with (
+            mock.patch.object(shutil, "which", return_value=None),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ):
+            os.environ.pop("CI", None)
+            with self.assertRaises(AssertionError):
+                self.test_live_agy_plugin_validate_strict_zero_findings()
+
+        # 2. Headless CI (CI=true) with missing agy binary executes Gate [18] parity with 0 skips
+        with (
+            mock.patch.object(shutil, "which", return_value=None),
+            mock.patch.dict(os.environ, {"CI": "true"}, clear=False),
+        ):
+            self.test_live_agy_plugin_validate_strict_zero_findings()
 
     def test_canonical_agentskills_evals_json_for_all_four_skills(self) -> None:
         skill_dirs = (

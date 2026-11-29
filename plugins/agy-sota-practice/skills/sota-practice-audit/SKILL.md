@@ -1,6 +1,6 @@
 ---
 name: sota-practice-audit
-description: Use when auditing any repository or AGY workstation for SOTA harness, context-budget, hook, or supply-chain compliance. Do not use for application feature coding or secret files.
+description: Use when inspecting an external Git repository for GitHub Actions SHA pinning, zizmor/gitleaks supply-chain controls, and AGENTS.md token budgets. Do not use for manifest sealing or ADRs.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
   tags: [antigravity, audit, harness, security, supply-chain]

@@ -52,19 +52,48 @@ jobs:
 
       - name: Verify sealed manifest (18/18 gates, double determinism run)
         run: |
+          set -euo pipefail
           python3 scripts/verify_manifest.py --verify
           python3 scripts/verify_manifest.py --verify
 
-      - name: Run stdlib unittest suite (hooks, handoff, manifest mutations, host contract)
-        run: python3 -m unittest discover -s tests -v
+      - name: Run stdlib unittest suite (zero-skip, >=58 tests, Gate 2 parity)
+        run: |
+          set -euo pipefail
+          MIN_UNITTESTS=58
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          log_file="$tmp_dir/unittest.log"
+          if ! python3 -m unittest discover -s tests -v >"$log_file" 2>&1; then
+            cat "$log_file"
+            exit 1
+          fi
+          cat "$log_file"
+          ran="$(sed -nE 's/^Ran ([0-9]+) tests? in .*/\1/p' "$log_file" | tail -n 1)"
+          summary="$(grep -E '^OK($| \()' "$log_file" | tail -n 1 || true)"
+          if [[ -z "$ran" || "$ran" -lt "$MIN_UNITTESTS" ]]; then
+            echo "[ERROR] Unittest suite ran ${ran:-0} tests (< required minimum ${MIN_UNITTESTS})" >&2
+            exit 1
+          fi
+          if [[ "$summary" != "OK" ]] || grep -Eq '^OK \(.*skipped=|skipped=[0-9]+' "$log_file"; then
+            echo "[ERROR] Unittest suite reported skipped or non-clean summary: ${summary:-missing}" >&2
+            exit 1
+          fi
+          echo "Unittest suite: PASS (${ran}/${ran} passed, 0 skipped)"
+
+      - name: Run zero-secret ecosystem hygiene audit (Gate 3 parity)
+        run: |
+          set -euo pipefail
+          python3 scripts/audit_ecosystem_hygiene.py --json --strict >/dev/null
 
       - name: Run ast-grep structural ban scan
         run: |
+          set -euo pipefail
           uvx --from ast-grep-cli==0.51.3 ast-grep scan
           uvx --from ast-grep-cli==0.51.3 ast-grep scan --no-ignore hidden
 
       - name: Run Ruff lint and format checks
         run: |
+          set -euo pipefail
           uvx ruff==0.17.6 check .
           uvx ruff==0.17.6 format --check .
 
@@ -76,11 +105,13 @@ jobs:
 
       - name: Run Gitleaks secret scan (git history + working tree)
         run: |
+          set -euo pipefail
+          gitleaks dir --redact .
           gitleaks git --redact .
-          gitleaks detect --no-git --redact --source .
 
       - name: Run SkillEvaluator Tier 1 keyless skill quality & security gate (4/4 skills)
         run: |
+          set -euo pipefail
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           for skill_dir in \
@@ -91,17 +122,62 @@ jobs:
             uvx --python 3.13 skillevaluator==1.2.1 tier1 "$skill_dir" --no-llm --output-dir "$tmp_dir/$(basename "$skill_dir")"
           done
 
-      - name: Generate Syft CycloneDX SBOM and scan with OSV-Scanner
+      - name: Generate Syft CycloneDX SBOM + pyproject.toml Python pins and scan with OSV-Scanner
         run: |
+          set -euo pipefail
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
+          py_pin_count="$(
+            python3 - "$tmp_dir/requirements.txt" <<'PY'
+          import re
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          pins = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
+          for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
+              pins.extend(str(d).strip() for d in deps)
+          pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
+          assert pins and all(pin_re.match(p) for p in pins), f"Invalid/empty pins: {pins}"
+          Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
+          print(len(pins))
+          PY
+          )"
           syft dir:. -o cyclonedx-json="$tmp_dir/sbom.cdx.json"
-          osv-scanner scan source -L "$tmp_dir/sbom.cdx.json"
+          syft "file:$tmp_dir/requirements.txt" -o cyclonedx-json="$tmp_dir/python-pins.cdx.json"
+          osv-scanner scan source --no-resolve --format json --all-packages \
+            -L "$tmp_dir/sbom.cdx.json" -L "$tmp_dir/requirements.txt" >"$tmp_dir/osv.json"
+          python3 - "$tmp_dir/sbom.cdx.json" "$tmp_dir/python-pins.cdx.json" "$tmp_dir/osv.json" "$py_pin_count" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
 
-      - name: Run Zizmor GitHub Actions security audit (all workflows)
-        run: uvx zizmor==1.33.1 --offline .github/workflows/
+          sbom = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          py_sbom = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+          expected_pins = int(sys.argv[4])
+          gh_components = [c for c in sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:github/")]
+          py_components = [c for c in py_sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:pypi/")]
+          assert len(gh_components) >= 1 and len(py_components) == expected_pins
+          by_type = {r.get("source", {}).get("type"): r.get("packages", []) for r in osv.get("results", [])}
+          lock_pkgs, sbom_pkgs = by_type.get("lockfile", []), by_type.get("sbom", [])
+          assert len(lock_pkgs) == expected_pins and len(sbom_pkgs) >= 1
+          vulns = sum(len(p.get("vulnerabilities", [])) for pkgs in (lock_pkgs, sbom_pkgs) for p in pkgs)
+          assert vulns == 0, f"OSV reported {vulns} vulnerabilities"
+          print(f"OSV-Scanner PASS: {len(sbom_pkgs)} GitHub + {len(lock_pkgs)}/{expected_pins} Python pins, 0 vulns")
+          PY
 
-      - name: Validate Zensical TOML and build docs portal strictly
+      - name: Run Zizmor GitHub Actions security audit (--strict-collection, all workflows)
+        run: uvx zizmor==1.33.1 --strict-collection --offline .github/workflows/
+
+      - name: Validate Zensical TOML and build docs portal strictly (temp-staged)
         run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
           python3 -c "import tomllib, pathlib; tomllib.loads(pathlib.Path('zensical.toml').read_text(encoding='utf-8')); print('ZENSICAL_TOML_OK')"
-          uvx zensical==0.1.4 build --clean --strict
+          mkdir -p "$tmp_dir/zensical-portal"
+          cp zensical.toml "$tmp_dir/zensical-portal/zensical.toml"
+          cp -R docs "$tmp_dir/zensical-portal/docs"
+          uvx zensical==0.1.4 build --clean --strict -f "$tmp_dir/zensical-portal/zensical.toml"

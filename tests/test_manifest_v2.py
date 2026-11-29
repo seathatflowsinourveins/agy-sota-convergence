@@ -12,10 +12,13 @@ import copy
 import importlib.util
 import io
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from typing import Any
@@ -1062,6 +1065,180 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out_ok)
         finally:
             td.cleanup()
+
+    def test_28_orca_yaml_sibling_indentation_and_structural_parity_gate_17(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            orca_yaml = troot / "orca.yaml"
+            bad_indents: list[tuple[str, str]] = [
+                (
+                    "over_indented_sibling",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n"
+                    "  setup: mise install\n"
+                    "    archive: rm -rf .cache\n",
+                ),
+                (
+                    "under_indented_sibling",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n"
+                    "    setup: mise install\n"
+                    "  archive: rm -rf .cache\n",
+                ),
+                (
+                    "post_block_scalar_mismatched_sibling",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n"
+                    "  setup: |\n"
+                    "    mise install\n"
+                    "   archive: rm -rf .cache\n",
+                ),
+                (
+                    "leading_indented_root_key",
+                    "  setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n"
+                    "  setup: mise install\n"
+                    "  archive: rm -rf .cache\n",
+                ),
+                (
+                    "tab_indentation",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n"
+                    "\tsetup: mise install\n"
+                    "\tarchive: rm -rf .cache\n",
+                ),
+            ]
+            for label, content in bad_indents:
+                with self.subTest(case=label):
+                    orca_yaml.write_text(content, encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"{label}: expected FAIL, got:\n{out}")
+                    self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out)
+                    # Stdlib structural parser directly must also reject every case
+                    _doc, stdlib_errs = vm._load_orca_yaml_stdlib(content)
+                    self.assertTrue(
+                        vm._validate_orca_yaml_doc(_doc, list(stdlib_errs)),
+                        msg=f"{label}: stdlib structural parser unexpectedly passed",
+                    )
+
+            # Consistent 4-space sibling indentation must PASS Gate [17]
+            valid_4sp = (
+                "setupAgentStartupPolicy: wait-for-setup\n"
+                "scripts:\n"
+                "    setup: mise install\n"
+                "    archive: rm -rf .cache\n"
+            )
+            orca_yaml.write_text(valid_4sp, encoding="utf-8")
+            rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_ok, 0, msg=out_ok)
+            self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out_ok)
+        finally:
+            td.cleanup()
+
+    def test_29_makefile_skill_eval_and_sbom_fail_closed_exit_propagation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = Path(td)
+            for name in ("skillevaluator", "curl", "syft", "osv-scanner"):
+                stub = bin_dir / name
+                stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+                stub.chmod(0o755)
+            base_path = f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}"
+
+            # 1. make skill-eval must propagate non-zero exit when skillevaluator & curl fail
+            for ci_val in ("", "true"):
+                env = dict(os.environ, PATH=base_path)
+                if ci_val:
+                    env["CI"] = ci_val
+                else:
+                    env.pop("CI", None)
+                proc = subprocess.run(
+                    ["make", "-C", str(REPO_ROOT), "skill-eval"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(
+                    proc.returncode,
+                    0,
+                    msg=f"make skill-eval swallowed failure (CI={ci_val!r}):\n{proc.stdout}\n{proc.stderr}",
+                )
+
+            # 2. Local make skill-eval must fail closed when skillevaluator passes but Ollama curl fails
+            (bin_dir / "skillevaluator").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            env_local = dict(os.environ, PATH=base_path)
+            env_local.pop("CI", None)
+            proc_ollama = subprocess.run(
+                ["make", "-C", str(REPO_ROOT), "skill-eval"],
+                env=env_local,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(
+                proc_ollama.returncode, 0, msg=proc_ollama.stdout + proc_ollama.stderr
+            )
+
+            # 3. make sbom must propagate non-zero exit when syft fails
+            proc_sbom = subprocess.run(
+                ["make", "-C", str(REPO_ROOT), "sbom"],
+                env=env_local,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_sbom.returncode, 0, msg=proc_sbom.stdout + proc_sbom.stderr)
+
+    def test_30_pyproject_python_pins_all_exact_and_gate_13_osv_parity(self) -> None:
+        data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        pins: list[str] = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
+        for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
+            pins.extend(str(d).strip() for d in deps)
+        pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
+        self.assertGreaterEqual(len(pins), 19, msg=f"Expected >=19 Python pins, got {len(pins)}")
+        for spec in pins:
+            self.assertRegex(spec, pin_re, msg=f"Unpinned pyproject.toml spec: {spec!r}")
+
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
+            self.assertIn("osv-scanner scan source --no-resolve", text, msg=label)
+            self.assertIn("requirements.txt", text, msg=label)
+            self.assertIn("python-pins.cdx.json", text, msg=label)
+
+    def test_31_gate2_zero_skip_ci_parity_strict_zizmor_and_gate12_dual_embed(self) -> None:
+        # Zero skip decorators permitted across tests/
+        for tf in sorted((REPO_ROOT / "tests").glob("test_*.py")):
+            txt = tf.read_text(encoding="utf-8")
+            self.assertNotRegex(
+                txt,
+                r"(?m)^\s*@unittest\.skip",
+                msg=f"{tf.name} must not declare a unittest skip decorator (zero-skip parity policy)",
+            )
+
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        reuse_wf = (
+            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
+        ).read_text(encoding="utf-8")
+
+        for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
+            self.assertIn("MIN_UNITTESTS=58", text, msg=label)
+            self.assertIn("skipped=", text, msg=label)
+            self.assertIn("zizmor", text, msg=label)
+            self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
+        self.assertIn("--strict-collection --offline .github/workflows/", reuse_wf)
+
+        # Gate 12 must enforce fail-closed JSON severity verification for Nemotron + EmbeddingGemma
+        self.assertIn("nemotron-3.5-embed:8b-q8_0", check_sh)
+        self.assertIn("--threshold 0.75", check_sh)
+        self.assertIn("embeddinggemma-2:740m-mxfp8", check_sh)
+        self.assertIn("--threshold 0.88", check_sh)
+        self.assertIn("verify_sim_json", check_sh)
 
 
 if __name__ == "__main__":

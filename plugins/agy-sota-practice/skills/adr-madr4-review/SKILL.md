@@ -1,6 +1,6 @@
 ---
 name: adr-madr4-review
-description: Use when authoring or reviewing bounded MADR 4.0.0 ADRs, disjoint layer ownership, or zero-self-invention boundaries. Do not use for routine code formatting or unrelated docs.
+description: Use when drafting or reviewing MADR 4.0.0 architecture decision records within the 12-record L0-L10 layer bijection and 5-question adoption gate. Do not use for formatting or runtime bugs.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
   tags: [adr, madr4, architecture, governance, convergence]

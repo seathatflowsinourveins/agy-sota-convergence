@@ -11,6 +11,7 @@ cleanup() {
 trap cleanup EXIT
 
 SKIPPED=0
+MIN_UNITTESTS=58
 
 SKILL_DIRS=(
   ".agents/skills/sota-convergence-audit"
@@ -23,7 +24,7 @@ echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ===
 python3 scripts/verify_manifest.py --verify
 python3 scripts/verify_manifest.py --verify
 
-echo "=== [2/15] Stdlib Unittest Suite ==="
+echo "=== [2/15] Stdlib Unittest Suite (zero-skip, >=${MIN_UNITTESTS} tests) ==="
 UNITTEST_LOG="$TMP_DIR/unittest.log"
 if ! python3 -m unittest discover -s tests -v >"$UNITTEST_LOG" 2>&1; then
   cat "$UNITTEST_LOG"
@@ -32,8 +33,8 @@ fi
 cat "$UNITTEST_LOG"
 UNITTEST_RAN="$(sed -nE 's/^Ran ([0-9]+) tests? in .*/\1/p' "$UNITTEST_LOG" | tail -n 1)"
 UNITTEST_SUMMARY="$(grep -E '^OK($| \()' "$UNITTEST_LOG" | tail -n 1 || true)"
-if [[ -z "$UNITTEST_RAN" || "$UNITTEST_RAN" -lt 1 ]]; then
-  echo "[ERROR] Unittest suite failed to report executed test count" >&2
+if [[ -z "$UNITTEST_RAN" || "$UNITTEST_RAN" -lt "$MIN_UNITTESTS" ]]; then
+  echo "[ERROR] Unittest suite ran ${UNITTEST_RAN:-0} tests (< required minimum ${MIN_UNITTESTS})" >&2
   exit 1
 fi
 if [[ "$UNITTEST_SUMMARY" != "OK" ]] || grep -Eq '^OK \(.*skipped=|skipped=[0-9]+' "$UNITTEST_LOG"; then
@@ -70,8 +71,8 @@ if git rev-parse --verify HEAD >/dev/null 2>&1; then
   gitleaks git --redact .
 fi
 
-echo "=== [9/15] Zizmor GitHub Actions Security Audit ==="
-zizmor --offline .github/workflows/
+echo "=== [9/15] Zizmor GitHub Actions Security Audit (--strict-collection) ==="
+zizmor --strict-collection --offline .github/workflows/
 
 echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (4/4 skills) ==="
 for skill_dir in "${SKILL_DIRS[@]}"; do
@@ -90,13 +91,56 @@ else
 fi
 
 echo "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check (4/4 skills) ==="
-if curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; then
+verify_sim_json() {
+  local report_dir="$1"
+  local model_label="$2"
+  python3 - "$report_dir" "$model_label" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+report_dir, model_label = Path(sys.argv[1]), sys.argv[2]
+reports = sorted(report_dir.glob("*.json"))
+if len(reports) != 1:
+    sys.exit(f"[ERROR] {model_label}: expected 1 JSON similarity report in {report_dir}, found {len(reports)}")
+data = json.loads(reports[0].read_text(encoding="utf-8"))
+sev = data.get("severity_counts", {})
+bad = int(sev.get("critical", 0)) + int(sev.get("high", 0)) + int(sev.get("medium", 0))
+if (
+    not data.get("overall_passed")
+    or int(data.get("total_errors", 1)) != 0
+    or int(data.get("total_skipped", 1)) != 0
+    or data.get("incomplete_scans")
+    or bad != 0
+):
+    sys.exit(
+        f"[ERROR] {model_label}: fail-closed similarity gate rejected "
+        f"(overall_passed={data.get('overall_passed')}, errors={data.get('total_errors')}, "
+        f"skipped={data.get('total_skipped')}, severity_counts={sev})"
+    )
+PY
+}
+
+if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags -o "$TMP_DIR/ollama_tags.json" 2>/dev/null; then
   SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \
   SKILL_EVAL_EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1" \
   SKILL_EVAL_EMBEDDING_API_KEY="ollama" \
   SKILL_EVAL_EMBEDDING_MODEL="nemotron-3.5-embed:8b-q8_0" \
-  skillevaluator similarity-check . --type skill -r cli
-  echo "skillevaluator similarity-check (local Ollama nemotron-3.5-embed:8b-q8_0): PASS (4/4 skills)"
+  skillevaluator similarity-check . --type skill --threshold 0.75 -r cli,json -o "$TMP_DIR/sim-nemotron"
+  verify_sim_json "$TMP_DIR/sim-nemotron" "nemotron-3.5-embed:8b-q8_0@0.75"
+  SIM_MODELS="nemotron-3.5-embed:8b-q8_0@0.75"
+  if grep -Fq '"embeddinggemma-2:740m-mxfp8"' "$TMP_DIR/ollama_tags.json"; then
+    # EmbeddingGemma-2 has an empirical ~0.60 anisotropic cosine floor on unrelated English sentences
+    # vs ~0.08 for Nemotron; threshold 0.88 matches the calibrated 0.75 Nemotron cutoff while failing closed >=0.88.
+    SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \
+    SKILL_EVAL_EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1" \
+    SKILL_EVAL_EMBEDDING_API_KEY="ollama" \
+    SKILL_EVAL_EMBEDDING_MODEL="embeddinggemma-2:740m-mxfp8" \
+    skillevaluator similarity-check . --type skill --threshold 0.88 -r cli,json -o "$TMP_DIR/sim-gemma"
+    verify_sim_json "$TMP_DIR/sim-gemma" "embeddinggemma-2:740m-mxfp8@0.88"
+    SIM_MODELS="${SIM_MODELS} + embeddinggemma-2:740m-mxfp8@0.88"
+  fi
+  echo "skillevaluator similarity-check (local Ollama ${SIM_MODELS}): PASS (4/4 skills, 0 medium/high/critical)"
 elif [[ -z "${CI:-}" ]]; then
   echo "[ERROR] Local Ollama http://127.0.0.1:11434 unavailable for Tier 2 similarity-check" >&2
   exit 1
@@ -105,9 +149,64 @@ else
   echo "CI runner without local Ollama :11434: skipped Tier 2 embedding similarity-check"
 fi
 
-echo "=== [13/15] Syft CycloneDX SBOM -> OSV-Scanner ==="
+echo "=== [13/15] Syft CycloneDX SBOM + pyproject.toml Python Pins -> OSV-Scanner ==="
+PY_PIN_COUNT="$(
+  python3 - "$TMP_DIR/requirements.txt" <<'PY'
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+pins: list[str] = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
+for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
+    pins.extend(str(d).strip() for d in deps)
+pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
+if not pins:
+    sys.exit("[ERROR] pyproject.toml declared 0 Python pins")
+bad = [p for p in pins if not pin_re.match(p)]
+if bad:
+    sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
+Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
+print(len(pins))
+PY
+)"
 syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json"
-osv-scanner scan source -L "$TMP_DIR/sbom.cdx.json"
+syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
+osv-scanner scan source --no-resolve --format json --all-packages \
+  -L "$TMP_DIR/sbom.cdx.json" -L "$TMP_DIR/requirements.txt" >"$TMP_DIR/osv.json"
+python3 - "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$PY_PIN_COUNT" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sbom = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+py_sbom = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+expected_pins = int(sys.argv[4])
+
+gh_components = [c for c in sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:github/")]
+py_components = [c for c in py_sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:pypi/")]
+if len(gh_components) < 1:
+    sys.exit(f"[ERROR] Syft repo SBOM cataloged {len(gh_components)} GitHub Actions components (<1)")
+if len(py_components) != expected_pins:
+    sys.exit(f"[ERROR] Syft Python pins SBOM cataloged {len(py_components)} != {expected_pins} PyPI pins")
+
+by_type = {r.get("source", {}).get("type"): r.get("packages", []) for r in osv.get("results", [])}
+lock_pkgs = by_type.get("lockfile", [])
+sbom_pkgs = by_type.get("sbom", [])
+if len(lock_pkgs) != expected_pins or len(sbom_pkgs) < 1:
+    sys.exit(
+        f"[ERROR] OSV-Scanner coverage mismatch: lockfile={len(lock_pkgs)}/{expected_pins}, sbom={len(sbom_pkgs)}"
+    )
+vulns = sum(len(p.get("vulnerabilities", [])) for pkgs in (lock_pkgs, sbom_pkgs) for p in pkgs)
+if vulns != 0:
+    sys.exit(f"[ERROR] OSV-Scanner reported {vulns} vulnerabilities")
+print(
+    f"Syft + OSV-Scanner: PASS ({len(gh_components)} GitHub SBOM components -> {len(sbom_pkgs)} unique + "
+    f"{len(lock_pkgs)}/{expected_pins} pyproject.toml Python pins scanned, 0 vulnerabilities)"
+)
+PY
 
 echo "=== [14/15] Zensical Strict Portal Build ==="
 mkdir -p "$TMP_DIR/zensical-portal"

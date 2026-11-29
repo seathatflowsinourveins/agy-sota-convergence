@@ -1,6 +1,6 @@
 ---
 name: sota-convergence-audit
-description: Use when auditing or re-sealing the SOTA convergence manifest, ADRs, hooks, or host context hygiene. Do not use for application feature coding, secret files, or upstream forks.
+description: Use when re-sealing compounding_manifest.v2.json, running the 18 convergence gates, or auditing host context hygiene in this repo. Do not use for feature coding or external projects.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
   tags: [antigravity, adr, manifest, compliance, security]
