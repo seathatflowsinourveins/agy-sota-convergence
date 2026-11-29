@@ -33,9 +33,9 @@ Create, cryptographically seal, and verify typed cross-session handoff packets c
    from pathlib import Path
    pkt = json.loads(Path(".agents/scratch/handoff_packet.json").read_text(encoding="utf-8"))
    body = {k: v for k, v in pkt.items() if k != "payload_sha256"}
-   digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+   digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
    pkt["payload_sha256"] = digest
-   Path(".agents/scratch/handoff_packet.json").write_text(json.dumps(pkt, indent=2) + "\n", encoding="utf-8")
+   Path(".agents/scratch/handoff_packet.json").write_text(json.dumps(pkt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
    print(f"HANDOFF_SEALED: {digest}")
    '
    ```
@@ -57,7 +57,7 @@ import hashlib, json
 from pathlib import Path
 pkt = json.loads(Path(".agents/scratch/handoff_packet.json").read_text(encoding="utf-8"))
 body = {k: v for k, v in pkt.items() if k != "payload_sha256"}
-calc = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+calc = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
 assert pkt["payload_sha256"] == calc, "TAMPERED HANDOFF"
 print("HANDOFF_VERIFIED_OK")
 '

@@ -98,6 +98,25 @@ def _safe_sha256_prefix(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
+def _record_unreadable(
+    unreadable: list[dict[str, str]],
+    findings: list[dict[str, str]],
+    path: Path,
+    scope: str,
+    exc: BaseException,
+    seen: set[str] | None = None,
+) -> None:
+    pstr = str(path)
+    if seen is not None:
+        if pstr in seen:
+            return
+        seen.add(pstr)
+    err = getattr(exc, "strerror", None) or type(exc).__name__
+    unreadable.append({"scope": scope, "path": pstr, "error": str(err)})
+    detail = f"Unreadable eligible {scope} file {path}: {err}."
+    findings.append({"severity": "HIGH", "code": "UNREADABLE_ELIGIBLE_FILE", "detail": detail})
+
+
 def _parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
     if not text.startswith("---"):
         return None, "missing_frontmatter"
@@ -131,16 +150,18 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
         home / ".gemini" / "config" / "AGENTS.md",
     ]
     present: list[dict[str, Any]] = []
+    unreadable: list[dict[str, str]] = []
     total_chars = 0
     for path in candidates:
-        if not path.exists() or not path.is_file() or _is_forbidden_path(path):
+        if not (path.exists() or path.is_symlink()) or _is_forbidden_path(path):
             continue
         try:
             text = _safe_read_text(path)
             size_bytes = path.stat().st_size
             resolved_str = str(path.resolve())
             sha_prefix = _safe_sha256_prefix(path)
-        except (OSError, PermissionError):
+        except (OSError, PermissionError) as exc:
+            _record_unreadable(unreadable, findings, path, "global_charter", exc)
             continue
         line_count = len(text.splitlines())
         char_count = len(text)
@@ -201,7 +222,8 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
             try:
                 text = _safe_read_text(md_file)
                 size_bytes = md_file.stat().st_size
-            except (OSError, PermissionError):
+            except (OSError, PermissionError) as exc:
+                _record_unreadable(unreadable, findings, md_file, "modular_rule", exc)
                 continue
             total_chars += len(text)
             fields, status = _parse_frontmatter(text)
@@ -256,6 +278,7 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
     return {
         "global_files": present,
         "modular_rules": modular_rules,
+        "unreadable_files": unreadable,
         "aggregate_est_tokens": est_tokens,
         "budget_tokens": RULES_AGGREGATE_MAX_TOKENS,
     }, findings
@@ -347,6 +370,8 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
     near_cap_over_950c: list[dict[str, Any]] = []
     retiring_model_hits: list[dict[str, Any]] = []
     legacy_hits: list[dict[str, Any]] = []
+    unreadable: list[dict[str, str]] = []
+    seen_unreadable: set[str] = set()
     md_files_scanned = 0
 
     for label, root in roots.items():
@@ -358,13 +383,16 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             if not child.is_dir() or _is_forbidden_path(child):
                 continue
             skill_md = child / "SKILL.md"
-            if skill_md.exists():
+            if skill_md.exists() or skill_md.is_symlink():
                 if _is_forbidden_path(skill_md):
                     continue
                 try:
                     resolved_child = str(child.resolve())
                     skill_sha = _safe_sha256_prefix(skill_md)
-                except (OSError, PermissionError):
+                except (OSError, PermissionError) as exc:
+                    _record_unreadable(
+                        unreadable, findings, skill_md, "skill", exc, seen_unreadable
+                    )
                     continue
                 direct_count += 1
                 by_skill.setdefault(child.name, {})[label] = (
@@ -384,7 +412,10 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                 continue
             try:
                 text = _safe_read_text(md_file)
-            except (OSError, PermissionError):
+            except (OSError, PermissionError) as exc:
+                _record_unreadable(
+                    unreadable, findings, md_file, "skill_markdown", exc, seen_unreadable
+                )
                 continue
             md_files_scanned += 1
             rel = f"{label}/{md_file.relative_to(root)}"
@@ -412,7 +443,10 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                 continue
             seen_real.add(real_key)
             text = _safe_read_text(skill_md)
-        except (OSError, PermissionError):
+        except (OSError, PermissionError) as exc:
+            _record_unreadable(
+                unreadable, findings, skill_md, "skill_frontmatter", exc, seen_unreadable
+            )
             continue
         fields, status = _parse_frontmatter(text)
         if status != "ok" or fields is None:
@@ -438,10 +472,13 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
 
     # Also scan global GEMINI.md / AGENTS.md for retiring models and legacy patterns
     for gfile in (home / ".gemini" / "GEMINI.md", home / ".gemini" / "AGENTS.md"):
-        if gfile.exists() and gfile.is_file() and not _is_forbidden_path(gfile):
+        if (gfile.exists() or gfile.is_symlink()) and not _is_forbidden_path(gfile):
             try:
                 text = _safe_read_text(gfile)
-            except (OSError, PermissionError):
+            except (OSError, PermissionError) as exc:
+                _record_unreadable(
+                    unreadable, findings, gfile, "global_charter", exc, seen_unreadable
+                )
                 continue
             md_files_scanned += 1
             for lineno, line in enumerate(text.splitlines(), 1):
@@ -479,61 +516,26 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             }
         )
     if hard_copied_dups:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "HARD_COPIED_SKILL_DUPLICATES",
-                "detail": f"{len(hard_copied_dups)} skills are unlinked hard copies across multiple roots.",
-            }
-        )
+        d = f"{len(hard_copied_dups)} skills are unlinked hard copies across multiple roots."
+        findings.append({"severity": "MEDIUM", "code": "HARD_COPIED_SKILL_DUPLICATES", "detail": d})
     if divergent_hashes:
-        findings.append(
-            {
-                "severity": "HIGH",
-                "code": "DIVERGENT_SKILL_CONTENT",
-                "detail": f"{len(divergent_hashes)} duplicate skills have divergent SHA-256 content: {divergent_hashes}",
-            }
-        )
+        d = f"{len(divergent_hashes)} duplicate skills have divergent SHA-256 content: {divergent_hashes}"
+        findings.append({"severity": "HIGH", "code": "DIVERGENT_SKILL_CONTENT", "detail": d})
     if over_1024_desc:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "SKILL_DESC_OVER_1024",
-                "detail": f"Skills exceeding 1,024-char description cap: {over_1024_desc}",
-            }
-        )
+        d = f"Skills exceeding 1,024-char description cap: {over_1024_desc}"
+        findings.append({"severity": "MEDIUM", "code": "SKILL_DESC_OVER_1024", "detail": d})
     if nested_skips:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "NESTED_SKILL_SKIPPED",
-                "detail": f"Nested >1-level skills silently skipped: {nested_skips}",
-            }
-        )
+        d = f"Nested >1-level skills silently skipped: {nested_skips}"
+        findings.append({"severity": "MEDIUM", "code": "NESTED_SKILL_SKIPPED", "detail": d})
     if frontmatter_errors:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "SKILL_FRONTMATTER_ERROR",
-                "detail": f"Skill frontmatter errors: {frontmatter_errors}",
-            }
-        )
+        d = f"Skill frontmatter errors: {frontmatter_errors}"
+        findings.append({"severity": "MEDIUM", "code": "SKILL_FRONTMATTER_ERROR", "detail": d})
     if retiring_model_hits:
-        findings.append(
-            {
-                "severity": "HIGH",
-                "code": "RETIRING_NOV30_MODEL_REF",
-                "detail": f"{len(retiring_model_hits)} retiring 2026-11-30 model references found.",
-            }
-        )
+        d = f"{len(retiring_model_hits)} retiring 2026-11-30 model references found."
+        findings.append({"severity": "HIGH", "code": "RETIRING_NOV30_MODEL_REF", "detail": d})
     if legacy_hits:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "LEGACY_PATTERN_REF",
-                "detail": f"{len(legacy_hits)} deprecated legacy pattern references found.",
-            }
-        )
+        d = f"{len(legacy_hits)} deprecated legacy pattern references found."
+        findings.append({"severity": "MEDIUM", "code": "LEGACY_PATTERN_REF", "detail": d})
 
     return {
         "root_counts": root_counts,
@@ -546,6 +548,7 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
         "upfront_description_chars": total_desc_chars,
         "upfront_description_est_tokens": total_desc_chars // 4,
         "md_files_scanned": md_files_scanned,
+        "unreadable_files": unreadable,
         "retiring_nov30_model_hits": retiring_model_hits,
         "legacy_pattern_hits": legacy_hits,
     }, findings
@@ -708,11 +711,26 @@ def run_audit(home: Path) -> dict[str, Any]:
     scorecard = _build_context_manifest_scorecard(rules_data, skills_data, ext_data, mcp_cache)
 
     all_findings = f_rules + f_hooks + f_skills + f_ext
+    dedup_findings: list[dict[str, str]] = []
+    seen_f: set[tuple[str, str, str]] = set()
+    for f in all_findings:
+        fk = (f["severity"], f["code"], f["detail"])
+        if fk not in seen_f:
+            seen_f.add(fk)
+            dedup_findings.append(f)
+    unreadable_by_path: dict[str, dict[str, str]] = {}
+    for item in (*rules_data.get("unreadable_files", []), *skills_data.get("unreadable_files", [])):
+        unreadable_by_path.setdefault(item["path"], item)
+    if any(f["code"] == "HOOKS_JSON_UNREADABLE" for f in f_hooks):
+        hp = str(home / ".gemini" / "config" / "hooks.json")
+        unreadable_by_path.setdefault(hp, {"scope": "hooks", "path": hp, "error": "unreadable"})
+    unreadable_files = [unreadable_by_path[k] for k in sorted(unreadable_by_path)]
     counts = {
-        "HIGH": sum(1 for f in all_findings if f["severity"] == "HIGH"),
-        "MEDIUM": sum(1 for f in all_findings if f["severity"] == "MEDIUM"),
-        "LOW": sum(1 for f in all_findings if f["severity"] == "LOW"),
+        "HIGH": sum(1 for f in dedup_findings if f["severity"] == "HIGH"),
+        "MEDIUM": sum(1 for f in dedup_findings if f["severity"] == "MEDIUM"),
+        "LOW": sum(1 for f in dedup_findings if f["severity"] == "LOW"),
     }
+    incomplete_coverage = bool(unreadable_files)
     return {
         "schema_version": "1.1.0",
         "audited_at_utc": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -722,9 +740,11 @@ def run_audit(home: Path) -> dict[str, Any]:
             "excluded_files": sorted(FORBIDDEN_FILENAMES) + [".env*", "~/Documents/upstream/"],
         },
         "summary": {
-            "total_findings": len(all_findings),
+            "total_findings": len(dedup_findings),
             "severity_counts": counts,
-            "status": "PASS" if counts["HIGH"] == 0 else "WARN",
+            "incomplete_coverage": incomplete_coverage,
+            "unreadable_files": unreadable_files,
+            "status": "PASS" if counts["HIGH"] == 0 and not incomplete_coverage else "WARN",
         },
         "context_manifest_scorecard": scorecard,
         "rules": rules_data,
@@ -732,7 +752,7 @@ def run_audit(home: Path) -> dict[str, Any]:
         "skills": skills_data,
         "plugins": ext_data["plugins"],
         "sidecars": ext_data["sidecars"],
-        "findings": all_findings,
+        "findings": dedup_findings,
     }
 
 
@@ -796,7 +816,10 @@ def main(argv: list[str] | None = None) -> int:
         for finding in report["findings"]:
             print(f"    [{finding['severity']}] {finding['code']}: {finding['detail']}")
 
-    if args.strict and report["summary"]["severity_counts"]["HIGH"] > 0:
+    if args.strict and (
+        report["summary"]["severity_counts"]["HIGH"] > 0
+        or report["summary"].get("incomplete_coverage")
+    ):
         return 1
     return 0
 

@@ -67,8 +67,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "zensical.toml",
         ):
             shutil.copy2(REPO_ROOT / rel_file, troot / rel_file)
-        ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
-        shutil.copytree(REPO_ROOT / ".agents", troot / ".agents", ignore=ignore)
+        ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "scratch")
+        # Copy only owned public .agents subtrees/files (never ignored scratch/ or arbitrary local state)
+        (troot / ".agents").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / ".agents" / "hooks.json", troot / ".agents" / "hooks.json")
+        for sub in ("rules", "schemas", "scripts", "skills", "templates"):
+            shutil.copytree(REPO_ROOT / ".agents" / sub, troot / ".agents" / sub, ignore=ignore)
         shutil.copytree(REPO_ROOT / ".github", troot / ".github", ignore=ignore)
         shutil.copytree(REPO_ROOT / "docs", troot / "docs", ignore=ignore)
         shutil.copytree(REPO_ROOT / "plugins", troot / "plugins", ignore=ignore)
@@ -1296,7 +1300,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=63", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=71", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -1655,6 +1659,342 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out_ok)
             sdoc, serrs = vm._load_orca_yaml_stdlib(valid_wt)
             self.assertEqual(vm._validate_orca_yaml_doc(sdoc, list(serrs)), [])
+        finally:
+            td.cleanup()
+
+    def test_36_reusable_workflow_owned_file_scoping_and_fixture_excludes_scratch(self) -> None:
+        wf_text = (
+            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("agents_dir.rglob(", wf_text)
+        m = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, flags=re.DOTALL)
+        self.assertIsNotNone(m, msg="reusable workflow missing inline Python validator")
+        assert m is not None
+        indent = min(len(ln) - len(ln.lstrip(" ")) for ln in m.group(1).splitlines() if ln.strip())
+        wf_py = "\n".join(
+            ln[indent:] if len(ln) >= indent else "" for ln in m.group(1).splitlines()
+        )
+
+        td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
+        try:
+            # Verify _copy_repo_to_temp never copies .agents/scratch
+            self.assertFalse((troot / ".agents" / "scratch").exists())
+            # Add consumer scratch & unrelated JSON with tilde + retiring model; gate must ignore them
+            scratch = troot / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / "local_notes.json").write_text(
+                '{"note": "(~/secret) gemini-4-argon"}\n', encoding="utf-8"
+            )
+            (troot / ".agents" / "consumer_custom.json").write_text(
+                '{"note": "(~/custom) claude-sonnet-4-6"}\n', encoding="utf-8"
+            )
+            p_ok = subprocess.run(
+                [sys.executable, "-c", wf_py],
+                cwd=troot,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stdout + p_ok.stderr)
+
+            # Owned file containing unexpanded tilde deny rule must still FAIL closed
+            pb = troot / ".agents" / "templates" / "permissions.baseline.json"
+            pb.write_text(pb.read_text(encoding="utf-8") + '\n"Read(~/.ssh/*)"\n', encoding="utf-8")
+            p_bad = subprocess.run(
+                [sys.executable, "-c", wf_py],
+                cwd=troot,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_bad.returncode, 1, msg=p_bad.stdout + p_bad.stderr)
+            self.assertIn("unexpanded tilde", p_bad.stderr)
+        finally:
+            td.cleanup()
+
+    def test_37_gate_13_sbom_osv_multiset_rejects_equal_count_mismatch(self) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        ci_yml = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("scripts/check.sh --verify-sbom-osv", ci_yml)
+        m = re.search(
+            r"verify_sbom_osv\(\) \{.*?<<'PY'\n(.*?)\nPY\n\}",
+            check_sh,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, msg="scripts/check.sh missing verify_sbom_osv()")
+        assert m is not None
+        sbom_py = m.group(1)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            req = tmp / "requirements.txt"
+            req.write_text(
+                "PyYAML==6.0.3\nast_grep_cli==0.51.3\nskillevaluator[tier2,tier3]==1.2.1\n",
+                encoding="utf-8",
+            )
+            repo_sbom = tmp / "sbom.cdx.json"
+            repo_sbom.write_text(
+                json.dumps({"components": [{"purl": "pkg:github/actions/checkout@abc"}]}),
+                encoding="utf-8",
+            )
+
+            def _run_case(
+                py_comps: list[dict[str, str]], osv_pkgs: list[dict[str, Any]]
+            ) -> subprocess.CompletedProcess[str]:
+                py_f = tmp / "py.cdx.json"
+                osv_f = tmp / "osv.json"
+                py_f.write_text(json.dumps({"components": py_comps}), encoding="utf-8")
+                osv_f.write_text(
+                    json.dumps(
+                        {
+                            "results": [
+                                {"source": {"type": "lockfile"}, "packages": osv_pkgs},
+                                {
+                                    "source": {"type": "sbom"},
+                                    "packages": [{"package": {"name": "actions/checkout"}}],
+                                },
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        sbom_py,
+                        str(repo_sbom),
+                        str(py_f),
+                        str(osv_f),
+                        str(req),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+
+            good_syft = [
+                {"purl": "pkg:pypi/pyyaml@6.0.3", "name": "pyyaml", "version": "6.0.3"},
+                {
+                    "purl": "pkg:pypi/ast-grep-cli@0.51.3",
+                    "name": "ast-grep-cli",
+                    "version": "0.51.3",
+                },
+                {
+                    "purl": "pkg:pypi/skillevaluator@1.2.1",
+                    "name": "SkillEvaluator",
+                    "version": "1.2.1",
+                },
+            ]
+            good_osv = [
+                {"package": {"name": "PyYAML", "version": "6.0.3"}},
+                {"package": {"name": "ast-grep-cli", "version": "0.51.3"}},
+                {"package": {"name": "skillevaluator", "version": "1.2.1"}},
+            ]
+            p_ok = _run_case(good_syft, good_osv)
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stderr)
+            self.assertIn("3/3 exact normalized (name,version)", p_ok.stdout)
+
+            # Equal count (3==3) with a version mismatch in Syft must FAIL closed
+            bad_ver_syft = [
+                good_syft[0],
+                {
+                    "purl": "pkg:pypi/ast-grep-cli@0.51.2",
+                    "name": "ast-grep-cli",
+                    "version": "0.51.2",
+                },
+                good_syft[2],
+            ]
+            p_bad_syft = _run_case(bad_ver_syft, good_osv)
+            self.assertEqual(p_bad_syft.returncode, 1)
+            self.assertIn("Syft Python pins multiset mismatch", p_bad_syft.stderr)
+
+            # Equal count (3==3) with a swapped package name in OSV must FAIL closed
+            bad_name_osv = [
+                good_osv[0],
+                {"package": {"name": "wrong-pkg", "version": "0.51.3"}},
+                good_osv[2],
+            ]
+            p_bad_osv = _run_case(good_syft, bad_name_osv)
+            self.assertEqual(p_bad_osv.returncode, 1)
+            self.assertIn("OSV-Scanner Python pins multiset mismatch", p_bad_osv.stderr)
+
+    def test_38_host_hygiene_auditor_fails_closed_on_unreadable_eligible_files(self) -> None:
+        audit_script = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        targets = (
+            ("global_charter", Path(".gemini") / "GEMINI.md"),
+            ("modular_rule", Path(".gemini") / "config" / "rules" / "unreadable_rule.md"),
+            ("skill", Path(".agents") / "skills" / "broken-skill" / "SKILL.md"),
+        )
+        modes = ("dir_unreadable",) if os.name == "nt" else ("chmod_000", "dir_unreadable")
+        for label, rel_path in targets:
+            for mode in modes:
+                with self.subTest(scope=label, mode=mode), tempfile.TemporaryDirectory() as td:
+                    fake_home = Path(td)
+                    target = fake_home / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if mode == "chmod_000":
+                        target.write_text("# unreadable\n", encoding="utf-8")
+                        target.chmod(0o000)
+                    else:
+                        target.mkdir()
+                    try:
+                        proc = subprocess.run(
+                            [
+                                sys.executable,
+                                str(audit_script),
+                                "--home",
+                                str(fake_home),
+                                "--json",
+                                "--strict",
+                            ],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                        rep = json.loads(proc.stdout)
+                        self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                        self.assertEqual(rep["summary"]["status"], "WARN")
+                        self.assertTrue(rep["summary"]["unreadable_files"])
+                        codes = {f["code"] for f in rep["findings"]}
+                        self.assertIn("UNREADABLE_ELIGIBLE_FILE", codes)
+                    finally:
+                        if mode == "chmod_000" and target.exists():
+                            target.chmod(0o600)
+
+    def test_39_gate_12_requires_incomplete_scans_present_and_empty_list(self) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        m = re.search(
+            r"verify_sim_json\(\) \{.*?<<'PY'\n(.*?)\nPY\n\}",
+            check_sh,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, msg="scripts/check.sh missing verify_sim_json()")
+        assert m is not None
+        sim_py = m.group(1)
+
+        def _base() -> dict[str, Any]:
+            return {
+                "overall_passed": True,
+                "total_errors": 0,
+                "total_skipped": 0,
+                "incomplete_scans": [],
+                "severity_counts": {"critical": 0, "high": 0, "medium": 0, "low": 0},
+                "results": [
+                    {
+                        "validator": "Similarity Check",
+                        "passed": True,
+                        "skipped": False,
+                        "success_details": [
+                            {
+                                "check": "collection_coverage",
+                                "metadata": {
+                                    "selected_count": 4,
+                                    "indexed_count": 4,
+                                    "skipped_count": 0,
+                                },
+                            }
+                        ],
+                    }
+                ],
+            }
+
+        cases: list[tuple[str, dict[str, Any], int]] = [("empty_list_ok", _base(), 0)]
+        omitted = _base()
+        omitted.pop("incomplete_scans")
+        cases.append(("omitted_key", omitted, 1))
+        for label, bad_val in (
+            ("null_val", None),
+            ("empty_str", ""),
+            ("int_zero", 0),
+            ("bool_false", False),
+            ("empty_dict", {}),
+            ("nonempty_list", ["skill-a"]),
+        ):
+            rep = _base()
+            rep["incomplete_scans"] = bad_val
+            cases.append((label, rep, 1))
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for label, payload, want_rc in cases:
+                with self.subTest(incomplete_scans_case=label):
+                    rdir = tmp / f"inc_{label}"
+                    rdir.mkdir()
+                    (rdir / "report.json").write_text(json.dumps(payload), encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, "-c", sim_py, str(rdir), f"test@{label}", "4"],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
+                    if want_rc != 0:
+                        self.assertIn("incomplete_scans", proc.stderr)
+
+    def test_40_orca_yaml_inline_shared_directories_list_parity_gate_17(self) -> None:
+        base = (
+            "setupAgentStartupPolicy: wait-for-setup\n"
+            "scripts:\n"
+            "  setup: mise install\n"
+            "  archive: rm -rf .cache\n"
+        )
+        valid_cases = (
+            ("single_item", "worktree:\n  sharedDirectories: [node_modules]\n", ["node_modules"]),
+            (
+                "two_items_comment",
+                "worktree:\n  sharedDirectories: [.cache, node_modules] # dirs\n",
+                [".cache", "node_modules"],
+            ),
+            (
+                "quoted_items",
+                "worktree:\n  sharedDirectories: [\"node_modules\", '.cache']\n",
+                ["node_modules", ".cache"],
+            ),
+            ("empty_inline", "worktree:\n  sharedDirectories: []\n", []),
+        )
+        invalid_cases = (
+            ("traversal", "worktree:\n  sharedDirectories: [../outside]\n"),
+            ("int_item", "worktree:\n  sharedDirectories: [123]\n"),
+            ("bool_item", "worktree:\n  sharedDirectories: [true]\n"),
+            ("unterminated", "worktree:\n  sharedDirectories: [node_modules\n"),
+            ("empty_middle", "worktree:\n  sharedDirectories: [a,,b]\n"),
+            ("nested_list", "worktree:\n  sharedDirectories: [[node_modules]]\n"),
+        )
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            orca_yaml = troot / "orca.yaml"
+            for label, wt_yaml, expected_list in valid_cases:
+                with self.subTest(valid_inline=label):
+                    content = base + wt_yaml
+                    sdoc, serrs = vm._load_orca_yaml_stdlib(content)
+                    self.assertEqual(serrs, [], msg=f"{label}: {serrs}")
+                    self.assertEqual(sdoc["worktree"]["sharedDirectories"], expected_list)
+                    self.assertEqual(vm._validate_orca_yaml_doc(sdoc, list(serrs)), [])
+                    # PyYAML parity when PyYAML is available
+                    used_py, pdoc, perrs = vm._load_orca_yaml_pyyaml(content)
+                    if used_py:
+                        self.assertEqual(perrs, [])
+                        self.assertEqual(pdoc["worktree"]["sharedDirectories"], expected_list)
+                    orca_yaml.write_text(content, encoding="utf-8")
+                    rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc_ok, 0, msg=out_ok)
+
+            for label, wt_yaml in invalid_cases:
+                with self.subTest(invalid_inline=label):
+                    content = base + wt_yaml
+                    sdoc, serrs = vm._load_orca_yaml_stdlib(content)
+                    self.assertTrue(
+                        vm._validate_orca_yaml_doc(sdoc, list(serrs)),
+                        msg=f"{label}: stdlib unexpectedly passed",
+                    )
+                    orca_yaml.write_text(content, encoding="utf-8")
+                    rc_bad, out_bad = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc_bad, 1, msg=out_bad)
+                    self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out_bad)
         finally:
             td.cleanup()
 

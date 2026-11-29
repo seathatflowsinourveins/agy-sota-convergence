@@ -93,17 +93,22 @@ for sev_key in ("critical", "high", "medium", "low"):
     sev_vals[sev_key] = parsed_cnt
 
 bad = sev_vals["critical"] + sev_vals["high"] + sev_vals["medium"]
+if "incomplete_scans" not in data or not isinstance(data["incomplete_scans"], list) or data["incomplete_scans"] != []:
+    sys.exit(
+        f"[ERROR] {model_label}: similarity report 'incomplete_scans' must be present and equal to [], "
+        f"got {data.get('incomplete_scans')!r} (present={'incomplete_scans' in data})"
+    )
 if (
     data.get("overall_passed") is not True
     or _exact_nonneg_int(data.get("total_errors")) != 0
     or _exact_nonneg_int(data.get("total_skipped")) != 0
-    or data.get("incomplete_scans")
     or bad != 0
 ):
     sys.exit(
         f"[ERROR] {model_label}: fail-closed similarity gate rejected "
         f"(overall_passed={data.get('overall_passed')}, errors={data.get('total_errors')}, "
-        f"skipped={data.get('total_skipped')}, severity_counts={sev})"
+        f"skipped={data.get('total_skipped')}, incomplete_scans={data.get('incomplete_scans')!r}, "
+        f"severity_counts={sev})"
     )
 
 coverage_meta: dict[str, object] | None = None
@@ -144,6 +149,102 @@ if (
 PY
 }
 
+verify_sbom_osv() {
+  local repo_sbom="$1"
+  local py_sbom="$2"
+  local osv_json="$3"
+  local req_file="$4"
+  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" <<'PY'
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+sbom = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+py_sbom = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+req_lines = [ln.strip() for ln in Path(sys.argv[4]).read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+pin_re = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[A-Za-z0-9._,-]+\])?==([^\s,;]+)$")
+
+
+def _norm_pep503(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.strip()).lower()
+
+
+expected: Counter[tuple[str, str]] = Counter()
+for ln in req_lines:
+    m = pin_re.match(ln)
+    if not m:
+        sys.exit(f"[ERROR] Invalid requirement pin line: {ln!r}")
+    expected[(_norm_pep503(m.group(1)), m.group(2))] += 1
+if not expected:
+    sys.exit("[ERROR] Expected requirements pin list is empty")
+
+gh_components = [c for c in sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:github/")]
+if len(gh_components) < 1:
+    sys.exit(f"[ERROR] Syft repo SBOM cataloged {len(gh_components)} GitHub Actions components (<1)")
+
+syft_py: Counter[tuple[str, str]] = Counter(
+    (_norm_pep503(str(c.get("name", ""))), str(c.get("version", "")))
+    for c in py_sbom.get("components", [])
+    if str(c.get("purl", "")).startswith("pkg:pypi/")
+)
+if syft_py != expected:
+    missing = sorted((expected - syft_py).elements())
+    extra = sorted((syft_py - expected).elements())
+    sys.exit(
+        f"[ERROR] Syft Python pins multiset mismatch: expected {sum(expected.values())} pins, "
+        f"missing={missing}, extra={extra}"
+    )
+
+lock_pkgs: list[dict[str, object]] = []
+sbom_pkgs: list[dict[str, object]] = []
+for res in osv.get("results", []):
+    if not isinstance(res, dict):
+        continue
+    src = res.get("source")
+    stype = src.get("type") if isinstance(src, dict) else None
+    pkgs = res.get("packages")
+    if not isinstance(pkgs, list):
+        continue
+    if stype == "lockfile":
+        lock_pkgs.extend(p for p in pkgs if isinstance(p, dict))
+    elif stype == "sbom":
+        sbom_pkgs.extend(p for p in pkgs if isinstance(p, dict))
+
+osv_py: Counter[tuple[str, str]] = Counter()
+for item in lock_pkgs:
+    pkg = item.get("package")
+    if isinstance(pkg, dict):
+        osv_py[(_norm_pep503(str(pkg.get("name", ""))), str(pkg.get("version", "")))] += 1
+if osv_py != expected:
+    missing = sorted((expected - osv_py).elements())
+    extra = sorted((osv_py - expected).elements())
+    sys.exit(
+        f"[ERROR] OSV-Scanner Python pins multiset mismatch: expected {sum(expected.values())} pins, "
+        f"missing={missing}, extra={extra}"
+    )
+if len(sbom_pkgs) < 1:
+    sys.exit(f"[ERROR] OSV-Scanner SBOM coverage mismatch: sbom={len(sbom_pkgs)}")
+
+vulns = 0
+for pkgs in (lock_pkgs, sbom_pkgs):
+    for item in pkgs:
+        v = item.get("vulnerabilities")
+        if isinstance(v, list):
+            vulns += len(v)
+if vulns != 0:
+    sys.exit(f"[ERROR] OSV-Scanner reported {vulns} vulnerabilities")
+expected_total = sum(expected.values())
+print(
+    f"Syft + OSV-Scanner: PASS ({len(gh_components)} GitHub SBOM components -> {len(sbom_pkgs)} unique + "
+    f"{expected_total}/{expected_total} exact normalized (name,version) pyproject.toml Python pins scanned, 0 vulnerabilities)"
+)
+PY
+}
+
 if [[ $# -gt 0 ]]; then
   case "$1" in
     --verify-ollama-models)
@@ -154,6 +255,11 @@ if [[ $# -gt 0 ]]; then
     --verify-sim-json)
       shift
       verify_sim_json "$@"
+      exit 0
+      ;;
+    --verify-sbom-osv)
+      shift
+      verify_sbom_osv "$@"
       exit 0
       ;;
     *)
@@ -172,7 +278,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=63
+MIN_UNITTESTS=71
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
@@ -272,8 +378,7 @@ else
 fi
 
 echo "=== [13/15] Syft CycloneDX SBOM + pyproject.toml Python Pins -> OSV-Scanner ==="
-PY_PIN_COUNT="$(
-  python3 - "$TMP_DIR/requirements.txt" <<'PY'
+python3 - "$TMP_DIR/requirements.txt" <<'PY'
 import re
 import sys
 import tomllib
@@ -290,45 +395,12 @@ bad = [p for p in pins if not pin_re.match(p)]
 if bad:
     sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
 Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
-print(len(pins))
 PY
-)"
 syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json"
 syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
 osv-scanner scan source --no-resolve --format json --all-packages \
   -L "$TMP_DIR/sbom.cdx.json" -L "$TMP_DIR/requirements.txt" >"$TMP_DIR/osv.json"
-python3 - "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$PY_PIN_COUNT" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-sbom = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-py_sbom = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
-expected_pins = int(sys.argv[4])
-
-gh_components = [c for c in sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:github/")]
-py_components = [c for c in py_sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:pypi/")]
-if len(gh_components) < 1:
-    sys.exit(f"[ERROR] Syft repo SBOM cataloged {len(gh_components)} GitHub Actions components (<1)")
-if len(py_components) != expected_pins:
-    sys.exit(f"[ERROR] Syft Python pins SBOM cataloged {len(py_components)} != {expected_pins} PyPI pins")
-
-by_type = {r.get("source", {}).get("type"): r.get("packages", []) for r in osv.get("results", [])}
-lock_pkgs = by_type.get("lockfile", [])
-sbom_pkgs = by_type.get("sbom", [])
-if len(lock_pkgs) != expected_pins or len(sbom_pkgs) < 1:
-    sys.exit(
-        f"[ERROR] OSV-Scanner coverage mismatch: lockfile={len(lock_pkgs)}/{expected_pins}, sbom={len(sbom_pkgs)}"
-    )
-vulns = sum(len(p.get("vulnerabilities", [])) for pkgs in (lock_pkgs, sbom_pkgs) for p in pkgs)
-if vulns != 0:
-    sys.exit(f"[ERROR] OSV-Scanner reported {vulns} vulnerabilities")
-print(
-    f"Syft + OSV-Scanner: PASS ({len(gh_components)} GitHub SBOM components -> {len(sbom_pkgs)} unique + "
-    f"{len(lock_pkgs)}/{expected_pins} pyproject.toml Python pins scanned, 0 vulnerabilities)"
-)
-PY
+verify_sbom_osv "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$TMP_DIR/requirements.txt"
 
 echo "=== [14/15] Zensical Strict Portal Build ==="
 mkdir -p "$TMP_DIR/zensical-portal"

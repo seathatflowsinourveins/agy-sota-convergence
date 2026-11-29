@@ -682,6 +682,300 @@ class TestCrossSessionHooks(unittest.TestCase):
                 self.assertEqual(out_sym["decision"], "continue")
                 self.assertIn("unreadable", str(out_sym.get("reason", "")).lower())
 
+    def test_workspace_symlink_containment_rejects_external_and_internal_symlinks(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "cross_session_hooks_p21", CROSS_SESSION_SCRIPT
+        )
+        assert spec is not None and spec.loader is not None
+        hooks_mod: Any = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hooks_mod)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "outside_secret_handoff.json"
+            outside.write_text(
+                json.dumps(_build_handoff_packet(goal="EXFIL_OUTSIDE")), encoding="utf-8"
+            )
+            ws = Path(tmp) / "ws"
+            art = Path(tmp) / "art"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            art.mkdir(parents=True)
+            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+            in_ws_target = ws / "in_workspace_packet.json"
+            in_ws_target.write_text(
+                json.dumps(_build_handoff_packet(goal="INTERNAL_LINK")), encoding="utf-8"
+            )
+
+            pkt = scratch / "handoff_packet.json"
+            stop_event = json.dumps(
+                {
+                    "workspacePaths": [str(ws)],
+                    "continuationActive": False,
+                    "executionNum": 1,
+                    "fullyIdle": True,
+                    "terminationReason": "NO_TOOL_CALL",
+                }
+            )
+            ss_event = json.dumps({"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)})
+
+            can_symlink = True
+            try:
+                pkt.symlink_to(outside)
+            except OSError:
+                can_symlink = False
+
+            if can_symlink:
+                for label, target in (("outside_file", outside), ("inside_file", in_ws_target)):
+                    with self.subTest(symlink_case=label):
+                        if pkt.exists() or pkt.is_symlink():
+                            pkt.unlink()
+                        pkt.symlink_to(target)
+                        c_ss, o_ss = _run_hook(CROSS_SESSION_SCRIPT, ss_event, "session-start")
+                        self.assertEqual(c_ss, 0)
+                        self.assertEqual(o_ss, {"injectSteps": []})
+                        c_st, o_st = _run_hook(CROSS_SESSION_SCRIPT, stop_event, "stop")
+                        self.assertEqual(c_st, 0)
+                        self.assertEqual(o_st["decision"], "continue")
+                        self.assertIn("unreadable", str(o_st.get("reason", "")).lower())
+
+                # Symlinked scratch directory pointing outside workspace must also fail closed
+                pkt.unlink()
+                (scratch / ".require_handoff_before_stop").unlink()
+                scratch.rmdir()
+                outside_dir = Path(tmp) / "outside_scratch"
+                outside_dir.mkdir()
+                (outside_dir / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+                (outside_dir / "handoff_packet.json").write_text(
+                    json.dumps(_build_handoff_packet(goal="OUTSIDE_DIR")), encoding="utf-8"
+                )
+                scratch.symlink_to(outside_dir, target_is_directory=True)
+                c_ss2, o_ss2 = _run_hook(CROSS_SESSION_SCRIPT, ss_event, "session-start")
+                self.assertEqual(c_ss2, 0)
+                self.assertEqual(o_ss2, {"injectSteps": []})
+                c_st2, o_st2 = _run_hook(CROSS_SESSION_SCRIPT, stop_event, "stop")
+                self.assertEqual(c_st2, 0)
+                self.assertEqual(o_st2["decision"], "continue")
+                self.assertIn("unreadable", str(o_st2.get("reason", "")).lower())
+            else:
+                # Non-symlink-privileged Win32 fallback: verify containment logic directly (0 skips)
+                from unittest import mock
+
+                pkt.write_text(json.dumps(_build_handoff_packet()), encoding="utf-8")
+                with mock.patch.object(Path, "is_symlink", return_value=True):
+                    with self.assertRaises(OSError):
+                        hooks_mod._read_regular_packet(ws)
+                with mock.patch.object(Path, "is_relative_to", return_value=False):
+                    with self.assertRaises(OSError):
+                        hooks_mod._read_regular_packet(ws)
+
+    def test_schema_types_and_verified_evidence_fail_closed_with_valid_checksum(self) -> None:
+        def _seal(pkt: dict[str, object]) -> dict[str, object]:
+            body = {k: v for k, v in pkt.items() if k != "payload_sha256"}
+            raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            pkt["payload_sha256"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+            return pkt
+
+        bad_cases: list[tuple[str, dict[str, object], str]] = []
+        p_extra = _build_handoff_packet()
+        p_extra["extra_field"] = "forbidden"
+        bad_cases.append(("additional_property", _seal(p_extra), "invalid_schema"))
+
+        p_goal_int = _build_handoff_packet()
+        p_goal_int["goal"] = 42
+        bad_cases.append(("non_string_goal", _seal(p_goal_int), "invalid_schema"))
+
+        p_bad_dt = _build_handoff_packet()
+        p_bad_dt["created_at"] = "2026-11-29"
+        bad_cases.append(("date_only_created_at", _seal(p_bad_dt), "invalid_schema"))
+
+        p_bad_ev_type = _build_handoff_packet()
+        p_bad_ev_type["verified_evidence"] = [
+            {
+                "check_name": "unit",
+                "command": "python3 -m unittest",
+                "observed_at": "2026-11-29T15:00:00Z",
+                "exit_code": True,
+                "passed": True,
+                "summary": "bool exit_code must fail",
+            }
+        ]
+        bad_cases.append(("bool_exit_code_evidence", _seal(p_bad_ev_type), "invalid_schema"))
+
+        p_contradict = _build_handoff_packet()
+        p_contradict["verified_evidence"] = [
+            {
+                "check_name": "unit",
+                "command": "python3 -m unittest",
+                "observed_at": "2026-11-29T15:00:00Z",
+                "exit_code": 1,
+                "passed": True,
+                "summary": "passed=true with exit_code=1",
+            }
+        ]
+        bad_cases.append(("contradictory_evidence", _seal(p_contradict), "invalid_evidence"))
+
+        p_done_empty = _build_handoff_packet()
+        p_done_empty["status"] = "completed"
+        p_done_empty["verified_evidence"] = []
+        bad_cases.append(("completed_without_evidence", _seal(p_done_empty), "invalid_evidence"))
+
+        p_review_fail = _build_handoff_packet()
+        p_review_fail["status"] = "ready_for_review"
+        p_review_fail["verified_evidence"] = [
+            {
+                "check_name": "unit",
+                "command": "python3 -m unittest",
+                "observed_at": "2026-11-29T15:00:00Z",
+                "exit_code": 1,
+                "passed": False,
+                "summary": "failed",
+            }
+        ]
+        bad_cases.append(("review_with_failed_evidence", _seal(p_review_fail), "invalid_evidence"))
+
+        for label, pkt, expected_status in bad_cases:
+            with self.subTest(schema_case=label), tempfile.TemporaryDirectory() as tmp:
+                ws = Path(tmp) / "ws"
+                art = Path(tmp) / "art"
+                scratch = ws / ".agents" / "scratch"
+                scratch.mkdir(parents=True)
+                art.mkdir(parents=True)
+                (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+                (scratch / "handoff_packet.json").write_text(json.dumps(pkt), encoding="utf-8")
+                ss_ev = json.dumps({"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)})
+                st_ev = json.dumps(
+                    {
+                        "workspacePaths": [str(ws)],
+                        "continuationActive": False,
+                        "executionNum": 1,
+                        "fullyIdle": True,
+                        "terminationReason": "NO_TOOL_CALL",
+                    }
+                )
+                c1, o1 = _run_hook(CROSS_SESSION_SCRIPT, ss_ev, "session-start")
+                self.assertEqual(c1, 0)
+                self.assertIn(expected_status, json.dumps(o1), msg=f"{label}: {o1}")
+                c2, o2 = _run_hook(CROSS_SESSION_SCRIPT, st_ev, "stop")
+                self.assertEqual(c2, 0)
+                self.assertEqual(o2["decision"], "continue", msg=f"{label}: {o2}")
+                self.assertIn(expected_status, str(o2.get("reason", "")))
+
+        # Valid completed packet with passing typed evidence + optional fields passes both hooks
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            art = Path(tmp) / "art"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            art.mkdir(parents=True)
+            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+            good = _build_handoff_packet(goal="Ship v3.3.9")
+            good["status"] = "completed"
+            good["source_surface"] = "agy-ide"
+            good["git_context"] = {
+                "repo_root": "/tmp/ws",
+                "branch": "main",
+                "head_commit": "abcdef0123456789",
+            }
+            good["verified_evidence"] = [
+                {
+                    "check_name": "check.sh",
+                    "command": "bash scripts/check.sh",
+                    "observed_at": "2026-11-29T15:00:00Z",
+                    "exit_code": 0,
+                    "passed": True,
+                    "summary": "15/15 PASS",
+                }
+            ]
+            (scratch / "handoff_packet.json").write_text(json.dumps(_seal(good)), encoding="utf-8")
+            ss_ev = json.dumps({"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)})
+            st_ev = json.dumps(
+                {
+                    "workspacePaths": [str(ws)],
+                    "continuationActive": False,
+                    "executionNum": 1,
+                    "fullyIdle": True,
+                    "terminationReason": "NO_TOOL_CALL",
+                }
+            )
+            c_ss, o_ss = _run_hook(CROSS_SESSION_SCRIPT, ss_ev, "session-start")
+            self.assertEqual(c_ss, 0)
+            self.assertIn("Ship v3.3.9", json.dumps(o_ss))
+            self.assertNotIn("TAMPERED", json.dumps(o_ss))
+            c_st, o_st = _run_hook(CROSS_SESSION_SCRIPT, st_ev, "stop")
+            self.assertEqual(c_st, 0)
+            self.assertEqual(o_st["decision"], "allow")
+
+    def test_cross_session_handoff_skill_non_ascii_seal_and_verify_round_trip(self) -> None:
+        import re
+
+        skill_md = (
+            REPO_ROOT
+            / "plugins"
+            / "agy-sota-practice"
+            / "skills"
+            / "cross-session-handoff"
+            / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        py_snippets = re.findall(r"python3 -c '\n(.*?)\n\s*'", skill_md, flags=re.DOTALL)
+        self.assertGreaterEqual(
+            len(py_snippets), 2, msg="Expected seal & verify recipes in SKILL.md"
+        )
+        seal_code = "\n".join(ln.lstrip() for ln in py_snippets[0].splitlines())
+        verify_code = "\n".join(ln.lstrip() for ln in py_snippets[1].splitlines())
+        self.assertIn("ensure_ascii=False", seal_code)
+        self.assertIn("ensure_ascii=False", verify_code)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            art = Path(tmp) / "art"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            art.mkdir(parents=True)
+            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+            pkt = _build_handoff_packet(goal="Réviser le manifeste — 日本語 🚀")
+            pkt["payload_sha256"] = ""
+            (scratch / "handoff_packet.json").write_text(
+                json.dumps(pkt, ensure_ascii=False), encoding="utf-8"
+            )
+
+            p_seal = subprocess.run(
+                [sys.executable, "-c", seal_code],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_seal.returncode, 0, msg=p_seal.stderr)
+            self.assertIn("HANDOFF_SEALED:", p_seal.stdout)
+
+            p_ver = subprocess.run(
+                [sys.executable, "-c", verify_code],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_ver.returncode, 0, msg=p_ver.stderr)
+            self.assertIn("HANDOFF_VERIFIED_OK", p_ver.stdout)
+
+            ss_ev = json.dumps({"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)})
+            st_ev = json.dumps(
+                {
+                    "workspacePaths": [str(ws)],
+                    "continuationActive": False,
+                    "executionNum": 1,
+                    "fullyIdle": True,
+                    "terminationReason": "NO_TOOL_CALL",
+                }
+            )
+            c_ss, o_ss = _run_hook(CROSS_SESSION_SCRIPT, ss_ev, "session-start")
+            self.assertEqual(c_ss, 0)
+            self.assertIn("Réviser le manifeste", json.dumps(o_ss, ensure_ascii=False))
+            self.assertNotIn("TAMPERED", json.dumps(o_ss))
+            c_st, o_st = _run_hook(CROSS_SESSION_SCRIPT, st_ev, "stop")
+            self.assertEqual(c_st, 0)
+            self.assertEqual(o_st["decision"], "allow")
+
 
 class TestAgentsConfigsAndTemplates(unittest.TestCase):
     """Verify structural and policy invariants across JSON schemas and templates."""

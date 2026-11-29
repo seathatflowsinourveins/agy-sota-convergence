@@ -36,49 +36,19 @@ DEFAULT_MANIFEST = REPO_ROOT / "manifest" / "compounding_manifest.v2.json"
 DEFAULT_SCHEMA = REPO_ROOT / "manifest" / "compounding_manifest.v2.schema.json"
 
 EXPECTED_LAYERS = [f"L{i}" for i in range(11)]
-EXPECTED_FLYWHEEL_STAGES = [
-    "capture",
-    "distill",
-    "deduplicate",
-    "evaluate_gate",
-    "promote_escalate",
-    "consolidate_memory",
-    "prune_gc_ratchet",
-]
-EXPECTED_ROUTE_IDS = [
-    "conversation_service",
-    "sidecars_agentapi",
-    "swarm_board",
-    "dynamic_workflows",
-    "subagents",
-    "lifecycle_hooks",
-    "remote_ssh_acp",
-    "orca_heterogeneous",
-    "a2a_v1",
-]
+EXPECTED_FLYWHEEL_STAGES = (
+    "capture distill deduplicate evaluate_gate promote_escalate consolidate_memory "
+    "prune_gc_ratchet".split()
+)
+EXPECTED_ROUTE_IDS = (
+    "conversation_service sidecars_agentapi swarm_board dynamic_workflows subagents "
+    "lifecycle_hooks remote_ssh_acp orca_heterogeneous a2a_v1".split()
+)
 EXPECTED_ADR_BIJECTION: list[tuple[str, str]] = [
     ("ADR-0001", "META"),
-    ("ADR-0002", "L0"),
-    ("ADR-0003", "L1"),
-    ("ADR-0004", "L2"),
-    ("ADR-0005", "L3"),
-    ("ADR-0006", "L4"),
-    ("ADR-0007", "L5"),
-    ("ADR-0008", "L6"),
-    ("ADR-0009", "L7"),
-    ("ADR-0010", "L8"),
-    ("ADR-0011", "L9"),
-    ("ADR-0012", "L10"),
+    *((f"ADR-{i + 2:04d}", f"L{i}") for i in range(11)),
 ]
-REQUIRED_FRONTMATTER_KEYS = [
-    "id",
-    "layer",
-    "status",
-    "date",
-    "decision-makers",
-    "consulted",
-    "informed",
-]
+REQUIRED_FRONTMATTER_KEYS = "id layer status date decision-makers consulted informed".split()
 REQUIRED_MADR4_HEADINGS = [
     "## Context and Problem Statement",
     "## Decision Drivers",
@@ -111,17 +81,7 @@ UPSTREAM_ROW_RE = re.compile(
     r"\[[^\]]+\]\((https://[^)\s]+)\)\s*\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|$"
 )
 VALID_SPDX_LICENSES: frozenset[str] = frozenset(
-    {
-        "MIT",
-        "Apache-2.0",
-        "PSF-2.0",
-        "GPL-3.0-or-later",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "ISC",
-        "MPL-2.0",
-        "Proprietary",
-    }
+    "MIT Apache-2.0 PSF-2.0 GPL-3.0-or-later BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Proprietary".split()
 )
 VALID_ADR_IDS = {aid for aid, _ in EXPECTED_ADR_BIJECTION}
 RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts")
@@ -145,32 +105,17 @@ ORCA_ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
 ORCA_ALLOWED_SCRIPT_KEYS: frozenset[str] = frozenset({"setup", "archive"})
 ORCA_ALLOWED_WORKTREE_KEYS: frozenset[str] = frozenset({"sharedDirectories"})
 ORCA_ALLOWED_STARTUP_POLICIES: frozenset[str] = frozenset({"wait-for-setup", "start-immediately"})
-YAML_NON_STRING_LITERALS: frozenset[str] = frozenset(
-    {"null", "~", "true", "false", "yes", "no", "on", "off"}
-)
+YAML_NON_STRING_LITERALS: frozenset[str] = frozenset("null ~ true false yes no on off".split())
 YAML_NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$")
 YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 SECRET_BASENAMES: frozenset[str] = frozenset(
     ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc".split()
 )
-REQUIRED_REPO_SCAFFOLDING_FILES = (
-    "LICENSE",
-    "SECURITY.md",
-    ".gitleaks.toml",
-    ".gitignore",
-    "orca.yaml",
-    "Makefile",
-    "scripts/check.sh",
-    "UPSTREAM.md",
-    "upstream-map.toml",
-    "zensical.toml",
-    "docs/adrs/CATALOG.md",
-    ".github/CODEOWNERS",
-    ".github/dependabot.yml",
-    ".github/pull_request_template.md",
-    ".github/workflows/sota-convergence-gates.yml",
-    ".github/workflows/sota-docs-pages.yml",
-    ".github/workflows/reusable-agy-sota-practice-gate.yml",
+REQUIRED_REPO_SCAFFOLDING_FILES = tuple(
+    "LICENSE SECURITY.md .gitleaks.toml .gitignore orca.yaml Makefile scripts/check.sh UPSTREAM.md "
+    "upstream-map.toml zensical.toml docs/adrs/CATALOG.md .github/CODEOWNERS .github/dependabot.yml "
+    ".github/pull_request_template.md .github/workflows/sota-convergence-gates.yml "
+    ".github/workflows/sota-docs-pages.yml .github/workflows/reusable-agy-sota-practice-gate.yml".split()
 )
 WORKFLOW_USES_RE = re.compile(
     r"""^\s*(?:-\s*|\{\s*)?['"]?uses['"]?\s*:\s*['"]?([^\s#,'"}]+)['"]?"""
@@ -194,14 +139,9 @@ PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(
     ).split()
 )
 PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
-PLUGIN_ALLOWED_AGENT_TOOLS = {
-    "view_file",
-    "grep_search",
-    "find_by_name",
-    "list_dir",
-    "run_command",
-    "send_message",
-}
+PLUGIN_ALLOWED_AGENT_TOOLS = set(
+    "view_file grep_search find_by_name list_dir run_command send_message".split()
+)
 PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = (
     (
         ".agents/scripts/pre_tool_fail_closed.py",
@@ -1589,6 +1529,59 @@ def _parse_orca_inline_string(raw_val: str) -> tuple[str | None, str | None]:
     return (val, None)
 
 
+def _parse_orca_inline_list(raw_val: str) -> tuple[list[str] | None, str | None]:
+    """Parse an inline YAML flow sequence `[a, b]` of non-empty strings."""
+    s = raw_val.strip()
+    if not s.startswith("["):
+        return (None, "expected '['")
+    parts: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    idx, closed = 1, False
+    while idx < len(s):
+        ch = s[idx]
+        if quote:
+            buf.append(ch)
+            is_esc = (quote == '"' and ch == "\\") or (
+                quote == "'" and ch == "'" and idx + 1 < len(s) and s[idx + 1] == "'"
+            )
+            if is_esc and idx + 1 < len(s):
+                buf.append(s[idx + 1])
+                idx += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in {'"', "'"}:
+            quote = ch
+            buf.append(ch)
+        elif ch == ",":
+            parts.append("".join(buf))
+            buf = []
+        elif ch == "]":
+            closed, idx = True, idx + 1
+            break
+        else:
+            buf.append(ch)
+        idx += 1
+    if not closed or quote is not None:
+        return (None, "unterminated inline list")
+    trailing = s[idx:].strip()
+    if trailing and not trailing.startswith("#"):
+        return (None, f"unexpected trailing content {trailing!r}")
+    tail = "".join(buf)
+    if not parts and not tail.strip():
+        return ([], None)
+    if tail.strip() or not parts:
+        parts.append(tail)
+    out: list[str] = []
+    for raw_item in parts:
+        ival, ierr = _parse_orca_inline_string(raw_item)
+        if ierr is not None or ival is None:
+            return (None, f"invalid list item ({ierr})")
+        out.append(ival)
+    return (out, None)
+
+
 ORCA_KEY_LINE_RE = re.compile(r"""^(['"]?)([A-Za-z0-9_-]+)\1\s*:(?:\s+(.*)|\s*)$""")
 
 
@@ -1721,10 +1714,21 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             if skey in target_map:
                 errors.append(f"orca.yaml:{lineno}: duplicate {current_top} subkey {skey!r}")
             srest_nc = re.split(r"(?:^|\s+)#", srest.strip(), maxsplit=1)[0].strip()
-            if current_top == "worktree" and skey == "sharedDirectories" and srest_nc in {"", "[]"}:
-                target_map.setdefault(skey, [])
+            if (
+                current_top == "worktree"
+                and skey == "sharedDirectories"
+                and (srest_nc == "" or srest.lstrip().startswith("["))
+            ):
                 if srest_nc == "":
+                    target_map.setdefault(skey, [])
                     active_list = (current_top, skey, indent)
+                else:
+                    lval, lerr = _parse_orca_inline_list(srest)
+                    if lerr is not None or lval is None:
+                        errors.append(f"orca.yaml:{lineno}: worktree.sharedDirectories ({lerr})")
+                        target_map.setdefault(skey, None)
+                    else:
+                        target_map.setdefault(skey, lval)
             elif YAML_BLOCK_SCALAR_RE.match(srest_nc):
                 digits = "".join(ch for ch in srest_nc if ch.isdigit())
                 active_block = (current_top, skey, indent, indent + int(digits) if digits else None)

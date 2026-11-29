@@ -52,13 +52,50 @@ jobs:
           import sys
           from pathlib import Path
 
-          root = Path(".")
+          root = Path(".").resolve()
           errors: list[str] = []
+          secret_names = {
+              ".env",
+              "auth.json",
+              "config.json",
+              "settings.json",
+              "mcp_config.json",
+              "mcp_oauth_tokens.json",
+          }
+
+          def safe_file(path: Path) -> Path | None:
+              try:
+                  rel = path.relative_to(root)
+              except ValueError:
+                  rel = path
+              cur = root
+              for part in rel.parts:
+                  if part.casefold() == "scratch":
+                      errors.append(f"{rel}: refused to read scratch path")
+                      return None
+                  cur = cur / part
+                  if cur.is_symlink():
+                      errors.append(f"{rel}: symlink traversal rejected")
+                      return None
+              try:
+                  resolved = cur.resolve(strict=True)
+              except OSError:
+                  return None
+              if not resolved.is_relative_to(root) or not resolved.is_file():
+                  errors.append(f"{rel}: path escapes repository root or is not a regular file")
+                  return None
+              name_cf = resolved.name.casefold()
+              if name_cf in secret_names or name_cf.startswith(".env."):
+                  errors.append(f"{rel}: refused to read forbidden secret file")
+                  return None
+              return resolved
 
           # 1. AGENTS.md <= 45 lines, <= 1,600 chars, 0 HTML comments
-          agents_md = root / "AGENTS.md"
-          if not agents_md.is_file():
-              errors.append("AGENTS.md missing at repository root")
+          agents_md_raw = root / "AGENTS.md"
+          agents_md = safe_file(agents_md_raw) if (agents_md_raw.exists() or agents_md_raw.is_symlink()) else None
+          if agents_md is None:
+              if not agents_md_raw.is_symlink():
+                  errors.append("AGENTS.md missing at repository root")
           else:
               text = agents_md.read_text(encoding="utf-8")
               lines = text.splitlines()
@@ -86,76 +123,113 @@ jobs:
           # 2. .agents/rules/*.md snake_case trigger: & <= 24,000 B
           valid_triggers = {"always_on", "glob", "model_decision", "manual"}
           rules_dir = root / ".agents" / "rules"
-          if rules_dir.is_dir():
-              for rf in sorted(rules_dir.glob("*.md")):
+          owned_rule_files: list[Path] = []
+          if rules_dir.is_dir() and not rules_dir.is_symlink():
+              for rf_raw in sorted(rules_dir.glob("*.md")):
+                  rf = safe_file(rf_raw)
+                  if rf is None:
+                      continue
+                  owned_rule_files.append(rf)
                   if rf.stat().st_size > 24000:
-                      errors.append(f"{rf}: size {rf.stat().st_size}B > 24000B")
+                      errors.append(f"{rf.relative_to(root)}: size {rf.stat().st_size}B > 24000B")
                   fm = parse_fm(rf.read_text(encoding="utf-8"))
                   if fm is None or fm.get("trigger") not in valid_triggers:
-                      errors.append(f"{rf}: invalid or missing snake_case trigger:")
+                      errors.append(f"{rf.relative_to(root)}: invalid or missing snake_case trigger:")
 
           # 3. .agents/skills/*/SKILL.md name==dir & description <= 1,024 chars
           skills_dir = root / ".agents" / "skills"
-          if skills_dir.is_dir():
-              for sf in sorted(skills_dir.glob("*/SKILL.md")):
+          owned_skill_files: list[Path] = []
+          if skills_dir.is_dir() and not skills_dir.is_symlink():
+              for sf_raw in sorted(skills_dir.glob("*/SKILL.md")):
+                  sf = safe_file(sf_raw)
+                  if sf is None:
+                      continue
+                  owned_skill_files.append(sf)
                   fm = parse_fm(sf.read_text(encoding="utf-8"))
                   if fm is None:
-                      errors.append(f"{sf}: missing YAML frontmatter")
+                      errors.append(f"{sf.relative_to(root)}: missing YAML frontmatter")
                       continue
                   if fm.get("name") != sf.parent.name:
-                      errors.append(f"{sf}: frontmatter name != folder name")
+                      errors.append(f"{sf.relative_to(root)}: frontmatter name != folder name")
                   desc = fm.get("description", "")
                   if not desc or len(desc) > 1024:
-                      errors.append(f"{sf}: description missing or > 1024 chars")
+                      errors.append(f"{sf.relative_to(root)}: description missing or > 1024 chars")
 
-          # 4. Zero unexpanded tilde deny rules in .agents/**/*.json
+          # 4. Zero unexpanded tilde deny rules in owned public .agents JSON configs only
           agents_dir = root / ".agents"
-          if agents_dir.is_dir():
-              for jf in sorted(agents_dir.rglob("*.json")):
-                  if "(~/" in jf.read_text(encoding="utf-8"):
-                      errors.append(f"{jf}: contains unexpanded tilde deny rule '(~/'")
+          owned_json_candidates: list[Path] = []
+          if agents_dir.is_dir() and not agents_dir.is_symlink():
+              hooks_json = agents_dir / "hooks.json"
+              if hooks_json.exists() or hooks_json.is_symlink():
+                  owned_json_candidates.append(hooks_json)
+              for sub in ("schemas", "templates"):
+                  sub_dir = agents_dir / sub
+                  if sub_dir.is_dir() and not sub_dir.is_symlink():
+                      owned_json_candidates.extend(sorted(sub_dir.glob("*.json")))
+          owned_json_files: list[Path] = []
+          for jf_raw in owned_json_candidates:
+              jf = safe_file(jf_raw)
+              if jf is None:
+                  continue
+              owned_json_files.append(jf)
+              if "(~/" in jf.read_text(encoding="utf-8"):
+                  errors.append(f"{jf.relative_to(root)}: contains unexpanded tilde deny rule '(~/'")
 
-          # 5. Zero retiring Nov-30 model slugs in active charter/customization/workflow configs
+          # 5. Zero retiring Nov-30 model slugs in owned public charter/customization/workflow configs
           retiring_re = re.compile(
               r"(?i)(gemini[-_ ]?4[-_ ]?argon|gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|claude[-_ ]?(?:sonnet|opus)?[-_ ]?4[._-]6)"
           )
           scan_files: list[Path] = []
-          if agents_md.is_file():
+          if agents_md is not None:
               scan_files.append(agents_md)
-          if (root / "orca.yaml").is_file():
-              scan_files.append(root / "orca.yaml")
-          if agents_dir.is_dir():
-              scan_files.extend(p for p in sorted(agents_dir.rglob("*")) if p.is_file())
+          orca_raw = root / "orca.yaml"
+          if orca_raw.exists() or orca_raw.is_symlink():
+              orca_f = safe_file(orca_raw)
+              if orca_f is not None:
+                  scan_files.append(orca_f)
+          scan_files.extend(owned_rule_files)
+          scan_files.extend(owned_skill_files)
+          scan_files.extend(owned_json_files)
+          scripts_dir = agents_dir / "scripts"
+          if scripts_dir.is_dir() and not scripts_dir.is_symlink():
+              for py_raw in sorted(scripts_dir.glob("*.py")):
+                  py_f = safe_file(py_raw)
+                  if py_f is not None:
+                      scan_files.append(py_f)
           wf_dir = root / ".github" / "workflows"
-          if wf_dir.is_dir():
-              for wf in sorted(wf_dir.glob("*.y*ml")):
+          wf_files: list[Path] = []
+          if wf_dir.is_dir() and not wf_dir.is_symlink():
+              for wf_raw in sorted(wf_dir.glob("*.y*ml")):
+                  wf = safe_file(wf_raw)
+                  if wf is None:
+                      continue
+                  wf_files.append(wf)
                   if wf.name != "reusable-agy-sota-practice-gate.yml":
                       scan_files.append(wf)
           for fp in scan_files:
               txt = fp.read_text(encoding="utf-8", errors="ignore")
               m = retiring_re.search(txt)
               if m:
-                  errors.append(f"{fp}: retiring Nov-30 model slug matched {m.group(0)!r}")
+                  errors.append(f"{fp.relative_to(root)}: retiring Nov-30 model slug matched {m.group(0)!r}")
 
           # 6. Every external uses: across .github/workflows/*.yml strictly 40-char SHA-pinned
           uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)")
           sha_pin_re = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
           docker_sha_pin_re = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
-          if wf_dir.is_dir():
-              for wf in sorted(wf_dir.glob("*.y*ml")):
-                  for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
-                      um = uses_re.match(line)
-                      if not um:
-                          continue
-                      target = um.group(1).strip().strip('"').strip("'")
-                      if target.startswith("./"):
-                          continue
-                      if target.startswith("docker://"):
-                          if not docker_sha_pin_re.match(target):
-                              errors.append(f"{wf}:{lineno}: unpinned docker target {target!r} (@sha256: required)")
-                          continue
-                      if not sha_pin_re.match(target):
-                          errors.append(f"{wf}:{lineno}: unpinned uses target {target!r} (40-char SHA required)")
+          for wf in wf_files:
+              for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
+                  um = uses_re.match(line)
+                  if not um:
+                      continue
+                  target = um.group(1).strip().strip('"').strip("'")
+                  if target.startswith("./"):
+                      continue
+                  if target.startswith("docker://"):
+                      if not docker_sha_pin_re.match(target):
+                          errors.append(f"{wf.relative_to(root)}:{lineno}: unpinned docker target {target!r} (@sha256: required)")
+                      continue
+                  if not sha_pin_re.match(target):
+                      errors.append(f"{wf.relative_to(root)}:{lineno}: unpinned uses target {target!r} (40-char SHA required)")
 
           if errors:
               for err in errors:
