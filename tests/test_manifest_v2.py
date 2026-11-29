@@ -79,6 +79,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         tmp_schema = troot / "manifest" / "compounding_manifest.v2.schema.json"
         shutil.copy2(vm.DEFAULT_MANIFEST, tmp_manifest)
         shutil.copy2(vm.DEFAULT_SCHEMA, tmp_schema)
+        # Ensure temp copies remain writable even when REPO_ROOT is read-only (chmod -R a-w sandbox)
+        for root_dir, dirs, files in os.walk(troot):
+            root_path = Path(root_dir)
+            root_path.chmod(root_path.stat().st_mode | 0o200)
+            for name in (*dirs, *files):
+                entry = root_path / name
+                if not entry.is_symlink():
+                    entry.chmod(entry.stat().st_mode | 0o200)
         return td, troot, tmp_manifest, tmp_schema
 
     def test_00_live_manifest_passes_18_of_18_gates(self) -> None:

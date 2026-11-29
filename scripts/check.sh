@@ -10,6 +10,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+export PYTHONDONTWRITEBYTECODE=1
+export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
+
 SKIPPED=0
 MIN_UNITTESTS=58
 
