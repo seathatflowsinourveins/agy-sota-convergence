@@ -946,6 +946,37 @@ class TestCompoundingManifestV2(unittest.TestCase):
         finally:
             td.cleanup()
 
+    def test_26_duplicate_orca_yaml_keys_fail_gate_17(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            orca_yaml = troot / "orca.yaml"
+            orig_orca = orca_yaml.read_text(encoding="utf-8")
+
+            # Mutation A: duplicate top-level key fails Gate [17]
+            orca_yaml.write_text(
+                orig_orca + "\nsetupAgentStartupPolicy: wait-for-setup\n",
+                encoding="utf-8",
+            )
+            rc1, out1 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc1, 1, msg=out1)
+            self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out1)
+            self.assertIn("duplicate top-level key", out1)
+
+            # Mutation B: duplicate scripts subkey fails Gate [17]
+            orca_yaml.write_text(
+                "setupAgentStartupPolicy: wait-for-setup\n"
+                "scripts:\n"
+                "  setup: echo a\n"
+                "  setup: echo b\n",
+                encoding="utf-8",
+            )
+            rc2, out2 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc2, 1, msg=out2)
+            self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out2)
+            self.assertIn("duplicate scripts subkey", out2)
+        finally:
+            td.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

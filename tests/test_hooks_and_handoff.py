@@ -508,6 +508,53 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertEqual(code_ok, 0)
             self.assertEqual(out_ok["decision"], "allow")
 
+    def test_stop_hook_fails_closed_on_unreadable_packet_and_malformed_stdin(self) -> None:
+        # Malformed stdin JSON in stop mode must fail closed ("continue"), never "allow"
+        code_bad, out_bad = _run_hook(CROSS_SESSION_SCRIPT, "{not-valid-json", "stop")
+        self.assertEqual(code_bad, 0)
+        self.assertEqual(out_bad["decision"], "continue")
+        self.assertIn("Fail-closed", str(out_bad.get("reason", "")))
+
+        # Unreadable handoff_packet.json under active completion gate must fail closed
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+            packet_path = scratch / "handoff_packet.json"
+            packet_path.write_text(json.dumps(_build_handoff_packet()), encoding="utf-8")
+            packet_path.chmod(0o000)
+            try:
+                stop_event = json.dumps(
+                    {
+                        "workspacePaths": [str(ws)],
+                        "continuationActive": False,
+                        "executionNum": 1,
+                        "fullyIdle": True,
+                        "terminationReason": "NO_TOOL_CALL",
+                    }
+                )
+                code_err, out_err = _run_hook(CROSS_SESSION_SCRIPT, stop_event, "stop")
+                self.assertEqual(code_err, 0)
+                self.assertEqual(out_err["decision"], "continue")
+                self.assertIn("unreadable", str(out_err.get("reason", "")).lower())
+
+                # Loop-safety guard still yields "allow" once continuationActive is True
+                cont_event = json.dumps(
+                    {
+                        "workspacePaths": [str(ws)],
+                        "continuationActive": True,
+                        "executionNum": 1,
+                        "fullyIdle": True,
+                        "terminationReason": "NO_TOOL_CALL",
+                    }
+                )
+                code_cont, out_cont = _run_hook(CROSS_SESSION_SCRIPT, cont_event, "stop")
+                self.assertEqual(code_cont, 0)
+                self.assertEqual(out_cont["decision"], "allow")
+            finally:
+                packet_path.chmod(0o600)
+
 
 class TestAgentsConfigsAndTemplates(unittest.TestCase):
     """Verify structural and policy invariants across JSON schemas and templates."""

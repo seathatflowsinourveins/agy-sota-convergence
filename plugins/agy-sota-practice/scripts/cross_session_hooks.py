@@ -184,7 +184,17 @@ def evaluate_stop(event: dict[str, object]) -> dict[str, str]:
                     f"handoff_packet.json to {packet_path} before finishing."
                 ),
             }
-        parsed, status, detail = validate_handoff_packet(packet_path.read_bytes())
+        try:
+            raw_bytes = packet_path.read_bytes()
+        except OSError as exc:
+            return {
+                "decision": "continue",
+                "reason": (
+                    f"Completion gate active: unreadable handoff_packet.json at "
+                    f"{packet_path} ({type(exc).__name__}); rewrite and seal before finishing."
+                ),
+            }
+        parsed, status, detail = validate_handoff_packet(raw_bytes)
         if parsed is None:
             return {
                 "decision": "continue",
@@ -210,8 +220,14 @@ def main() -> None:
             out = dict(evaluate_stop(event))
         else:
             out = {}
-    except Exception:
-        out = {"decision": "allow"} if mode == "stop" else {"injectSteps": []}
+    except Exception as exc:
+        if mode == "stop":
+            out = {
+                "decision": "continue",
+                "reason": f"Fail-closed Stop hook exception: {type(exc).__name__}: {exc}",
+            }
+        else:
+            out = {"injectSteps": []}
     sys.stdout.write(json.dumps(out, separators=(",", ":")) + "\n")
     sys.stdout.flush()
 

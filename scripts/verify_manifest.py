@@ -1633,6 +1633,8 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
                         current_top = None
                         continue
                     key = m_top.group(1)
+                    if key in top_keys:
+                        errors.append(f"orca.yaml:{lineno}: duplicate top-level key {key!r}")
                     top_keys.add(key)
                     current_top = key
                     if key == "defaultTabs":
@@ -1646,6 +1648,8 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
                     m_sub = re.match(r"""^\s+['"]?([A-Za-z0-9_-]+)['"]?\s*:""", raw_line)
                     if m_sub:
                         skey = m_sub.group(1)
+                        if skey in script_keys:
+                            errors.append(f"orca.yaml:{lineno}: duplicate scripts subkey {skey!r}")
                         script_keys.add(skey)
                         if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
                             errors.append(

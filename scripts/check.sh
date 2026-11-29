@@ -94,7 +94,11 @@ syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json"
 osv-scanner scan source -L "$TMP_DIR/sbom.cdx.json"
 
 echo "=== [14/15] Zensical Strict Portal Build ==="
-zensical build --clean --strict
+mkdir -p "$TMP_DIR/zensical-portal"
+cp "$REPO_ROOT/zensical.toml" "$TMP_DIR/zensical-portal/zensical.toml"
+cp -R "$REPO_ROOT/docs" "$TMP_DIR/zensical-portal/docs"
+chmod -R u+w "$TMP_DIR/zensical-portal"
+zensical build --clean --strict -f "$TMP_DIR/zensical-portal/zensical.toml"
 
 echo "=== [15/15] AGY Native Plugin Strict Validation ==="
 if command -v agy >/dev/null 2>&1; then
