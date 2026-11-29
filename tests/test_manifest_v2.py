@@ -1296,7 +1296,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=59", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=63", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -1423,6 +1423,240 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
                     if want_err:
                         self.assertIn(want_err, proc.stderr)
+
+    def test_33_gate12_verify_sim_json_rejects_missing_or_malformed_severity_counts(self) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        sim_m = re.search(r"(?ms)^verify_sim_json\(\)\s*\{.*?<<'PY'\n(.*?)\nPY\n\}", check_sh)
+        self.assertIsNotNone(sim_m, msg="scripts/check.sh missing verify_sim_json Python body")
+        assert sim_m is not None
+        sim_py = sim_m.group(1)
+
+        def _base_report() -> dict[str, Any]:
+            return {
+                "overall_passed": True,
+                "total_errors": 0,
+                "total_skipped": 0,
+                "incomplete_scans": [],
+                "severity_counts": {"critical": 0, "high": 0, "medium": 0, "low": 0},
+                "results": [
+                    {
+                        "validator": "Similarity Check",
+                        "passed": True,
+                        "skipped": False,
+                        "success_details": [
+                            {
+                                "check": "collection_coverage",
+                                "metadata": {
+                                    "selected_count": 4,
+                                    "indexed_count": 4,
+                                    "skipped_count": 0,
+                                },
+                            }
+                        ],
+                    }
+                ],
+            }
+
+        cases: list[tuple[str, dict[str, Any], int, str]] = [
+            ("valid_all_four_keys", _base_report(), 0, ""),
+        ]
+        omitted = _base_report()
+        omitted.pop("severity_counts")
+        cases.append(("omitted_severity_counts", omitted, 1, "missing required 'severity_counts'"))
+
+        for bad_label, bad_sev in (("null_sev", None), ("list_sev", []), ("int_sev", 0)):
+            rep = _base_report()
+            rep["severity_counts"] = bad_sev
+            cases.append((bad_label, rep, 1, "missing required 'severity_counts'"))
+
+        for key in ("critical", "high", "medium", "low"):
+            rep = _base_report()
+            rep["severity_counts"].pop(key)
+            cases.append((f"missing_{key}", rep, 1, f"missing required key {key!r}"))
+
+        for bad_label, key, val in (
+            ("bool_false_medium", "medium", False),
+            ("bool_true_low", "low", True),
+            ("str_high", "high", "0"),
+            ("neg_critical", "critical", -1),
+        ):
+            rep = _base_report()
+            rep["severity_counts"][key] = val
+            cases.append((bad_label, rep, 1, "must be a non-negative integer"))
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for label, report_obj, want_rc, want_err in cases:
+                with self.subTest(severity_case=label):
+                    rdir = tmp / f"sev_{label}"
+                    rdir.mkdir()
+                    (rdir / "report.json").write_text(json.dumps(report_obj), encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, "-c", sim_py, str(rdir), f"test-model@{label}", "4"],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
+                    if want_err:
+                        self.assertIn(want_err, proc.stderr)
+
+    def test_34_makefile_skill_eval_validates_similarity_json_fail_closed(self) -> None:
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        skill_eval_m = re.search(r"(?ms)^skill-eval:\n((?:\t.*\n)+)", makefile_text)
+        self.assertIsNotNone(skill_eval_m, msg="Makefile missing skill-eval target")
+        assert skill_eval_m is not None
+        skill_eval_body = skill_eval_m.group(1)
+
+        self.assertIn("--verify-ollama-models", skill_eval_body)
+        self.assertIn('--verify-sim-json "$$tmp_dir/sim-nemotron"', skill_eval_body)
+        self.assertIn('--verify-sim-json "$$tmp_dir/sim-gemma"', skill_eval_body)
+
+        if os.name == "nt" and shutil.which("make") is None:
+            return
+
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = Path(td)
+            (bin_dir / "curl").write_text(
+                '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do\n'
+                '  if [ "$1" = "-o" ]; then out="$2"; shift 2; continue; fi\n'
+                "  shift\ndone\n"
+                'printf \'{"models":[{"name":"nemotron-3.5-embed:8b-q8_0"},'
+                '{"name":"embeddinggemma-2:740m-mxfp8"}]}\' > "$out"\n',
+                encoding="utf-8",
+            )
+            (bin_dir / "curl").chmod(0o755)
+            stub_script = (
+                "#!/usr/bin/env python3\n"
+                "import os, pathlib, sys\n"
+                "if len(sys.argv) > 1 and sys.argv[1] == 'similarity-check':\n"
+                "    out_dir = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])\n"
+                "    out_dir.mkdir(parents=True, exist_ok=True)\n"
+                "    (out_dir / 'report.json').write_text(os.environ['FAKE_SIM_JSON'], encoding='utf-8')\n"
+                "sys.exit(0)\n"
+            )
+            (bin_dir / "skillevaluator").write_text(stub_script, encoding="utf-8")
+            (bin_dir / "skillevaluator").chmod(0o755)
+            base_path = f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}"
+
+            valid_rep: dict[str, Any] = {
+                "overall_passed": True,
+                "total_errors": 0,
+                "total_skipped": 0,
+                "incomplete_scans": [],
+                "severity_counts": {"critical": 0, "high": 0, "medium": 0, "low": 0},
+                "results": [
+                    {
+                        "validator": "Similarity Check",
+                        "passed": True,
+                        "skipped": False,
+                        "success_details": [
+                            {
+                                "check": "collection_coverage",
+                                "metadata": {
+                                    "selected_count": 4,
+                                    "indexed_count": 4,
+                                    "skipped_count": 0,
+                                },
+                            }
+                        ],
+                    }
+                ],
+            }
+            med_rep = copy.deepcopy(valid_rep)
+            med_rep["severity_counts"]["medium"] = 1
+            omit_sev = copy.deepcopy(valid_rep)
+            omit_sev.pop("severity_counts")
+            low_cov = copy.deepcopy(valid_rep)
+            low_cov["results"][0]["success_details"][0]["metadata"]["selected_count"] = 3
+
+            for label, payload, want_rc in (
+                ("medium_finding_rejected", med_rep, 1),
+                ("missing_severity_counts_rejected", omit_sev, 1),
+                ("coverage_3_of_4_rejected", low_cov, 1),
+                ("valid_4_of_4_passes", valid_rep, 0),
+            ):
+                with self.subTest(make_skill_eval_case=label):
+                    env = dict(os.environ, PATH=base_path, FAKE_SIM_JSON=json.dumps(payload))
+                    env.pop("CI", None)
+                    proc = subprocess.run(
+                        ["make", "-C", str(REPO_ROOT), "skill-eval"],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if want_rc == 0:
+                        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+                    else:
+                        self.assertNotEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+
+    def test_35_orca_yaml_worktree_schema_rejects_unknown_keys_and_bad_paths_gate_17(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            orca_yaml = troot / "orca.yaml"
+            base = (
+                "setupAgentStartupPolicy: wait-for-setup\n"
+                "scripts:\n"
+                "  setup: mise install\n"
+                "  archive: rm -rf .cache\n"
+            )
+            bad_cases: list[tuple[str, str, str]] = [
+                (
+                    "extra_worktree_description",
+                    base + "worktree:\n  description: undocumented\n",
+                    "unknown worktree subkey 'description'",
+                ),
+                (
+                    "extra_worktree_sibling_key",
+                    base + "worktree:\n  sharedDirectories:\n    - .cache\n  extraKey: nope\n",
+                    "unknown worktree subkey 'extraKey'",
+                ),
+                (
+                    "shared_dirs_not_list",
+                    base + "worktree:\n  sharedDirectories: .cache\n",
+                    "worktree.sharedDirectories",
+                ),
+                (
+                    "shared_dirs_parent_traversal",
+                    base + "worktree:\n  sharedDirectories:\n    - ../outside\n",
+                    "worktree.sharedDirectories",
+                ),
+                (
+                    "shared_dirs_abs_path",
+                    base + "worktree:\n  sharedDirectories:\n    - /tmp/shared\n",
+                    "worktree.sharedDirectories",
+                ),
+                (
+                    "shared_dirs_git_dir",
+                    base + "worktree:\n  sharedDirectories:\n    - .git\n",
+                    "worktree.sharedDirectories",
+                ),
+            ]
+            for label, content, expected_token in bad_cases:
+                with self.subTest(worktree_case=label):
+                    orca_yaml.write_text(content, encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"{label}: expected FAIL, got:\n{out}")
+                    self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out)
+                    self.assertIn(expected_token, out)
+                    # Stdlib structural parser directly must also reject every case
+                    _doc, stdlib_errs = vm._load_orca_yaml_stdlib(content)
+                    self.assertTrue(
+                        vm._validate_orca_yaml_doc(_doc, list(stdlib_errs)),
+                        msg=f"{label}: stdlib parser unexpectedly passed",
+                    )
+
+            # Valid Orca 1.4.280 worktree.sharedDirectories passes both Gate [17] and stdlib parser
+            valid_wt = base + "worktree:\n  sharedDirectories:\n    - .cache\n    - node_modules\n"
+            orca_yaml.write_text(valid_wt, encoding="utf-8")
+            rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_ok, 0, msg=out_ok)
+            self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out_ok)
+            sdoc, serrs = vm._load_orca_yaml_stdlib(valid_wt)
+            self.assertEqual(vm._validate_orca_yaml_doc(sdoc, list(serrs)), [])
+        finally:
+            td.cleanup()
 
 
 if __name__ == "__main__":

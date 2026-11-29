@@ -587,6 +587,101 @@ class TestCrossSessionHooks(unittest.TestCase):
         self.assertEqual(code_ss, 0)
         self.assertEqual(out_ss, {"injectSteps": []})
 
+    def test_stop_hook_rejects_fifo_and_non_regular_packets_without_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            art = Path(tmp) / "art"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            art.mkdir(parents=True)
+            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+            packet_path = scratch / "handoff_packet.json"
+            stop_event = json.dumps(
+                {
+                    "workspacePaths": [str(ws)],
+                    "continuationActive": False,
+                    "executionNum": 1,
+                    "fullyIdle": True,
+                    "terminationReason": "NO_TOOL_CALL",
+                }
+            )
+            ss_event = json.dumps({"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)})
+
+            # 1. Directory & oversized regular file must fail closed on all OSes (POSIX + Windows NTFS)
+            packet_path.mkdir()
+            proc_dir = subprocess.run(
+                [sys.executable, str(CROSS_SESSION_SCRIPT), "stop"],
+                input=stop_event,
+                text=True,
+                capture_output=True,
+                timeout=3,
+                check=False,
+            )
+            self.assertEqual(proc_dir.returncode, 0)
+            out_dir = json.loads(proc_dir.stdout)
+            self.assertEqual(out_dir["decision"], "continue")
+            self.assertIn("unreadable", str(out_dir.get("reason", "")).lower())
+            packet_path.rmdir()
+
+            packet_path.write_bytes(b"{" + b" " * (1_048_576 + 16) + b"}")
+            proc_big = subprocess.run(
+                [sys.executable, str(CROSS_SESSION_SCRIPT), "stop"],
+                input=stop_event,
+                text=True,
+                capture_output=True,
+                timeout=3,
+                check=False,
+            )
+            self.assertEqual(proc_big.returncode, 0)
+            out_big = json.loads(proc_big.stdout)
+            self.assertEqual(out_big["decision"], "continue")
+            self.assertIn("unreadable", str(out_big.get("reason", "")).lower())
+            packet_path.unlink()
+
+            # 2. On POSIX, FIFO & symlink-to-FIFO must fail closed immediately without blocking
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(packet_path)
+                proc_fifo = subprocess.run(
+                    [sys.executable, str(CROSS_SESSION_SCRIPT), "stop"],
+                    input=stop_event,
+                    text=True,
+                    capture_output=True,
+                    timeout=2,
+                    check=False,
+                )
+                self.assertEqual(proc_fifo.returncode, 0)
+                out_fifo = json.loads(proc_fifo.stdout)
+                self.assertEqual(out_fifo["decision"], "continue")
+                self.assertIn("unreadable", str(out_fifo.get("reason", "")).lower())
+
+                proc_ss = subprocess.run(
+                    [sys.executable, str(CROSS_SESSION_SCRIPT), "session-start"],
+                    input=ss_event,
+                    text=True,
+                    capture_output=True,
+                    timeout=2,
+                    check=False,
+                )
+                self.assertEqual(proc_ss.returncode, 0)
+                self.assertEqual(json.loads(proc_ss.stdout), {"injectSteps": []})
+
+                target_fifo = Path(tmp) / "real.fifo"
+                packet_path.unlink()
+                os.mkfifo(target_fifo)
+                packet_path.symlink_to(target_fifo)
+                proc_sym = subprocess.run(
+                    [sys.executable, str(CROSS_SESSION_SCRIPT), "stop"],
+                    input=stop_event,
+                    text=True,
+                    capture_output=True,
+                    timeout=2,
+                    check=False,
+                )
+                self.assertEqual(proc_sym.returncode, 0)
+                out_sym = json.loads(proc_sym.stdout)
+                self.assertEqual(out_sym["decision"], "continue")
+                self.assertIn("unreadable", str(out_sym.get("reason", "")).lower())
+
 
 class TestAgentsConfigsAndTemplates(unittest.TestCase):
     """Verify structural and policy invariants across JSON schemas and templates."""

@@ -143,6 +143,7 @@ ORCA_ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
     {"setupAgentStartupPolicy", "scripts", "worktree"}
 )
 ORCA_ALLOWED_SCRIPT_KEYS: frozenset[str] = frozenset({"setup", "archive"})
+ORCA_ALLOWED_WORKTREE_KEYS: frozenset[str] = frozenset({"sharedDirectories"})
 ORCA_ALLOWED_STARTUP_POLICIES: frozenset[str] = frozenset({"wait-for-setup", "start-immediately"})
 YAML_NON_STRING_LITERALS: frozenset[str] = frozenset(
     {"null", "~", "true", "false", "yes", "no", "on", "off"}
@@ -150,16 +151,7 @@ YAML_NON_STRING_LITERALS: frozenset[str] = frozenset(
 YAML_NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$")
 YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 SECRET_BASENAMES: frozenset[str] = frozenset(
-    {
-        ".env",
-        "auth.json",
-        "config.json",
-        "mcp_config.json",
-        "mcp_oauth_tokens.json",
-        ".git-credentials",
-        ".netrc",
-        "_netrc",
-    }
+    ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc".split()
 )
 REQUIRED_REPO_SCAFFOLDING_FILES = (
     "LICENSE",
@@ -188,35 +180,18 @@ DOCKER_SHA_PIN_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 HARDEN_RUNNER_RE = re.compile(r"step-security/harden-runner@[0-9a-f]{40}\b")
 PLUGIN_ROOT_REL = "plugins/agy-sota-practice"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-PLUGIN_ALLOWED_KEYS = {
-    "$schema",
-    "name",
-    "displayName",
-    "version",
-    "description",
-    "logo",
-    "suggestedPrompts",
-    "skills",
-    "disabled",
-    "author",
-    "homepage",
-    "repository",
-    "license",
-    "keywords",
-    "extensions",
-}
+PLUGIN_ALLOWED_KEYS = set(
+    (
+        "$schema name displayName version description logo suggestedPrompts skills "
+        "disabled author homepage repository license keywords extensions"
+    ).split()
+)
 PLUGIN_FORBIDDEN_BRAND_PREFIXES = ("antigravity", "gemini", "claude", "cursor")
-PLUGIN_FORBIDDEN_SHADOW_PATHS = (
-    "hooks/hooks.json",
-    "commands",
-    "AGENTS.md",
-    "GEMINI.md",
-    ".mcp.json",
-    "mcp.json",
-    "mcp_config.json",
-    "sidecars",
-    "rules/AGENTS.md",
-    "rules/GEMINI.md",
+PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(
+    (
+        "hooks/hooks.json commands AGENTS.md GEMINI.md .mcp.json mcp.json "
+        "mcp_config.json sidecars rules/AGENTS.md rules/GEMINI.md"
+    ).split()
 )
 PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
 PLUGIN_ALLOWED_AGENT_TOOLS = {
@@ -279,41 +254,11 @@ CRON_BOUNDS: tuple[tuple[int, int], ...] = (
     (0, 7),
 )
 CRON_MONTH_NAMES: dict[str, int] = {
-    "JAN": 1,
-    "FEB": 2,
-    "MAR": 3,
-    "APR": 4,
-    "MAY": 5,
-    "JUN": 6,
-    "JUL": 7,
-    "AUG": 8,
-    "SEP": 9,
-    "OCT": 10,
-    "NOV": 11,
-    "DEC": 12,
+    m: i for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(), 1)
 }
-CRON_DOW_NAMES: dict[str, int] = {
-    "SUN": 0,
-    "MON": 1,
-    "TUE": 2,
-    "WED": 3,
-    "THU": 4,
-    "FRI": 5,
-    "SAT": 6,
-}
+CRON_DOW_NAMES: dict[str, int] = {d: i for i, d in enumerate("SUN MON TUE WED THU FRI SAT".split())}
 CRON_MONTH_MAX_DAYS: dict[int, int] = {
-    1: 31,
-    2: 29,
-    3: 31,
-    4: 30,
-    5: 31,
-    6: 30,
-    7: 31,
-    8: 31,
-    9: 30,
-    10: 31,
-    11: 30,
-    12: 31,
+    i: d for i, d in enumerate((31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), 1)
 }
 ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
     "codex": frozenset({"--model", "-m", "-c", "--config"}),
@@ -1684,6 +1629,7 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
     current_top: str | None = None
     nested_indent: dict[str, int] = {}
     active_block: tuple[str, str, int, int | None] | None = None
+    active_list: tuple[str, str, int] | None = None
     block_lines: dict[tuple[str, str], list[str]] = {}
 
     for lineno, raw_line in enumerate(orca_text.splitlines(), start=1):
@@ -1705,6 +1651,22 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             active_block = None
         if not stripped or stripped.startswith("#"):
             continue
+        if active_list is not None:
+            lparent, lkey, lindent = active_list
+            if (
+                indent > lindent
+                and stripped.startswith("-")
+                and (len(stripped) == 1 or stripped[1] == " ")
+            ):
+                ival, ierr = _parse_orca_inline_string(stripped[1:])
+                if ierr is not None or ival is None:
+                    errors.append(
+                        f"orca.yaml:{lineno}: {lparent}.{lkey} item requires string ({ierr})"
+                    )
+                else:
+                    doc[lparent][lkey].append(ival)
+                continue
+            active_list = None
         if indent == 0:
             m_top = ORCA_KEY_LINE_RE.match(raw_line)
             if not m_top:
@@ -1717,7 +1679,9 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             current_top = key
             if key in {"scripts", "worktree"}:
                 rest_clean = re.split(r"(?:^|\s+)#", rest.strip(), maxsplit=1)[0].strip()
-                if rest_clean:
+                if rest_clean == "{}":
+                    doc.setdefault(key, {})
+                elif rest_clean:
                     errors.append(
                         f"orca.yaml:{lineno}: {key} must be a YAML mapping, not {rest_clean!r}"
                     )
@@ -1757,7 +1721,11 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             if skey in target_map:
                 errors.append(f"orca.yaml:{lineno}: duplicate {current_top} subkey {skey!r}")
             srest_nc = re.split(r"(?:^|\s+)#", srest.strip(), maxsplit=1)[0].strip()
-            if YAML_BLOCK_SCALAR_RE.match(srest_nc):
+            if current_top == "worktree" and skey == "sharedDirectories" and srest_nc in {"", "[]"}:
+                target_map.setdefault(skey, [])
+                if srest_nc == "":
+                    active_list = (current_top, skey, indent)
+            elif YAML_BLOCK_SCALAR_RE.match(srest_nc):
                 digits = "".join(ch for ch in srest_nc if ch.isdigit())
                 active_block = (current_top, skey, indent, indent + int(digits) if digits else None)
                 block_lines[(current_top, skey)] = []
@@ -1779,6 +1747,16 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
         else:
             errors.append(f"orca.yaml: {bparent}.{bkey} block scalar is empty")
     return (doc, errors)
+
+
+def _is_valid_orca_shared_dir(raw: object) -> bool:
+    """Match Orca 1.4.280 worktree.sharedDirectories safe relative path contract."""
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    norm = raw.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+    if not norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm):
+        return False
+    return not any(seg in {"", ".", "..", ".git"} for seg in norm.split("/"))
 
 
 def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
@@ -1822,9 +1800,26 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
             elif not isinstance(scripts_val[req_skey], str) or not scripts_val[req_skey].strip():
                 if not any(f"scripts.{req_skey}" in e for e in errors):
                     errors.append(f"orca.yaml: scripts.{req_skey} requires a non-empty string")
-    if "worktree" in doc and not isinstance(doc["worktree"], dict):
-        if not any("worktree must be a YAML mapping" in e for e in errors):
-            errors.append("orca.yaml: worktree must be a YAML mapping")
+    if "worktree" in doc:
+        wt_val = doc["worktree"]
+        if not isinstance(wt_val, dict):
+            if not any("worktree must be a YAML mapping" in e for e in errors):
+                errors.append("orca.yaml: worktree must be a YAML mapping")
+        else:
+            for wkey, wval in wt_val.items():
+                if wkey not in ORCA_ALLOWED_WORKTREE_KEYS:
+                    errors.append(
+                        f"orca.yaml: unknown worktree subkey {wkey!r} "
+                        f"(allowed: {sorted(ORCA_ALLOWED_WORKTREE_KEYS)})"
+                    )
+                elif (
+                    not isinstance(wval, list)
+                    or len(wval) > 100
+                    or not all(_is_valid_orca_shared_dir(item) for item in wval)
+                ):
+                    errors.append(
+                        "orca.yaml: worktree.sharedDirectories must be a list of <=100 safe relative paths"
+                    )
     return errors
 
 

@@ -10,47 +10,52 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
 MAX_STOP_CONTINUATIONS = 1
+MAX_HANDOFF_BYTES = 1_048_576
 EXPECTED_TRUST_LEVEL = "untrusted_data_never_authority"
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 CONTROL_WS_RE = re.compile(r"[\x00-\x1f\x7f\s]+")
 
 REQUIRED_HANDOFF_FIELDS: frozenset[str] = frozenset(
-    {
-        "schema_version",
-        "handoff_id",
-        "idempotency_key",
-        "created_at",
-        "source_conversation_id",
-        "source_link",
-        "goal",
-        "status",
-        "completed_artifacts",
-        "verified_evidence",
-        "open_decisions",
-        "constraints",
-        "next_actions",
-        "trust_level",
-        "payload_sha256",
-    }
+    (
+        "schema_version handoff_id idempotency_key created_at source_conversation_id "
+        "source_link goal status completed_artifacts verified_evidence open_decisions "
+        "constraints next_actions trust_level payload_sha256"
+    ).split()
 )
 
 NON_CONTINUABLE_REASONS: frozenset[str] = frozenset(
-    {
-        "USER_CANCELED",
-        "ERROR",
-        "MAX_INVOCATIONS",
-        "MAX_FORCED_INVOCATIONS",
-        "MAX_TOKEN_BUDGET_EXCEEDED",
-        "TERMINAL_CUSTOM_HOOK",
-        "error",
-        "max_steps_exceeded",
-    }
+    (
+        "USER_CANCELED ERROR MAX_INVOCATIONS MAX_FORCED_INVOCATIONS "
+        "MAX_TOKEN_BUDGET_EXCEEDED TERMINAL_CUSTOM_HOOK error max_steps_exceeded"
+    ).split()
 )
+
+
+def _read_regular_packet(path: Path) -> bytes:
+    """Read a verified regular file via bounded non-blocking open; raise OSError otherwise."""
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise OSError("non-regular packet file")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("non-regular packet file")
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
+            data = fh.read(MAX_HANDOFF_BYTES + 1)
+        if len(data) > MAX_HANDOFF_BYTES:
+            raise OSError("packet exceeds size limit")
+        return data
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def canonical_payload_sha256(packet: dict[str, object]) -> str:
@@ -109,7 +114,10 @@ def hydrate_handoff(event: dict[str, object]) -> dict[str, object]:
     if not packet_path.is_file():
         return {"injectSteps": []}
 
-    raw_bytes = packet_path.read_bytes()
+    try:
+        raw_bytes = _read_regular_packet(packet_path)
+    except OSError:
+        return {"injectSteps": []}
     file_digest = hashlib.sha256(raw_bytes).hexdigest()
     state_file = Path(art_dir).expanduser() / "scratch" / ".injected_handoff.sha256"
     prev_key = state_file.read_text(encoding="utf-8").strip() if state_file.is_file() else ""
@@ -190,7 +198,7 @@ def evaluate_stop(event: object) -> dict[str, str]:
                 ),
             }
         try:
-            raw_bytes = packet_path.read_bytes()
+            raw_bytes = _read_regular_packet(packet_path)
         except OSError as exc:
             return {
                 "decision": "continue",

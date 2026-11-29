@@ -52,22 +52,19 @@ skill-eval:
 	  skillevaluator tier3 validate "$$skill_dir" --strict; \
 	done; \
 	if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags -o "$$tmp_dir/ollama_tags.json" 2>/dev/null; then \
-	  for req_model in nemotron-3.5-embed:8b-q8_0 embeddinggemma-2:740m-mxfp8; do \
-	    if ! grep -Fq "\"$$req_model\"" "$$tmp_dir/ollama_tags.json"; then \
-	      echo "[ERROR] Required local Ollama embedding model missing: $$req_model" >&2; \
-	      exit 1; \
-	    fi; \
-	  done; \
+	  bash scripts/check.sh --verify-ollama-models "$$tmp_dir/ollama_tags.json" nemotron-3.5-embed:8b-q8_0 embeddinggemma-2:740m-mxfp8; \
 	  SKILL_EVAL_EMBEDDING_PROVIDER=openai-compatible \
 	  SKILL_EVAL_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1 \
 	  SKILL_EVAL_EMBEDDING_API_KEY=ollama \
 	  SKILL_EVAL_EMBEDDING_MODEL=nemotron-3.5-embed:8b-q8_0 \
 	  skillevaluator similarity-check . --type skill --threshold 0.75 -r cli,json -o "$$tmp_dir/sim-nemotron"; \
+	  bash scripts/check.sh --verify-sim-json "$$tmp_dir/sim-nemotron" "nemotron-3.5-embed:8b-q8_0@0.75" 4; \
 	  SKILL_EVAL_EMBEDDING_PROVIDER=openai-compatible \
 	  SKILL_EVAL_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1 \
 	  SKILL_EVAL_EMBEDDING_API_KEY=ollama \
 	  SKILL_EVAL_EMBEDDING_MODEL=embeddinggemma-2:740m-mxfp8 \
 	  skillevaluator similarity-check . --type skill --threshold 0.88 -r cli,json -o "$$tmp_dir/sim-gemma"; \
+	  bash scripts/check.sh --verify-sim-json "$$tmp_dir/sim-gemma" "embeddinggemma-2:740m-mxfp8@0.88" 4; \
 	elif [ -z "$${CI:-}" ]; then \
 	  echo "[ERROR] Local Ollama http://127.0.0.1:11434 unavailable for Tier 2 similarity-check" >&2; \
 	  exit 1; \

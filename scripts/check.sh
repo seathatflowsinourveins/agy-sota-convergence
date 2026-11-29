@@ -4,17 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-TMP_DIR="$(mktemp -d)"
-cleanup() {
-  rm -rf "$TMP_DIR"
-}
-trap cleanup EXIT
-
 export PYTHONDONTWRITEBYTECODE=1
-export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
-
-SKIPPED=0
-MIN_UNITTESTS=59
 
 SKILL_DIRS=(
   ".agents/skills/sota-convergence-audit"
@@ -22,6 +12,167 @@ SKILL_DIRS=(
   "plugins/agy-sota-practice/skills/adr-madr4-review"
   "plugins/agy-sota-practice/skills/cross-session-handoff"
 )
+
+REQUIRED_OLLAMA_MODELS=(
+  "nemotron-3.5-embed:8b-q8_0"
+  "embeddinggemma-2:740m-mxfp8"
+)
+
+verify_ollama_models() {
+  local tags_file="$1"
+  shift
+  python3 - "$tags_file" "$@" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+tags_path = Path(sys.argv[1])
+required = sys.argv[2:]
+if not required:
+    sys.exit("[ERROR] No required Ollama models specified")
+try:
+    payload = json.loads(tags_path.read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError) as exc:
+    sys.exit(f"[ERROR] Failed to parse local Ollama tags JSON: {exc}")
+models = payload.get("models", []) if isinstance(payload, dict) else []
+if not isinstance(models, list):
+    sys.exit("[ERROR] Local Ollama tags JSON missing 'models' list")
+present: set[str] = set()
+for item in models:
+    if isinstance(item, dict):
+        for key in ("name", "model"):
+            val = item.get(key)
+            if isinstance(val, str) and val:
+                present.add(val)
+missing = [m for m in required if m not in present]
+if missing:
+    sys.exit(
+        f"[ERROR] Required local Ollama embedding model(s) missing: {', '.join(missing)} "
+        f"(present={sorted(present)})"
+    )
+PY
+}
+
+verify_sim_json() {
+  local report_dir="$1"
+  local model_label="$2"
+  local expected_skills="${3:-${#SKILL_DIRS[@]}}"
+  python3 - "$report_dir" "$model_label" "$expected_skills" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+report_dir, model_label, expected_skills = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+reports = sorted(report_dir.glob("*.json"))
+if len(reports) != 1:
+    sys.exit(f"[ERROR] {model_label}: expected 1 JSON similarity report in {report_dir}, found {len(reports)}")
+data = json.loads(reports[0].read_text(encoding="utf-8"))
+if not isinstance(data, dict):
+    sys.exit(f"[ERROR] {model_label}: similarity report root must be a JSON object")
+
+
+def _exact_nonneg_int(val: object) -> int | None:
+    return val if isinstance(val, int) and not isinstance(val, bool) and val >= 0 else None
+
+
+sev = data.get("severity_counts")
+if not isinstance(sev, dict):
+    sys.exit(f"[ERROR] {model_label}: similarity report missing required 'severity_counts' object")
+sev_vals: dict[str, int] = {}
+for sev_key in ("critical", "high", "medium", "low"):
+    if sev_key not in sev:
+        sys.exit(
+            f"[ERROR] {model_label}: similarity report 'severity_counts' missing required key {sev_key!r}"
+        )
+    parsed_cnt = _exact_nonneg_int(sev[sev_key])
+    if parsed_cnt is None:
+        sys.exit(
+            f"[ERROR] {model_label}: similarity report severity_counts[{sev_key!r}] "
+            f"must be a non-negative integer, got {sev[sev_key]!r}"
+        )
+    sev_vals[sev_key] = parsed_cnt
+
+bad = sev_vals["critical"] + sev_vals["high"] + sev_vals["medium"]
+if (
+    data.get("overall_passed") is not True
+    or _exact_nonneg_int(data.get("total_errors")) != 0
+    or _exact_nonneg_int(data.get("total_skipped")) != 0
+    or data.get("incomplete_scans")
+    or bad != 0
+):
+    sys.exit(
+        f"[ERROR] {model_label}: fail-closed similarity gate rejected "
+        f"(overall_passed={data.get('overall_passed')}, errors={data.get('total_errors')}, "
+        f"skipped={data.get('total_skipped')}, severity_counts={sev})"
+    )
+
+coverage_meta: dict[str, object] | None = None
+results = data.get("results", [])
+if not isinstance(results, list) or not results:
+    sys.exit(f"[ERROR] {model_label}: similarity report missing results list")
+for res in results:
+    if not isinstance(res, dict):
+        sys.exit(f"[ERROR] {model_label}: non-dict entry in similarity results")
+    if res.get("passed") is not True or res.get("skipped"):
+        sys.exit(
+            f"[ERROR] {model_label}: similarity validator failed or skipped "
+            f"(validator={res.get('validator')!r}, passed={res.get('passed')!r}, skipped={res.get('skipped')!r})"
+        )
+    for detail in res.get("success_details", []):
+        if isinstance(detail, dict) and detail.get("check") == "collection_coverage":
+            meta = detail.get("metadata")
+            if isinstance(meta, dict):
+                coverage_meta = meta
+                break
+if coverage_meta is None:
+    sys.exit(f"[ERROR] {model_label}: missing collection_coverage metadata in similarity report")
+selected_count = _exact_nonneg_int(coverage_meta.get("selected_count"))
+indexed_count = _exact_nonneg_int(coverage_meta.get("indexed_count"))
+skipped_count = _exact_nonneg_int(coverage_meta.get("skipped_count"))
+if (
+    selected_count != expected_skills
+    or indexed_count != expected_skills
+    or skipped_count != 0
+):
+    sys.exit(
+        f"[ERROR] {model_label}: collection_coverage mismatch "
+        f"(selected_count={coverage_meta.get('selected_count')!r}, "
+        f"indexed_count={coverage_meta.get('indexed_count')!r}, "
+        f"skipped_count={coverage_meta.get('skipped_count')!r}; "
+        f"expected selected_count=={expected_skills}, indexed_count=={expected_skills}, skipped_count==0)"
+    )
+PY
+}
+
+if [[ $# -gt 0 ]]; then
+  case "$1" in
+    --verify-ollama-models)
+      shift
+      verify_ollama_models "$@"
+      exit 0
+      ;;
+    --verify-sim-json)
+      shift
+      verify_sim_json "$@"
+      exit 0
+      ;;
+    *)
+      echo "[ERROR] Unknown argument to scripts/check.sh: $1" >&2
+      exit 2
+      ;;
+  esac
+fi
+
+TMP_DIR="$(mktemp -d)"
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
+
+SKIPPED=0
+MIN_UNITTESTS=63
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
@@ -94,118 +245,6 @@ else
 fi
 
 echo "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check (4/4 skills) ==="
-REQUIRED_OLLAMA_MODELS=(
-  "nemotron-3.5-embed:8b-q8_0"
-  "embeddinggemma-2:740m-mxfp8"
-)
-
-verify_ollama_models() {
-  local tags_file="$1"
-  shift
-  python3 - "$tags_file" "$@" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-tags_path = Path(sys.argv[1])
-required = sys.argv[2:]
-if not required:
-    sys.exit("[ERROR] No required Ollama models specified")
-try:
-    payload = json.loads(tags_path.read_text(encoding="utf-8"))
-except (OSError, json.JSONDecodeError) as exc:
-    sys.exit(f"[ERROR] Failed to parse local Ollama tags JSON: {exc}")
-models = payload.get("models", []) if isinstance(payload, dict) else []
-if not isinstance(models, list):
-    sys.exit("[ERROR] Local Ollama tags JSON missing 'models' list")
-present: set[str] = set()
-for item in models:
-    if isinstance(item, dict):
-        for key in ("name", "model"):
-            val = item.get(key)
-            if isinstance(val, str) and val:
-                present.add(val)
-missing = [m for m in required if m not in present]
-if missing:
-    sys.exit(
-        f"[ERROR] Required local Ollama embedding model(s) missing: {', '.join(missing)} "
-        f"(present={sorted(present)})"
-    )
-PY
-}
-
-verify_sim_json() {
-  local report_dir="$1"
-  local model_label="$2"
-  local expected_skills="${3:-${#SKILL_DIRS[@]}}"
-  python3 - "$report_dir" "$model_label" "$expected_skills" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-report_dir, model_label, expected_skills = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
-reports = sorted(report_dir.glob("*.json"))
-if len(reports) != 1:
-    sys.exit(f"[ERROR] {model_label}: expected 1 JSON similarity report in {report_dir}, found {len(reports)}")
-data = json.loads(reports[0].read_text(encoding="utf-8"))
-sev = data.get("severity_counts", {})
-bad = int(sev.get("critical", 0)) + int(sev.get("high", 0)) + int(sev.get("medium", 0))
-if (
-    not data.get("overall_passed")
-    or int(data.get("total_errors", 1)) != 0
-    or int(data.get("total_skipped", 1)) != 0
-    or data.get("incomplete_scans")
-    or bad != 0
-):
-    sys.exit(
-        f"[ERROR] {model_label}: fail-closed similarity gate rejected "
-        f"(overall_passed={data.get('overall_passed')}, errors={data.get('total_errors')}, "
-        f"skipped={data.get('total_skipped')}, severity_counts={sev})"
-    )
-
-
-def _exact_int(val: object) -> int | None:
-    return val if isinstance(val, int) and not isinstance(val, bool) else None
-
-
-coverage_meta: dict[str, object] | None = None
-results = data.get("results", [])
-if not isinstance(results, list) or not results:
-    sys.exit(f"[ERROR] {model_label}: similarity report missing results list")
-for res in results:
-    if not isinstance(res, dict):
-        sys.exit(f"[ERROR] {model_label}: non-dict entry in similarity results")
-    if not res.get("passed") or res.get("skipped"):
-        sys.exit(
-            f"[ERROR] {model_label}: similarity validator failed or skipped "
-            f"(validator={res.get('validator')!r}, passed={res.get('passed')!r}, skipped={res.get('skipped')!r})"
-        )
-    for detail in res.get("success_details", []):
-        if isinstance(detail, dict) and detail.get("check") == "collection_coverage":
-            meta = detail.get("metadata")
-            if isinstance(meta, dict):
-                coverage_meta = meta
-                break
-if coverage_meta is None:
-    sys.exit(f"[ERROR] {model_label}: missing collection_coverage metadata in similarity report")
-selected_count = _exact_int(coverage_meta.get("selected_count"))
-indexed_count = _exact_int(coverage_meta.get("indexed_count"))
-skipped_count = _exact_int(coverage_meta.get("skipped_count"))
-if (
-    selected_count != expected_skills
-    or indexed_count != expected_skills
-    or skipped_count != 0
-):
-    sys.exit(
-        f"[ERROR] {model_label}: collection_coverage mismatch "
-        f"(selected_count={coverage_meta.get('selected_count')!r}, "
-        f"indexed_count={coverage_meta.get('indexed_count')!r}, "
-        f"skipped_count={coverage_meta.get('skipped_count')!r}; "
-        f"expected selected_count=={expected_skills}, indexed_count=={expected_skills}, skipped_count==0)"
-    )
-PY
-}
-
 if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags -o "$TMP_DIR/ollama_tags.json" 2>/dev/null; then
   verify_ollama_models "$TMP_DIR/ollama_tags.json" "${REQUIRED_OLLAMA_MODELS[@]}"
   SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \
