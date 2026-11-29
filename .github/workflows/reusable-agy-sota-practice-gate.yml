@@ -85,7 +85,7 @@ jobs:
                   errors.append(f"{rel}: path escapes repository root or is not a regular file")
                   return None
               name_cf = resolved.name.casefold()
-              if name_cf in secret_names or name_cf.startswith(".env."):
+              if name_cf in secret_names or name_cf.startswith(".env"):
                   errors.append(f"{rel}: refused to read forbidden secret file")
                   return None
               return resolved

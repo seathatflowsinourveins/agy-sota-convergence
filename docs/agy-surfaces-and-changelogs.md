@@ -1,9 +1,9 @@
 # Google Antigravity (AGY) Surfaces, Changelogs, Sunsets & Drift Guardrails
 
-**Verified Baseline:** 2026-11-28
+**Verified Baseline:** 2026-11-29
 
 **Scope:** Canonical cross-surface reference for Google Antigravity's five official product surfaces, seven IDE integrations, 2025–2026 capability waves, time-bound deprecation/sunset calendar, and upstream documentation-drift guardrails.  
-**Authoritative Live Sources:** `https://antigravity.google/llms.txt`, `https://antigravity.google/docs/changelog.md` (5 product headings, 270 versioned entries), `https://github.com/google-antigravity/antigravity-cli/releases`, `https://pypi.org/pypi/google-antigravity/json`, `https://antigravity.google/docs/models.md`, and `https://blog.modelcontextprotocol.io/posts/2026-07-28/`.
+**Authoritative Live Sources:** `https://antigravity.google/llms.txt`, `https://antigravity.google/docs/changelog.md` (5 product headings, 270 versioned entries), `https://github.com/google-antigravity/antigravity-cli/releases`, `https://pypi.org/pypi/google-antigravity/json`, `https://antigravity.google/docs/models.md`, `https://blog.modelcontextprotocol.io/posts/2026-07-28/`, and `https://modelcontextprotocol.io/specification/2026-07-28/deprecated`.
 
 ---
 
@@ -25,7 +25,7 @@ Google Antigravity evolved across three architectural eras in its first twelve m
 | Product Surface | Earliest Verified Release | Latest in `changelog.md` | Authoritative Upstream Pin | Enterprise Auth | Canonical Role & Reference |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **Antigravity App (2.0)** | `v2.0.1` (`2026-05-19`) | `v2.36.0` (`2026-11-27`) | **`2.36.0`** | Yes (WIF/SSO/PAYG) | Desktop command center, native `~/.agents/skills`, expanded `Auto`, MCP OAuth offline refresh, built-in browser, Voice Mode, Sidecars, MCP Apps, SSH ([changelog](https://antigravity.google/docs/changelog.md)) |
-| **Antigravity CLI (`agy`)** | `v1.0.4` GitHub (`2026-06-01`) *(launch `2026-05-19`)* | `v1.5.16` (`2026-11-24`) | **`1.5.19`** (`2026-11-28`, GitHub Releases) | Yes (WIF/SSO/ADC/API Key) | Terminal TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`), headless CI (`agy -p "$PROMPT" --output-format stream-json --json-schema "$SCHEMA"`), **`agy acp`** stdio JSON-RPC server ([releases](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.19)) |
+| **Antigravity CLI (`agy`)** | `v1.0.4` GitHub (`2026-06-01`) *(launch `2026-05-19`)* | `v1.5.16` (`2026-11-24`) | **`1.5.20`** (`2026-11-29`, GitHub Releases; `1.5.19` local Mac `mise` cooldown hold) | Yes (WIF/SSO/ADC/API Key) | Terminal TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`), headless CI (`agy -p "$PROMPT" --output-format stream-json --json-schema "$SCHEMA"`), **`agy acp`** stdio JSON-RPC server ([releases](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20)) |
 | **Antigravity Python SDK** | `0.1.0` PyPI (`2026-05-19`) | `v0.1.24` (`2026-11-16`) | **`0.1.24`** (`2026-11-19`, PyPI wheel) | Yes (`vertex=True` / Express / API Key) | Programmatic Python harness embedding compiled `localharness`, hooks, subagents, `beta.workflows`, OTel, LiteRT ([PyPI](https://pypi.org/project/google-antigravity/0.1.24/)) |
 | **Antigravity IDE (Standalone)** | `v1.11.2` (`2025-11-18`) / `v2.0.1` (`2026-05-19`) | `v2.8.0` (`2026-11-19`) | **`2.8.0`** | **No** *(consumer only)* | Optional personal all-in-one editor; excluded from Gemini Enterprise deployments ([FAQ](https://antigravity.google/docs/faq.md)) |
 | **IDE Ext — VS Code** | `v1.0.0` (`2026-08-18`) | `v1.13.0` (`2026-11-16`) | **`1.13.0`** *(VS Code `1.90+`)* | Yes | Native inline diffs, `@terminal` pills, voice dictation ([docs](https://antigravity.google/docs/ide/extensions/vscode.md)) |
@@ -78,13 +78,13 @@ Per live `https://antigravity.google/docs/models.md`, four hosted model families
 | **AutoGen & Semantic Kernel Maintenance Mode** | `2026-04-02` | Superseded by **Microsoft Agent Framework (`MAF`) `1.0` GA** (or Google ADK / PydanticAI v2 / LangGraph 1.0); legacy imports banned by `rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml`. |
 | **SWE-bench Verified Retired** | `2026-02-23` | Replace with **SWE-bench Pro Public V2**, **Terminal-Bench 4.1.0** (Harbor), **Inspect AI**, and **SkillsBench** (`arXiv:2602.12670`; [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md)). |
 
-### 4.3 P2 — Medium-Horizon Protocol Cutoff (`2027-07-28`, MCP `2026-07-28` Window)
+### 4.3 P2 — Protocol Deprecation & Removal Eligibility (`2026-09-03` SEP-2596 HTTP+SSE vs `2027-07-28` MCP `2026-07-28` Window)
 
-Under the **MCP `2026-07-28`** specification's 12-month minimum deprecation window (`https://blog.modelcontextprotocol.io/posts/2026-07-28/`):
+Under the **MCP `2026-07-28`** specification's feature lifecycle registry (`https://modelcontextprotocol.io/specification/2026-07-28/deprecated` + `SEP-2596` Final commit `183238dd` on `2026-06-03`):
 
-- **Transport:** Ban legacy dual-endpoint HTTP+SSE (`McpSseServer` / `SSEServerTransport`) and stateful `Mcp-Session-Id` stickiness; standardize on **Stateless Streamable HTTP** (`Mcp-Method`/`Mcp-Name` gateway headers) plus optional `io.modelcontextprotocol/tasks` for long-running work.
-- **Auth:** Adopt **Client ID Metadata Documents (CIMD)** (AGY advertises `https://antigravity.google/oauth/client-metadata.json`), **RFC 8707** resource indicators, and **RFC 9207** issuer validation instead of Dynamic Client Registration (DCR) alone.
-- **Stateless Server Boundary:** Do not adopt deprecated stateful/client-coupled server primitives (client-side LLM sampling, roots, or logging notifications) in new MCP servers; keep reasoning in AGY orchestration / A2A v1.0 and telemetry in **OpenTelemetry GenAI** (`params._meta` `traceparent`).
+- **Transport (`SEP-2596`, removal-eligible `2026-09-03`):** Legacy dual-endpoint HTTP+SSE (`McpSseServer` / `SSEServerTransport`, deprecated `2025-03-26`) has earliest removal eligibility **three months after `SEP-2596` reached Final** (`2026-06-03` -> `2026-09-03`, still listed as Deprecated until Core Maintainer removal). Ban HTTP+SSE and stateful `Mcp-Session-Id` stickiness; standardize on **Stateless Streamable HTTP** (`Mcp-Method`/`Mcp-Name` gateway headers) plus optional `io.modelcontextprotocol/tasks` for long-running work.
+- **Auth (`PR #2858`, removal-eligible on first revision on or after `2027-07-28`):** Adopt **Client ID Metadata Documents (CIMD)** (AGY advertises `https://antigravity.google/oauth/client-metadata.json`), **RFC 8707** resource indicators, and **RFC 9207** issuer validation instead of Dynamic Client Registration (DCR).
+- **Stateless Server Boundary (`SEP-2577`, removal-eligible on first revision on or after `2027-07-28`):** Do not adopt deprecated stateful/client-coupled server primitives (client-side LLM sampling, roots, or logging notifications) in new MCP servers; keep reasoning in AGY orchestration / A2A v1.0 and telemetry in **OpenTelemetry GenAI** (`params._meta` `traceparent`).
 
 ---
 
@@ -96,7 +96,7 @@ Empirically audited discrepancies that automated tooling and engineers MUST acco
 
 | # | Surface / Artifact | `antigravity.google/docs/changelog.md` | Authoritative Reality (`2026-11-28`) | Guardrail |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **CLI (`agy`) version** | Stops at `v1.5.16` (`2026-11-24`) | GitHub Releases & auto-updated binary at **`v1.5.19`** (`2026-11-28`: following `v1.5.17` `NotificationTimeoutSeconds` + OAuth 1h auto-refresh and `v1.5.18` `file:///` permission resolution hardening) | Pin CLI tracking against GitHub Releases API, not `changelog.md` alone. |
+| **1** | **CLI (`agy`) version** | Stops at `v1.5.16` (`2026-11-24`) | GitHub Releases at **`v1.5.20`** (`2026-11-29`; local Mac `mise` `1.5.19` & Noesis Win32 `1.5.17` held by `minimum_release_age` cooldown) | Pin CLI tracking against GitHub Releases API, not `changelog.md` alone. |
 | **2** | **CLI `v1.0.0`–`v1.0.3` dates** | Stamped `January 1, 2026` below May 19 launch | Placeholder epoch-year docs artifact; public launch was `2026-05-19` and GitHub Releases start at `1.0.4` (`2026-06-01`) | Cite `2026-05-19` launch + `2026-06-01` GitHub `1.0.4` in audit timelines. |
 | **3** | **Python SDK release count** | Lists `22` releases (`v0.1.1` → `v0.1.24`) | PyPI has **`25`** releases (`0.1.0` → `0.1.24`, uploaded `2026-11-19`); GitHub repo has `0` GitHub Releases | Treat PyPI JSON API as version truth; always install binary-coupled wheels (`uv add google-antigravity==0.1.24`). |
 | **4** | **Android Studio changelog** | No dedicated subsection in `changelog.md` | Tracked under shared `antigravity-acp` notes + `docs/ide/extensions/android-studio.md` (ACP Registry Enterprise Preview) | Monitor `antigravity-acp` releases for Android Studio updates. |

@@ -1300,7 +1300,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=76", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=78", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -2423,6 +2423,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 cdx_purls: list[str],
                 osv_purls: list[str],
                 syft_arts: list[dict[str, Any]] | None,
+                action_pins: dict[str, str] | None = None,
             ) -> subprocess.CompletedProcess[str]:
                 wf_dir = tmp / "wfs"
                 if wf_dir.exists():
@@ -2465,12 +2466,23 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     str(req),
                     str(wf_dir),
                 ]
-                if syft_arts is not None:
-                    syft_f = tmp / "sbom.syft.json"
-                    syft_f.write_text(json.dumps({"artifacts": syft_arts}), encoding="utf-8")
-                    cmd.append(str(syft_f))
+                if syft_arts is not None or action_pins is not None:
+                    syft_arg = ""
+                    if syft_arts is not None:
+                        syft_f = tmp / "sbom.syft.json"
+                        syft_f.write_text(json.dumps({"artifacts": syft_arts}), encoding="utf-8")
+                        syft_arg = str(syft_f)
+                    cmd.append(syft_arg)
+                if action_pins is not None:
+                    pins_f = tmp / "action_pins.json"
+                    pins_f.write_text(json.dumps(action_pins), encoding="utf-8")
+                    cmd.append(str(pins_f))
                 return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
+            synthetic_pins = {
+                f"actions/checkout@{sha1}": "v7.0.1",
+                f"actions/checkout@{sha2}": "v7.0.2",
+            }
             # 1. Multiple distinct refs of the SAME action with distinct tags PASS
             p_multi_ok = _run(
                 {
@@ -2499,6 +2511,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         "locations": [{"path": "/.github/workflows/b.yml"}],
                     },
                 ],
+                synthetic_pins,
             )
             self.assertEqual(p_multi_ok.returncode, 0, msg=p_multi_ok.stderr)
             self.assertIn("2/2 exact pinned 40-char workflow SHAs", p_multi_ok.stdout)
@@ -2528,6 +2541,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         "locations": [{"path": "/.github/workflows/b.yml"}],
                     },
                 ],
+                {f"actions/checkout@{sha1}": "v7.0.1", f"actions/checkout@{sha2}": "v7.0.1"},
             )
             self.assertEqual(p_collide.returncode, 1)
             self.assertIn(
@@ -2548,6 +2562,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         "locations": [{"path": "/.github/workflows/a.yml"}],
                     }
                 ],
+                {f"actions/checkout@{sha1}": "v7.0.1", f"actions/checkout@{sha3}": "v7.0.1"},
             )
             self.assertEqual(p_sha_drift.returncode, 1)
             self.assertIn("not present in workflow", p_sha_drift.stderr)
@@ -2664,6 +2679,145 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     )
                 else:
                     self.assertEqual(rep["sidecars"], [{"id": "orphan-sidecar", "valid": False}])
+
+    def test_46_hygiene_auditor_blocks_all_dotenv_variants_without_opening_files(self) -> None:
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        hygiene = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+
+        for forbidden_name in (".env", ".envrc", ".env_local", ".env.production", ".ENVRC"):
+            with self.subTest(path=forbidden_name):
+                self.assertIs(hygiene._is_forbidden_path(Path(forbidden_name)), True)
+        self.assertIs(hygiene._is_forbidden_path(Path("SKILL.md")), False)
+
+    def test_47_gate_13_fails_closed_on_stale_release_comment_and_unsealed_sha(self) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        m = re.search(
+            r"verify_sbom_osv\(\) \{.*?<<'PY'\n(.*?)\nPY\n\}",
+            check_sh,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, msg="scripts/check.sh missing verify_sbom_osv()")
+        assert m is not None
+        sbom_py = m.group(1)
+
+        sha_checkout = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        sha_unsealed = "11bd71901bbe5b1630ceea73d27597364c9af683"
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            req = tmp / "requirements.txt"
+            req.write_text("PyYAML==6.0.3\n", encoding="utf-8")
+            py_f = tmp / "py.cdx.json"
+            py_f.write_text(
+                json.dumps(
+                    {
+                        "components": [
+                            {"purl": "pkg:pypi/pyyaml@6.0.3", "name": "pyyaml", "version": "6.0.3"}
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            def _run_case(
+                wf_line: str, sha: str, purl_ver: str, comment: str
+            ) -> subprocess.CompletedProcess[str]:
+                wf_dir = tmp / "wfs"
+                if wf_dir.exists():
+                    shutil.rmtree(wf_dir)
+                wf_dir.mkdir()
+                (wf_dir / "ci.yml").write_text(f"      - {wf_line}\n", encoding="utf-8")
+                purl = f"pkg:github/actions/checkout@{purl_ver}"
+                cdx_f = tmp / "sbom.cdx.json"
+                osv_f = tmp / "osv.json"
+                syft_f = tmp / "sbom.syft.json"
+                cdx_f.write_text(json.dumps({"components": [{"purl": purl}]}), encoding="utf-8")
+                osv_f.write_text(
+                    json.dumps(
+                        {
+                            "results": [
+                                {
+                                    "source": {"type": "lockfile"},
+                                    "packages": [
+                                        {"package": {"name": "PyYAML", "version": "6.0.3"}}
+                                    ],
+                                },
+                                {
+                                    "source": {"type": "sbom"},
+                                    "packages": [{"package": {"purl": purl}}],
+                                },
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                syft_f.write_text(
+                    json.dumps(
+                        {
+                            "artifacts": [
+                                {
+                                    "type": "github-action",
+                                    "purl": purl,
+                                    "metadata": {
+                                        "value": f"actions/checkout@{sha}",
+                                        "comment": comment,
+                                    },
+                                    "locations": [{"path": "/.github/workflows/ci.yml"}],
+                                }
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        sbom_py,
+                        str(cdx_f),
+                        str(py_f),
+                        str(osv_f),
+                        str(req),
+                        str(wf_dir),
+                        str(syft_f),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+
+            # Stale release comment (# v7.0.0 on v7.0.1 SHA) must FAIL closed even when Syft/OSV echo it
+            p_stale = _run_case(
+                f"uses: actions/checkout@{sha_checkout} # v7.0.0",
+                sha_checkout,
+                "v7.0.0",
+                "v7.0.0",
+            )
+            self.assertEqual(p_stale.returncode, 1)
+            self.assertIn("Stale/mismatched workflow release comment", p_stale.stderr)
+
+            # Unsealed SHA not in SEALED_ACTION_PINS must FAIL closed
+            p_unsealed = _run_case(
+                f"uses: actions/checkout@{sha_unsealed} # v7.0.2",
+                sha_unsealed,
+                "v7.0.2",
+                "v7.0.2",
+            )
+            self.assertEqual(p_unsealed.returncode, 1)
+            self.assertIn("Unsealed workflow action SHA", p_unsealed.stderr)
+
+            # Exact sealed SHA + matching tag comment must PASS
+            p_ok = _run_case(
+                f"uses: actions/checkout@{sha_checkout} # v7.0.1",
+                sha_checkout,
+                "v7.0.1",
+                "v7.0.1",
+            )
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stderr)
 
 
 if __name__ == "__main__":

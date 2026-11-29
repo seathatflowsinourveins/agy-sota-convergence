@@ -77,7 +77,7 @@ def _is_forbidden_path(path: Path) -> bool:
         return True
     for cand in candidates:
         name_cf = cand.name.casefold()
-        if name_cf == ".env" or name_cf.startswith(".env."):
+        if name_cf.startswith(".env"):
             return True
         if name_cf in FORBIDDEN_FILENAMES:
             return True

@@ -102,7 +102,7 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 | :--- | :--- | :--- | :--- | :--- |
 | AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.36.0` / CLI `1.5.19` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
 | `ruff` | PyPI (`uv tool`) | `0.17.6` | `uv tool install ruff==0.17.6` | `ruff --version` |
-| `ty` | PyPI (`uv tool`) | `0.0.112` | `uv tool install ty==0.0.112` | `ty --version` |
+| `ty` | PyPI (`uv tool`) | `0.0.113` *(PyPI; `0.0.112` local Mac & Noesis Win32 `mise` cooldown hold)* | `uv tool install ty==0.0.112` | `ty --version` |
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
 | `zizmor` | PyPI (`uv tool`) | `1.33.1` | `uv tool install zizmor==1.33.1` | `zizmor --version` |
 | `gitleaks` | GitHub Release (`mise`) | `v8.30.1` | `mise use gitleaks@8.30.1` | `gitleaks version` |

@@ -1,6 +1,6 @@
 # Clean Upstream Installation & Framework Provisioning Registry (`L0`–`L10`)
 
-**Verified Date:** 2026-11-28
+**Verified Date:** 2026-11-29
 
 **Verification Method:** 100% live read-only queries against PyPI JSON API (`https://pypi.org/pypi/<pkg>/json`), npm Registry API (`https://registry.npmjs.org/<pkg>`), NuGet Flat Container API (`https://api.nuget.org/v3-flatcontainer/microsoft.agents.ai/index.json`), GitHub Release tags (`https://github.com/<org>/<repo>/releases/tag/<ver>`), Homebrew Formulae JSON API (`https://formulae.brew.sh/api/formula/<name>.json`), and live `antigravity.google/docs/*.md` mirrors. Zero unpinned placeholders; zero global `pip install`.
 
@@ -38,7 +38,7 @@ To prevent global dependency pollution, binary/wheel skew, and non-reproducible 
 | **`daytona`** (Python SDK) | PyPI *(replaces deprecated `daytona-sdk`)* | `2.3.0` (2026-11-26) | `uv add daytona==2.3.0` | `uv run python -c "import daytona; print('ok')"` | Stateful forkable cloud sandboxes; do **not** install deprecated `daytona-sdk` (`0.234.0`) | `https://www.daytona.io/` |
 | **`@daytona/sdk`** (TS/JS) | npm *(replaces deprecated `@daytonaio/sdk`)* | `2.3.0` (2026-11-26) | `npm install --save-exact @daytona/sdk@2.3.0` | `node -e "import('@daytona/sdk').then(() => console.log('ok'))"` | TypeScript client for Daytona forkable workspaces; do **not** install deprecated `@daytonaio/sdk` (`0.232.0`) | `https://www.daytona.io/docs` |
 | **`modal`** (Python SDK) | PyPI | `1.6.4` (2026-11-12) | `uv add modal==1.6.4` | `uv run modal --version` | High-fan-out gVisor sandboxes & GPU eval rollouts (`modal.Sandbox.create`) | `https://modal.com/blog/top-code-agent-sandbox-products` |
-| **`@cloudflare/sandbox`** + **`wrangler`** | npm | `@cloudflare/sandbox` `1.0.3` · `wrangler` `4.169.0` | `npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.169.0` | `npx wrangler --version` | Edge Cloudflare Containers + Durable Objects + Dynamic Workers host-side credential isolation | `https://blog.cloudflare.com/faster-agent-sandboxes` |
+| **`@cloudflare/sandbox`** + **`wrangler`** | npm | `@cloudflare/sandbox` `1.0.3` · `wrangler` `4.169.1` | `npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.169.1` | `npx wrangler --version` | Edge Cloudflare Containers + Durable Objects + Dynamic Workers host-side credential isolation | `https://blog.cloudflare.com/faster-agent-sandboxes` |
 
 ### `L1` — Frontier Models, Effort Routing & Local Model Runtimes
 
@@ -72,7 +72,7 @@ To prevent global dependency pollution, binary/wheel skew, and non-reproducible 
 | Canonical Upstream | Registry / Channel | Exact Verified Version (2026-11-28) | Clean Pinned Install Command | Post-Install Smoke / Verify Command | Zero-Self-Invention Boundary | Official URL |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **AGY `ConversationService`, Sidecars (`agentapi`), Hooks, Remote Control / Agents / SSH** | Bundled in AGY App & CLI | App `2.36.0` (`ConversationService` `v2.35.0+`, SSH `v2.33.0+`) / CLI `1.5.19` (`--remote-agent`, `remote-control`) | Bundled (zero external install); configure declaratively via `.agents/hooks.json` and `~/.gemini/config/sidecars/` | `agy remote-control --help` | Use native Connect HTTP+JSON lifecycle API, `sidecar.json` `agentapi`, and OpenSSH host connections instead of ad-hoc socket daemons | `https://antigravity.google/docs/sidecars.md`, `https://antigravity.google/docs/ssh.md` |
-| **`orca`** (Heterogeneous Worktree & Mail Orchestrator) | GitHub Releases (`stablyai/orca`) | `v1.4.281` (`2026-11-28` GitHub; local & paired hosts `1.4.280`) | Download pinned release `v1.4.281` from `https://github.com/stablyai/orca/releases/tag/v1.4.281` (use `orca-ide` outside Orca terminals on Linux) | `orca --version && orca status --json` | Cross-agent (AGY/Claude/Codex/OpenCode/Pi) worktrees, multi-account rotation, terminal control, and mail orchestration; never script raw `git worktree` + tmux PTY hacks | `https://github.com/stablyai/orca/releases/tag/v1.4.281` |
+| **`orca`** (Heterogeneous Worktree & Mail Orchestrator) | GitHub Releases (`stablyai/orca`) | `v1.4.282` (`2026-11-29` GitHub; local & paired hosts `1.4.280`) | Download pinned release `v1.4.282` from `https://github.com/stablyai/orca/releases/tag/v1.4.282` (use `orca-ide` outside Orca terminals on Linux) | `orca --version && orca status --json` | Cross-agent (AGY/Claude/Codex/OpenCode/Pi) worktrees, multi-account rotation, terminal control, and mail orchestration; never script raw `git worktree` + tmux PTY hacks | `https://github.com/stablyai/orca/releases/tag/v1.4.282` |
 | **`a2a-sdk`** (Python A2A v1.0) | PyPI (Linux Foundation AAIF) | `1.3.1` (2026-11-17) | `uv add --group cloud a2a-sdk==1.3.1` | `uv run --group cloud python -c "import a2a; print(a2a.__name__)"` | Standards-compliant Agent Cards & 9-state A2A task protocol across vendor/org boundaries | `https://pypi.org/project/a2a-sdk/1.3.1/` |
 | **`@a2a-js/sdk`** (TypeScript A2A v1.0) | npm (Linux Foundation AAIF) | `1.3.0` | `npm install --save-exact @a2a-js/sdk@1.3.0` | `node -e "import('@a2a-js/sdk').then(() => console.log('ok'))"` | TypeScript A2A v1.0 client/server SDK | `https://github.com/a2aproject/a2a-js` |
 
@@ -116,7 +116,7 @@ To prevent global dependency pollution, binary/wheel skew, and non-reproducible 
 | Canonical Upstream | Registry / Channel | Exact Verified Version (2026-11-28) | Clean Pinned Install Command | Post-Install Smoke / Verify Command | Zero-Self-Invention Boundary | Official URL |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`ruff`** | PyPI / Homebrew / `mise` | `0.17.6` (2026-11-19) | `uv tool install ruff==0.17.6` (or `mise use ruff@0.17.6`) | `ruff --version` | Sub-second Rust Python linter/formatter for `PostToolUse` & CI | `https://docs.astral.sh/ruff/` |
-| **`ty`** | PyPI | `0.0.112` (2026-11-26) | `uv tool install ty==0.0.112` (or `mise use uv:ty@0.0.112`) | `ty --version` | Fast Rust Python static type verification | `https://github.com/astral-sh/ty/` |
+| **`ty`** | PyPI | `0.0.113` (`2026-11-29` PyPI; `0.0.112` local Mac & Noesis Win32 `mise` cooldown hold) | `uv tool install ty==0.0.112` (or `mise use uv:ty@0.0.112`) | `ty --version` | Fast Rust Python static type verification | `https://pypi.org/project/ty/0.0.113/` |
 | **`ast-grep`** (`ast-grep-cli` / `@ast-grep/cli`) | PyPI / npm / Homebrew | `0.51.3` (2026-11-16) | `uv tool install ast-grep-cli==0.51.3` (or `npm install --save-exact @ast-grep/cli@0.51.3`) | `ast-grep --version` | Structural AST rules escalating repeated prose rule violations to CI | `https://ast-grep.github.io/` |
 | **`gitleaks`** | GitHub / Homebrew / `mise` | `8.30.1` (`v8.30.1`) | `mise use gitleaks@8.30.1` | `gitleaks version` | Deterministic secret leak prevention in CI (`gitleaks dir --redact .` & `gitleaks git --redact .`) | `https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1` |
 | **`trivy`** | GitHub / Homebrew / `mise` | `0.76.2` (`v0.76.2`) | `mise use trivy@0.76.2` | `trivy --version` | Unified CVE, container, and IaC scanning (pinned in `mise.toml` for container/IaC repos) | `https://github.com/aquasecurity/trivy/releases/tag/v0.76.2` |
@@ -153,7 +153,7 @@ Verified live on macOS `arm64` using native package managers only (`mise`, isola
 | CLI / Surface | Verified Local Output (`2026-11-28`) | Registry Pin | Provisioning Channel & Parity Status |
 | :--- | :--- | :--- | :---: |
 | **`Antigravity.app`** | `2.36.0` | `2.36.0` | Official macOS release (native `~/.agents/skills`, expanded `Auto`, OAuth offline refresh) — **`EXACT PARITY`** |
-| **`agy`** | `1.5.19` | `1.5.19` | `mise` / official CLI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`) — **`EXACT PARITY`** |
+| **`agy`** | `1.5.19` *(Mac)* / `1.5.17` *(Noesis Win32)* | `1.5.20` | `mise` `minimum_release_age` cooldown hold (`1.5.20` published `2026-11-29`) — **`COOLDOWN HOLD`** |
 | **`claude`** | `2.1.332` | `2.1.332` | Official CLI (`5` accounts, `codex@openai-codex v1.0.6`, `claude-fable-5-2`) — **`EXACT PARITY`** |
 | **`codex`** | `codex-cli 0.172.0` | `0.172.0` | Official Rust CLI (`3/5` paid frontier-capable Orca accounts out of `5` total on Mac [`2/5` Free-tier excluded] + paid `promax` on Noesis, `gpt-6.2-astra xhigh` + `-p sol`, `codex app-server`) — **`EXACT PARITY`** |
 | **`opencode`** | `opencode v2.4.2` | `2.4.2` | Official CLI (`opencode acp`, Tier-1 frontier model) — **`EXACT PARITY`** |
@@ -163,7 +163,7 @@ Verified live on macOS `arm64` using native package managers only (`mise`, isola
 | **`promptfoo`** | `0.126.0` | `0.126.0` | npm / global pin — **`EXACT PARITY`** |
 | **`mise`** | `2026.11.14 macos-arm64 (2026-11-24)` | `2026.11.14` | `mise self-update 2026.11.14` — **`EXACT PARITY`** |
 | **`uv`** | `uv 0.13.10` | `0.13.10` | `mise use -g uv@0.13.10` — **`EXACT PARITY`** |
-| **`ty`** | `ty 0.0.112` | `0.0.112` | `mise` + `uv tool` — **`EXACT PARITY`** |
+| **`ty`** | `ty 0.0.112` *(Mac & Noesis Win32)* | `0.0.113` | `mise` `minimum_release_age` cooldown hold (`0.0.113` published `2026-11-29`, `uvx ty==0.0.113 check` clean) — **`COOLDOWN HOLD`** |
 | **`ruff`** | `ruff 0.17.6` | `0.17.6` | `mise` + `uv tool` — **`EXACT PARITY`** |
 | **`ast-grep`** | `ast-grep 0.51.3` | `0.51.3` | `mise` + `uv tool` — **`EXACT PARITY`** |
 | **`zizmor`** | `zizmor 1.33.1` | `1.33.1` | `uv tool install zizmor==1.33.1` — **`EXACT PARITY`** |
@@ -176,7 +176,7 @@ Verified live on macOS `arm64` using native package managers only (`mise`, isola
 | **`skillevaluator`** | `skillevaluator, version 1.2.1` | `1.2.1` | `uv tool install --python 3.13 skillevaluator==1.2.1` — **`EXACT PARITY`** |
 | **`codebase-memory-mcp`** | `codebase-memory-mcp 0.12.1` | `0.12.1` | `mise` shim across all global harnesses — **`EXACT PARITY`** |
 | **`xerj`** | `xerj v1.0.0-rc.105` | `v1.0.0-rc.105` | Managed `launchd` `org.xerj.node` (`:9200`, Candle `thenlper/gte-small` 384d, `0` trading indices globally) — **`EXACT PARITY`** |
-| **`orca`** | `1.4.280` | `v1.4.281` | Symlinked to `/Applications/Orca.app/Contents/Resources/bin/orca` (`v1.4.281` shipped `2026-11-28`; apply via Orca Desktop in-app updater on restart) — **`APP-MANAGED HOLD`** |
+| **`orca`** | `1.4.280` | `v1.4.282` | Symlinked to `/Applications/Orca.app/Contents/Resources/bin/orca` (`v1.4.282` shipped `2026-11-29`; apply via Orca Desktop in-app updater on restart) — **`APP-MANAGED HOLD`** |
 
 **Safe Zero-Secret CLI Settings Check (`~/.gemini/antigravity-cli/settings.json`):** Boolean-only inspection of model-selection keys (`model`, `defaultModel`, `orchestrator`, `models`) confirmed `settings_json_exists: true` and **`retiring_model_hits_count: 0`** against the `2026-11-30` sunset regex (zero raw config contents or credentials accessed).
 

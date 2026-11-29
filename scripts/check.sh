@@ -156,7 +156,8 @@ verify_sbom_osv() {
   local req_file="$4"
   local workflows_dir="${5:-}"
   local repo_syft_json="${6:-}"
-  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" "$workflows_dir" "$repo_syft_json" <<'PY'
+  local action_pins_json="${7:-}"
+  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" "$workflows_dir" "$repo_syft_json" "$action_pins_json" <<'PY'
 import json
 import re
 import sys
@@ -169,6 +170,26 @@ osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
 req_lines = [ln.strip() for ln in Path(sys.argv[4]).read_text(encoding="utf-8").splitlines() if ln.strip()]
 wf_dir_arg = sys.argv[5] if len(sys.argv) > 5 else ""
 syft_json_arg = sys.argv[6] if len(sys.argv) > 6 else ""
+action_pins_arg = sys.argv[7] if len(sys.argv) > 7 else ""
+
+SEALED_ACTION_PINS: dict[tuple[str, str], str] = {
+    ("step-security/harden-runner", "aebdcf6156ab6691adf63218240e476564a1ed4c"): "v2.23.0",
+    ("actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"): "v7.0.1",
+    ("actions/setup-python", "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"): "v7.1.0",
+    ("astral-sh/setup-uv", "1db35dd8eee11c5894872e0b383ae6c406cf738d"): "v10.4.0",
+    ("jdx/mise-action", "924e7c586e33d7d4bae9c14e26c5d22e2beb6e78"): "v5.3.0",
+    ("actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"): "v7.0.2",
+}
+if action_pins_arg:
+    raw_pins = json.loads(Path(action_pins_arg).read_text(encoding="utf-8"))
+    if not isinstance(raw_pins, dict):
+        sys.exit("[ERROR] Gate 13 action_pins_json must be a JSON object")
+    action_pins: dict[tuple[str, str], str] = {}
+    for k, v in raw_pins.items():
+        act_k, sha_k = str(k).split("@", 1)
+        action_pins[(act_k.lower(), sha_k.lower())] = str(v).strip()
+else:
+    action_pins = SEALED_ACTION_PINS
 
 pin_re = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[A-Za-z0-9._,-]+\])?==([^\s,;]+)$")
 sha40_re = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -232,11 +253,22 @@ if wf_dir_arg:
                     f"[ERROR] Workflow action not pinned to 40-char commit SHA in {wf.name}: {target!r}"
                 )
             act_l, sha_l = act_raw.lower(), ref_raw.lower()
+            expected_tag = action_pins.get((act_l, sha_l))
+            if expected_tag is None:
+                sys.exit(
+                    f"[ERROR] Unsealed workflow action SHA in {wf.name}: "
+                    f"{act_l}@{sha_l} is not in the sealed pin registry"
+                )
             key = (wf.name, act_l, sha_l)
             wf_uses[key] += 1
             wf_action_shas.add((act_l, sha_l))
             comment_raw = (um.group(2) or "").strip()
             if comment_raw:
+                if not (comment_raw == expected_tag or comment_raw.startswith(expected_tag + " ")):
+                    sys.exit(
+                        f"[ERROR] Stale/mismatched workflow release comment in {wf.name} for "
+                        f"{act_l}@{sha_l}: comment={comment_raw!r}, expected={expected_tag!r}"
+                    )
                 wf_comments[key].add(comment_raw)
 
     if syft_json_arg:
@@ -272,12 +304,23 @@ if wf_dir_arg:
                     f"[ERROR] Syft JSON artifact metadata.value SHA/action mismatch for {purl!r}: {val!r}"
                 )
             act_l, sha_l = val_act.lower(), val_sha.lower()
+            expected_tag = action_pins.get((act_l, sha_l))
+            if expected_tag is None:
+                sys.exit(
+                    f"[ERROR] Unsealed Syft GitHub Action SHA: "
+                    f"{act_l}@{sha_l} is not in the sealed pin registry"
+                )
             meta_comment = str(meta.get("comment", "")).strip()
             if meta_comment:
-                if purl_ver != meta_comment and purl_ver.lower() != sha_l:
+                if not (meta_comment == expected_tag or meta_comment.startswith(expected_tag + " ")):
                     sys.exit(
-                        f"[ERROR] Syft JSON PURL version {purl_ver!r} does not match comment "
-                        f"{meta_comment!r} or SHA {sha_l!r} for {act_l}"
+                        f"[ERROR] Syft JSON comment {meta_comment!r} mismatches sealed tag "
+                        f"{expected_tag!r} for {act_l}@{sha_l}"
+                    )
+                if purl_ver != expected_tag and purl_ver.lower() != sha_l:
+                    sys.exit(
+                        f"[ERROR] Syft JSON PURL version {purl_ver!r} does not match sealed tag "
+                        f"{expected_tag!r} or SHA {sha_l!r} for {act_l}"
                     )
             elif purl_ver.lower() != sha_l:
                 sys.exit(
@@ -458,7 +501,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=76
+MIN_UNITTESTS=78
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify

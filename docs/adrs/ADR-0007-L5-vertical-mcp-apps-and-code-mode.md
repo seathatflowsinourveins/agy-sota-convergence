@@ -42,7 +42,7 @@ Canonical global `L5` plugin & gateway posture (live-verified `2026-11-28`):
 
 - **Good:** Stateless Streamable HTTP servers scale horizontally with zero sticky sessions; cacheable deterministic `tools/list` results preserve upstream LLM prompt caches; W3C `traceparent` propagates end-to-end in `params._meta` (`L10`); long-running tool calls use the formal **MCP Tasks Extension** (`io.modelcontextprotocol/tasks`: `tasks/get`, `tasks/update`, `tasks/cancel`) and stateless **MRTR Elicitation** (`input_required` payloads).
 - **Good:** Interactive visualizations render natively inside AGY App (`v2.34.0+`) via `@modelcontextprotocol/ext-apps` (`ui://` CSP-isolated iframes, 10 MiB HTML cap, 1 MiB persisted `CallToolResult`) without maintaining bespoke standalone web apps.
-- **Bad:** Antigravity CLI ignores `_meta.ui.visibility` hiding and does not render interactive MCP App iframes, so MCP App tools must return clean text/JSON fallbacks for CLI callers; migrating legacy `2025-11-25` servers off `Sampling`/`Roots`/`Logging` and `tasks/result` requires engineering effort ahead of the **2027-07-28** 12-month deprecation window.
+- **Bad:** Antigravity CLI ignores `_meta.ui.visibility` hiding and does not render interactive MCP App iframes, so MCP App tools must return clean text/JSON fallbacks for CLI callers; migrating legacy `2025-11-25` servers off `Sampling`/`Roots`/`Logging` and `DCR` (`2027-07-28` eligibility) and legacy HTTP+SSE (`SEP-2596` Final `2026-06-03` -> removal-eligible `2026-09-03`) requires disciplined migration to Streamable HTTP + CIMD.
 - **Neutral:** Trivial local project CLI utilities remain faster and cleaner as `SKILL.md` `scripts/` (`L7`) rather than full MCP servers.
 
 ### Confirmation
