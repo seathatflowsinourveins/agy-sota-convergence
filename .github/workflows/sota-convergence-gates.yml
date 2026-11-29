@@ -56,10 +56,10 @@ jobs:
           python3 scripts/verify_manifest.py --verify
           python3 scripts/verify_manifest.py --verify
 
-      - name: Run stdlib unittest suite (zero-skip, >=78 tests, Gate 2 parity)
+      - name: Run stdlib unittest suite (zero-skip, >=80 tests, Gate 2 parity)
         run: |
           set -euo pipefail
-          MIN_UNITTESTS=78
+          MIN_UNITTESTS=80
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           log_file="$tmp_dir/unittest.log"

@@ -1,6 +1,6 @@
 [project]
 site_name = "AGY SOTA Convergence Portal"
-site_description = "Bounded 12-ADR MADR 4.0.0 architecture, disjoint L0-L10 upstream-only convergence stack, zero-wrapper AGY plugin pack, GitHub SOTA workflows, and SHA-256 sealed compounding manifest (v3.3.12)."
+site_description = "Bounded 12-ADR MADR 4.0.0 architecture, disjoint L0-L10 upstream-only convergence stack, zero-wrapper AGY plugin pack, GitHub SOTA workflows, and SHA-256 sealed compounding manifest (v3.3.13)."
 docs_dir = "docs"
 site_dir = "site"
 nav = [

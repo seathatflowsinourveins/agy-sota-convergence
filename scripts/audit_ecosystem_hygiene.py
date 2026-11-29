@@ -22,6 +22,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -113,8 +114,35 @@ def _record_unreadable(
         seen.add(pstr)
     err = getattr(exc, "strerror", None) or type(exc).__name__
     unreadable.append({"scope": scope, "path": pstr, "error": str(err)})
-    detail = f"Unreadable eligible {scope} file {path}: {err}."
-    findings.append({"severity": "HIGH", "code": "UNREADABLE_ELIGIBLE_FILE", "detail": detail})
+    d = f"Unreadable eligible {scope} file {path}: {err}."
+    findings.append({"severity": "HIGH", "code": "UNREADABLE_ELIGIBLE_FILE", "detail": d})
+
+
+def _walk_md(
+    root: Path,
+    scope: str,
+    unreadable: list[dict[str, str]],
+    findings: list[dict[str, str]],
+    seen: set[str] | None = None,
+    filename: str | None = None,
+) -> list[Path]:
+    """Enumerate .md (or exact filename) under root fail-closed via os.walk."""
+
+    def _on_err(exc: OSError) -> None:
+        bad = Path(exc.filename) if exc.filename else root
+        if not _is_forbidden_path(bad):
+            _record_unreadable(unreadable, findings, bad, scope, exc, seen)
+
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root, onerror=_on_err):
+        dp = Path(dirpath)
+        dirnames[:] = sorted(d for d in dirnames if not _is_forbidden_path(dp / d))
+        for name in dirnames + filenames:
+            if (name == filename) if filename is not None else name.endswith(".md"):
+                cand = dp / name
+                if not _is_forbidden_path(cand):
+                    found.append(cand)
+    return sorted(found)
 
 
 def _parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
@@ -180,50 +208,34 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
         }
         present.append(entry)
         if size_bytes > RULE_FILE_MAX_BYTES:
-            findings.append(
-                {
-                    "severity": "HIGH",
-                    "code": "RULE_OVER_24KB",
-                    "detail": f"{path.name} is {size_bytes} bytes (cap {RULE_FILE_MAX_BYTES}).",
-                }
-            )
+            d = f"{path.name} is {size_bytes} bytes (cap {RULE_FILE_MAX_BYTES})."
+            findings.append({"severity": "HIGH", "code": "RULE_OVER_24KB", "detail": d})
         if line_count > GLOBAL_CHARTER_MAX_LINES or char_count > GLOBAL_CHARTER_MAX_CHARS:
-            findings.append(
-                {
-                    "severity": "MEDIUM",
-                    "code": "GLOBAL_CHARTER_BLOAT",
-                    "detail": (
-                        f"{path} has {line_count}L/{char_count}c "
-                        f"(target <={GLOBAL_CHARTER_MAX_LINES}L, <={GLOBAL_CHARTER_MAX_CHARS}c)."
-                    ),
-                }
+            d = (
+                f"{path} has {line_count}L/{char_count}c "
+                f"(target <={GLOBAL_CHARTER_MAX_LINES}L, <={GLOBAL_CHARTER_MAX_CHARS}c)."
             )
+            findings.append({"severity": "MEDIUM", "code": "GLOBAL_CHARTER_BLOAT", "detail": d})
     resolved_set = {item["resolved"] for item in present}
     if len(resolved_set) > 1:
-        findings.append(
-            {
-                "severity": "HIGH",
-                "code": "DUPLICATE_GLOBAL_CHARTERS",
-                "detail": (
-                    f"{len(resolved_set)} distinct global rule files loaded cumulatively: "
-                    f"{[item['path'] for item in present]}"
-                ),
-            }
+        d = (
+            f"{len(resolved_set)} distinct global rule files loaded cumulatively: "
+            f"{[item['path'] for item in present]}"
         )
+        findings.append({"severity": "HIGH", "code": "DUPLICATE_GLOBAL_CHARTERS", "detail": d})
 
     modular_rules: list[dict[str, Any]] = []
+    seen_rules: set[str] = set()
     rules_dir = home / ".gemini" / "config" / "rules"
     if rules_dir.exists() and rules_dir.is_dir():
-        for md_file in sorted(rules_dir.rglob("*.md")):
-            if _is_forbidden_path(md_file):
-                continue
+        for md_file in _walk_md(rules_dir, "modular_rule", unreadable, findings, seen_rules):
             rel = md_file.relative_to(rules_dir)
             depth = len(rel.parts) - 1
             try:
                 text = _safe_read_text(md_file)
                 size_bytes = md_file.stat().st_size
             except (OSError, PermissionError) as exc:
-                _record_unreadable(unreadable, findings, md_file, "modular_rule", exc)
+                _record_unreadable(unreadable, findings, md_file, "modular_rule", exc, seen_rules)
                 continue
             total_chars += len(text)
             fields, status = _parse_frontmatter(text)
@@ -231,49 +243,26 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
                 {"file": str(rel), "bytes": size_bytes, "depth": depth, "status": status}
             )
             if depth >= 1:
-                findings.append(
-                    {
-                        "severity": "MEDIUM",
-                        "code": "NESTED_RULE_SKIPPED",
-                        "detail": f"~/.gemini/config/rules/{rel} is nested >1 level and silently skipped.",
-                    }
-                )
+                d = f"~/.gemini/config/rules/{rel} is nested >1 level and silently skipped."
+                findings.append({"severity": "MEDIUM", "code": "NESTED_RULE_SKIPPED", "detail": d})
             if size_bytes > RULE_FILE_MAX_BYTES:
-                findings.append(
-                    {
-                        "severity": "HIGH",
-                        "code": "RULE_OVER_24KB",
-                        "detail": f"rules/{rel} is {size_bytes} bytes (cap {RULE_FILE_MAX_BYTES}).",
-                    }
-                )
+                d = f"rules/{rel} is {size_bytes} bytes (cap {RULE_FILE_MAX_BYTES})."
+                findings.append({"severity": "HIGH", "code": "RULE_OVER_24KB", "detail": d})
             if status != "ok" or fields is None:
-                findings.append(
-                    {
-                        "severity": "HIGH",
-                        "code": "RULE_BAD_FRONTMATTER",
-                        "detail": f"rules/{rel} frontmatter error ({status}); silently discarded by AGY.",
-                    }
-                )
+                d = f"rules/{rel} frontmatter error ({status}); silently discarded by AGY."
+                findings.append({"severity": "HIGH", "code": "RULE_BAD_FRONTMATTER", "detail": d})
             else:
                 trigger_val = fields.get("trigger")
                 if trigger_val not in VALID_RULE_TRIGGERS:
+                    d = f"rules/{rel} has invalid/non-snake_case trigger: {trigger_val!r}."
                     findings.append(
-                        {
-                            "severity": "HIGH",
-                            "code": "RULE_INVALID_TRIGGER",
-                            "detail": f"rules/{rel} has invalid/non-snake_case trigger: {trigger_val!r}.",
-                        }
+                        {"severity": "HIGH", "code": "RULE_INVALID_TRIGGER", "detail": d}
                     )
 
     est_tokens = total_chars // 4
     if est_tokens > RULES_AGGREGATE_MAX_TOKENS:
-        findings.append(
-            {
-                "severity": "HIGH",
-                "code": "RULES_BUDGET_EXCEEDED",
-                "detail": f"Aggregate rules ~{est_tokens} tokens exceed {RULES_AGGREGATE_MAX_TOKENS}-token budget.",
-            }
-        )
+        d = f"Aggregate rules ~{est_tokens} tokens exceed {RULES_AGGREGATE_MAX_TOKENS}-token budget."
+        findings.append({"severity": "HIGH", "code": "RULES_BUDGET_EXCEEDED", "detail": d})
 
     return {
         "global_files": present,
@@ -298,13 +287,8 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
         "native_sandbox_assumed": False,
     }
     if bak_path.exists():
-        findings.append(
-            {
-                "severity": "LOW",
-                "code": "STALE_HOOKS_BACKUP",
-                "detail": "Stale ~/.gemini/config/hooks.json.bak present on disk.",
-            }
-        )
+        d = "Stale ~/.gemini/config/hooks.json.bak present on disk."
+        findings.append({"severity": "LOW", "code": "STALE_HOOKS_BACKUP", "detail": d})
     if not hooks_path.exists() or _is_forbidden_path(hooks_path):
         result["native_sandbox_assumed"] = True
         return result, findings
@@ -312,22 +296,12 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     try:
         raw = json.loads(_safe_read_text(hooks_path))
     except (OSError, PermissionError) as exc:
-        findings.append(
-            {
-                "severity": "HIGH",
-                "code": "HOOKS_JSON_UNREADABLE",
-                "detail": f"Unreadable ~/.gemini/config/hooks.json: {exc.strerror or type(exc).__name__}.",
-            }
-        )
+        d = f"Unreadable ~/.gemini/config/hooks.json: {exc.strerror or type(exc).__name__}."
+        findings.append({"severity": "HIGH", "code": "HOOKS_JSON_UNREADABLE", "detail": d})
         return result, findings
     except json.JSONDecodeError as exc:
-        findings.append(
-            {
-                "severity": "HIGH",
-                "code": "HOOKS_JSON_INVALID",
-                "detail": f"Invalid JSON in ~/.gemini/config/hooks.json: {exc.msg}.",
-            }
-        )
+        d = f"Invalid JSON in ~/.gemini/config/hooks.json: {exc.msg}."
+        findings.append({"severity": "HIGH", "code": "HOOKS_JSON_INVALID", "detail": d})
         return result, findings
 
     if isinstance(raw, dict):
@@ -379,7 +353,12 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             root_counts[label] = 0
             continue
         direct_count = 0
-        for child in sorted(root.iterdir()):
+        try:
+            children = sorted(root.iterdir())
+        except OSError as exc:
+            _record_unreadable(unreadable, findings, root, "skill", exc, seen_unreadable)
+            children = []
+        for child in children:
             if not child.is_dir() or _is_forbidden_path(child):
                 continue
             skill_md = child / "SKILL.md"
@@ -401,15 +380,13 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                     skill_sha,
                 )
             else:
-                for nested in child.rglob("SKILL.md"):
-                    if _is_forbidden_path(nested):
-                        continue
+                for nested in _walk_md(
+                    child, "skill", unreadable, findings, seen_unreadable, "SKILL.md"
+                ):
                     nested_skips.append(f"{label}/{nested.relative_to(root)}")
         root_counts[label] = direct_count
 
-        for md_file in sorted(root.rglob("*.md")):
-            if _is_forbidden_path(md_file):
-                continue
+        for md_file in _walk_md(root, "skill_markdown", unreadable, findings, seen_unreadable):
             try:
                 text = _safe_read_text(md_file)
             except (OSError, PermissionError) as exc:
@@ -504,38 +481,58 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
         if len(locs) > 1 and len({v[2] for v in locs.values()}) > 1
     ]
 
-    if root_counts.get("gemini_skills", 0) > 0 or root_counts.get("cli_skills", 0) > 0:
-        findings.append(
-            {
-                "severity": "MEDIUM",
-                "code": "CLI_SHADOW_SKILL_ROOT_NONEMPTY",
-                "detail": (
-                    f"CLI-only override roots non-empty: gemini_skills={root_counts['gemini_skills']}, "
-                    f"cli_skills={root_counts['cli_skills']}."
-                ),
-            }
-        )
-    if hard_copied_dups:
-        d = f"{len(hard_copied_dups)} skills are unlinked hard copies across multiple roots."
-        findings.append({"severity": "MEDIUM", "code": "HARD_COPIED_SKILL_DUPLICATES", "detail": d})
-    if divergent_hashes:
-        d = f"{len(divergent_hashes)} duplicate skills have divergent SHA-256 content: {divergent_hashes}"
-        findings.append({"severity": "HIGH", "code": "DIVERGENT_SKILL_CONTENT", "detail": d})
-    if over_1024_desc:
-        d = f"Skills exceeding 1,024-char description cap: {over_1024_desc}"
-        findings.append({"severity": "MEDIUM", "code": "SKILL_DESC_OVER_1024", "detail": d})
-    if nested_skips:
-        d = f"Nested >1-level skills silently skipped: {nested_skips}"
-        findings.append({"severity": "MEDIUM", "code": "NESTED_SKILL_SKIPPED", "detail": d})
-    if frontmatter_errors:
-        d = f"Skill frontmatter errors: {frontmatter_errors}"
-        findings.append({"severity": "MEDIUM", "code": "SKILL_FRONTMATTER_ERROR", "detail": d})
-    if retiring_model_hits:
-        d = f"{len(retiring_model_hits)} retiring 2026-11-30 model references found."
-        findings.append({"severity": "HIGH", "code": "RETIRING_NOV30_MODEL_REF", "detail": d})
-    if legacy_hits:
-        d = f"{len(legacy_hits)} deprecated legacy pattern references found."
-        findings.append({"severity": "MEDIUM", "code": "LEGACY_PATTERN_REF", "detail": d})
+    for cond, sev, code, detail in (
+        (
+            root_counts.get("gemini_skills", 0) > 0 or root_counts.get("cli_skills", 0) > 0,
+            "MEDIUM",
+            "CLI_SHADOW_SKILL_ROOT_NONEMPTY",
+            f"CLI-only override roots non-empty: gemini_skills={root_counts['gemini_skills']}, cli_skills={root_counts['cli_skills']}.",
+        ),
+        (
+            hard_copied_dups,
+            "MEDIUM",
+            "HARD_COPIED_SKILL_DUPLICATES",
+            f"{len(hard_copied_dups)} skills are unlinked hard copies across multiple roots.",
+        ),
+        (
+            divergent_hashes,
+            "HIGH",
+            "DIVERGENT_SKILL_CONTENT",
+            f"{len(divergent_hashes)} duplicate skills have divergent SHA-256 content: {divergent_hashes}",
+        ),
+        (
+            over_1024_desc,
+            "MEDIUM",
+            "SKILL_DESC_OVER_1024",
+            f"Skills exceeding 1,024-char description cap: {over_1024_desc}",
+        ),
+        (
+            nested_skips,
+            "MEDIUM",
+            "NESTED_SKILL_SKIPPED",
+            f"Nested >1-level skills silently skipped: {nested_skips}",
+        ),
+        (
+            frontmatter_errors,
+            "MEDIUM",
+            "SKILL_FRONTMATTER_ERROR",
+            f"Skill frontmatter errors: {frontmatter_errors}",
+        ),
+        (
+            retiring_model_hits,
+            "HIGH",
+            "RETIRING_NOV30_MODEL_REF",
+            f"{len(retiring_model_hits)} retiring 2026-11-30 model references found.",
+        ),
+        (
+            legacy_hits,
+            "MEDIUM",
+            "LEGACY_PATTERN_REF",
+            f"{len(legacy_hits)} deprecated legacy pattern references found.",
+        ),
+    ):
+        if cond:
+            findings.append({"severity": sev, "code": code, "detail": detail})
 
     return {
         "root_counts": root_counts,
@@ -619,12 +616,9 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                 grants = perms.get("access_grants") if isinstance(perms, dict) else []
                 grants_mcp_cfg = any("mcp_config.json" in str(g) for g in (grants or []))
                 if grants_mcp_cfg:
+                    detail = f"Sidecar '{d.name}' grants unattended read_file on mcp_config.json."
                     findings.append(
-                        {
-                            "severity": "LOW",
-                            "code": "SIDECAR_GRANTS_MCP_CONFIG",
-                            "detail": f"Sidecar '{d.name}' grants unattended read_file on mcp_config.json.",
-                        }
+                        {"severity": "LOW", "code": "SIDECAR_GRANTS_MCP_CONFIG", "detail": detail}
                     )
                 sidecars.append(
                     {

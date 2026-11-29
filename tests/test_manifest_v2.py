@@ -7,8 +7,10 @@ and isolated zero-secret host ecosystem hygiene scorecard validation.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import copy
+import errno
 import importlib.util
 import io
 import json
@@ -22,6 +24,7 @@ import tomllib
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -1300,7 +1303,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=78", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=80", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -2818,6 +2821,165 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "v7.0.1",
             )
             self.assertEqual(p_ok.returncode, 0, msg=p_ok.stderr)
+
+    def test_48_hygiene_auditor_fails_closed_on_unreadable_rules_dir_enumeration(self) -> None:
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        hygiene = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            rules_dir = fake_home / ".gemini" / "config" / "rules"
+            sub_dir = rules_dir / "nested"
+            sub_dir.mkdir(parents=True)
+            (rules_dir / "ok.md").write_text(
+                "---\ntrigger: always_on\n---\n# ok\n", encoding="utf-8"
+            )
+            (sub_dir / "sub.md").write_text("---\ntrigger: manual\n---\n# sub\n", encoding="utf-8")
+
+            # Cross-platform (macOS + Windows NTFS) os.walk onerror simulation
+            def _fake_walk(
+                top: Any,
+                onerror: Any = None,
+                **_kw: Any,
+            ) -> list[tuple[str, list[str], list[str]]]:
+                if Path(top) == rules_dir and onerror is not None:
+                    onerror(PermissionError(errno.EACCES, "Permission denied", str(rules_dir)))
+                return []
+
+            with mock.patch.object(hygiene.os, "walk", side_effect=_fake_walk):
+                rep_mock = hygiene.run_audit(fake_home)
+            self.assertIs(rep_mock["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_mock["summary"]["status"], "WARN")
+            self.assertGreaterEqual(rep_mock["summary"]["severity_counts"]["HIGH"], 1)
+            self.assertIn(
+                str(rules_dir),
+                {item["path"] for item in rep_mock["summary"]["unreadable_files"]},
+            )
+            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_mock["findings"]})
+
+            if os.name != "nt":
+                for label, bad_dir in (("rules_root", rules_dir), ("rules_subdir", sub_dir)):
+                    with self.subTest(case=label):
+                        bad_dir.chmod(0o000)
+                        try:
+                            proc = subprocess.run(
+                                [
+                                    sys.executable,
+                                    str(audit_path),
+                                    "--home",
+                                    str(fake_home),
+                                    "--json",
+                                    "--strict",
+                                ],
+                                capture_output=True,
+                                text=True,
+                                check=False,
+                            )
+                            self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                            rep = json.loads(proc.stdout)
+                            self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                            self.assertEqual(rep["summary"]["status"], "WARN")
+                            self.assertIn(
+                                str(bad_dir),
+                                {item["path"] for item in rep["summary"]["unreadable_files"]},
+                            )
+                        finally:
+                            bad_dir.chmod(0o700)
+
+    def test_49_reusable_workflow_and_ledger_catch_bare_retiring_model_aliases(self) -> None:
+        wf_text = (
+            REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml"
+        ).read_text(encoding="utf-8")
+        m_py = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, flags=re.DOTALL)
+        self.assertIsNotNone(m_py, msg="reusable workflow missing inline Python validator")
+        assert m_py is not None
+        indent = min(
+            len(ln) - len(ln.lstrip(" ")) for ln in m_py.group(1).splitlines() if ln.strip()
+        )
+        wf_py = "\n".join(
+            ln[indent:] if len(ln) >= indent else "" for ln in m_py.group(1).splitlines()
+        )
+        tree = ast.parse(wf_py)
+        wf_pattern_str: str | None = None
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == "retiring_re"
+                and isinstance(node.value, ast.Call)
+                and node.value.args
+                and isinstance(node.value.args[0], ast.Constant)
+                and isinstance(node.value.args[0].value, str)
+            ):
+                wf_pattern_str = node.value.args[0].value
+                break
+        self.assertIsNotNone(wf_pattern_str, msg="reusable workflow missing retiring_re")
+        assert wf_pattern_str is not None
+        wf_re = re.compile(wf_pattern_str)
+
+        manifest_data = json.loads(
+            (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        sunsets = {
+            item["id"]: item for item in manifest_data["deprecations_and_sunsets"]["sunsets"]
+        }
+        ledger_re = re.compile(sunsets["sunset_2026_11_30_models"]["detection_pattern"])
+
+        retiring_samples = (
+            "sonnet-4-6",
+            "opus-4-6",
+            "sonnet_4.6",
+            "opus 4.6",
+            "claude-sonnet-4-6",
+            "claude-opus-4-6",
+            "claude-4-6",
+            "argon-high",
+            "gemini-4-argon-xhigh",
+            "gemini-3.8",
+            "gpt-oss-120b",
+        )
+        safe_samples = (
+            "claude-sonnet-5-5",
+            "claude-opus-5-5",
+            "gemini-4-neon-xhigh",
+            "gpt-6.2-astra",
+        )
+        for sample in retiring_samples:
+            with self.subTest(retiring=sample):
+                self.assertIsNotNone(vm.RETIRING_NOV30_RE.search(sample), msg=sample)
+                self.assertIsNotNone(wf_re.search(sample), msg=sample)
+                self.assertIsNotNone(ledger_re.search(sample), msg=sample)
+        for safe in safe_samples:
+            with self.subTest(safe=safe):
+                self.assertIsNone(vm.RETIRING_NOV30_RE.search(safe), msg=safe)
+                self.assertIsNone(wf_re.search(safe), msg=safe)
+                self.assertIsNone(ledger_re.search(safe), msg=safe)
+
+        for alias in ("sonnet-4-6", "opus-4-6"):
+            with self.subTest(consumer_alias=alias):
+                td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
+                try:
+                    rule_file = troot / ".agents" / "rules" / "adr-and-manifest-gates.md"
+                    rule_file.write_text(
+                        rule_file.read_text(encoding="utf-8") + f"\nDefault alias: {alias}\n",
+                        encoding="utf-8",
+                    )
+                    p = subprocess.run(
+                        [sys.executable, "-c", wf_py],
+                        cwd=troot,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(p.returncode, 1, msg=p.stdout + p.stderr)
+                    self.assertIn("retiring Nov-30 model slug matched", p.stderr)
+                finally:
+                    td.cleanup()
 
 
 if __name__ == "__main__":
