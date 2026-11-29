@@ -3056,7 +3056,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             codex_cfg.parent.mkdir(parents=True)
             scoped_repo = fake_home / "Documents" / "my-repo"
             codex_cfg.write_text(
-                f'[projects."{scoped_repo}"]\ntrust_level = "trusted"\n', encoding="utf-8"
+                f'[projects.{json.dumps(str(scoped_repo))}]\ntrust_level = "trusted"\n',
+                encoding="utf-8",
             )
             proc_ok = subprocess.run(
                 [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
@@ -3074,7 +3075,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             )
             docs_dir = fake_home / "Documents"
             codex_cfg.write_text(
-                f'[projects."{docs_dir}"]\ntrust_level = "trusted"\n', encoding="utf-8"
+                f'[projects.{json.dumps(str(docs_dir))}]\ntrust_level = "trusted"\n',
+                encoding="utf-8",
             )
             proc_bad = subprocess.run(
                 [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
