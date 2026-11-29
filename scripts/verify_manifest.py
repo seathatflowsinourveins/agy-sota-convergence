@@ -142,6 +142,12 @@ ORCA_ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
     {"setupAgentStartupPolicy", "scripts", "worktree"}
 )
 ORCA_ALLOWED_SCRIPT_KEYS: frozenset[str] = frozenset({"setup", "archive"})
+ORCA_ALLOWED_STARTUP_POLICIES: frozenset[str] = frozenset({"wait-for-setup", "start-immediately"})
+YAML_NON_STRING_LITERALS: frozenset[str] = frozenset(
+    {"null", "~", "true", "false", "yes", "no", "on", "off"}
+)
+YAML_NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$")
+YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 SECRET_BASENAMES: frozenset[str] = frozenset(
     {
         ".env",
@@ -1592,6 +1598,171 @@ def check_upstream_registry_and_map_parity(
     )
 
 
+def _parse_orca_inline_string(raw_val: str) -> tuple[str | None, str | None]:
+    """Parse an inline YAML scalar and require a valid non-empty string."""
+    s = raw_val.strip()
+    if not s or s.startswith("#"):
+        return (None, "empty value")
+    if s[0] in {'"', "'"}:
+        quote = s[0]
+        chars: list[str] = []
+        idx = 1
+        closed = False
+        while idx < len(s):
+            ch = s[idx]
+            if quote == '"' and ch == "\\" and idx + 1 < len(s):
+                chars.append(s[idx + 1])
+                idx += 2
+                continue
+            if quote == "'" and ch == "'" and idx + 1 < len(s) and s[idx + 1] == "'":
+                chars.append("'")
+                idx += 2
+                continue
+            if ch == quote:
+                closed = True
+                idx += 1
+                break
+            chars.append(ch)
+            idx += 1
+        if not closed:
+            return (None, "unterminated quoted string")
+        trailing = s[idx:].strip()
+        if trailing and not trailing.startswith("#"):
+            return (None, f"unexpected trailing content {trailing!r}")
+        inner = "".join(chars).strip()
+        if not inner:
+            return (None, "empty string")
+        return (inner, None)
+    val = re.split(r"\s+#", s, maxsplit=1)[0].strip()
+    if not val:
+        return (None, "empty value")
+    if val.startswith(("[", "{", "-", "!", "&", "*")):
+        return (None, f"non-string YAML value {val!r}")
+    if val.lower() in YAML_NON_STRING_LITERALS or YAML_NUMBER_RE.match(val):
+        return (None, f"non-string YAML scalar {val!r}")
+    return (val, None)
+
+
+def _validate_orca_yaml(orca_text: str) -> list[str]:
+    """Validate minimal upstream-parsed orca.yaml lifecycle keys, types, and duplicate bans."""
+    if not orca_text.strip():
+        return ["orca.yaml is empty"]
+    errors: list[str] = []
+    top_keys: set[str] = set()
+    script_keys: set[str] = set()
+    script_values: dict[str, str] = {}
+    policy_value: str | None = None
+    current_top: str | None = None
+    active_block_script: tuple[str, int] | None = None
+    block_lines: dict[str, list[str]] = {}
+
+    for lineno, raw_line in enumerate(orca_text.splitlines(), start=1):
+        if "\t" in raw_line:
+            errors.append(f"orca.yaml:{lineno}: tab indentation is invalid YAML")
+            continue
+        stripped = raw_line.strip()
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if active_block_script is not None:
+            bskey, bindent = active_block_script
+            if not stripped:
+                continue
+            if indent > bindent:
+                block_lines[bskey].append(stripped)
+                continue
+            active_block_script = None
+        if not stripped or stripped.startswith("#"):
+            continue
+        if indent == 0:
+            m_top = re.match(r"""^['"]?([A-Za-z0-9_-]+)['"]?\s*:(.*)$""", raw_line)
+            if not m_top:
+                errors.append(f"orca.yaml:{lineno}: unparseable top-level key")
+                current_top = None
+                continue
+            key, rest = m_top.group(1), m_top.group(2)
+            if key in top_keys:
+                errors.append(f"orca.yaml:{lineno}: duplicate top-level key {key!r}")
+            top_keys.add(key)
+            current_top = key
+            if key == "defaultTabs":
+                errors.append("orca.yaml must not declare forbidden 'defaultTabs:' key")
+            elif key not in ORCA_ALLOWED_TOP_KEYS:
+                errors.append(
+                    f"orca.yaml:{lineno}: unknown top-level key {key!r} "
+                    f"(allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})"
+                )
+            elif key == "setupAgentStartupPolicy":
+                pval, perr = _parse_orca_inline_string(rest)
+                if perr is not None or pval is None:
+                    errors.append(
+                        f"orca.yaml:{lineno}: setupAgentStartupPolicy requires a non-empty "
+                        f"string ({perr})"
+                    )
+                elif pval not in ORCA_ALLOWED_STARTUP_POLICIES:
+                    errors.append(
+                        f"orca.yaml:{lineno}: invalid setupAgentStartupPolicy {pval!r} "
+                        f"(allowed: {sorted(ORCA_ALLOWED_STARTUP_POLICIES)})"
+                    )
+                else:
+                    policy_value = pval
+            elif key == "scripts":
+                rest_clean = re.split(r"(?:^|\s+)#", rest.strip(), maxsplit=1)[0].strip()
+                if rest_clean:
+                    errors.append(
+                        f"orca.yaml:{lineno}: scripts must be a YAML mapping, not {rest_clean!r}"
+                    )
+        elif current_top == "scripts":
+            m_sub = re.match(r"""^(\s+)['"]?([A-Za-z0-9_-]+)['"]?\s*:(.*)$""", raw_line)
+            if not m_sub:
+                errors.append(f"orca.yaml:{lineno}: invalid entry under scripts mapping")
+                continue
+            sub_indent, skey, srest = len(m_sub.group(1)), m_sub.group(2), m_sub.group(3)
+            if skey in script_keys:
+                errors.append(f"orca.yaml:{lineno}: duplicate scripts subkey {skey!r}")
+            script_keys.add(skey)
+            if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
+                errors.append(
+                    f"orca.yaml:{lineno}: unknown scripts subkey {skey!r} "
+                    f"(allowed: {sorted(ORCA_ALLOWED_SCRIPT_KEYS)})"
+                )
+                continue
+            srest_nc = re.split(r"(?:^|\s+)#", srest.strip(), maxsplit=1)[0].strip()
+            if YAML_BLOCK_SCALAR_RE.match(srest_nc):
+                active_block_script = (skey, sub_indent)
+                block_lines.setdefault(skey, [])
+            else:
+                sval, serr = _parse_orca_inline_string(srest)
+                if serr is not None or sval is None:
+                    errors.append(
+                        f"orca.yaml:{lineno}: scripts.{skey} requires a non-empty string ({serr})"
+                    )
+                else:
+                    script_values[skey] = sval
+        elif current_top == "setupAgentStartupPolicy":
+            errors.append(
+                f"orca.yaml:{lineno}: unexpected nested content under setupAgentStartupPolicy"
+            )
+
+    for skey, lines in block_lines.items():
+        joined = "\n".join(lines).strip()
+        if joined:
+            script_values[skey] = joined
+        else:
+            errors.append(f"orca.yaml: scripts.{skey} block scalar is empty")
+
+    if not top_keys:
+        errors.append("orca.yaml declares no valid top-level keys")
+    if "setupAgentStartupPolicy" not in top_keys:
+        errors.append("orca.yaml: missing required lifecycle key 'setupAgentStartupPolicy'")
+    elif policy_value is None and not any("setupAgentStartupPolicy" in e for e in errors):
+        errors.append("orca.yaml: setupAgentStartupPolicy must be a valid policy string")
+    if "scripts" not in top_keys:
+        errors.append("orca.yaml: missing required top-level key 'scripts'")
+    for req_skey in sorted(ORCA_ALLOWED_SCRIPT_KEYS):
+        if req_skey not in script_keys:
+            errors.append(f"orca.yaml: missing required lifecycle key 'scripts.{req_skey}'")
+    return errors
+
+
 def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, bool, str]:
     """Gate [17] repo_scaffolding_and_portal_integrity."""
     errors: list[str] = []
@@ -1614,50 +1785,7 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
 
     orca_yaml = repo_root / "orca.yaml"
     if orca_yaml.is_file():
-        orca_text = orca_yaml.read_text(encoding="utf-8")
-        if not orca_text.strip():
-            errors.append("orca.yaml is empty")
-        else:
-            top_keys: set[str] = set()
-            script_keys: set[str] = set()
-            current_top: str | None = None
-            for lineno, raw_line in enumerate(orca_text.splitlines(), start=1):
-                stripped = raw_line.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                indent = len(raw_line) - len(raw_line.lstrip(" "))
-                if indent == 0:
-                    m_top = re.match(r"""^['"]?([A-Za-z0-9_-]+)['"]?\s*:""", raw_line)
-                    if not m_top:
-                        errors.append(f"orca.yaml:{lineno}: unparseable top-level key")
-                        current_top = None
-                        continue
-                    key = m_top.group(1)
-                    if key in top_keys:
-                        errors.append(f"orca.yaml:{lineno}: duplicate top-level key {key!r}")
-                    top_keys.add(key)
-                    current_top = key
-                    if key == "defaultTabs":
-                        errors.append("orca.yaml must not declare forbidden 'defaultTabs:' key")
-                    elif key not in ORCA_ALLOWED_TOP_KEYS:
-                        errors.append(
-                            f"orca.yaml:{lineno}: unknown top-level key {key!r} "
-                            f"(allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})"
-                        )
-                elif current_top == "scripts":
-                    m_sub = re.match(r"""^\s+['"]?([A-Za-z0-9_-]+)['"]?\s*:""", raw_line)
-                    if m_sub:
-                        skey = m_sub.group(1)
-                        if skey in script_keys:
-                            errors.append(f"orca.yaml:{lineno}: duplicate scripts subkey {skey!r}")
-                        script_keys.add(skey)
-                        if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
-                            errors.append(
-                                f"orca.yaml:{lineno}: unknown scripts subkey {skey!r} "
-                                f"(allowed: {sorted(ORCA_ALLOWED_SCRIPT_KEYS)})"
-                            )
-            if not top_keys:
-                errors.append("orca.yaml declares no valid top-level keys")
+        errors.extend(_validate_orca_yaml(orca_yaml.read_text(encoding="utf-8")))
 
     nav_targets: list[str] = []
     zensical_toml = repo_root / "zensical.toml"

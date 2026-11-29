@@ -1,6 +1,7 @@
 # Google Antigravity (AGY) Surfaces, Changelogs, Sunsets & Drift Guardrails
 
-**Verified Baseline:** 2026-11-28  
+**Verified Baseline:** 2026-11-28
+
 **Scope:** Canonical cross-surface reference for Google Antigravity's five official product surfaces, seven IDE integrations, 2025–2026 capability waves, time-bound deprecation/sunset calendar, and upstream documentation-drift guardrails.  
 **Authoritative Live Sources:** `https://antigravity.google/llms.txt`, `https://antigravity.google/docs/changelog.md` (5 product headings, 270 versioned entries), `https://github.com/google-antigravity/antigravity-cli/releases`, `https://pypi.org/pypi/google-antigravity/json`, `https://antigravity.google/docs/models.md`, and `https://blog.modelcontextprotocol.io/posts/2026-07-28/`.
 
@@ -14,7 +15,7 @@ Google Antigravity evolved across three architectural eras in its first twelve m
    Launched as a VS Code-derived standalone IDE with an embedded Agent Manager, Chrome browser loop, rich Artifacts, and knowledge management. Key 1.x milestones introduced Secure/Strict Mode (`v1.11.17`), Gemini 3 Flash (`v1.12.4`), Agent Skills (`v1.14.2`, `2026-01-13`), macOS (`v1.15.6`) and Linux (`v1.21.6`) terminal sandboxing, Gemini 3.1 Pro (`v1.18.3`), Nano Banana 2 (`v1.19.6`), `AGENTS.md` rule support (`v1.20.5`), and the unified Agent Permissions engine (`v1.22.2`).
 2. **Era 2 — Antigravity 2.0 Multi-Surface Split (`2026-05-19` – `2026-09-30`):**  
    At Google I/O on May 19, 2026, Antigravity unbundled around one shared core agent harness into **five product surfaces**: standalone **Antigravity App** (`v2.0.1+`), Go-based **Antigravity CLI** (`agy`, superseding consumer Gemini CLI on `2026-06-18`), Apache-2.0 **Antigravity Python SDK** (`google-antigravity` `0.1.0+`), refreshed **Antigravity IDE** (`v2.0.1+`), and first-party **IDE Extensions** starting `2026-08-18` (VS Code, Visual Studio, ACP-powered JetBrains/Zed/Xcode, plus Eclipse on `2026-10-27` and Android Studio via ACP Registry). Era 2 delivered Gemini Enterprise & Workforce Identity Federation (Jul 31 – Aug 3), Remote Control (Aug 20), Generative UI (Aug 26), Windows sandboxing/WSL (Sep 19–22), `/plan` + dedicated `20,000`-token rules budget (Sep 22), SDK local models (`LiteRTAgentConfig` / `LocalOpenAIAgentConfig`, Jul 9 – Sep 21), and the Plugin Marketplace (Sep 28).
-3. **Era 3 — Frontier Gemini 4, Multi-Agent Orchestration & Platform Expansion (`2026-10-01` – `2026-11-28`):**  
+3. **Era 3 — Frontier Gemini 4, Multi-Agent Orchestration & Platform Expansion (`2026-10-01` – `2026-11-28`):**
    Shipped the **Gemini 4 element series** (`Argon` Oct 13 → `Carbon` Nov 10 → `Hydrogen` Nov 12 → `Neon` Nov 18) with the dual-model **Orchestrator**, **Auto permission mode** GA (CLI `v1.3.5` / default `v1.5.7`; App GA `v2.30.0`, expanded in `v2.36.0`), **UI Extensions & MCP Apps** (`v2.22.0` / `v2.34.0`), **Voice Mode (Gemini Live)** and **Cloud Remote Agents** (`v2.29.0`–`v2.30.0`, CLI `v1.5.0`), **Native Swarms (`/swarm`)** (`v2.31.0`, CLI `v1.5.5`), **Dynamic Workflows (`/run-workflow`)** (SDK `v0.1.22`, App `v2.32.0`, CLI `v1.5.9`), **SSH Host Connections** (`v2.33.0`), **Conversation Management API & unlimited history** (`v2.35.0`, CLI `v1.5.15`), restart auto-resume (`v2.35.1`), mid-turn model switching (`v2.35.2`), **App `v2.36.0`** (`2026-11-27`: native `~/.agents/skills` discovery eliminating App/CLI symlinks, expanded `Auto` mode, MCP OAuth offline refresh tokens), and Go CLI **`v1.5.19`** (`2026-11-28`: following `v1.5.18` `file:///` permission resolution hardening).
 
 ---

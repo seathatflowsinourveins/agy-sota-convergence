@@ -1,6 +1,7 @@
 # Disjoint `L0`–`L10` SOTA Convergence Architecture & Cross-Session Stack
 
-> **As-of Date:** 2026-11-28  
+> **As-of Date:** 2026-11-28
+>
 > **Architecture Doctrine:** Upstream-Only, Native-First Thin Adapters, Zero Overlap, Zero Self-Invention  
 > **Governance:** Bound 1:1 to `docs/adrs/ADR-0001`..`ADR-0012` and sealed in `manifest/compounding_manifest.v2.json` (`scripts/verify_manifest.py --verify`).
 

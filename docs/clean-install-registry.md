@@ -1,6 +1,7 @@
 # Clean Upstream Installation & Framework Provisioning Registry (`L0`–`L10`)
 
-**Verified Date:** 2026-11-28  
+**Verified Date:** 2026-11-28
+
 **Verification Method:** 100% live read-only queries against PyPI JSON API (`https://pypi.org/pypi/<pkg>/json`), npm Registry API (`https://registry.npmjs.org/<pkg>`), NuGet Flat Container API (`https://api.nuget.org/v3-flatcontainer/microsoft.agents.ai/index.json`), GitHub Release tags (`https://github.com/<org>/<repo>/releases/tag/<ver>`), Homebrew Formulae JSON API (`https://formulae.brew.sh/api/formula/<name>.json`), and live `antigravity.google/docs/*.md` mirrors. Zero unpinned placeholders; zero global `pip install`.
 
 ---

@@ -158,8 +158,13 @@ def hydrate_handoff(event: dict[str, object]) -> dict[str, object]:
     return {"injectSteps": [{"systemMessage": {"systemMessage": summary, "metadata": meta}}]}
 
 
-def evaluate_stop(event: dict[str, object]) -> dict[str, str]:
+def evaluate_stop(event: object) -> dict[str, str]:
     """Guard Stop hook against infinite loops while enforcing verified handoff gate."""
+    if not isinstance(event, dict):
+        return {
+            "decision": "continue",
+            "reason": "Fail-closed Stop hook: event payload root must be a JSON object.",
+        }
     exec_raw = event.get("executionNum", 0)
     exec_num = exec_raw if isinstance(exec_raw, int) else 0
     if (
@@ -212,12 +217,13 @@ def main() -> None:
     out: dict[str, object]
     try:
         raw = sys.stdin.read()
-        parsed: object = json.loads(raw) if raw.strip() else {}
-        event: dict[str, object] = parsed if isinstance(parsed, dict) else {}
-        if mode in ("session-start", "pre-invocation"):
-            out = hydrate_handoff(event)
-        elif mode == "stop":
-            out = dict(evaluate_stop(event))
+        if mode == "stop":
+            if not raw.strip():
+                raise ValueError("empty stdin payload")
+            out = dict(evaluate_stop(json.loads(raw)))
+        elif mode in ("session-start", "pre-invocation"):
+            parsed: object = json.loads(raw) if raw.strip() else {}
+            out = hydrate_handoff(parsed) if isinstance(parsed, dict) else {"injectSteps": []}
         else:
             out = {}
     except Exception as exc:

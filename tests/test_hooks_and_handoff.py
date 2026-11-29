@@ -555,6 +555,29 @@ class TestCrossSessionHooks(unittest.TestCase):
             finally:
                 packet_path.chmod(0o600)
 
+    def test_stop_hook_rejects_non_object_json_and_empty_stdin_fail_closed(self) -> None:
+        # Non-object JSON payloads and empty stdin in stop mode must fail closed ("continue"),
+        # never silently normalize to {} and hit the missing-workspace "allow" branch.
+        for label, payload in (
+            ("json_list", "[]"),
+            ("json_int", "42"),
+            ("json_string", '"hello"'),
+            ("json_null", "null"),
+            ("json_bool", "true"),
+            ("empty_stdin", ""),
+            ("whitespace_stdin", "   \n"),
+        ):
+            with self.subTest(case=label):
+                code, out = _run_hook(CROSS_SESSION_SCRIPT, payload, "stop")
+                self.assertEqual(code, 0)
+                self.assertEqual(out["decision"], "continue", msg=f"{label}: {out}")
+                self.assertIn("Fail-closed", str(out.get("reason", "")))
+
+        # SessionStart/PreInvocation still safely emit empty injectSteps for non-object JSON
+        code_ss, out_ss = _run_hook(CROSS_SESSION_SCRIPT, "[]", "session-start")
+        self.assertEqual(code_ss, 0)
+        self.assertEqual(out_ss, {"injectSteps": []})
+
 
 class TestAgentsConfigsAndTemplates(unittest.TestCase):
     """Verify structural and policy invariants across JSON schemas and templates."""

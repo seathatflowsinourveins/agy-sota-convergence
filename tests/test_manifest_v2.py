@@ -977,6 +977,92 @@ class TestCompoundingManifestV2(unittest.TestCase):
         finally:
             td.cleanup()
 
+    def test_27_orca_yaml_required_lifecycle_keys_and_string_types_gate_17(self) -> None:
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            orca_yaml = troot / "orca.yaml"
+            bad_cases: list[tuple[str, str, str]] = [
+                (
+                    "missing_policy",
+                    "scripts:\n  setup: mise install\n  archive: rm -rf .cache\n",
+                    "setupAgentStartupPolicy",
+                ),
+                (
+                    "missing_scripts_setup",
+                    "setupAgentStartupPolicy: wait-for-setup\nscripts:\n  archive: rm -rf .cache\n",
+                    "scripts.setup",
+                ),
+                (
+                    "missing_scripts_archive",
+                    "setupAgentStartupPolicy: wait-for-setup\nscripts:\n  setup: mise install\n",
+                    "scripts.archive",
+                ),
+                (
+                    "invalid_policy_value",
+                    "setupAgentStartupPolicy: invalid-policy\n"
+                    "scripts:\n  setup: mise install\n  archive: rm -rf .cache\n",
+                    "setupAgentStartupPolicy",
+                ),
+                (
+                    "empty_setup_value",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    'scripts:\n  setup: ""\n  archive: rm -rf .cache\n',
+                    "scripts.setup",
+                ),
+                (
+                    "non_string_archive_list",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n  setup: mise install\n  archive: []\n",
+                    "scripts.archive",
+                ),
+                (
+                    "non_string_setup_bool",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n  setup: true\n  archive: rm -rf .cache\n",
+                    "scripts.setup",
+                ),
+                (
+                    "non_string_archive_null",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n  setup: mise install\n  archive: null\n",
+                    "scripts.archive",
+                ),
+                (
+                    "non_string_setup_int",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n  setup: 123\n  archive: rm -rf .cache\n",
+                    "scripts.setup",
+                ),
+                (
+                    "empty_block_scalar",
+                    "setupAgentStartupPolicy: wait-for-setup\n"
+                    "scripts:\n  setup: |\n  archive: rm -rf .cache\n",
+                    "scripts.setup",
+                ),
+            ]
+            for label, content, expected_token in bad_cases:
+                with self.subTest(case=label):
+                    orca_yaml.write_text(content, encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"{label}: expected FAIL, got:\n{out}")
+                    self.assertIn("[17][FAIL] repo_scaffolding_and_portal_integrity", out)
+                    self.assertIn(expected_token, out)
+
+            # Valid block scalar and quoted strings must PASS Gate [17]
+            orca_yaml.write_text(
+                'setupAgentStartupPolicy: "start-immediately"\n'
+                "scripts:\n"
+                "  setup: |\n"
+                "    mise install\n"
+                "  archive: 'rm -rf .cache'\n",
+                encoding="utf-8",
+            )
+            rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_ok, 0, msg=out_ok)
+            self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out_ok)
+        finally:
+            td.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

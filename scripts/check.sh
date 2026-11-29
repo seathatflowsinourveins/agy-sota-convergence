@@ -24,7 +24,23 @@ python3 scripts/verify_manifest.py --verify
 python3 scripts/verify_manifest.py --verify
 
 echo "=== [2/15] Stdlib Unittest Suite ==="
-python3 -m unittest discover -s tests -v
+UNITTEST_LOG="$TMP_DIR/unittest.log"
+if ! python3 -m unittest discover -s tests -v >"$UNITTEST_LOG" 2>&1; then
+  cat "$UNITTEST_LOG"
+  exit 1
+fi
+cat "$UNITTEST_LOG"
+UNITTEST_RAN="$(sed -nE 's/^Ran ([0-9]+) tests? in .*/\1/p' "$UNITTEST_LOG" | tail -n 1)"
+UNITTEST_SUMMARY="$(grep -E '^OK($| \()' "$UNITTEST_LOG" | tail -n 1 || true)"
+if [[ -z "$UNITTEST_RAN" || "$UNITTEST_RAN" -lt 1 ]]; then
+  echo "[ERROR] Unittest suite failed to report executed test count" >&2
+  exit 1
+fi
+if [[ "$UNITTEST_SUMMARY" != "OK" ]] || grep -Eq '^OK \(.*skipped=|skipped=[0-9]+' "$UNITTEST_LOG"; then
+  echo "[ERROR] Unittest suite reported skipped or non-clean summary: ${UNITTEST_SUMMARY:-missing} (0 skipped required)" >&2
+  exit 1
+fi
+echo "Unittest suite: PASS (${UNITTEST_RAN}/${UNITTEST_RAN} passed, 0 skipped)"
 
 echo "=== [3/15] Zero-Secret Ecosystem Hygiene Audit ==="
 python3 scripts/audit_ecosystem_hygiene.py --json --strict >/dev/null

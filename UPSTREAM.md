@@ -1,6 +1,7 @@
 # Canonical Upstream Registry (`L0`–`L10`)
 
-**As-of Date:** 2026-11-28  
+**As-of Date:** 2026-11-28
+
 **Doctrine:** Upstream-Only, Native-First Thin Layer (`ADR-0001`). Every runtime capability across layers `L0`–`L10` is anchored to an exact live-verified pinned upstream release (`65` canonical entries synchronized 1:1 with `manifest/compounding_manifest.v2.json` and `docs/clean-install-registry.md`). Zero vendored forks, zero unpinned version specs, zero retiring `2026-11-30` models, and zero MCP `SEP-2577` adoption.
 
 | Layer | Winner ID | Upstream | License (SPDX) | Pinned Version | Role |
