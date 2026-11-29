@@ -102,6 +102,35 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("CHECKS    : 18/18 passed", out)
         self.assertIn("RESULT    : VERIFIED PASS", out)
 
+    def test_agy_cli_pin_matches_clean_install_instructions(self) -> None:
+        manifest = json.loads(vm.DEFAULT_MANIFEST.read_text(encoding="utf-8"))
+        version = manifest["surfaces"]["antigravity_cli"]["version_github_and_local"]
+        registry = manifest["clean_install_registry"]
+        entry = next(e for e in registry["entries"] if e["id"] == "l2_agy_cli")
+        self.assertEqual(entry["pinned_version"], version)
+        self.assertEqual(
+            entry["official_url"],
+            f"https://github.com/google-antigravity/antigravity-cli/releases/tag/{version}",
+        )
+        self.assertEqual(entry["install_command"], f"mise use -g agy@{version}")
+        self.assertEqual(
+            entry["verify_command"],
+            f'agy_version=$(agy --version) && test "$agy_version" = {version} && agy acp --help',
+        )
+        registry_doc = "docs/clean-install-registry.md"
+        self.assertEqual(registry["registry_doc"], registry_doc)
+        doc = (REPO_ROOT / registry_doc).read_text(encoding="utf-8")
+        row = next(line for line in doc.splitlines() if line.startswith("| **Antigravity CLI ("))
+        _, _, pin, install, verify, _, url = row.strip("|").split("|")
+        self.assertTrue(pin.strip().startswith(f"`{version}` "))
+        self.assertIn(f"`{entry['install_command']}`", install)
+        self.assertEqual(verify.strip(), f"`{entry['verify_command']}`")
+        self.assertEqual(url.strip(), f"`{entry['official_url']}`")
+        workstation = next(line for line in doc.splitlines() if line.startswith("| **`agy`**"))
+        _, local, registry_pin, _ = workstation.strip("|").split("|")
+        self.assertTrue(local.strip().startswith(f"`{version}` "))
+        self.assertEqual(registry_pin.strip(), f"`{version}`")
+
     def test_01_tampered_manifest_sha256_fails(self) -> None:
         td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
         try:
