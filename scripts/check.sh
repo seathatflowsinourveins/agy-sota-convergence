@@ -155,11 +155,12 @@ verify_sbom_osv() {
   local osv_json="$3"
   local req_file="$4"
   local workflows_dir="${5:-}"
-  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" "$workflows_dir" <<'PY'
+  local repo_syft_json="${6:-}"
+  python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" "$workflows_dir" "$repo_syft_json" <<'PY'
 import json
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 sbom = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -167,12 +168,24 @@ py_sbom = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 osv = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
 req_lines = [ln.strip() for ln in Path(sys.argv[4]).read_text(encoding="utf-8").splitlines() if ln.strip()]
 wf_dir_arg = sys.argv[5] if len(sys.argv) > 5 else ""
+syft_json_arg = sys.argv[6] if len(sys.argv) > 6 else ""
 
 pin_re = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[A-Za-z0-9._,-]+\])?==([^\s,;]+)$")
+sha40_re = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 def _norm_pep503(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip()).lower()
+
+
+def _split_gh_purl(purl: str) -> tuple[str, str]:
+    action_ref = purl.removeprefix("pkg:github/")
+    if "@" not in action_ref:
+        sys.exit(f"[ERROR] Malformed Syft GitHub Actions PURL: {purl!r}")
+    act, ver = action_ref.split("@", 1)
+    if not act or not ver:
+        sys.exit(f"[ERROR] Malformed Syft GitHub Actions PURL: {purl!r}")
+    return act, ver
 
 
 expected: Counter[tuple[str, str]] = Counter()
@@ -187,20 +200,22 @@ if not expected:
 gh_components = [c for c in sbom.get("components", []) if str(c.get("purl", "")).startswith("pkg:github/")]
 if len(gh_components) < 1:
     sys.exit(f"[ERROR] Syft repo SBOM cataloged {len(gh_components)} GitHub Actions components (<1)")
-syft_gh_purls: set[str] = set()
+syft_cdx_purls: Counter[str] = Counter()
 for comp in gh_components:
     purl = str(comp.get("purl", "")).strip()
-    action_ref = purl.removeprefix("pkg:github/")
-    if "@" not in action_ref or not action_ref.split("@", 1)[0] or not action_ref.split("@", 1)[1]:
-        sys.exit(f"[ERROR] Malformed Syft GitHub Actions PURL: {purl!r}")
-    syft_gh_purls.add(purl)
+    _split_gh_purl(purl)
+    syft_cdx_purls[purl] += 1
+syft_gh_purls: set[str] = set(syft_cdx_purls)
 
+pinned_sha_count = 0
 if wf_dir_arg:
     wf_dir = Path(wf_dir_arg)
     if not wf_dir.is_dir():
         sys.exit(f"[ERROR] Workflows directory not found for Gate 13 reconciliation: {wf_dir}")
-    uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)['\"]?")
-    wf_actions: set[str] = set()
+    uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)['\"]?(?:\s*#\s*(.+?))?\s*$")
+    wf_uses: Counter[tuple[str, str, str]] = Counter()
+    wf_action_shas: set[tuple[str, str]] = set()
+    wf_comments: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     for wf in sorted(wf_dir.glob("*.y*ml")):
         for ln in wf.read_text(encoding="utf-8").splitlines():
             um = uses_re.match(ln)
@@ -209,17 +224,132 @@ if wf_dir_arg:
             target = um.group(1).strip()
             if target.startswith("./") or target.startswith("docker://"):
                 continue
-            wf_actions.add(target.split("@", 1)[0].lower())
-    syft_actions = {
-        p.removeprefix("pkg:github/").split("@", 1)[0].lower() for p in syft_gh_purls
-    }
-    if syft_actions != wf_actions:
-        missing_wf = sorted(wf_actions - syft_actions)
-        extra_wf = sorted(syft_actions - wf_actions)
-        sys.exit(
-            f"[ERROR] Workflow vs Syft GitHub Actions set mismatch: "
-            f"missing={missing_wf}, extra={extra_wf}"
-        )
+            if "@" not in target:
+                sys.exit(f"[ERROR] Unpinned workflow action missing @SHA in {wf.name}: {target!r}")
+            act_raw, ref_raw = target.split("@", 1)
+            if not act_raw or not sha40_re.fullmatch(ref_raw):
+                sys.exit(
+                    f"[ERROR] Workflow action not pinned to 40-char commit SHA in {wf.name}: {target!r}"
+                )
+            act_l, sha_l = act_raw.lower(), ref_raw.lower()
+            key = (wf.name, act_l, sha_l)
+            wf_uses[key] += 1
+            wf_action_shas.add((act_l, sha_l))
+            comment_raw = (um.group(2) or "").strip()
+            if comment_raw:
+                wf_comments[key].add(comment_raw)
+
+    if syft_json_arg:
+        syft_path = Path(syft_json_arg)
+        if not syft_path.is_file():
+            sys.exit(f"[ERROR] Syft JSON SBOM not found for Gate 13 SHA reconciliation: {syft_path}")
+        syft_doc = json.loads(syft_path.read_text(encoding="utf-8"))
+        syft_gh_arts = [
+            a
+            for a in syft_doc.get("artifacts", [])
+            if isinstance(a, dict)
+            and (a.get("type") == "github-action" or str(a.get("purl", "")).startswith("pkg:github/"))
+        ]
+        syft_json_purls: Counter[str] = Counter()
+        syft_uses: Counter[tuple[str, str, str]] = Counter()
+        sha_to_purls: dict[tuple[str, str], set[str]] = defaultdict(set)
+        purl_to_shas: dict[str, set[tuple[str, str]]] = defaultdict(set)
+        for art in syft_gh_arts:
+            purl = str(art.get("purl", "")).strip()
+            if not purl.startswith("pkg:github/"):
+                sys.exit(f"[ERROR] Syft JSON github-action artifact missing pkg:github/ PURL: {purl!r}")
+            purl_act, purl_ver = _split_gh_purl(purl)
+            syft_json_purls[purl] += 1
+            meta = art.get("metadata")
+            if not isinstance(meta, dict):
+                sys.exit(f"[ERROR] Syft JSON artifact missing metadata object for {purl!r}")
+            val = str(meta.get("value", "")).strip()
+            if "@" not in val:
+                sys.exit(f"[ERROR] Syft JSON artifact metadata.value missing @SHA for {purl!r}: {val!r}")
+            val_act, val_sha = val.split("@", 1)
+            if val_act.lower() != purl_act.lower() or not sha40_re.fullmatch(val_sha):
+                sys.exit(
+                    f"[ERROR] Syft JSON artifact metadata.value SHA/action mismatch for {purl!r}: {val!r}"
+                )
+            act_l, sha_l = val_act.lower(), val_sha.lower()
+            meta_comment = str(meta.get("comment", "")).strip()
+            if meta_comment:
+                if purl_ver != meta_comment and purl_ver.lower() != sha_l:
+                    sys.exit(
+                        f"[ERROR] Syft JSON PURL version {purl_ver!r} does not match comment "
+                        f"{meta_comment!r} or SHA {sha_l!r} for {act_l}"
+                    )
+            elif purl_ver.lower() != sha_l:
+                sys.exit(
+                    f"[ERROR] Syft JSON PURL version {purl_ver!r} does not match pinned SHA "
+                    f"{sha_l!r} for {act_l}"
+                )
+            locs = art.get("locations")
+            if not isinstance(locs, list) or not locs:
+                sys.exit(f"[ERROR] Syft JSON artifact missing locations for {purl!r}")
+            for loc in locs:
+                loc_path = str(loc.get("path", "")).strip() if isinstance(loc, dict) else ""
+                if not loc_path:
+                    sys.exit(f"[ERROR] Syft JSON artifact missing location path for {purl!r}")
+                wf_name = Path(loc_path).name
+                key = (wf_name, act_l, sha_l)
+                syft_uses[key] += 1
+                if meta_comment:
+                    comments = wf_comments.get(key, set())
+                    if not any(c == meta_comment or c.startswith(meta_comment + " ") for c in comments):
+                        sys.exit(
+                            f"[ERROR] Syft JSON comment {meta_comment!r} for {key} not present in workflow"
+                        )
+            sha_to_purls[(act_l, sha_l)].add(purl)
+            purl_to_shas[purl].add((act_l, sha_l))
+
+        if syft_json_purls != syft_cdx_purls:
+            missing_cdx = sorted((syft_cdx_purls - syft_json_purls).elements())
+            extra_syft = sorted((syft_json_purls - syft_cdx_purls).elements())
+            sys.exit(
+                f"[ERROR] Syft JSON vs CycloneDX GitHub Actions PURL multiset mismatch: "
+                f"missing={missing_cdx}, extra={extra_syft}"
+            )
+        if syft_uses != wf_uses:
+            missing_uses = sorted((wf_uses - syft_uses).elements())
+            extra_uses = sorted((syft_uses - wf_uses).elements())
+            sys.exit(
+                f"[ERROR] Workflow vs Syft GitHub Actions pinned SHA multiset mismatch: "
+                f"missing={missing_uses}, extra={extra_uses}"
+            )
+        multi_purl = {k: sorted(v) for k, v in sha_to_purls.items() if len(v) != 1}
+        if multi_purl:
+            sys.exit(
+                f"[ERROR] Pinned workflow action SHA mapped to multiple Syft PURLs: {multi_purl}"
+            )
+        multi_sha = {k: sorted(v) for k, v in purl_to_shas.items() if len(v) != 1}
+        if multi_sha:
+            sys.exit(
+                f"[ERROR] Multiple distinct workflow commit SHAs collapsed onto one Syft PURL: {multi_sha}"
+            )
+        pinned_sha_count = len(wf_action_shas)
+    else:
+        syft_cdx_action_shas: set[tuple[str, str]] = set()
+        non_sha_purls: list[str] = []
+        for purl in sorted(syft_gh_purls):
+            act, ver = _split_gh_purl(purl)
+            if not sha40_re.fullmatch(ver):
+                non_sha_purls.append(purl)
+            else:
+                syft_cdx_action_shas.add((act.lower(), ver.lower()))
+        if non_sha_purls:
+            sys.exit(
+                f"[ERROR] Release-tag GitHub Actions PURLs require syft-json metadata to reconcile "
+                f"pinned 40-char workflow SHAs: {non_sha_purls}"
+            )
+        if syft_cdx_action_shas != wf_action_shas:
+            missing_wf = sorted(wf_action_shas - syft_cdx_action_shas)
+            extra_wf = sorted(syft_cdx_action_shas - wf_action_shas)
+            sys.exit(
+                f"[ERROR] Workflow vs Syft GitHub Actions pinned SHA set mismatch: "
+                f"missing={missing_wf}, extra={extra_wf}"
+            )
+        pinned_sha_count = len(wf_action_shas)
 
 syft_py: Counter[tuple[str, str]] = Counter(
     (_norm_pep503(str(c.get("name", ""))), str(c.get("version", "")))
@@ -286,9 +416,10 @@ for pkgs in (lock_pkgs, sbom_pkgs):
 if vulns != 0:
     sys.exit(f"[ERROR] OSV-Scanner reported {vulns} vulnerabilities")
 expected_total = sum(expected.values())
+sha_note = f" ({pinned_sha_count}/{pinned_sha_count} exact pinned 40-char workflow SHAs)" if wf_dir_arg else ""
 print(
     f"Syft + OSV-Scanner: PASS ({len(gh_components)} GitHub SBOM components -> "
-    f"{len(osv_gh_purls)}/{len(syft_gh_purls)} exact GitHub Actions PURLs + "
+    f"{len(osv_gh_purls)}/{len(syft_gh_purls)} exact GitHub Actions PURLs{sha_note} + "
     f"{expected_total}/{expected_total} exact normalized (name,version) pyproject.toml Python pins scanned, 0 vulnerabilities)"
 )
 PY
@@ -327,7 +458,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=74
+MIN_UNITTESTS=76
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
@@ -445,11 +576,11 @@ if bad:
     sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
 Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
 PY
-syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json"
+syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json" -o syft-json="$TMP_DIR/sbom.syft.json"
 syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
 osv-scanner scan source --no-resolve --format json --all-packages \
   -L "$TMP_DIR/sbom.cdx.json" -L "$TMP_DIR/requirements.txt" >"$TMP_DIR/osv.json"
-verify_sbom_osv "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$TMP_DIR/requirements.txt" ".github/workflows"
+verify_sbom_osv "$TMP_DIR/sbom.cdx.json" "$TMP_DIR/python-pins.cdx.json" "$TMP_DIR/osv.json" "$TMP_DIR/requirements.txt" ".github/workflows" "$TMP_DIR/sbom.syft.json"
 
 echo "=== [14/15] Zensical Strict Portal Build ==="
 mkdir -p "$TMP_DIR/zensical-portal"

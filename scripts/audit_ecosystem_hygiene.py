@@ -569,7 +569,14 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
             if not (manifest.exists() or manifest.is_symlink()):
                 manifest = d / ".antigravity-plugin" / "plugin.json"
             version = "missing_manifest"
-            if (manifest.exists() or manifest.is_symlink()) and not _is_forbidden_path(manifest):
+            if not (manifest.exists() or manifest.is_symlink()):
+                err = FileNotFoundError(2, "missing_manifest")
+                _record_unreadable(unreadable, findings, d / "plugin.json", "plugin_manifest", err)
+            elif _is_forbidden_path(manifest):
+                version = "forbidden_path"
+                err = PermissionError(13, "forbidden_path")
+                _record_unreadable(unreadable, findings, manifest, "plugin_manifest", err)
+            else:
                 try:
                     data = json.loads(_safe_read_text(manifest))
                     if not isinstance(data, dict):
@@ -590,7 +597,14 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
             if not d.is_dir() or _is_forbidden_path(d):
                 continue
             sjson = d / "sidecar.json"
-            if not (sjson.exists() or sjson.is_symlink()) or _is_forbidden_path(sjson):
+            if not (sjson.exists() or sjson.is_symlink()):
+                err = FileNotFoundError(2, "missing_manifest")
+                _record_unreadable(unreadable, findings, sjson, "sidecar_manifest", err)
+                sidecars.append({"id": d.name, "valid": False})
+                continue
+            if _is_forbidden_path(sjson):
+                err = PermissionError(13, "forbidden_path")
+                _record_unreadable(unreadable, findings, sjson, "sidecar_manifest", err)
                 sidecars.append({"id": d.name, "valid": False})
                 continue
             try:

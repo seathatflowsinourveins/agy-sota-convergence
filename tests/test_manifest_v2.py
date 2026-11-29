@@ -1300,7 +1300,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=74", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=76", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -2140,6 +2140,42 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 {"purl": "pkg:github/actions/checkout@v7.0.1"},
                 {"purl": "pkg:github/actions/setup-python@v7.1.0"},
             ]
+            (wf_dir / "ci2.yml").write_text(
+                "jobs:\n"
+                "  lint:\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n",
+                encoding="utf-8",
+            )
+            good_syft_arts = [
+                {
+                    "type": "github-action",
+                    "purl": "pkg:github/actions/checkout@v7.0.1",
+                    "metadata": {
+                        "value": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                        "comment": "v7.0.1",
+                    },
+                    "locations": [{"path": "/.github/workflows/ci.yml"}],
+                },
+                {
+                    "type": "github-action",
+                    "purl": "pkg:github/actions/checkout@v7.0.1",
+                    "metadata": {
+                        "value": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                        "comment": "v7.0.1",
+                    },
+                    "locations": [{"path": "/.github/workflows/ci2.yml"}],
+                },
+                {
+                    "type": "github-action",
+                    "purl": "pkg:github/actions/setup-python@v7.1.0",
+                    "metadata": {
+                        "value": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+                        "comment": "v7.1.0",
+                    },
+                    "locations": [{"path": "/.github/workflows/ci.yml"}],
+                },
+            ]
             good_osv_sbom = [
                 {
                     "package": {
@@ -2161,9 +2197,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 repo_comps: list[dict[str, str]],
                 osv_sbom_pkgs: list[dict[str, Any]],
                 use_wf: bool = True,
+                syft_arts: list[dict[str, Any]] | None = None,
             ) -> subprocess.CompletedProcess[str]:
                 repo_sbom = tmp / "sbom.cdx.json"
                 osv_f = tmp / "osv.json"
+                syft_f = tmp / "sbom.syft.json"
                 repo_sbom.write_text(json.dumps({"components": repo_comps}), encoding="utf-8")
                 osv_f.write_text(
                     json.dumps(
@@ -2192,14 +2230,18 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 ]
                 if use_wf:
                     cmd.append(str(wf_dir))
+                    if syft_arts is not None:
+                        syft_f.write_text(json.dumps({"artifacts": syft_arts}), encoding="utf-8")
+                        cmd.append(str(syft_f))
                 return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
-            p_ok = _run_gh(good_repo_comps, good_osv_sbom)
+            p_ok = _run_gh(good_repo_comps, good_osv_sbom, True, good_syft_arts)
             self.assertEqual(p_ok.returncode, 0, msg=p_ok.stderr)
             self.assertIn("2/2 exact GitHub Actions PURLs", p_ok.stdout)
+            self.assertIn("2/2 exact pinned 40-char workflow SHAs", p_ok.stdout)
 
             # Partial OSV coverage (missing 1 of 2 PURLs) must FAIL closed
-            p_missing = _run_gh(good_repo_comps, good_osv_sbom[:1])
+            p_missing = _run_gh(good_repo_comps, good_osv_sbom[:1], True, good_syft_arts)
             self.assertEqual(p_missing.returncode, 1)
             self.assertIn("OSV-Scanner GitHub Actions PURL set mismatch", p_missing.stderr)
             self.assertIn("missing=['pkg:github/actions/setup-python@v7.1.0']", p_missing.stderr)
@@ -2217,6 +2259,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         }
                     },
                 ],
+                True,
+                good_syft_arts,
             )
             self.assertEqual(p_extra.returncode, 1)
             self.assertIn("extra=['pkg:github/actions/upload-artifact@v7.0.2']", p_extra.stderr)
@@ -2234,16 +2278,20 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         }
                     },
                 ],
+                True,
+                good_syft_arts,
             )
             self.assertEqual(p_swap.returncode, 1)
             self.assertIn("missing=['pkg:github/actions/setup-python@v7.1.0']", p_swap.stderr)
             self.assertIn("extra=['pkg:github/actions/setup-python@v7.0.0']", p_swap.stderr)
 
             # Workflow action omitted from Syft SBOM must FAIL closed
-            p_wf_miss = _run_gh(good_repo_comps[:1], good_osv_sbom[:1])
+            p_wf_miss = _run_gh(good_repo_comps[:2], good_osv_sbom[:1], True, good_syft_arts[:2])
             self.assertEqual(p_wf_miss.returncode, 1)
-            self.assertIn("Workflow vs Syft GitHub Actions set mismatch", p_wf_miss.stderr)
-            self.assertIn("missing=['actions/setup-python']", p_wf_miss.stderr)
+            self.assertIn(
+                "Workflow vs Syft GitHub Actions pinned SHA multiset mismatch", p_wf_miss.stderr
+            )
+            self.assertIn("actions/setup-python", p_wf_miss.stderr)
 
             # Malformed Syft GitHub PURL without @version must FAIL closed
             p_bad_purl = _run_gh(
@@ -2331,6 +2379,291 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("symlinked skill directory rejected", p_sk.stderr)
         finally:
             td.cleanup()
+
+    def test_44_gate_13_reconciles_pinned_40char_workflow_shas_and_multi_ref_bijection(
+        self,
+    ) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        ci_yml = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('syft-json="$TMP_DIR/sbom.syft.json"', check_sh)
+        self.assertIn('syft-json="$tmp_dir/sbom.syft.json"', ci_yml)
+        m = re.search(
+            r"verify_sbom_osv\(\) \{.*?<<'PY'\n(.*?)\nPY\n\}",
+            check_sh,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, msg="scripts/check.sh missing verify_sbom_osv()")
+        assert m is not None
+        sbom_py = m.group(1)
+
+        sha1 = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        sha2 = "11bd71901bbe5b1630ceea73d27597364c9af683"
+        sha3 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            req = tmp / "requirements.txt"
+            req.write_text("PyYAML==6.0.3\n", encoding="utf-8")
+            py_f = tmp / "py.cdx.json"
+            py_f.write_text(
+                json.dumps(
+                    {
+                        "components": [
+                            {"purl": "pkg:pypi/pyyaml@6.0.3", "name": "pyyaml", "version": "6.0.3"}
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            def _run(
+                workflows: dict[str, str],
+                cdx_purls: list[str],
+                osv_purls: list[str],
+                syft_arts: list[dict[str, Any]] | None,
+            ) -> subprocess.CompletedProcess[str]:
+                wf_dir = tmp / "wfs"
+                if wf_dir.exists():
+                    shutil.rmtree(wf_dir)
+                wf_dir.mkdir()
+                for name, body in workflows.items():
+                    (wf_dir / name).write_text(body, encoding="utf-8")
+                cdx_f = tmp / "sbom.cdx.json"
+                osv_f = tmp / "osv.json"
+                cdx_f.write_text(
+                    json.dumps({"components": [{"purl": p} for p in cdx_purls]}),
+                    encoding="utf-8",
+                )
+                osv_f.write_text(
+                    json.dumps(
+                        {
+                            "results": [
+                                {
+                                    "source": {"type": "lockfile"},
+                                    "packages": [
+                                        {"package": {"name": "PyYAML", "version": "6.0.3"}}
+                                    ],
+                                },
+                                {
+                                    "source": {"type": "sbom"},
+                                    "packages": [{"package": {"purl": p}} for p in osv_purls],
+                                },
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                cmd = [
+                    sys.executable,
+                    "-c",
+                    sbom_py,
+                    str(cdx_f),
+                    str(py_f),
+                    str(osv_f),
+                    str(req),
+                    str(wf_dir),
+                ]
+                if syft_arts is not None:
+                    syft_f = tmp / "sbom.syft.json"
+                    syft_f.write_text(json.dumps({"artifacts": syft_arts}), encoding="utf-8")
+                    cmd.append(str(syft_f))
+                return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+            # 1. Multiple distinct refs of the SAME action with distinct tags PASS
+            p_multi_ok = _run(
+                {
+                    "a.yml": f"      - uses: actions/checkout@{sha1} # v7.0.1\n",
+                    "b.yml": f"      - uses: actions/checkout@{sha2} # v7.0.2\n",
+                },
+                [
+                    "pkg:github/actions/checkout@v7.0.1",
+                    "pkg:github/actions/checkout@v7.0.2",
+                ],
+                [
+                    "pkg:github/actions/checkout@v7.0.1",
+                    "pkg:github/actions/checkout@v7.0.2",
+                ],
+                [
+                    {
+                        "type": "github-action",
+                        "purl": "pkg:github/actions/checkout@v7.0.1",
+                        "metadata": {"value": f"actions/checkout@{sha1}", "comment": "v7.0.1"},
+                        "locations": [{"path": "/.github/workflows/a.yml"}],
+                    },
+                    {
+                        "type": "github-action",
+                        "purl": "pkg:github/actions/checkout@v7.0.2",
+                        "metadata": {"value": f"actions/checkout@{sha2}", "comment": "v7.0.2"},
+                        "locations": [{"path": "/.github/workflows/b.yml"}],
+                    },
+                ],
+            )
+            self.assertEqual(p_multi_ok.returncode, 0, msg=p_multi_ok.stderr)
+            self.assertIn("2/2 exact pinned 40-char workflow SHAs", p_multi_ok.stdout)
+
+            # 2. Two distinct SHAs claiming the SAME release-tag PURL MUST FAIL closed
+            p_collide = _run(
+                {
+                    "a.yml": f"      - uses: actions/checkout@{sha1} # v7.0.1\n",
+                    "b.yml": f"      - uses: actions/checkout@{sha2} # v7.0.1\n",
+                },
+                [
+                    "pkg:github/actions/checkout@v7.0.1",
+                    "pkg:github/actions/checkout@v7.0.1",
+                ],
+                ["pkg:github/actions/checkout@v7.0.1"],
+                [
+                    {
+                        "type": "github-action",
+                        "purl": "pkg:github/actions/checkout@v7.0.1",
+                        "metadata": {"value": f"actions/checkout@{sha1}", "comment": "v7.0.1"},
+                        "locations": [{"path": "/.github/workflows/a.yml"}],
+                    },
+                    {
+                        "type": "github-action",
+                        "purl": "pkg:github/actions/checkout@v7.0.1",
+                        "metadata": {"value": f"actions/checkout@{sha2}", "comment": "v7.0.1"},
+                        "locations": [{"path": "/.github/workflows/b.yml"}],
+                    },
+                ],
+            )
+            self.assertEqual(p_collide.returncode, 1)
+            self.assertIn(
+                "Multiple distinct workflow commit SHAs collapsed onto one Syft PURL",
+                p_collide.stderr,
+            )
+
+            # 3. Same action name with mismatched 40-char SHA between workflow and Syft MUST FAIL closed
+            p_sha_drift = _run(
+                {"a.yml": f"      - uses: actions/checkout@{sha1} # v7.0.1\n"},
+                ["pkg:github/actions/checkout@v7.0.1"],
+                ["pkg:github/actions/checkout@v7.0.1"],
+                [
+                    {
+                        "type": "github-action",
+                        "purl": "pkg:github/actions/checkout@v7.0.1",
+                        "metadata": {"value": f"actions/checkout@{sha3}", "comment": "v7.0.1"},
+                        "locations": [{"path": "/.github/workflows/a.yml"}],
+                    }
+                ],
+            )
+            self.assertEqual(p_sha_drift.returncode, 1)
+            self.assertIn("not present in workflow", p_sha_drift.stderr)
+
+            # 4. Unpinned tag uses: in workflow MUST FAIL closed
+            p_unpinned = _run(
+                {"a.yml": "      - uses: actions/checkout@v7.0.1\n"},
+                ["pkg:github/actions/checkout@v7.0.1"],
+                ["pkg:github/actions/checkout@v7.0.1"],
+                None,
+            )
+            self.assertEqual(p_unpinned.returncode, 1)
+            self.assertIn("not pinned to 40-char commit SHA", p_unpinned.stderr)
+
+            # 5. Release-tag PURLs without syft-json metadata MUST FAIL closed
+            p_no_syft_json = _run(
+                {"a.yml": f"      - uses: actions/checkout@{sha1} # v7.0.1\n"},
+                ["pkg:github/actions/checkout@v7.0.1"],
+                ["pkg:github/actions/checkout@v7.0.1"],
+                None,
+            )
+            self.assertEqual(p_no_syft_json.returncode, 1)
+            self.assertIn("require syft-json metadata", p_no_syft_json.stderr)
+
+            # 6. Direct 40-char SHA CycloneDX PURLs reconcile without syft-json (matching PASS / mismatch FAIL)
+            p_direct_ok = _run(
+                {"a.yml": f"      - uses: actions/checkout@{sha1}\n"},
+                [f"pkg:github/actions/checkout@{sha1}"],
+                [f"pkg:github/actions/checkout@{sha1}"],
+                None,
+            )
+            self.assertEqual(p_direct_ok.returncode, 0, msg=p_direct_ok.stderr)
+            p_direct_bad = _run(
+                {"a.yml": f"      - uses: actions/checkout@{sha1}\n"},
+                [f"pkg:github/actions/checkout@{sha2}"],
+                [f"pkg:github/actions/checkout@{sha2}"],
+                None,
+            )
+            self.assertEqual(p_direct_bad.returncode, 1)
+            self.assertIn("pinned SHA set mismatch", p_direct_bad.stderr)
+
+            # 7. Syft JSON vs CycloneDX PURL drift MUST FAIL closed
+            p_cdx_drift = _run(
+                {"a.yml": f"      - uses: actions/checkout@{sha1} # v7.0.1\n"},
+                ["pkg:github/actions/checkout@v7.0.0"],
+                ["pkg:github/actions/checkout@v7.0.0"],
+                [
+                    {
+                        "type": "github-action",
+                        "purl": "pkg:github/actions/checkout@v7.0.1",
+                        "metadata": {"value": f"actions/checkout@{sha1}", "comment": "v7.0.1"},
+                        "locations": [{"path": "/.github/workflows/a.yml"}],
+                    }
+                ],
+            )
+            self.assertEqual(p_cdx_drift.returncode, 1)
+            self.assertIn(
+                "Syft JSON vs CycloneDX GitHub Actions PURL multiset mismatch", p_cdx_drift.stderr
+            )
+
+    def test_45_host_hygiene_auditor_fails_closed_on_missing_plugin_and_sidecar_manifests(
+        self,
+    ) -> None:
+        audit_script = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        cases = (
+            (
+                "missing_plugin_manifest",
+                Path(".gemini") / "config" / "plugins" / "orphan-plugin",
+                Path(".gemini") / "config" / "plugins" / "orphan-plugin" / "plugin.json",
+                "plugin_manifest",
+            ),
+            (
+                "missing_sidecar_manifest",
+                Path(".gemini") / "config" / "sidecars" / "orphan-sidecar",
+                Path(".gemini") / "config" / "sidecars" / "orphan-sidecar" / "sidecar.json",
+                "sidecar_manifest",
+            ),
+        )
+        for label, ext_dir_rel, expected_missing_rel, expected_scope in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as td:
+                fake_home = Path(td)
+                (fake_home / ext_dir_rel).mkdir(parents=True, exist_ok=True)
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(audit_script),
+                        "--home",
+                        str(fake_home),
+                        "--json",
+                        "--strict",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                rep = json.loads(proc.stdout)
+                self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                self.assertEqual(rep["summary"]["status"], "WARN")
+                self.assertGreaterEqual(rep["summary"]["severity_counts"]["HIGH"], 1)
+                self.assertIn(
+                    {
+                        "scope": expected_scope,
+                        "path": str(fake_home / expected_missing_rel),
+                        "error": "missing_manifest",
+                    },
+                    rep["summary"]["unreadable_files"],
+                )
+                codes = {f["code"] for f in rep["findings"]}
+                self.assertIn("UNREADABLE_ELIGIBLE_FILE", codes)
+                if expected_scope == "plugin_manifest":
+                    self.assertEqual(
+                        rep["plugins"], [{"dir": "orphan-plugin", "version": "missing_manifest"}]
+                    )
+                else:
+                    self.assertEqual(rep["sidecars"], [{"id": "orphan-sidecar", "valid": False}])
 
 
 if __name__ == "__main__":

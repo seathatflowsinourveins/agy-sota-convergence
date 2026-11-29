@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://antigravity.google/local/schemas/compounding-convergence-manifest.v2.schema.json",
-  "title": "SOTA Convergence & Compounding Manifest v3.3.10 (Multi-Hours Compounding Edition)",
+  "title": "SOTA Convergence & Compounding Manifest v3.3.11 (Multi-Hours Compounding Edition)",
   "description": "Strict Draft 2020-12 JSON Schema (v2.2.0, backward-compatible across v2.x/v3.x) validating the standalone Google Antigravity (AGY) & SOTA Convergence Compounding Manifest, enforcing disjoint L0-L10 architecture layers, cross-session routing contracts, 7-stage compounding flywheel (with optional multi_hour_cadence required semantically for manifest_version >= 3.3.0), sunset tracker, security invariants, 12 bounded MADR 4.0.0 ADRs under docs/adrs/ with SHA-256 parity, live-verified L0-L10 clean-install registry, saturation proof, and canonical SHA-256 root seal.",
   "type": "object",
   "additionalProperties": false,
