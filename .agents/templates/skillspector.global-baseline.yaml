@@ -1,0 +1,51 @@
+# Audited External SkillSpector Schema v2 Baseline for Unmodified Global Upstream Skills
+# Usage: skillevaluator tier1 <skill-dir> --no-llm --skillspector-baseline .agents/templates/skillspector.global-baseline.yaml
+# Governance: Kept strictly outside scanned skill directories so unmodified upstream skills
+# (cloudflare/security-audit-skill, obra/superpowers systematic-debugging) remain zero-fork byte-for-byte.
+version: 2
+scanner_version: "2.13.6"
+rules:
+  - id: MP3
+    path: AI-AND-LLM.md
+    message: "*delete memory*"
+    reason: "Unmodified cloudflare/security-audit-skill threat taxonomy discussing memory-poisoning audit checklist items."
+  - id: PE3
+    path: ATTACK-CLASSES.md
+    message: "*credentials.json*"
+    reason: "Unmodified cloudflare/security-audit-skill reference listing credential-exposure vulnerability classes to audit."
+  - id: PE3
+    path: DESKTOP-MOBILE-AND-LOCAL-IPC.md
+    message: "*keychain*"
+    reason: "Unmodified cloudflare/security-audit-skill checklist describing macOS Keychain security audit targets."
+  - id: PE3
+    path: validate-coverage-ledger.test.cjs
+    message: "*/etc/passwd*"
+    reason: "Unmodified cloudflare/security-audit-skill negative unit-test fixture verifying path-traversal rejection."
+  - id: PE3
+    path: validate-findings.test.cjs
+    message: "*/etc/passwd*"
+    reason: "Unmodified cloudflare/security-audit-skill negative unit-test fixture verifying finding-path validation."
+  - id: AE1
+    path: SKILL.md
+    message: "*validate-coverage-ledger.cjs (partial)*"
+    reason: "Unmodified cloudflare/security-audit-skill CJS validator hits SkillSpector bounded static-parse line limit; manually audited."
+  - id: AE1
+    path: SKILL.md
+    message: "*validate-findings.cjs (partial)*"
+    reason: "Unmodified cloudflare/security-audit-skill CJS validator hits SkillSpector bounded static-parse line limit; manually audited."
+  - id: PE3
+    path: SKILL.md
+    message: "*Keychain*"
+    reason: "Unmodified obra/superpowers systematic-debugging example diagnosing macOS Keychain/env issue in troubleshooting prose."
+  - id: PE3
+    path: SKILL.md
+    message: "*keychain*"
+    reason: "Unmodified obra/superpowers systematic-debugging example diagnosing macOS keychain/env issue in troubleshooting prose."
+  - id: AE1
+    path: SKILL.md
+    message: "*condition-based-waiting.md (partial)*"
+    reason: "Unmodified obra/superpowers systematic-debugging markdown doc triggers SkillSpector bounded parse notice; manually audited."
+  - id: E4
+    path: defense-in-depth.md
+    message: "*Capture context*"
+    reason: "Unmodified obra/superpowers systematic-debugging guidance recommending structured local debug logging (no external exfiltration)."

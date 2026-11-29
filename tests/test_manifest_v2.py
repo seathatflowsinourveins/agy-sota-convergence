@@ -378,6 +378,64 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertFalse(payload["hooks"]["has_security_pretool_gate"])
                 self.assertTrue(payload["hooks"]["native_sandbox_assumed"])
 
+    def test_13c_unreadable_hooks_json_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            agents_root = fake_home / ".agents"
+            gemini_cfg = fake_home / ".gemini" / "config"
+            (agents_root / "skills" / "demo-skill").mkdir(parents=True)
+            (gemini_cfg / "skills").mkdir(parents=True)
+            charter = agents_root / "AGENTS.md"
+            charter.write_text("# Charter\n\n1. Native sandbox first.\n", encoding="utf-8")
+            (fake_home / ".gemini" / "GEMINI.md").symlink_to(charter)
+            (agents_root / "skills" / "demo-skill" / "SKILL.md").write_text(
+                "---\nname: demo-skill\ndescription: Use when testing fail-closed hooks.\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (gemini_cfg / "skills" / "demo-skill").symlink_to(agents_root / "skills" / "demo-skill")
+            hooks_file = gemini_cfg / "hooks.json"
+            hooks_file.write_text('{"orca-status": {"enabled": true}}\n', encoding="utf-8")
+            hooks_file.chmod(0o000)
+            try:
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"),
+                        "--json",
+                        "--strict",
+                        "--home",
+                        str(fake_home),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+            finally:
+                hooks_file.chmod(0o600)
+            self.assertEqual(proc.returncode, 1, msg=proc.stderr or proc.stdout)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["summary"]["status"], "WARN")
+            self.assertGreaterEqual(payload["summary"]["severity_counts"]["HIGH"], 1)
+            self.assertFalse(payload["hooks"]["native_sandbox_assumed"])
+            codes = {f["code"] for f in payload["findings"]}
+            self.assertIn("HOOKS_JSON_UNREADABLE", codes)
+
+    def test_13d_skillspector_global_baseline_template_schema_v2(self) -> None:
+        bl = REPO_ROOT / ".agents" / "templates" / "skillspector.global-baseline.yaml"
+        self.assertTrue(bl.is_file(), msg="Missing SkillSpector Schema v2 global baseline template")
+        raw = bl.read_bytes()
+        self.assertLessEqual(len(raw), 2 * 1024 * 1024)
+        text = raw.decode("utf-8")
+        self.assertRegex(text, r"(?m)^version:\s*2\s*$")
+        self.assertRegex(text, r'(?m)^scanner_version:\s*"[0-9]+\.[0-9]+\.[0-9]+"\s*$')
+        rules = text.split("\nrules:\n", 1)[1].split("\n  - id:")
+        entries = [r for r in rules if r.strip()]
+        self.assertGreaterEqual(len(entries), 10)
+        for entry in entries:
+            self.assertIn("path:", entry)
+            self.assertIn("message:", entry)
+            self.assertIn("reason:", entry)
+
     def test_14_unmapped_runtime_py_fails_gate_16(self) -> None:
         td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
         try:

@@ -288,8 +288,14 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
 
     try:
         raw = json.loads(_safe_read_text(hooks_path))
-    except (OSError, PermissionError):
-        result["native_sandbox_assumed"] = True
+    except (OSError, PermissionError) as exc:
+        findings.append(
+            {
+                "severity": "HIGH",
+                "code": "HOOKS_JSON_UNREADABLE",
+                "detail": f"Unreadable ~/.gemini/config/hooks.json: {exc.strerror or type(exc).__name__}.",
+            }
+        )
         return result, findings
     except json.JSONDecodeError as exc:
         findings.append(
