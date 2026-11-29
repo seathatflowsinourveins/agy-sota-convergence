@@ -25,25 +25,16 @@ import json
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
 FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
-    {
-        "config.json",
-        "mcp_config.json",
-        "settings.json",
-        "mcp_oauth_tokens.json",
-        "auth.json",
-        ".git-credentials",
-        ".netrc",
-        "_netrc",
-    }
+    "config.json mcp_config.json settings.json mcp_oauth_tokens.json auth.json "
+    ".git-credentials .netrc _netrc".split()
 )
-FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset(
-    {"upstream", ".ssh", ".aws", ".docker", ".kube", ".gnupg"}
-)
-VALID_RULE_TRIGGERS: frozenset[str] = frozenset({"always_on", "model_decision", "glob", "manual"})
+FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .kube .gnupg".split())
+VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
 
 RETIRING_NOV30_RE = re.compile(
     r"\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
@@ -145,6 +136,16 @@ def _walk_md(
     return sorted(found)
 
 
+def _scan_md_patterns(
+    text: str, rel: str, retiring: list[dict[str, Any]], legacy: list[dict[str, Any]]
+) -> None:
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if m := RETIRING_NOV30_RE.search(line):
+            retiring.append({"file": rel, "line": lineno, "match": m.group(0)})
+        if m := LEGACY_PATTERN_RE.search(line):
+            legacy.append({"file": rel, "line": lineno, "match": m.group(0)})
+
+
 def _parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
     if not text.startswith("---"):
         return None, "missing_frontmatter"
@@ -226,6 +227,8 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
 
     modular_rules: list[dict[str, Any]] = []
     seen_rules: set[str] = set()
+    rule_retiring: list[dict[str, Any]] = []
+    rule_legacy: list[dict[str, Any]] = []
     rules_dir = home / ".gemini" / "config" / "rules"
     if rules_dir.exists() and rules_dir.is_dir():
         for md_file in _walk_md(rules_dir, "modular_rule", unreadable, findings, seen_rules):
@@ -238,6 +241,7 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
                 _record_unreadable(unreadable, findings, md_file, "modular_rule", exc, seen_rules)
                 continue
             total_chars += len(text)
+            _scan_md_patterns(text, f"config/rules/{rel}", rule_retiring, rule_legacy)
             fields, status = _parse_frontmatter(text)
             modular_rules.append(
                 {"file": str(rel), "bytes": size_bytes, "depth": depth, "status": status}
@@ -259,6 +263,12 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
                         {"severity": "HIGH", "code": "RULE_INVALID_TRIGGER", "detail": d}
                     )
 
+    if rule_retiring:
+        d = f"{len(rule_retiring)} retiring 2026-11-30 model references found in modular rules."
+        findings.append({"severity": "HIGH", "code": "RETIRING_NOV30_MODEL_REF", "detail": d})
+    if rule_legacy:
+        d = f"{len(rule_legacy)} deprecated legacy pattern references found in modular rules."
+        findings.append({"severity": "MEDIUM", "code": "LEGACY_PATTERN_REF", "detail": d})
     est_tokens = total_chars // 4
     if est_tokens > RULES_AGGREGATE_MAX_TOKENS:
         d = f"Aggregate rules ~{est_tokens} tokens exceed {RULES_AGGREGATE_MAX_TOKENS}-token budget."
@@ -267,6 +277,8 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
     return {
         "global_files": present,
         "modular_rules": modular_rules,
+        "retiring_nov30_model_hits": rule_retiring,
+        "legacy_pattern_hits": rule_legacy,
         "unreadable_files": unreadable,
         "aggregate_est_tokens": est_tokens,
         "budget_tokens": RULES_AGGREGATE_MAX_TOKENS,
@@ -395,16 +407,9 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                 )
                 continue
             md_files_scanned += 1
-            rel = f"{label}/{md_file.relative_to(root)}"
-            for lineno, line in enumerate(text.splitlines(), 1):
-                m_model = RETIRING_NOV30_RE.search(line)
-                if m_model:
-                    retiring_model_hits.append(
-                        {"file": rel, "line": lineno, "match": m_model.group(0)}
-                    )
-                m_legacy = LEGACY_PATTERN_RE.search(line)
-                if m_legacy:
-                    legacy_hits.append({"file": rel, "line": lineno, "match": m_legacy.group(0)})
+            _scan_md_patterns(
+                text, f"{label}/{md_file.relative_to(root)}", retiring_model_hits, legacy_hits
+            )
 
     # Inspect canonical skill frontmatter once per unique resolved SKILL.md
     seen_real: set[str] = set()
@@ -448,7 +453,12 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             )
 
     # Also scan global GEMINI.md / AGENTS.md for retiring models and legacy patterns
-    for gfile in (home / ".gemini" / "GEMINI.md", home / ".gemini" / "AGENTS.md"):
+    for gfile in (
+        home / ".gemini" / "GEMINI.md",
+        home / ".gemini" / "AGENTS.md",
+        home / ".gemini" / "config" / "GEMINI.md",
+        home / ".gemini" / "config" / "AGENTS.md",
+    ):
         if (gfile.exists() or gfile.is_symlink()) and not _is_forbidden_path(gfile):
             try:
                 text = _safe_read_text(gfile)
@@ -458,17 +468,7 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                 )
                 continue
             md_files_scanned += 1
-            for lineno, line in enumerate(text.splitlines(), 1):
-                m_model = RETIRING_NOV30_RE.search(line)
-                if m_model:
-                    retiring_model_hits.append(
-                        {"file": gfile.name, "line": lineno, "match": m_model.group(0)}
-                    )
-                m_legacy = LEGACY_PATTERN_RE.search(line)
-                if m_legacy:
-                    legacy_hits.append(
-                        {"file": gfile.name, "line": lineno, "match": m_legacy.group(0)}
-                    )
+            _scan_md_patterns(text, gfile.name, retiring_model_hits, legacy_hits)
 
     hard_copied_dups = [
         name
@@ -718,15 +718,51 @@ def _build_context_manifest_scorecard(
     }
 
 
+def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    findings: list[dict[str, str]] = []
+    unreadable: list[dict[str, str]] = []
+    broad: list[str] = []
+    cfg = home / ".codex" / "config.toml"
+    if not (cfg.exists() or cfg.is_symlink()) or _is_forbidden_path(cfg):
+        return {"exists": False, "broad_trusted_projects": [], "unreadable_files": []}, findings
+    try:
+        data = tomllib.loads(_safe_read_text(cfg))
+    except (OSError, PermissionError, tomllib.TOMLDecodeError) as exc:
+        _record_unreadable(unreadable, findings, cfg, "codex_config", exc)
+        return {
+            "exists": True,
+            "broad_trusted_projects": [],
+            "unreadable_files": unreadable,
+        }, findings
+    hres = home.resolve(strict=False)
+    roots = {Path(hres.anchor), hres, hres / "Documents"}
+    projs = data.get("projects")
+    for raw_p, ent in sorted(projs.items()) if isinstance(projs, dict) else ():
+        if isinstance(ent, dict) and ent.get("trust_level") == "trusted":
+            cand = Path(str(raw_p)).expanduser().resolve(strict=False)
+            if cand in roots or any(part.casefold() == "upstream" for part in cand.parts):
+                broad.append(str(raw_p))
+                d = f"~/.codex/config.toml trusts overly broad or immutable root: {raw_p}."
+                findings.append(
+                    {"severity": "HIGH", "code": "CODEX_BROAD_PARENT_TRUST", "detail": d}
+                )
+    return {
+        "exists": True,
+        "broad_trusted_projects": broad,
+        "unreadable_files": unreadable,
+    }, findings
+
+
 def run_audit(home: Path) -> dict[str, Any]:
     rules_data, f_rules = audit_global_rules(home)
     hooks_data, f_hooks = audit_hooks(home)
     skills_data, f_skills = audit_skills_and_scans(home)
     ext_data, f_ext = audit_plugins_and_sidecars(home)
+    codex_data, f_codex = audit_codex_trust(home)
     mcp_cache = audit_mcp_cache(home)
     scorecard = _build_context_manifest_scorecard(rules_data, skills_data, ext_data, mcp_cache)
 
-    all_findings = f_rules + f_hooks + f_skills + f_ext
+    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex
     dedup_findings: list[dict[str, str]] = []
     seen_f: set[tuple[str, str, str]] = set()
     for f in all_findings:
@@ -739,17 +775,14 @@ def run_audit(home: Path) -> dict[str, Any]:
         *rules_data.get("unreadable_files", []),
         *skills_data.get("unreadable_files", []),
         *ext_data.get("unreadable_files", []),
+        *codex_data.get("unreadable_files", []),
     ):
         unreadable_by_path.setdefault(item["path"], item)
     if any(f["code"] == "HOOKS_JSON_UNREADABLE" for f in f_hooks):
         hp = str(home / ".gemini" / "config" / "hooks.json")
         unreadable_by_path.setdefault(hp, {"scope": "hooks", "path": hp, "error": "unreadable"})
     unreadable_files = [unreadable_by_path[k] for k in sorted(unreadable_by_path)]
-    counts = {
-        "HIGH": sum(1 for f in dedup_findings if f["severity"] == "HIGH"),
-        "MEDIUM": sum(1 for f in dedup_findings if f["severity"] == "MEDIUM"),
-        "LOW": sum(1 for f in dedup_findings if f["severity"] == "LOW"),
-    }
+    counts = {k: sum(f["severity"] == k for f in dedup_findings) for k in ("HIGH", "MEDIUM", "LOW")}
     incomplete_coverage = bool(unreadable_files)
     return {
         "schema_version": "1.1.0",
@@ -777,71 +810,52 @@ def run_audit(home: Path) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Read-only zero-secret local Google Antigravity ecosystem hygiene auditor."
-    )
-    parser.add_argument("--json", action="store_true", help="Emit structured JSON output.")
-    parser.add_argument(
-        "--home",
-        type=Path,
-        default=Path.home(),
-        help="Override home directory (default: current user home).",
-    )
-    parser.add_argument(
-        "--strict",
-        action="store_true",
-        help="Exit 1 if any HIGH-severity finding is detected.",
-    )
-    args = parser.parse_args(argv)
+    p = argparse.ArgumentParser(description="Read-only zero-secret AGY ecosystem hygiene auditor.")
+    p.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+    p.add_argument("--home", type=Path, default=Path.home(), help="Override home directory.")
+    p.add_argument("--strict", action="store_true", help="Exit 1 on HIGH finding or partial scan.")
+    args = p.parse_args(argv)
     report = run_audit(args.home)
 
     if args.json:
         sys.stdout.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     else:
-        s = report["summary"]
-        sc = report["context_manifest_scorecard"]
-        gc = sc["global_charter"]
-        gs = sc["global_skills"]
+        s, sc = report["summary"], report["context_manifest_scorecard"]
+        gc, gs = sc["global_charter"], sc["global_skills"]
+        r, sk, hk = report["rules"], report["skills"], report["hooks"]
         print(f"AGY Ecosystem Hygiene Audit ({report['audited_at_utc']}): {s['status']}")
         print(
-            f"  Rules: {len(report['rules']['global_files'])} global file(s), "
-            f"~{report['rules']['aggregate_est_tokens']} est. tokens "
-            f"(budget {report['rules']['budget_tokens']})"
+            f"  Rules: {len(r['global_files'])} global, ~{r['aggregate_est_tokens']}/{r['budget_tokens']} tok"
         )
         print(
-            f"  Skills: {report['skills']['unique_user_skills']} unique, "
-            f"hard_dups={report['skills']['hard_copied_duplicate_count']}, "
-            f"nov30_hits={len(report['skills']['retiring_nov30_model_hits'])}, "
-            f"legacy_hits={len(report['skills']['legacy_pattern_hits'])}"
+            f"  Skills: {sk['unique_user_skills']} unique, dups={sk['hard_copied_duplicate_count']}, "
+            f"nov30={len(sk['retiring_nov30_model_hits'])}, legacy={len(sk['legacy_pattern_hits'])}"
         )
         print(
-            f"  Hooks: groups={sorted(report['hooks']['groups'].keys())}, "
-            f"security_pretool_gate={report['hooks']['has_security_pretool_gate']}"
+            f"  Hooks: groups={sorted(hk['groups'])}, pretool_gate={hk['has_security_pretool_gate']}"
         )
         print(
-            f"  Context Scorecard: charter={gc['lines']}L/{gc['chars']}c "
-            f"(~{gc['est_tokens']} tok, html_comments={gc['html_comment_chars']}c, "
-            f"within_45L_1600c={gc['within_45L_1600c']}), "
-            f"skills={gs['count']} (~{gs['est_desc_tokens']} tok, "
-            f"near_cap_over_950c={len(gs['near_cap_over_950c'])}), "
+            f"  Scorecard: charter={gc['lines']}L/{gc['chars']}c (~{gc['est_tokens']} tok, "
+            f"within_45L_1600c={gc['within_45L_1600c']}), skills={gs['count']} (~{gs['est_desc_tokens']} tok), "
             f"plugins={sc['plugins_count']}, sidecars={sc['sidecars_count']}"
         )
         print(
-            f"  MCP Lazy Cache: servers={sc['mcp_cached_servers']} "
-            f"(tools={sc['mcp_total_cached_tools']}, lazy=~{sc['mcp_lazy_index_est_tokens']} tok, "
-            f"deferred=~{sc['mcp_deferred_schema_est_tokens']} tok), "
-            f"total_startup_est_tokens=~{sc['total_startup_context_est_tokens']}"
+            f"  MCP Cache: servers={sc['mcp_cached_servers']} (tools={sc['mcp_total_cached_tools']}, "
+            f"startup=~{sc['total_startup_context_est_tokens']} tok)"
         )
         print(f"  Findings ({s['total_findings']}): {s['severity_counts']}")
-        for finding in report["findings"]:
-            print(f"    [{finding['severity']}] {finding['code']}: {finding['detail']}")
+        for f in report["findings"]:
+            print(f"    [{f['severity']}] {f['code']}: {f['detail']}")
 
-    if args.strict and (
-        report["summary"]["severity_counts"]["HIGH"] > 0
-        or report["summary"].get("incomplete_coverage")
-    ):
-        return 1
-    return 0
+    return (
+        1
+        if args.strict
+        and (
+            report["summary"]["severity_counts"]["HIGH"] > 0
+            or report["summary"].get("incomplete_coverage")
+        )
+        else 0
+    )
 
 
 if __name__ == "__main__":

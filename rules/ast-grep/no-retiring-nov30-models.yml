@@ -15,7 +15,7 @@ ignores:
   - .ruff_cache/**
 rule:
   kind: string
-  regex: '(?i)(gemini[-_ ]4[-_ ]argon|gemini[-_ ]3[._-]8([-_ ]flash)?|gpt[-_ ]oss[-_ ]120b|claude[-_ ]((sonnet|opus)[-_ ])?4[._-]6)'
+  regex: '(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|argon[-_ ]?(?:low|medium|high|xhigh)|gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b'
 ---
 id: no-retiring-nov30-models-json
 language: json
@@ -34,7 +34,7 @@ ignores:
   - .ruff_cache/**
 rule:
   kind: string
-  regex: '(?i)(gemini[-_ ]4[-_ ]argon|gemini[-_ ]3[._-]8([-_ ]flash)?|gpt[-_ ]oss[-_ ]120b|claude[-_ ]((sonnet|opus)[-_ ])?4[._-]6)'
+  regex: '(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|argon[-_ ]?(?:low|medium|high|xhigh)|gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b'
 ---
 id: no-retiring-nov30-models-yaml
 language: yaml
@@ -54,10 +54,10 @@ ignores:
 rule:
   any:
     - kind: string_scalar
-      regex: '(?i)(gemini[-_ ]4[-_ ]argon|gemini[-_ ]3[._-]8([-_ ]flash)?|gpt[-_ ]oss[-_ ]120b|claude[-_ ]((sonnet|opus)[-_ ])?4[._-]6)'
+      regex: '(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|argon[-_ ]?(?:low|medium|high|xhigh)|gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b'
     - kind: double_quote_scalar
-      regex: '(?i)(gemini[-_ ]4[-_ ]argon|gemini[-_ ]3[._-]8([-_ ]flash)?|gpt[-_ ]oss[-_ ]120b|claude[-_ ]((sonnet|opus)[-_ ])?4[._-]6)'
+      regex: '(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|argon[-_ ]?(?:low|medium|high|xhigh)|gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b'
     - kind: single_quote_scalar
-      regex: '(?i)(gemini[-_ ]4[-_ ]argon|gemini[-_ ]3[._-]8([-_ ]flash)?|gpt[-_ ]oss[-_ ]120b|claude[-_ ]((sonnet|opus)[-_ ])?4[._-]6)'
+      regex: '(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|argon[-_ ]?(?:low|medium|high|xhigh)|gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b'
     - kind: block_scalar
-      regex: '(?i)(gemini[-_ ]4[-_ ]argon|gemini[-_ ]3[._-]8([-_ ]flash)?|gpt[-_ ]oss[-_ ]120b|claude[-_ ]((sonnet|opus)[-_ ])?4[._-]6)'
+      regex: '(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|argon[-_ ]?(?:low|medium|high|xhigh)|gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b'

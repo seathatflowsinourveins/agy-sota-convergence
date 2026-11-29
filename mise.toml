@@ -1,4 +1,4 @@
-# mise.toml — Deterministic pinned CLI toolchain (verified 2026-11-26)
+# mise.toml — Deterministic pinned CLI toolchain (verified 2026-11-29)
 # Zero floating tags; aligns 1:1 with docs/clean-install-registry.md and manifest/compounding_manifest.v2.json
 
 [tools]

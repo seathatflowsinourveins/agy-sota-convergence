@@ -15,7 +15,7 @@ Provide a deterministic, fail-closed verification and cryptographic re-sealing r
 ## Prerequisites
 
 - Python `>= 3.12` (stdlib-only for `scripts/verify_manifest.py`, `scripts/audit_ecosystem_hygiene.py`, and `tests/`).
-- Pinned static and security CLIs provisioned cleanly via `mise.toml` or `uv tool`: `ruff==0.17.6`, `ty==0.0.112`, `ast-grep-cli==0.51.3`, `gitleaks@8.30.1`, `shellcheck@0.11.0`, `zizmor==1.33.1`, `syft@1.57.2`, `osv-scanner@2.7.1`, `skillevaluator==1.2.1`, and `zensical==0.1.4`.
+- Pinned static and security CLIs provisioned cleanly via `mise.toml` or `uv tool`: `ruff==0.17.6`, `ty==0.0.113`, `ast-grep-cli==0.51.3`, `gitleaks@8.30.1`, `shellcheck@0.11.0`, `zizmor==1.33.1`, `syft@1.57.2`, `osv-scanner@2.7.1`, `skillevaluator==1.2.1`, and `zensical==0.1.4`.
 - Execution from the repository root with zero access to secret files or credentials.
 
 ## Instructions

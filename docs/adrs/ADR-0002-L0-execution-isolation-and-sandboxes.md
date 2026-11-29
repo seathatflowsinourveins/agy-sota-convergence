@@ -76,7 +76,7 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.36.0` / CLI `1.5.19` | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy --version && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
+| **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.36.0` / CLI `1.5.20` | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy --version && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
 | **Cloud Firecracker microVM** | E2B Python SDK (`e2b`) | PyPI | `2.66.0` (`2026-11-26`) | `uv add "e2b==2.66.0"` *(or `e2b-code-interpreter==2.11.12`)* | `uv run python -c "import importlib.metadata as m; assert m.version('e2b') == '2.66.0'; print('ok')"` |
 | **Cloud Stateful Workspaces** | Daytona SDKs (`daytona` / `@daytona/sdk`) | PyPI / npm *(replaces deprecated `daytona-sdk` & `@daytonaio/sdk`)* | `2.3.0` (`2026-11-26`) | `uv add "daytona==2.3.0"` *(TS: `npm install --save-exact @daytona/sdk@2.3.0`)* | `uv run python -c "import importlib.metadata as m; assert m.version('daytona') == '2.3.0'; print('ok')"` |
 | **Cloud gVisor Burst / GPU** | Modal Python SDK (`modal`) | PyPI | `1.6.4` (`2026-11-12`) | `uv add "modal==1.6.4"` | `uv run modal --version` |
