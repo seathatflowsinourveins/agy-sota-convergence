@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -515,45 +516,53 @@ class TestCrossSessionHooks(unittest.TestCase):
         self.assertEqual(out_bad["decision"], "continue")
         self.assertIn("Fail-closed", str(out_bad.get("reason", "")))
 
-        # Unreadable handoff_packet.json under active completion gate must fail closed
-        with tempfile.TemporaryDirectory() as tmp:
-            ws = Path(tmp) / "ws"
-            scratch = ws / ".agents" / "scratch"
-            scratch.mkdir(parents=True)
-            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
-            packet_path = scratch / "handoff_packet.json"
-            packet_path.write_text(json.dumps(_build_handoff_packet()), encoding="utf-8")
-            packet_path.chmod(0o000)
-            try:
-                stop_event = json.dumps(
-                    {
-                        "workspacePaths": [str(ws)],
-                        "continuationActive": False,
-                        "executionNum": 1,
-                        "fullyIdle": True,
-                        "terminationReason": "NO_TOOL_CALL",
-                    }
-                )
-                code_err, out_err = _run_hook(CROSS_SESSION_SCRIPT, stop_event, "stop")
-                self.assertEqual(code_err, 0)
-                self.assertEqual(out_err["decision"], "continue")
-                self.assertIn("unreadable", str(out_err.get("reason", "")).lower())
+        # Unreadable handoff_packet.json under active completion gate must fail closed on POSIX & Windows NTFS.
+        # On all OSes, a directory at packet_path triggers OSError (IsADirectoryError on POSIX, PermissionError on Win32);
+        # on POSIX we additionally test a chmod(0o000) regular file.
+        modes = ("dir_unreadable",) if os.name == "nt" else ("chmod_000", "dir_unreadable")
+        for mode in modes:
+            with self.subTest(unreadable_mode=mode), tempfile.TemporaryDirectory() as tmp:
+                ws = Path(tmp) / "ws"
+                scratch = ws / ".agents" / "scratch"
+                scratch.mkdir(parents=True)
+                (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+                packet_path = scratch / "handoff_packet.json"
+                if mode == "chmod_000":
+                    packet_path.write_text(json.dumps(_build_handoff_packet()), encoding="utf-8")
+                    packet_path.chmod(0o000)
+                else:
+                    packet_path.mkdir()
+                try:
+                    stop_event = json.dumps(
+                        {
+                            "workspacePaths": [str(ws)],
+                            "continuationActive": False,
+                            "executionNum": 1,
+                            "fullyIdle": True,
+                            "terminationReason": "NO_TOOL_CALL",
+                        }
+                    )
+                    code_err, out_err = _run_hook(CROSS_SESSION_SCRIPT, stop_event, "stop")
+                    self.assertEqual(code_err, 0)
+                    self.assertEqual(out_err["decision"], "continue")
+                    self.assertIn("unreadable", str(out_err.get("reason", "")).lower())
 
-                # Loop-safety guard still yields "allow" once continuationActive is True
-                cont_event = json.dumps(
-                    {
-                        "workspacePaths": [str(ws)],
-                        "continuationActive": True,
-                        "executionNum": 1,
-                        "fullyIdle": True,
-                        "terminationReason": "NO_TOOL_CALL",
-                    }
-                )
-                code_cont, out_cont = _run_hook(CROSS_SESSION_SCRIPT, cont_event, "stop")
-                self.assertEqual(code_cont, 0)
-                self.assertEqual(out_cont["decision"], "allow")
-            finally:
-                packet_path.chmod(0o600)
+                    # Loop-safety guard still yields "allow" once continuationActive is True
+                    cont_event = json.dumps(
+                        {
+                            "workspacePaths": [str(ws)],
+                            "continuationActive": True,
+                            "executionNum": 1,
+                            "fullyIdle": True,
+                            "terminationReason": "NO_TOOL_CALL",
+                        }
+                    )
+                    code_cont, out_cont = _run_hook(CROSS_SESSION_SCRIPT, cont_event, "stop")
+                    self.assertEqual(code_cont, 0)
+                    self.assertEqual(out_cont["decision"], "allow")
+                finally:
+                    if mode == "chmod_000" and packet_path.exists():
+                        packet_path.chmod(0o600)
 
     def test_stop_hook_rejects_non_object_json_and_empty_stdin_fail_closed(self) -> None:
         # Non-object JSON payloads and empty stdin in stop mode must fail closed ("continue"),

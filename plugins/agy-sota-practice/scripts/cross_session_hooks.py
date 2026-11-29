@@ -181,7 +181,7 @@ def evaluate_stop(event: object) -> dict[str, str]:
     gate_flag = scratch_dir / ".require_handoff_before_stop"
     packet_path = scratch_dir / "handoff_packet.json"
     if gate_flag.is_file():
-        if not packet_path.is_file():
+        if not packet_path.exists() and not packet_path.is_symlink():
             return {
                 "decision": "continue",
                 "reason": (

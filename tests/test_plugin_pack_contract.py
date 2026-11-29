@@ -101,7 +101,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.3.6")
+        self.assertEqual(meta["version"], "3.3.7")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
 
         auditor_text = (PLUGIN_ROOT / "agents" / "sota-auditor.md").read_text(encoding="utf-8")

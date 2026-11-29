@@ -390,46 +390,56 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertTrue(payload["hooks"]["native_sandbox_assumed"])
 
     def test_13c_unreadable_hooks_json_fails_closed(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            fake_home = Path(td)
-            agents_root = fake_home / ".agents"
-            gemini_cfg = fake_home / ".gemini" / "config"
-            (agents_root / "skills" / "demo-skill").mkdir(parents=True)
-            (gemini_cfg / "skills").mkdir(parents=True)
-            charter = agents_root / "AGENTS.md"
-            charter.write_text("# Charter\n\n1. Native sandbox first.\n", encoding="utf-8")
-            (fake_home / ".gemini" / "GEMINI.md").symlink_to(charter)
-            (agents_root / "skills" / "demo-skill" / "SKILL.md").write_text(
-                "---\nname: demo-skill\ndescription: Use when testing fail-closed hooks.\n---\n\n# Demo\n",
-                encoding="utf-8",
-            )
-            (gemini_cfg / "skills" / "demo-skill").symlink_to(agents_root / "skills" / "demo-skill")
-            hooks_file = gemini_cfg / "hooks.json"
-            hooks_file.write_text('{"orca-status": {"enabled": true}}\n', encoding="utf-8")
-            hooks_file.chmod(0o000)
-            try:
-                proc = subprocess.run(
-                    [
-                        sys.executable,
-                        str(REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"),
-                        "--json",
-                        "--strict",
-                        "--home",
-                        str(fake_home),
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
+        # On all OSes, a directory at hooks.json triggers OSError (IsADirectoryError on POSIX,
+        # PermissionError on Windows NTFS); on POSIX we additionally test chmod(0o000).
+        modes = ("dir_unreadable",) if os.name == "nt" else ("chmod_000", "dir_unreadable")
+        for mode in modes:
+            with self.subTest(unreadable_mode=mode), tempfile.TemporaryDirectory() as td:
+                fake_home = Path(td)
+                agents_root = fake_home / ".agents"
+                gemini_cfg = fake_home / ".gemini" / "config"
+                (agents_root / "skills" / "demo-skill").mkdir(parents=True)
+                (gemini_cfg / "skills").mkdir(parents=True)
+                charter = agents_root / "AGENTS.md"
+                charter.write_text("# Charter\n\n1. Native sandbox first.\n", encoding="utf-8")
+                (fake_home / ".gemini" / "GEMINI.md").symlink_to(charter)
+                (agents_root / "skills" / "demo-skill" / "SKILL.md").write_text(
+                    "---\nname: demo-skill\ndescription: Use when testing fail-closed hooks.\n---\n\n# Demo\n",
+                    encoding="utf-8",
                 )
-            finally:
-                hooks_file.chmod(0o600)
-            self.assertEqual(proc.returncode, 1, msg=proc.stderr or proc.stdout)
-            payload = json.loads(proc.stdout)
-            self.assertEqual(payload["summary"]["status"], "WARN")
-            self.assertGreaterEqual(payload["summary"]["severity_counts"]["HIGH"], 1)
-            self.assertFalse(payload["hooks"]["native_sandbox_assumed"])
-            codes = {f["code"] for f in payload["findings"]}
-            self.assertIn("HOOKS_JSON_UNREADABLE", codes)
+                (gemini_cfg / "skills" / "demo-skill").symlink_to(
+                    agents_root / "skills" / "demo-skill"
+                )
+                hooks_file = gemini_cfg / "hooks.json"
+                if mode == "chmod_000":
+                    hooks_file.write_text('{"orca-status": {"enabled": true}}\n', encoding="utf-8")
+                    hooks_file.chmod(0o000)
+                else:
+                    hooks_file.mkdir()
+                try:
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            str(REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"),
+                            "--json",
+                            "--strict",
+                            "--home",
+                            str(fake_home),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                finally:
+                    if mode == "chmod_000" and hooks_file.exists():
+                        hooks_file.chmod(0o600)
+                self.assertEqual(proc.returncode, 1, msg=proc.stderr or proc.stdout)
+                payload = json.loads(proc.stdout)
+                self.assertEqual(payload["summary"]["status"], "WARN")
+                self.assertGreaterEqual(payload["summary"]["severity_counts"]["HIGH"], 1)
+                self.assertFalse(payload["hooks"]["native_sandbox_assumed"])
+                codes = {f["code"] for f in payload["findings"]}
+                self.assertIn("HOOKS_JSON_UNREADABLE", codes)
 
     def test_13d_skillspector_global_baseline_template_schema_v2(self) -> None:
         bl = REPO_ROOT / ".agents" / "templates" / "skillspector.global-baseline.yaml"
@@ -1144,6 +1154,34 @@ class TestCompoundingManifestV2(unittest.TestCase):
             td.cleanup()
 
     def test_29_makefile_skill_eval_and_sbom_fail_closed_exit_propagation(self) -> None:
+        # Deterministic Makefile fail-closed contract checks run on all platforms (incl. Win32 without make)
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(makefile_text, r"(?m)^SHELL\s*:=\s*/bin/bash\s*$")
+        sbom_m = re.search(r"(?ms)^sbom:\n((?:\t.*\n)+)", makefile_text)
+        skill_eval_m = re.search(r"(?ms)^skill-eval:\n((?:\t.*\n)+)", makefile_text)
+        self.assertIsNotNone(sbom_m, msg="Makefile missing sbom target")
+        self.assertIsNotNone(skill_eval_m, msg="Makefile missing skill-eval target")
+        assert sbom_m is not None and skill_eval_m is not None
+        sbom_body = sbom_m.group(1)
+        skill_eval_body = skill_eval_m.group(1)
+
+        self.assertIn("@set -euo pipefail;", sbom_body)
+        self.assertIn("syft dir:.", sbom_body)
+        self.assertIn("osv-scanner scan source --no-resolve", sbom_body)
+        self.assertNotIn("|| true", sbom_body)
+
+        self.assertIn("@set -euo pipefail;", skill_eval_body)
+        self.assertIn("skillevaluator tier1", skill_eval_body)
+        self.assertIn("skillevaluator tier3 validate", skill_eval_body)
+        self.assertIn("nemotron-3.5-embed:8b-q8_0", skill_eval_body)
+        self.assertIn("embeddinggemma-2:740m-mxfp8", skill_eval_body)
+        self.assertIn('elif [ -z "$${CI:-}" ]; then', skill_eval_body)
+        self.assertIn("exit 1;", skill_eval_body)
+        self.assertNotIn("|| true", skill_eval_body)
+
+        if os.name == "nt" and shutil.which("make") is None:
+            return
+
         with tempfile.TemporaryDirectory() as td:
             bin_dir = Path(td)
             for name in ("skillevaluator", "curl", "syft", "osv-scanner"):
@@ -1187,7 +1225,30 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 proc_ollama.returncode, 0, msg=proc_ollama.stdout + proc_ollama.stderr
             )
 
-            # 3. make sbom must propagate non-zero exit when syft fails
+            # 3. Local make skill-eval must fail closed when Ollama /api/tags omits embeddinggemma-2:740m-mxfp8
+            (bin_dir / "curl").write_text(
+                '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do\n'
+                '  if [ "$1" = "-o" ]; then out="$2"; shift 2; continue; fi\n'
+                "  shift\ndone\n"
+                'printf \'{"models":[{"name":"nemotron-3.5-embed:8b-q8_0"}]}\' > "$out"\n',
+                encoding="utf-8",
+            )
+            (bin_dir / "curl").chmod(0o755)
+            proc_missing_model = subprocess.run(
+                ["make", "-C", str(REPO_ROOT), "skill-eval"],
+                env=env_local,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(
+                proc_missing_model.returncode,
+                0,
+                msg=proc_missing_model.stdout + proc_missing_model.stderr,
+            )
+            self.assertIn("embeddinggemma-2:740m-mxfp8", proc_missing_model.stderr)
+
+            # 4. make sbom must propagate non-zero exit when syft fails
             proc_sbom = subprocess.run(
                 ["make", "-C", str(REPO_ROOT), "sbom"],
                 env=env_local,
@@ -1235,18 +1296,133 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=58", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=59", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
         self.assertIn("--strict-collection --offline .github/workflows/", reuse_wf)
 
-        # Gate 12 must enforce fail-closed JSON severity verification for Nemotron + EmbeddingGemma
+        # Gate 12 must enforce fail-closed model presence + JSON coverage/severity for Nemotron + EmbeddingGemma
         self.assertIn("nemotron-3.5-embed:8b-q8_0", check_sh)
         self.assertIn("--threshold 0.75", check_sh)
         self.assertIn("embeddinggemma-2:740m-mxfp8", check_sh)
         self.assertIn("--threshold 0.88", check_sh)
+        self.assertIn("verify_ollama_models", check_sh)
         self.assertIn("verify_sim_json", check_sh)
+        self.assertIn("selected_count", check_sh)
+        self.assertIn("indexed_count", check_sh)
+        self.assertNotIn("if grep -Fq '\"embeddinggemma-2:740m-mxfp8\"'", check_sh)
+
+    def test_32_gate12_ollama_missing_model_and_sim_coverage_fail_closed(self) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        ollama_m = re.search(
+            r"(?ms)^verify_ollama_models\(\)\s*\{.*?<<'PY'\n(.*?)\nPY\n\}", check_sh
+        )
+        sim_m = re.search(r"(?ms)^verify_sim_json\(\)\s*\{.*?<<'PY'\n(.*?)\nPY\n\}", check_sh)
+        self.assertIsNotNone(
+            ollama_m, msg="scripts/check.sh missing verify_ollama_models Python body"
+        )
+        self.assertIsNotNone(sim_m, msg="scripts/check.sh missing verify_sim_json Python body")
+        assert ollama_m is not None and sim_m is not None
+        ollama_py = ollama_m.group(1)
+        sim_py = sim_m.group(1)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            req = ("nemotron-3.5-embed:8b-q8_0", "embeddinggemma-2:740m-mxfp8")
+
+            # 1. verify_ollama_models must PASS when both required models are present and FAIL CLOSED if either is missing
+            ollama_cases = [
+                ("both_present", {"models": [{"name": req[0]}, {"name": req[1]}]}, 0, ""),
+                ("missing_gemma", {"models": [{"name": req[0]}]}, 1, req[1]),
+                ("missing_nemotron", {"models": [{"name": req[1]}]}, 1, req[0]),
+                ("empty_models", {"models": []}, 1, req[0]),
+            ]
+            for label, payload, want_rc, want_err in ollama_cases:
+                with self.subTest(ollama_case=label):
+                    tags_file = tmp / f"tags_{label}.json"
+                    tags_file.write_text(json.dumps(payload), encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, "-c", ollama_py, str(tags_file), *req],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
+                    if want_err:
+                        self.assertIn(want_err, proc.stderr)
+
+            # 2. verify_sim_json must require selected_count == 4, indexed_count == 4, skipped_count == 0, and 0 med/high/crit
+            def _make_sim_report(
+                *,
+                selected: object = 4,
+                indexed: object = 4,
+                skipped_manifests: object = 0,
+                include_coverage: bool = True,
+                medium: int = 0,
+                res_passed: bool = True,
+            ) -> dict[str, Any]:
+                details: list[dict[str, Any]] = []
+                if include_coverage:
+                    details.append(
+                        {
+                            "check": "collection_coverage",
+                            "metadata": {
+                                "selected_count": selected,
+                                "indexed_count": indexed,
+                                "skipped_count": skipped_manifests,
+                            },
+                        }
+                    )
+                return {
+                    "overall_passed": True,
+                    "total_errors": 0,
+                    "total_skipped": 0,
+                    "incomplete_scans": [],
+                    "severity_counts": {"critical": 0, "high": 0, "medium": medium, "low": 0},
+                    "results": [
+                        {
+                            "validator": "Similarity Check",
+                            "passed": res_passed,
+                            "skipped": False,
+                            "success_details": details,
+                        }
+                    ],
+                }
+
+            sim_cases = [
+                ("exact_4_of_4", _make_sim_report(), 0, ""),
+                ("selected_3", _make_sim_report(selected=3, indexed=4), 1, "collection_coverage"),
+                ("indexed_3", _make_sim_report(selected=4, indexed=3), 1, "collection_coverage"),
+                (
+                    "skipped_manifest_1",
+                    _make_sim_report(skipped_manifests=1),
+                    1,
+                    "collection_coverage",
+                ),
+                (
+                    "missing_coverage",
+                    _make_sim_report(include_coverage=False),
+                    1,
+                    "missing collection_coverage",
+                ),
+                ("medium_finding", _make_sim_report(medium=1), 1, "fail-closed similarity gate"),
+                ("result_not_passed", _make_sim_report(res_passed=False), 1, "failed or skipped"),
+            ]
+            for label, report_obj, want_rc, want_err in sim_cases:
+                with self.subTest(sim_case=label):
+                    rdir = tmp / f"sim_{label}"
+                    rdir.mkdir()
+                    (rdir / "report.json").write_text(json.dumps(report_obj), encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, "-c", sim_py, str(rdir), f"test-model@{label}", "4"],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
+                    if want_err:
+                        self.assertIn(want_err, proc.stderr)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ export PYTHONDONTWRITEBYTECODE=1
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=58
+MIN_UNITTESTS=59
 
 SKILL_DIRS=(
   ".agents/skills/sota-convergence-audit"
@@ -94,15 +94,56 @@ else
 fi
 
 echo "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check (4/4 skills) ==="
-verify_sim_json() {
-  local report_dir="$1"
-  local model_label="$2"
-  python3 - "$report_dir" "$model_label" <<'PY'
+REQUIRED_OLLAMA_MODELS=(
+  "nemotron-3.5-embed:8b-q8_0"
+  "embeddinggemma-2:740m-mxfp8"
+)
+
+verify_ollama_models() {
+  local tags_file="$1"
+  shift
+  python3 - "$tags_file" "$@" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-report_dir, model_label = Path(sys.argv[1]), sys.argv[2]
+tags_path = Path(sys.argv[1])
+required = sys.argv[2:]
+if not required:
+    sys.exit("[ERROR] No required Ollama models specified")
+try:
+    payload = json.loads(tags_path.read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError) as exc:
+    sys.exit(f"[ERROR] Failed to parse local Ollama tags JSON: {exc}")
+models = payload.get("models", []) if isinstance(payload, dict) else []
+if not isinstance(models, list):
+    sys.exit("[ERROR] Local Ollama tags JSON missing 'models' list")
+present: set[str] = set()
+for item in models:
+    if isinstance(item, dict):
+        for key in ("name", "model"):
+            val = item.get(key)
+            if isinstance(val, str) and val:
+                present.add(val)
+missing = [m for m in required if m not in present]
+if missing:
+    sys.exit(
+        f"[ERROR] Required local Ollama embedding model(s) missing: {', '.join(missing)} "
+        f"(present={sorted(present)})"
+    )
+PY
+}
+
+verify_sim_json() {
+  local report_dir="$1"
+  local model_label="$2"
+  local expected_skills="${3:-${#SKILL_DIRS[@]}}"
+  python3 - "$report_dir" "$model_label" "$expected_skills" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+report_dir, model_label, expected_skills = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 reports = sorted(report_dir.glob("*.json"))
 if len(reports) != 1:
     sys.exit(f"[ERROR] {model_label}: expected 1 JSON similarity report in {report_dir}, found {len(reports)}")
@@ -121,29 +162,68 @@ if (
         f"(overall_passed={data.get('overall_passed')}, errors={data.get('total_errors')}, "
         f"skipped={data.get('total_skipped')}, severity_counts={sev})"
     )
+
+
+def _exact_int(val: object) -> int | None:
+    return val if isinstance(val, int) and not isinstance(val, bool) else None
+
+
+coverage_meta: dict[str, object] | None = None
+results = data.get("results", [])
+if not isinstance(results, list) or not results:
+    sys.exit(f"[ERROR] {model_label}: similarity report missing results list")
+for res in results:
+    if not isinstance(res, dict):
+        sys.exit(f"[ERROR] {model_label}: non-dict entry in similarity results")
+    if not res.get("passed") or res.get("skipped"):
+        sys.exit(
+            f"[ERROR] {model_label}: similarity validator failed or skipped "
+            f"(validator={res.get('validator')!r}, passed={res.get('passed')!r}, skipped={res.get('skipped')!r})"
+        )
+    for detail in res.get("success_details", []):
+        if isinstance(detail, dict) and detail.get("check") == "collection_coverage":
+            meta = detail.get("metadata")
+            if isinstance(meta, dict):
+                coverage_meta = meta
+                break
+if coverage_meta is None:
+    sys.exit(f"[ERROR] {model_label}: missing collection_coverage metadata in similarity report")
+selected_count = _exact_int(coverage_meta.get("selected_count"))
+indexed_count = _exact_int(coverage_meta.get("indexed_count"))
+skipped_count = _exact_int(coverage_meta.get("skipped_count"))
+if (
+    selected_count != expected_skills
+    or indexed_count != expected_skills
+    or skipped_count != 0
+):
+    sys.exit(
+        f"[ERROR] {model_label}: collection_coverage mismatch "
+        f"(selected_count={coverage_meta.get('selected_count')!r}, "
+        f"indexed_count={coverage_meta.get('indexed_count')!r}, "
+        f"skipped_count={coverage_meta.get('skipped_count')!r}; "
+        f"expected selected_count=={expected_skills}, indexed_count=={expected_skills}, skipped_count==0)"
+    )
 PY
 }
 
 if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags -o "$TMP_DIR/ollama_tags.json" 2>/dev/null; then
+  verify_ollama_models "$TMP_DIR/ollama_tags.json" "${REQUIRED_OLLAMA_MODELS[@]}"
   SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \
   SKILL_EVAL_EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1" \
   SKILL_EVAL_EMBEDDING_API_KEY="ollama" \
   SKILL_EVAL_EMBEDDING_MODEL="nemotron-3.5-embed:8b-q8_0" \
   skillevaluator similarity-check . --type skill --threshold 0.75 -r cli,json -o "$TMP_DIR/sim-nemotron"
-  verify_sim_json "$TMP_DIR/sim-nemotron" "nemotron-3.5-embed:8b-q8_0@0.75"
-  SIM_MODELS="nemotron-3.5-embed:8b-q8_0@0.75"
-  if grep -Fq '"embeddinggemma-2:740m-mxfp8"' "$TMP_DIR/ollama_tags.json"; then
-    # EmbeddingGemma-2 has an empirical ~0.60 anisotropic cosine floor on unrelated English sentences
-    # vs ~0.08 for Nemotron; threshold 0.88 matches the calibrated 0.75 Nemotron cutoff while failing closed >=0.88.
-    SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \
-    SKILL_EVAL_EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1" \
-    SKILL_EVAL_EMBEDDING_API_KEY="ollama" \
-    SKILL_EVAL_EMBEDDING_MODEL="embeddinggemma-2:740m-mxfp8" \
-    skillevaluator similarity-check . --type skill --threshold 0.88 -r cli,json -o "$TMP_DIR/sim-gemma"
-    verify_sim_json "$TMP_DIR/sim-gemma" "embeddinggemma-2:740m-mxfp8@0.88"
-    SIM_MODELS="${SIM_MODELS} + embeddinggemma-2:740m-mxfp8@0.88"
-  fi
-  echo "skillevaluator similarity-check (local Ollama ${SIM_MODELS}): PASS (4/4 skills, 0 medium/high/critical)"
+  verify_sim_json "$TMP_DIR/sim-nemotron" "nemotron-3.5-embed:8b-q8_0@0.75" "${#SKILL_DIRS[@]}"
+
+  # EmbeddingGemma-2 has an empirical ~0.60 anisotropic cosine floor on unrelated English sentences
+  # vs ~0.08 for Nemotron; threshold 0.88 matches the calibrated 0.75 Nemotron cutoff while failing closed >=0.88.
+  SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \
+  SKILL_EVAL_EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1" \
+  SKILL_EVAL_EMBEDDING_API_KEY="ollama" \
+  SKILL_EVAL_EMBEDDING_MODEL="embeddinggemma-2:740m-mxfp8" \
+  skillevaluator similarity-check . --type skill --threshold 0.88 -r cli,json -o "$TMP_DIR/sim-gemma"
+  verify_sim_json "$TMP_DIR/sim-gemma" "embeddinggemma-2:740m-mxfp8@0.88" "${#SKILL_DIRS[@]}"
+  echo "skillevaluator similarity-check (local Ollama nemotron-3.5-embed:8b-q8_0@0.75 + embeddinggemma-2:740m-mxfp8@0.88): PASS (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills selected/indexed, 0 medium/high/critical)"
 elif [[ -z "${CI:-}" ]]; then
   echo "[ERROR] Local Ollama http://127.0.0.1:11434 unavailable for Tier 2 similarity-check" >&2
   exit 1
