@@ -1886,6 +1886,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
     if not plugin_skills:
         errors.append(f"no skills found under {PLUGIN_ROOT_REL}/skills/*/SKILL.md")
+    plugin_skill_evals: list[Path] = []
     for sf in plugin_skills:
         stext = sf.read_text(encoding="utf-8")
         if sf.stat().st_size >= RULE_FILE_MAX_BYTES:
@@ -1901,6 +1902,30 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         desc = fm.get("description")
         if not isinstance(desc, str) or not desc.strip() or len(desc) > SKILL_DESC_MAX_CHARS:
             errors.append(f"{sf.relative_to(repo_root)}: description invalid or >1024c")
+        evals_json = sf.parent / "evals" / "evals.json"
+        if evals_json.is_file():
+            plugin_skill_evals.append(evals_json)
+            try:
+                edata = json.loads(evals_json.read_text(encoding="utf-8"))
+                cases = edata.get("evals") if isinstance(edata, dict) else None
+                if not isinstance(edata, dict) or edata.get("skill_name") != sf.parent.name:
+                    errors.append(
+                        f"{evals_json.relative_to(repo_root)}: skill_name != {sf.parent.name!r}"
+                    )
+                elif not isinstance(cases, list) or len(cases) < 10:
+                    errors.append(
+                        f"{evals_json.relative_to(repo_root)}: requires >=10 canonical eval cases"
+                    )
+                elif not any(
+                    isinstance(c, dict)
+                    and (c.get("should_trigger") is False or c.get("expected_skill") is None)
+                    for c in cases
+                ):
+                    errors.append(
+                        f"{evals_json.relative_to(repo_root)}: requires >=1 negative trigger case"
+                    )
+            except json.JSONDecodeError as exc:
+                errors.append(f"{evals_json.relative_to(repo_root)}: invalid JSON ({exc})")
 
     plugin_agents = (
         sorted((plugin_root / "agents").glob("*.md")) if (plugin_root / "agents").is_dir() else []
@@ -2001,6 +2026,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             owned_plugin_files.append(cand)
     owned_plugin_files.extend(plugin_rules)
     owned_plugin_files.extend(plugin_skills)
+    owned_plugin_files.extend(plugin_skill_evals)
     owned_plugin_files.extend(plugin_agents)
     for pf in owned_plugin_files:
         if _is_secret_path(pf):

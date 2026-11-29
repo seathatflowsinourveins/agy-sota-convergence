@@ -57,7 +57,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.3.1")
+        self.assertEqual(meta["version"], "3.3.2")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
 
         auditor_text = (PLUGIN_ROOT / "agents" / "sota-auditor.md").read_text(encoding="utf-8")
@@ -151,6 +151,36 @@ class TestAgyPracticePluginPack(unittest.TestCase):
                 "skills": 3,
             },
         )
+
+    def test_canonical_agentskills_evals_json_for_all_four_skills(self) -> None:
+        skill_dirs = (
+            REPO_ROOT / ".agents" / "skills" / "sota-convergence-audit",
+            PLUGIN_ROOT / "skills" / "adr-madr4-review",
+            PLUGIN_ROOT / "skills" / "cross-session-handoff",
+            PLUGIN_ROOT / "skills" / "sota-practice-audit",
+        )
+        for skill_dir in skill_dirs:
+            evals_path = skill_dir / "evals" / "evals.json"
+            self.assertTrue(evals_path.is_file(), msg=f"Missing {evals_path}")
+            payload = json.loads(evals_path.read_text(encoding="utf-8"))
+            self.assertEqual(payload.get("skill_name"), skill_dir.name)
+            cases = payload.get("evals")
+            self.assertIsInstance(cases, list)
+            assert isinstance(cases, list)
+            self.assertGreaterEqual(len(cases), 10, msg=f"{evals_path} needs >= 10 cases")
+            negatives = [
+                c
+                for c in cases
+                if isinstance(c, dict)
+                and c.get("should_trigger") is False
+                and c.get("expected_skill") is None
+            ]
+            self.assertGreaterEqual(len(negatives), 2, msg=f"{evals_path} needs >= 2 negatives")
+            ids = [c["id"] for c in cases]
+            self.assertEqual(len(ids), len(set(ids)), msg=f"Duplicate case IDs in {evals_path}")
+            for case in cases:
+                for req in ("id", "prompt", "expected_output", "assertions"):
+                    self.assertIn(req, case, msg=f"Missing {req} in {evals_path}:{case.get('id')}")
 
 
 if __name__ == "__main__":

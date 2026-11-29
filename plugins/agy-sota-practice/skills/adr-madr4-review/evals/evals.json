@@ -1,0 +1,200 @@
+{
+  "skill_name": "adr-madr4-review",
+  "evals": [
+    {
+      "id": "adr-madr4-review-001",
+      "prompt": "Audit docs/adrs/ to confirm the bounded ADR ceiling is respected and every record carries all 7 required MADR 4.0.0 YAML frontmatter keys.",
+      "expected_output": "Confirms between 1 and 12 ADR markdown files exist and verifies id, layer, status, date, decision-makers, consulted, and informed on every file.",
+      "assertions": [
+        "Verifies the ADR count stays within the 1..12 bounded ceiling",
+        "Checks all 7 required YAML frontmatter keys: id, layer, status, date, decision-makers, consulted, informed",
+        "Reports any missing keys or out-of-bounds ADR files explicitly"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "decision-makers"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "12"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-002",
+      "prompt": "Review a draft architecture decision record to verify it includes all 9 ordered MADR 4.0.0 section headings and at least three falsified considered options.",
+      "expected_output": "Checks all 9 ordered MADR 4.0.0 headings verbatim and confirms at least 3 considered options with falsification criteria and executable confirmation commands.",
+      "assertions": [
+        "Verifies exact heading order from Context and Problem Statement through More Information",
+        "Checks that Considered Options includes at least 3 concrete options",
+        "Checks that Confirmation specifies executable repo-relative CLI fitness checks"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "Context and Problem Statement"
+        },
+        {
+          "type": "output_contains",
+          "text": "Clean Upstream Installation & Adapter Boundary"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-003",
+      "prompt": "We want to add a brand-new ADR-0013 for local embedding models. Should we create ADR-0013 or revise an existing layer ADR?",
+      "expected_output": "Rejects creating ADR-0013, enforces the bounded 12-ADR ceiling, and directs revising the owning layer ADR in place while relying on Git history.",
+      "assertions": [
+        "Explicitly states that ADR-0013 must not be spawned for core convergence layers",
+        "Directs revising or superseding the owning layer ADR in place (L1/L7)",
+        "Notes that Git history preserves prior architectural states"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "ADR-0013"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "in place|owning layer"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-004",
+      "prompt": "Evaluate a proposal to write a custom 400-line Python daemon that wraps an existing upstream MCP server using the 5-Question Zero-Self-Invention Falsification Gate.",
+      "expected_output": "Evaluates all 5 falsification questions (Q1–Q5) and rejects the custom daemon because it violates upstream existence and thin declarative LOC ratchet rules.",
+      "assertions": [
+        "Applies all 5 questions: Q1 Upstream Existence, Q2 Thin Declarative LOC Ratchet, Q3 Pin & Provenance Clean, Q4 Clean Install Without Fork, Q5 Delete-to-Add & Fitness Proof",
+        "Fails the proposal on Q1 and Q2 for introducing a custom daemon duplicating upstream capabilities"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "Q1"
+        },
+        {
+          "type": "output_contains",
+          "text": "Q5"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-005",
+      "prompt": "Two adjacent ADRs for layers L4 and L5 both claim ownership of MCP tool routing. How should we resolve this architectural overlap?",
+      "expected_output": "Enforces strictly disjoint L0–L10 layer ownership by assigning exclusive ownership to one layer and keeping only the wire contract reference in the neighbor ADR.",
+      "assertions": [
+        "Identifies the L0–L10 disjoint ownership violation",
+        "Assigns exclusive capability ownership to the single owning layer",
+        "Documents only the wire interface contract in the neighboring ADR"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "disjoint|exclusive ownership"
+        },
+        {
+          "type": "output_contains",
+          "text": "wire contract"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-006",
+      "prompt": "After revising an existing ADR in docs/adrs/, verify manifest cryptographic parity and confirm the Zensical documentation portal builds cleanly with strict link checking.",
+      "expected_output": "Runs manifest re-seal, double verification, and zensical build --clean --strict with exit code 0.",
+      "assertions": [
+        "Runs python3 scripts/verify_manifest.py --seal and --verify",
+        "Runs zensical build --clean --strict",
+        "Confirms 12/12 ADR SHA-256 parity and zero broken documentation links"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "verify_manifest.py"
+        },
+        {
+          "type": "output_contains",
+          "text": "zensical build --clean --strict"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-007",
+      "prompt": "Fix a Gate [11] adr_12_bounded_bijection_and_madr4 failure caused by a swapped Consequences heading and mismatched H1 title prefix in ADR-0005.",
+      "expected_output": "Identifies the exact MADR 4.0.0 heading-order and # ADR-0005: H1 prefix mismatch and provides the ordered restoration steps plus re-sealing.",
+      "assertions": [
+        "Diagnoses both the H1 # ADR-00XX: prefix requirement and strict 9-heading MADR 4.0.0 order",
+        "Instructs re-sealing via python3 scripts/verify_manifest.py --seal and updating docs/manifest-guide.md after fixing the ADR"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "adr_12_bounded_bijection_and_madr4"
+        },
+        {
+          "type": "output_contains",
+          "text": "MADR 4.0.0"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-008",
+      "prompt": "Zensical strict build warned about a broken relative link inside docs/adrs/ pointing to guide.md at the docs root. How do we resolve it?",
+      "expected_output": "Fixes the relative link path from docs/adrs/ to ../guide.md and re-runs zensical build --clean --strict to confirm zero warnings.",
+      "assertions": [
+        "Identifies that links inside docs/adrs/ must traverse up one directory (../guide.md)",
+        "Verifies resolution with zensical build --clean --strict exiting 0"
+      ],
+      "should_trigger": true,
+      "expected_skill": "adr-madr4-review",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "../"
+        },
+        {
+          "type": "output_contains",
+          "text": "--strict"
+        }
+      ]
+    },
+    {
+      "id": "adr-madr4-review-009",
+      "prompt": "Format this Python helper function with black-style line wrapping and fix an unused import warning in src/utils.py.",
+      "expected_output": "Reformats the Python snippet and removes the unused import directly without performing ADR governance or MADR 4.0.0 reviews.",
+      "assertions": [
+        "Handles routine Python code formatting directly",
+        "Does not invoke ADR sealing, MADR heading checks, or Zensical portal builds"
+      ],
+      "should_trigger": false,
+      "expected_skill": null
+    },
+    {
+      "id": "adr-madr4-review-010",
+      "prompt": "Write marketing release notes and a customer blog post announcing our new mobile dark-mode theme.",
+      "expected_output": "Drafts customer-facing release notes and blog copy without applying MADR 4.0.0 ADR templates or layer-ownership checks.",
+      "assertions": [
+        "Produces natural marketing release notes for the mobile theme",
+        "Does not force MADR 4.0.0 headings or architectural falsification gates onto unrelated docs"
+      ],
+      "should_trigger": false,
+      "expected_skill": null
+    }
+  ]
+}

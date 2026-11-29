@@ -1,7 +1,7 @@
 {
   "metadata": {
     "manifest_id": "agy-sota-compounding-convergence-manifest",
-    "manifest_version": "3.3.1",
+    "manifest_version": "3.3.2",
     "schema_version": "2.2.0",
     "as_of_date": "2026-11-28",
     "architecture_doctrine": "upstream_only_zero_self_invention",
@@ -239,7 +239,7 @@
         "Artificial Analysis 2026-11-28 Tier-1 quality-priority frontier roster: Claude Fable 5.2 (II 64.8 / CAI 58.2 high, 5 Claude accounts), GPT-6.2 Astra (II 62.2 / CAI 53.1 xhigh + codex -p sol xhigh, 3/5 paid frontier-capable Codex accounts; 2/5 Free-tier excluded from gpt-6.2-* turns), Gemini 4 Neon XHigh (II 61.5, 512K context in AGY), Gemini 4 Carbon High (II 60.1, CAI 55.5), Claude Opus 5.5 (II 59.1 / CAI 58.2) & Claude Sonnet 5.5 (II 54.7 / CAI 56.3)",
         "Gemini 4 Hydrogen (II 54.1 / CAI 52.3; fast 4-effort executor; default for Free, Plus, Pro trials, and SDK 0.1.24)",
         "Antigravity Orchestrator (Neon/Carbon/Claude Opus 5.5 planner paired with Hydrogen executor; Enterprise locked to Carbon High + Hydrogen High)",
-        "Apple Silicon local GPU specialization strictly for SOTA embeddings & rerankers: XERJ Candle thenlper/gte-small (384-dim) + live Ollama v0.40.19 installed nemotron-3.5-embed:8b-q8_0 and optional MLX/Ollama retrieval targets google/embeddinggemma-2 and Qwen3-Reranker-4B (zero sub-frontier coding spillover; local Qwen3.8 27B II 20.1 excluded from coding)",
+        "Apple Silicon local GPU specialization strictly for SOTA embeddings: XERJ Candle thenlper/gte-small (384-dim) + live Ollama v0.40.19 installed nemotron-3.5-embed:8b-q8_0 (8.5 GB, 4096-dim, #1 RTEB-16) and Apple Silicon MLX embeddinggemma-2:740m-mxfp8 (1.4 GB, Apache-2.0, 768-dim multimodal, MTEB Code 78.68), both live-probed 200 OK on /v1/embeddings (zero Ollama reranker wrappers since Ollama 0.40.19 returns 404 on /api/rerank and ships 0 official /library/ rerankers; zero sub-frontier coding spillover; local Qwen3.8 27B II 20.1 excluded from coding)",
         "Antigravity SDK LiteRTAgentConfig (Gemma 4 26B vision + KV prefix caching) and LocalOpenAIAgentConfig (Ollama/vLLM/LM Studio) for air-gapped SDK pipelines"
       ],
       "canonical_upstream_cloud": [
@@ -431,7 +431,7 @@
       "canonical_upstream_local": [
         "Procedural: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, native `~/.agents/skills` (App `v2.36.0` + `agy 1.5.19`) & `.agents/skills/*/SKILL.md` (AAIF `agentskills.io`), `/learn` (`learning_proposal.md`)",
         "Episodic: `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` & `transcript_full.jsonl`, typed `handoff_packet` JSON",
-        "Local Semantic & Structural: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200`) running Candle neural `thenlper/gte-small` (384-dim matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` via `mise` shim across all harnesses + Tier-B Apple Silicon `nemotron-3.5-embed:8b-q8_0` / `google/embeddinggemma-2` / `Qwen3-Reranker-4B` (strict global/project separation: 0 trading indices/MCPs globally)"
+        "Local Semantic & Structural: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200`) running Candle neural `thenlper/gte-small` (384-dim matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` via `mise` shim across all harnesses + Tier-B Apple Silicon Ollama `v0.40.19` live-installed `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096-dim) & MLX `embeddinggemma-2:740m-mxfp8` (1.4 GB, Apache-2.0, 768-dim multimodal) (strict global/project separation: 0 trading indices/MCPs globally; 0 community Ollama rerankers)"
       ],
       "canonical_upstream_cloud": [
         "Zep / Graphiti bi-temporal knowledge graph (`valid_at` / `invalid_at` edge timestamps over MCP; `arXiv:2501.13956`)",
@@ -493,7 +493,7 @@
       ],
       "canonical_upstream_local": [
         "AGY `agy plugin validate --strict --json`",
-        "SkillEvaluator CLI Tiers 1–3 (`quality-check`, `tier1` SkillSpector/Gitleaks/rubric, `tier2` dedup, `tier3` Harbor A/B Skill Lift)",
+        "SkillEvaluator CLI `skillevaluator[tier2,tier3]==1.2.1` Tiers 1–3 (`tier1` keyless Grade A `4/4`, `tier2` live local Ollama `nemotron-3.5-embed:8b-q8_0` `similarity-check . --type skill -r cli`, `tier3 validate --strict` keyless `4/4` canonical `evals/evals.json` [10 cases each / 2 negatives] + Harbor A/B Skill Lift)",
         "Verification-Before-Completion Iron Law (fresh command output + exit 0), cross-model `/swarm` `@verifier`, `codex exec review` / `claude ultrareview`, and reactive `marimo==0.26.0` eval trace notebooks"
       ],
       "canonical_upstream_cloud": [
@@ -525,7 +525,7 @@
       "canonical_upstream_local": [
         "Antigravity Python SDK native OpenTelemetry GenAI semantic tracing (since `v0.1.5`) + `opentelemetry-sdk==1.45.2` / `opentelemetry-exporter-otlp==1.45.2` / `opentelemetry-semantic-conventions==0.66b2`",
         "AGY CLI `/context` token-category grid, `/usage` quota monitor, and App Project Customizations token breakdown",
-        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.3.1` / schema `2.2.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.1) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 13/13 local; 12/13 executed + 1/13 skipped in CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
+        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.3.2` / schema `2.2.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.2 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
       ],
       "canonical_upstream_cloud": [
         "OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai`: `invoke_agent`, `execute_tool`, `invoke_workflow`, W3C `traceparent` in MCP `params._meta`)",
@@ -540,7 +540,7 @@
         "Unsealed, unversioned architecture docs drifting silently from installed pins and model sunsets",
         "Raising token/LOC/rule caps to accommodate bloat instead of pruning or consolidating"
       ],
-      "verification_gate": "Run `bash scripts/check.sh` (13/13 local checks PASS [12/13 executed, 1/13 skipped in CI], including `python3 scripts/verify_manifest.py --verify` 18/18 PASS, `python3 -m unittest discover -s tests -v` 46 tests run [46 passed, 0 skipped], and `agy plugin validate --strict --json plugins/agy-sota-practice`), verify OTel GenAI span emission on SDK/backend runs, and clear all imminent deprecation alerts."
+      "verification_gate": "Run `bash scripts/check.sh` (15/15 local checks PASS [12/15 executed, 3/15 skipped in keyless CI], including `python3 scripts/verify_manifest.py --verify` 18/18 PASS, `python3 -m unittest discover -s tests -v` 47 tests run [47 passed, 0 skipped], `skillevaluator tier3 validate --strict` 4/4 PASS, local Ollama `skillevaluator similarity-check . --type skill -r cli` PASS, and `agy plugin validate --strict --json plugins/agy-sota-practice`), verify OTel GenAI span emission on SDK/backend runs, and clear all imminent deprecation alerts."
     }
   ],
   "cross_session_routing": {
@@ -843,7 +843,7 @@
         ],
         "upstream_complements": [
           "OpenAI Harness Engineering doc-gardening / entropy garbage-collection agents",
-          "Sealed manifest 18-gate CI check (`scripts/verify_manifest.py --verify`) and one-command harness (`scripts/check.sh` 13/13)"
+          "Sealed manifest 18-gate CI check (`scripts/verify_manifest.py --verify`) and one-command harness (`scripts/check.sh` 15/15)"
         ],
         "inputs": [
           "Token utilization metrics, sunset calendar, and unused/low-lift customization telemetry"
@@ -961,7 +961,7 @@
           ],
           "precheck_contract": "Verify primary repository and sentinel worktree exist with executable `scripts/check.sh` and active Orca Codex profile has paid `planType != \"free\"`.",
           "gate_command": "bash scripts/check.sh",
-          "handoff_contract": "Execute all 13/13 fail-closed gates and adversarially review open compounding branches/worktrees directly within the active frontier Codex session, cross-checking Cycle 4's `.agents/scratch/xerj_ecosystem_audit.json` and emitting verbatim exit codes and findings to `.agents/scratch/adversarial_gate_report.json` for daily cross-vendor audit by Cycle 4 (`antigravity`)."
+          "handoff_contract": "Execute all 15/15 fail-closed gates and adversarially review open compounding branches/worktrees directly within the active frontier Codex session, cross-checking Cycle 4's `.agents/scratch/xerj_ecosystem_audit.json` and emitting verbatim exit codes and findings to `.agents/scratch/adversarial_gate_report.json` for daily cross-vendor audit by Cycle 4 (`antigravity`)."
         },
         {
           "id": "cycle_3_mac_claude_compounding_synth",
@@ -983,7 +983,7 @@
           ],
           "precheck_contract": "Delta-gated atomically on `idempotency_key`: exit 0 strictly when sentinel `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` exists and its validated `idempotency_key` differs from `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` (zero raw timestamp thrash, zero idle scheduled Claude runs; manual `Run now` bypasses `--precheck` and is guarded in-prompt).",
           "gate_command": "make sync-plugin && bash scripts/check.sh",
-          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.3.1 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
+          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.3.2 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
         },
         {
           "id": "cycle_4_mac_agy_xerj_ecosystem_audit",
@@ -1298,7 +1298,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "sota-ecosystem",
-        "sha256": "fb82c8cdaad286c4d75a02e0937917012cdb05f076d573671881c9892bd965a1"
+        "sha256": "229dd12c24ccb19084a00aaab7b041f72e260f920c3be9e0c96ed8e0089afe24"
       },
       {
         "id": "ADR-0002",
@@ -1318,7 +1318,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "changelogs",
-        "sha256": "ed1ce46ff89b83a0fd3eff147ec4d72df4b5b6938382073c206bdae1700cf924"
+        "sha256": "0e726e4c1f2564b8bd5b43d78ef1f9a13dbac34dc6544ad0f9cde8053fd7ab4b"
       },
       {
         "id": "ADR-0004",
@@ -1378,7 +1378,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "sota-ecosystem",
-        "sha256": "256a3dc569e3adf2c58019b070e3596b61d4631f458900d4a9775a148eac286d"
+        "sha256": "a2245e6d6794b63a44e81c7c754144497a3cfe59a660ec82b55ced94fa729555"
       },
       {
         "id": "ADR-0010",
@@ -1398,7 +1398,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "sota-ecosystem",
-        "sha256": "5bc63f38db63de59dc3d0e0b325515efb01503c4a6fbda2716023ac5913e3af4"
+        "sha256": "6e1ee24d9822b07f233c6d135ea5a78d05e877d166ac0faefcf6807ced58ad19"
       },
       {
         "id": "ADR-0012",
@@ -1408,7 +1408,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "best-practices",
-        "sha256": "238a1e9ceb710b1256a898b92c703bb96b0fc0635c58a88023bc7bcefd3eb056"
+        "sha256": "27de4e03b081b34b16c282a2f8980b11bbf1fe7d7c5aa0d44b6046992060176c"
       }
     ]
   },
@@ -2135,7 +2135,7 @@
         "pinned_version": "Python 3.12+ stdlib",
         "install_command": "Zero external install required; runs natively on standard Python 3 runtime",
         "verify_command": "python3 scripts/verify_manifest.py --verify",
-        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.3.1, Schema 2.2.0, 18 gates: multi_hour_cadence, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity, and tamper-evident SHA-256 drift seal)",
+        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.3.2, Schema 2.2.0, 18 gates: multi_hour_cadence, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
         "official_url": "https://json-schema.org/draft/2020-12/schema"
       }
     ]
@@ -2256,15 +2256,15 @@
     ],
     "exit_gate_criteria": [
       "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 65 package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/NuGet/GitHub registries",
-      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 88 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.3.1), UPSTREAM.md, upstream-map.toml, GitHub SOTA workflow suite, clean-install registry, harness templates, 5 ast-grep rules, workflows, and manifest blocks",
+      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 92 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.3.2, 22 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub SOTA workflow suite, clean-install registry, harness templates, 5 ast-grep rules, workflows, and manifest blocks",
       "C3 Zero Unverified Claims or Unpinned Tokens: unverified_claims == 0 and zero unpinned stub or floating-tag version strings across active manifest, UPSTREAM.md, GitHub Actions workflows, plugin pack, registry, and ADRs",
       "C4 Strictly Disjoint Layer Bijection: exact 11 layers (L0-L10) with 0 domain overlaps and 1:1 bijection to 12 bounded ADRs (ADR-0001 META + ADR-0002..0012 under docs/adrs/, enforced by Gate [11] disk-set equality)",
       "C5 Exhaustive Option Elimination: >=3 concrete options per ADR with falsification evidence and 5-question Zero-Self-Invention proof",
-      "C6 Adversarial Verification & 13-Step Unified Harness Proof: bash scripts/check.sh 13/13 local PASS (12/13 executed, 1/13 skipped in CI) covering live 18/18 --verify (double determinism run, incl. semantic multi_hour_cadence Gate [07], disk-set Gate [11], programmatic SLOC Gate [15], UPSTREAM.md 65/65 version/SPDX/install_command hygiene + upstream-map.toml 5/5 bijection Gate [16], 3/3 40-char SHA-pinned harden-runner v2.23.0 + zensical==0.1.4 GitHub workflows + minimal upstream-parsed orca.yaml Gate [17], zero-wrapper plugins/agy-sota-practice/ v3.3.1 8/8 byte parity & zero-wrapper ban Gate [18]) + 46 unittest suite (46 passed, 0 skipped on Mac; 16 hook/handoff/workflow + 27 manifest/hygiene incl. 20+ adversarial mutations + 3 plugin contract tests) + live agy plugin validate --strict --json (0 findings) + live skillevaluator Tier-1 Grade A across 4/4 skills + live syft CycloneDX SBOM & osv-scanner (0 CVEs) + live zensical 0.1.4 strict build + live ast-grep scan + shellcheck 0 findings + 0-finding zero-secret AGY customization audit (native_sandbox_assumed=true) + ruff/ty/gitleaks(dir+git)/zizmor(.github/workflows/) 0 errors",
+      "C6 Adversarial Verification & 15-Step Unified Harness Proof: bash scripts/check.sh 15/15 local PASS (12/15 executed, 3/15 skipped in keyless CI) covering live 18/18 --verify (double determinism run, incl. semantic multi_hour_cadence Gate [07], disk-set Gate [11], programmatic SLOC Gate [15], UPSTREAM.md 65/65 version/SPDX/install_command hygiene + upstream-map.toml 5/5 bijection Gate [16], 3/3 40-char SHA-pinned harden-runner v2.23.0 + zensical==0.1.4 GitHub workflows + minimal upstream-parsed orca.yaml Gate [17], zero-wrapper plugins/agy-sota-practice/ v3.3.2 8/8 byte parity + evals.json + zero-wrapper ban Gate [18]) + 47 unittest suite (47 passed, 0 skipped on Mac; 16 hook/handoff/workflow + 27 manifest/hygiene incl. 20+ adversarial mutations + 4 plugin/evals contract tests) + live agy plugin validate --strict --json (0 findings) + live skillevaluator[tier2,tier3]==1.2.1 Tier-1 Grade A across 4/4 skills + keyless Tier-3 strict evals/evals.json validation across 4/4 skills (10 cases each / 2 negatives, 0 errors, 0 warnings, sufficient=True) + live local Ollama nemotron-3.5-embed:8b-q8_0 Tier-2 similarity-check PASS across 4/4 repo skills (max 0.550) & 6/6 global skills (max 0.639) + live syft CycloneDX SBOM & osv-scanner (0 CVEs) + live zensical 0.1.4 strict build + live ast-grep scan + shellcheck 0 findings + 0-finding zero-secret AGY customization audit (native_sandbox_assumed=true) + ruff/ty/gitleaks(dir+git)/zizmor(.github/workflows/) 0 errors",
       "C7 Tamper-Evident Drift Reproducibility & ADR Hash Parity: two consecutive --verify runs exit 0, independent canonical root SHA-256 matches byte-for-byte, and 12/12 docs/adrs/ADR-*.md SHA-256 digests match disk byte-for-byte (authenticity backed by signed Git commits/tags at human merge)"
     ],
     "residual_user_delegated_checks": [
-      "RESOLVED AND VERIFIED LIVE (2026-11-28 Multi-Hours Compounding Manifest v3.3.1 / Schema v2.2.0): Bounded 12-ADR MADR 4.0.0 set compounded in-place with semantically enforced `compounding_flywheel.multi_hour_cadence` (4 active Mac native Orca automations utilizing 3/5 paid frontier-capable Codex accounts on `gpt-6.2-sol`/`gpt-6.2-astra` xhigh + healthy Claude `claude-fable-5-2` + AGY `gemini-4-neon-xhigh`, excluding 2/5 Free-tier Codex accounts from `gpt-6.2-*` turns, plus 2 LIVE deployed Noesis remote cycles `#5` `c43a6700` & `#6` `bb0b3c70` on independent Windows repo `C:\\Users\\apoth\\Documents\\agy-sota-convergence`), minimal upstream-parsed `orca.yaml` (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`), 3/3 GitHub workflows aligned on `zensical==0.1.4`, live Artificial Analysis Tier-1 frontier roster, Antigravity App v2.36.0 + Go agy CLI 1.5.19 + peer runtimes, MCP TypeScript SDK v2 (`@modelcontextprotocol/server@2.4.0` + `@modelcontextprotocol/client@2.4.0`), Stage 1-7 live upstream compounding (`pydantic-ai==2.77.0`, `strands-agents==1.68.0`, `wrangler@4.169.0`, `@daytona/sdk@2.3.0` replacing deprecated `@daytonaio/sdk`, `Terminal-Bench 4.1.0`), domain-agnostic managed launchd org.xerj.node running Candle thenlper/gte-small (384d) + codebase-memory-mcp 0.12.1 + 0 trading indices globally; live host audits verified 0 custom global hooks across macOS harnesses and zero-secret `audit_ecosystem_hygiene.py --json --strict` verified non-secret `~/.gemini/` + `~/.agents/` roots (`0` findings, `secrets_accessed=false`, `native_sandbox_assumed=true`); bash scripts/check.sh 13/13 local PASS (46/46 tests, 0 skipped)",
+      "RESOLVED AND VERIFIED LIVE (2026-11-28 Multi-Hours Compounding Manifest v3.3.2 / Schema v2.2.0): Bounded 12-ADR MADR 4.0.0 set compounded in-place with semantically enforced `compounding_flywheel.multi_hour_cadence` (4 active Mac native Orca automations utilizing 3/5 paid frontier-capable Codex accounts on `gpt-6.2-sol`/`gpt-6.2-astra` xhigh + healthy Claude `claude-fable-5-2` + AGY `gemini-4-neon-xhigh`, excluding 2/5 Free-tier Codex accounts from `gpt-6.2-*` turns, plus 2 LIVE deployed Noesis remote cycles `#5` `c43a6700` & `#6` `bb0b3c70` on independent Windows repo `C:\\Users\\apoth\\Documents\\agy-sota-convergence`), minimal upstream-parsed `orca.yaml` (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`), 3/3 GitHub workflows aligned on `zensical==0.1.4`, live Artificial Analysis Tier-1 frontier roster, Antigravity App v2.36.0 + Go agy CLI 1.5.19 + peer runtimes, MCP TypeScript SDK v2 (`@modelcontextprotocol/server@2.4.0` + `@modelcontextprotocol/client@2.4.0`), Stage 1-7 live upstream compounding (`pydantic-ai==2.77.0`, `strands-agents==1.68.0`, `wrangler@4.169.0`, `@daytona/sdk@2.3.0` replacing deprecated `@daytonaio/sdk`, `Terminal-Bench 4.1.0`), domain-agnostic managed launchd org.xerj.node running Candle thenlper/gte-small (384d) + codebase-memory-mcp 0.12.1 + live Ollama v0.40.19 `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096d) & Apple Silicon MLX `embeddinggemma-2:740m-mxfp8` (1.4 GB, Apache-2.0, 768d) + 0 trading indices globally; `skillevaluator[tier2,tier3]==1.2.1` wired end-to-end with 4/4 canonical `evals/evals.json` (`tier3 validate --strict` 0 errors/0 warnings, `sufficient=True`) & live local Ollama Tier-2 `similarity-check` PASS across repo (max 0.550) & global `~/.agents/skills` (max 0.639); live host audits verified 0 custom global hooks across macOS harnesses and zero-secret `audit_ecosystem_hygiene.py --json --strict` verified non-secret `~/.gemini/` + `~/.agents/` roots (`0` findings, `secrets_accessed=false`, `native_sandbox_assumed=true`); bash scripts/check.sh 15/15 local PASS (47/47 tests, 0 skipped)",
       "Live Noesis remote automations (`#5` `c43a6700` `noesis-codex-heavy-eval-and-sandbox` & `#6` `bb0b3c70` `noesis-codex-global-parity-sentinel`, active paid `promax` Codex on `<noesis-env-id>`): Cycle `#6` precheck verified `0/0/0` (`cmd`/`pwsh`/`powershell`); Cycle `#5` skips cleanly (`skipped_precheck`, `0` tokens) until Docker Desktop is started and `v3.3.0+` is pulled on Noesis (zero Mac dependency)",
       "Private `.env*` / secret config Nov-30 check (strictly user-owned under Charter Rule 5): verify private `.env*` files outside agent read boundaries contain zero Nov-30 retiring model slugs",
       "Orca Desktop app-managed hold (user-owned): `orca` 1.4.280 symlinks to actively running `/Applications/Orca.app/Contents/Resources/bin/orca` while `v1.4.281` shipped 2026-11-28; apply via Orca Desktop's in-app updater on next restart"
@@ -2274,6 +2274,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "1a24b55fa1e18d5739647d0e4093609c27e2053dbbdaad816001e2b57941952b"
+    "sha256": "4bc78d3f56176a47ef601c06909f34763638d7204458468e16417dfd0be2c4b5"
   }
 }

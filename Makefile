@@ -43,7 +43,15 @@ skill-eval:
 	  plugins/agy-sota-practice/skills/adr-madr4-review \
 	  plugins/agy-sota-practice/skills/cross-session-handoff; do \
 	  skillevaluator tier1 "$$skill_dir" --no-llm --output-dir "$$tmp_dir/$$(basename "$$skill_dir")"; \
-	done
+	  skillevaluator tier3 validate "$$skill_dir" --strict; \
+	done; \
+	if curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; then \
+	  SKILL_EVAL_EMBEDDING_PROVIDER=openai-compatible \
+	  SKILL_EVAL_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1 \
+	  SKILL_EVAL_EMBEDDING_API_KEY=ollama \
+	  SKILL_EVAL_EMBEDDING_MODEL=nemotron-3.5-embed:8b-q8_0 \
+	  skillevaluator similarity-check . --type skill -r cli; \
+	fi
 
 clean:
 	rm -rf site .cache .ruff_cache .pytest_cache reports sbom*.json

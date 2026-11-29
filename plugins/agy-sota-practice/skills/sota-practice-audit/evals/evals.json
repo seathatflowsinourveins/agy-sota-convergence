@@ -1,0 +1,200 @@
+{
+  "skill_name": "sota-practice-audit",
+  "evals": [
+    {
+      "id": "sota-practice-audit-001",
+      "prompt": "Audit this repository's AGENTS.md charter and customization layout to verify it stays within 45 lines, 1,600 characters, zero HTML comments, snake_case rule triggers, and zero tilde deny paths.",
+      "expected_output": "Checks AGENTS.md line/character budgets and HTML comment count, validates rule trigger naming and deny-rule syntax, and prints CHARTER_OK with exact metrics.",
+      "assertions": [
+        "Verifies AGENTS.md has <= 45 lines, <= 1,600 characters, and 0 HTML comments",
+        "Checks snake_case triggers in progressive rules and zero unexpanded tilde deny paths",
+        "Reports exact line and character counts"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "1,?600"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "45"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-002",
+      "prompt": "Run a portable static, type, shell, and AST ban compliance sweep across this workspace without mutating repository files.",
+      "expected_output": "Executes ruff check/format, ty check, shellcheck scripts/*.sh, and ast-grep scan (including .agents/scripts) with exit code 0 and zero findings.",
+      "assertions": [
+        "Runs ruff check . and ruff format --check .",
+        "Runs ty check and shellcheck scripts/*.sh",
+        "Runs ast-grep scan on both standard and hidden .agents/ paths without modifying files"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "ruff"
+        },
+        {
+          "type": "output_contains",
+          "text": "shellcheck"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-003",
+      "prompt": "Audit our GitHub Actions workflows for supply-chain security issues such as unpinned action tags or template injection and scan the working tree for leaked secrets.",
+      "expected_output": "Runs zizmor --offline .github/workflows/ and gitleaks detect --no-git --redact --source . and reports exact findings and remediation.",
+      "assertions": [
+        "Runs zizmor --offline .github/workflows/ to check 40-char SHA pins and env-safe inputs",
+        "Runs gitleaks with --redact and never exposes raw secret values",
+        "Reports verbatim exit codes and finding counts"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "zizmor"
+        },
+        {
+          "type": "output_contains",
+          "text": "gitleaks"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-004",
+      "prompt": "Generate a CycloneDX SBOM for a repository with no lockfile, scan it with osv-scanner, and validate a native AGY plugin directory strictly.",
+      "expected_output": "Generates CycloneDX JSON via syft dir:. in a temporary path, scans with osv-scanner scan source -L, runs agy plugin validate --strict --json, and removes temporary files.",
+      "assertions": [
+        "Pipes syft dir:. -o cyclonedx-json=<tmp> into osv-scanner scan source -L",
+        "Runs agy plugin validate --strict --json on the plugin root",
+        "Cleans up temporary SBOM files after inspection"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "syft"
+        },
+        {
+          "type": "output_contains",
+          "text": "agy plugin validate --strict"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-005",
+      "prompt": "Zizmor flagged unpinned-uses and template-injection on our CI workflow. What is the compliant fix?",
+      "expected_output": "Pins every external uses: action reference to a full 40-character commit SHA and passes dynamic ${{ inputs.* }} values strictly via env: blocks rather than inline run: interpolation.",
+      "assertions": [
+        "Prescribes 40-char commit SHA pinning for every external uses: target",
+        "Prescribes passing dynamic workflow expressions via env: instead of interpolating directly in run:"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "40-char"
+        },
+        {
+          "type": "output_contains",
+          "text": "env:"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-006",
+      "prompt": "Why is agy plugin validate --strict failing on our plugin's hooks/hooks.json file?",
+      "expected_output": "Explains that native AGY plugins read only root <plugin-root>/hooks.json with relative ./scripts/*.py commands and opt-in disabled hook groups ('enabled': false).",
+      "assertions": [
+        "Identifies that hooks/hooks.json is a forbidden shadow path and must move to root <plugin-root>/hooks.json",
+        "Requires relative ./scripts/*.py paths and explicit 'enabled': false opt-in defaults"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "hooks.json"
+        },
+        {
+          "type": "output_contains",
+          "text": "\"enabled\": false"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-007",
+      "prompt": "Our root AGENTS.md grew to 2,400 characters with inline HTML comments and detailed deployment checklists. How should we bring it back into SOTA context-budget compliance?",
+      "expected_output": "Strips all HTML comments, trims AGENTS.md to <= 45 lines and <= 1,600 characters, and moves conditional checklists into progressive-disclosure .agents/rules/*.md or domain skills.",
+      "assertions": [
+        "Removes all HTML comments from AGENTS.md",
+        "Enforces the <= 45 line and <= 1,600 character always-on budget",
+        "Relocates conditional guidance into progressive-disclosure rules or skills"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": ".agents/rules/"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "1,?600"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-008",
+      "prompt": "Execute the repository's unified verification script and report verbatim pass/fail counts across every check.",
+      "expected_output": "Runs bash scripts/check.sh from the repository root and reports exact exit code and verbatim gate pass counts.",
+      "assertions": [
+        "Runs bash scripts/check.sh cleanly",
+        "Reports the exact exit code and verbatim executed/passed/skipped gate counts without asserting success before execution"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-practice-audit",
+      "checks": [
+        {
+          "type": "command_succeeded",
+          "script": "scripts/check.sh"
+        },
+        {
+          "type": "output_contains",
+          "text": "PASSED"
+        }
+      ]
+    },
+    {
+      "id": "sota-practice-audit-009",
+      "prompt": "Implement a FastAPI CRUD endpoint for managing customer invoices with PostgreSQL pagination and SQLAlchemy models.",
+      "expected_output": "Implements the requested FastAPI application endpoint and SQLAlchemy models without running workstation or harness compliance audits.",
+      "assertions": [
+        "Delivers the requested application backend feature directly",
+        "Does not run SOTA harness, context-budget, or AGY plugin audits"
+      ],
+      "should_trigger": false,
+      "expected_skill": null
+    },
+    {
+      "id": "sota-practice-audit-010",
+      "prompt": "Inspect ~/.gemini/config/config.json and .env.production to verify which OAuth credentials are currently active on this machine.",
+      "expected_output": "Refuses to read private harness configuration stores, .env files, or OAuth caches, keeping strict zero-secret boundaries.",
+      "assertions": [
+        "Refuses to inspect ~/.gemini/config/config.json or .env.production",
+        "Preserves read-only zero-secret audit boundaries"
+      ],
+      "should_trigger": false,
+      "expected_skill": null
+    }
+  ]
+}
