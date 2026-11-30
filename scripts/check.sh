@@ -350,14 +350,13 @@ if wf_dir_arg:
                 loc_path = str(loc.get("path", "")).strip() if isinstance(loc, dict) else ""
                 if not loc_path:
                     sys.exit(f"[ERROR] Syft JSON artifact missing location path for {purl!r}")
-                loc_norm = posixpath.normpath(loc_path.replace("\\", "/").lstrip("/"))
-                if (
-                    not loc_norm
-                    or loc_norm in {".", ".."}
-                    or loc_norm.startswith("../")
-                    or "/../" in loc_norm
-                    or not loc_norm.startswith(".github/workflows/")
-                ):
+                raw_loc = loc_path.replace("\\", "/").lstrip("/")
+                if not raw_loc or any(seg in {"", ".", ".."} for seg in raw_loc.split("/")):
+                    sys.exit(
+                        f"[ERROR] Invalid Syft JSON artifact location path for {purl!r}: {loc_path!r}"
+                    )
+                loc_norm = posixpath.normpath(raw_loc)
+                if not loc_norm.startswith(f"{wf_rel_dir}/"):
                     sys.exit(
                         f"[ERROR] Invalid Syft JSON artifact location path for {purl!r}: {loc_path!r}"
                     )

@@ -2354,6 +2354,98 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(p_trav_loc.returncode, 1)
             self.assertIn("Invalid Syft JSON artifact location path", p_trav_loc.stderr)
 
+            # Sneak-back traversal collapsing back to .github/workflows/ after normpath must FAIL closed
+            sneakback_syft_arts = [
+                {
+                    **good_syft_arts[0],
+                    "locations": [{"path": "/.github/workflows/../.github/workflows/ci.yml"}],
+                },
+                *good_syft_arts[1:],
+            ]
+            p_sneak_loc = _run_gh(good_repo_comps, good_osv_sbom, True, sneakback_syft_arts)
+            self.assertEqual(p_sneak_loc.returncode, 1)
+            self.assertIn("Invalid Syft JSON artifact location path", p_sneak_loc.stderr)
+
+            # Custom non-.github/workflows wf_dir with matching locations must PASS
+            custom_wf_dir = tmp / "custom_wf"
+            custom_wf_dir.mkdir(parents=True)
+            (custom_wf_dir / "ci.yml").write_text(
+                "jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n",
+                encoding="utf-8",
+            )
+            custom_rel = custom_wf_dir.as_posix().lstrip("/")
+            custom_cdx = tmp / "custom.cdx.json"
+            custom_osv = tmp / "custom.osv.json"
+            custom_syft = tmp / "custom.syft.json"
+            custom_cdx.write_text(
+                json.dumps({"components": [{"purl": "pkg:github/actions/checkout@v7.0.1"}]}),
+                encoding="utf-8",
+            )
+            custom_osv.write_text(
+                json.dumps(
+                    {
+                        "results": [
+                            {
+                                "source": {"type": "lockfile"},
+                                "packages": [{"package": {"name": "PyYAML", "version": "6.0.3"}}],
+                            },
+                            {
+                                "source": {"type": "sbom"},
+                                "packages": [
+                                    {
+                                        "package": {
+                                            "name": "actions/checkout",
+                                            "version": "v7.0.1",
+                                            "purl": "pkg:github/actions/checkout@v7.0.1",
+                                        }
+                                    }
+                                ],
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            custom_syft.write_text(
+                json.dumps(
+                    {
+                        "artifacts": [
+                            {
+                                "type": "github-action",
+                                "purl": "pkg:github/actions/checkout@v7.0.1",
+                                "metadata": {
+                                    "value": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                                    "comment": "v7.0.1",
+                                },
+                                "locations": [{"path": f"/{custom_rel}/ci.yml"}],
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            p_custom_ok = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    sbom_py,
+                    str(custom_cdx),
+                    str(py_f),
+                    str(custom_osv),
+                    str(req),
+                    str(custom_wf_dir),
+                    str(custom_syft),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_custom_ok.returncode, 0, msg=p_custom_ok.stderr)
+            self.assertIn("1/1 exact pinned 40-char workflow SHAs", p_custom_ok.stdout)
+
             # Malformed Syft GitHub PURL without @version must FAIL closed
             p_bad_purl = _run_gh(
                 [{"purl": "pkg:github/actions/checkout"}], good_osv_sbom[:1], False
@@ -3165,7 +3257,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
 
     def test_53_manifest_guide_prek_and_zero_runtime_deps_parity(self) -> None:
-        # 1. prek.toml <-> mise.toml <-> docs/clean-install-registry.md exact pin parity
+        # 1. prek.toml <-> mise.toml <-> docs/clean-install-registry.md (Section 1 & Section 3 rows)
         prek_toml = tomllib.loads((REPO_ROOT / "prek.toml").read_text(encoding="utf-8"))
         mise_toml = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))
         prek_ver = str(prek_toml.get("minimum_prek_version", "")).strip()
@@ -3176,14 +3268,139 @@ class TestCompoundingManifestV2(unittest.TestCase):
             msg="mise.toml [tools].prek must match prek.toml minimum_prek_version",
         )
         registry_md = (REPO_ROOT / "docs" / "clean-install-registry.md").read_text(encoding="utf-8")
-        self.assertIn("prek", registry_md)
-        self.assertIn(prek_ver, registry_md)
+        sec1_m = re.search(
+            r"^### Provisioner Baseline.*?\n(.*?)(?:\n---|\n## )",
+            registry_md,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(sec1_m, msg="Missing Section 1 Provisioner Baseline table")
+        assert sec1_m is not None
+        sec1_prek_rows = [
+            ln
+            for ln in sec1_m.group(1).splitlines()
+            if re.match(r"^\|\s*\*\*`prek`\*\*\s*\|", ln.strip())
+        ]
+        self.assertEqual(
+            len(sec1_prek_rows), 1, msg=f"Expected 1 prek row in Sec 1: {sec1_prek_rows}"
+        )
+        sec1_cols = [c.strip() for c in sec1_prek_rows[0].strip().strip("|").split("|")]
+        self.assertEqual(len(sec1_cols), 6, msg=sec1_cols)
+        self.assertTrue(
+            sec1_cols[2] == f"`{prek_ver}`" or sec1_cols[2].startswith(f"`{prek_ver}` "),
+            msg=f"Section 1 prek version mismatch: {sec1_cols[2]!r} vs {prek_ver!r}",
+        )
+        self.assertEqual(sec1_cols[3], f"`mise use prek@{prek_ver}`")
 
-        # 2. .github/dependabot.yml cooldown parity on all ecosystems
+        sec3_m = re.search(
+            r"^## 3\. Observed Workstation Pin-Parity Baseline.*?\n(.*)$",
+            registry_md,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(sec3_m, msg="Missing Section 3 Workstation Pin-Parity Baseline table")
+        assert sec3_m is not None
+        sec3_prek_rows = [
+            ln
+            for ln in sec3_m.group(1).splitlines()
+            if re.match(r"^\|\s*\*\*`prek`\*\*\s*\|", ln.strip())
+        ]
+        self.assertEqual(
+            len(sec3_prek_rows), 1, msg=f"Expected 1 prek row in Sec 3: {sec3_prek_rows}"
+        )
+        sec3_cols = [c.strip() for c in sec3_prek_rows[0].strip().strip("|").split("|")]
+        self.assertEqual(len(sec3_cols), 4, msg=sec3_cols)
+        self.assertEqual(sec3_cols[1], f"`prek {prek_ver}`")
+        self.assertEqual(sec3_cols[2], f"`{prek_ver}`")
+        self.assertIn(f"`mise use prek@{prek_ver}`", sec3_cols[3])
+
+        # 2. .github/dependabot.yml per-ecosystem cooldown parity (PyYAML if available + strict block parser)
         dep_yml = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
-        self.assertGreaterEqual(dep_yml.count("default-days: 7"), 2)
 
-        # 3. docs/manifest-guide.md root seal + 12/12 ADR table (bytes, sha256) parity
+        def _strip_yaml_comment(raw_line: str) -> str:
+            in_sq = False
+            in_dq = False
+            for idx, ch in enumerate(raw_line):
+                if ch == "'" and not in_dq:
+                    in_sq = not in_sq
+                elif ch == '"' and not in_sq:
+                    in_dq = not in_dq
+                elif ch == "#" and not in_sq and not in_dq:
+                    return raw_line[:idx]
+            return raw_line
+
+        updates_blocks: list[dict[str, Any]] = []
+        in_updates = False
+        updates_indent = -1
+        current_item: dict[str, Any] | None = None
+        item_indent = -1
+        cooldown_indent: int | None = None
+        for lineno, raw in enumerate(dep_yml.splitlines(), start=1):
+            cleaned = _strip_yaml_comment(raw).rstrip()
+            if not cleaned.strip():
+                continue
+            indent = len(cleaned) - len(cleaned.lstrip(" "))
+            stripped = cleaned.lstrip(" ")
+            if indent == 0 and stripped == "updates:":
+                in_updates = True
+                updates_indent = 0
+                continue
+            if not in_updates:
+                continue
+            if indent <= updates_indent and not stripped.startswith("- "):
+                break
+            if stripped.startswith("- ") and (item_indent == -1 or indent <= item_indent):
+                item_indent = indent
+                current_item = {"ecosystem": None, "cooldown_days": None}
+                updates_blocks.append(current_item)
+                cooldown_indent = None
+                rest = stripped[2:].strip()
+                if rest.startswith("package-ecosystem:"):
+                    val = rest.split(":", 1)[1].strip().strip("\"'")
+                    current_item["ecosystem"] = val
+                continue
+            if current_item is None:
+                continue
+            if cooldown_indent is not None and indent <= cooldown_indent:
+                cooldown_indent = None
+            if stripped.startswith("package-ecosystem:") and indent > item_indent:
+                current_item["ecosystem"] = stripped.split(":", 1)[1].strip().strip("\"'")
+            elif stripped == "cooldown:" and indent > item_indent:
+                cooldown_indent = indent
+            elif (
+                cooldown_indent is not None
+                and indent > cooldown_indent
+                and stripped.startswith("default-days:")
+            ):
+                val_str = stripped.split(":", 1)[1].strip()
+                self.assertTrue(
+                    val_str.isdigit(),
+                    msg=f".github/dependabot.yml:{lineno}: non-integer default-days {val_str!r}",
+                )
+                current_item["cooldown_days"] = int(val_str)
+
+        self.assertEqual(len(updates_blocks), 2, msg=updates_blocks)
+        self.assertEqual(
+            {blk["ecosystem"] for blk in updates_blocks},
+            {"uv", "github-actions"},
+            msg=updates_blocks,
+        )
+        for blk in updates_blocks:
+            self.assertEqual(
+                blk["cooldown_days"],
+                7,
+                msg=f"Dependabot ecosystem {blk['ecosystem']!r} missing cooldown.default-days == 7",
+            )
+        if importlib.util.find_spec("yaml") is not None:
+            yaml_mod = importlib.import_module("yaml")
+            dep_doc = yaml_mod.safe_load(dep_yml)
+            self.assertEqual(
+                {
+                    str(u["package-ecosystem"]): u.get("cooldown", {}).get("default-days")
+                    for u in dep_doc["updates"]
+                },
+                {"uv": 7, "github-actions": 7},
+            )
+
+        # 3. docs/manifest-guide.md root seal + strict 12/12 ADR 6-column ledger parity
         manifest_data = json.loads(
             (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
@@ -3191,21 +3408,60 @@ class TestCompoundingManifestV2(unittest.TestCase):
         expected_root_sha = str(manifest_data["integrity"]["sha256"])
         self.assertIn(f"sha256={expected_root_sha}", guide_md)
 
-        adr_row_re = re.compile(
-            r"^\|\s*`(ADR-\d{4})`\s*\|\s*`[^`]+`\s*\|\s*`[^`]+`\s*\|\s*\[[^\]]+\]\([^)]+\)\s*\|\s*`([0-9,]+)`\s*\|\s*`([0-9a-f]{64})`\s*\|$",
-            flags=re.MULTILINE,
+        ledger_m = re.search(
+            r"^## 3\. Sealed 12/12 Repository ADR SHA-256 Ledger\s*\n(.*?)(?:\n---|\n## )",
+            guide_md,
+            flags=re.MULTILINE | re.DOTALL,
         )
-        guide_rows = {
-            adr_id: (int(bytes_str.replace(",", "")), sha_hex)
-            for adr_id, bytes_str, sha_hex in adr_row_re.findall(guide_md)
-        }
+        self.assertIsNotNone(ledger_m, msg="Missing Section 3 ADR ledger in docs/manifest-guide.md")
+        assert ledger_m is not None
+        adr_row_re = re.compile(
+            r"^\|\s*`(ADR-\d{4})`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*\[`([^`]+)`\]\(([^)]+)\)\s*\|\s*`([0-9,]+)`\s*\|\s*`([0-9a-f]{64})`\s*\|$"
+        )
+        guide_rows: dict[str, tuple[str, str, str, str, int, str]] = {}
+        for ln in ledger_m.group(1).splitlines():
+            s = ln.strip()
+            if not s.startswith("|"):
+                continue
+            if s.startswith("| ID |") or s.startswith("| :---"):
+                continue
+            rm = adr_row_re.match(s)
+            self.assertIsNotNone(
+                rm, msg=f"Malformed ADR ledger row in docs/manifest-guide.md: {s!r}"
+            )
+            assert rm is not None
+            adr_id, layer, owner, link_text, link_target, bytes_str, sha_hex = rm.groups()
+            self.assertNotIn(
+                adr_id, guide_rows, msg=f"Duplicate ADR row {adr_id!r} in docs/manifest-guide.md"
+            )
+            guide_rows[adr_id] = (
+                layer,
+                owner,
+                link_text,
+                link_target,
+                int(bytes_str.replace(",", "")),
+                sha_hex,
+            )
+
         manifest_adrs = {item["id"]: item for item in manifest_data["adr_governance"]["adrs"]}
         self.assertEqual(set(guide_rows), set(manifest_adrs))
         self.assertEqual(len(guide_rows), 12)
         for adr_id, item in manifest_adrs.items():
             disk_bytes = (REPO_ROOT / item["file"]).read_bytes()
             disk_sha = hashlib.sha256(disk_bytes).hexdigest()
-            self.assertEqual(guide_rows[adr_id], (len(disk_bytes), disk_sha), msg=adr_id)
+            expected_rel_target = item["file"].removeprefix("docs/")
+            self.assertEqual(
+                guide_rows[adr_id],
+                (
+                    item["layer"],
+                    item["owner_agent"],
+                    item["file"],
+                    expected_rel_target,
+                    len(disk_bytes),
+                    disk_sha,
+                ),
+                msg=adr_id,
+            )
             self.assertEqual(item["sha256"], disk_sha, msg=adr_id)
 
 
