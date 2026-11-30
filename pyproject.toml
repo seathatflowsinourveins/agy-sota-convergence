@@ -4,15 +4,17 @@ version = "3.3.13"
 description = "Google Antigravity (AGY) SOTA Convergence Architecture, MADR 4.0.0 ADRs, Drop-In Harness Pack & Cryptographically Sealed Compounding Manifest"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = [
+# Intentionally empty: stdlib-only governance repo (reference SDK/OTel pins live in [dependency-groups])
+dependencies = []
+
+[dependency-groups]
+sdk = [
   "google-antigravity==0.1.24",
   "mcp==2.3.0",
   "opentelemetry-sdk==1.45.2",
   "opentelemetry-exporter-otlp==1.45.2",
   "opentelemetry-semantic-conventions==0.66b2",
 ]
-
-[dependency-groups]
 cloud = [
   "pydantic-ai==2.77.0",
   "dbos==3.7.0",

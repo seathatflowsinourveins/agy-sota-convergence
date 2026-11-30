@@ -7,6 +7,8 @@ updates:
       day: "monday"
       time: "13:00"
       timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps(uv)"
@@ -18,6 +20,8 @@ updates:
       day: "monday"
       time: "13:00"
       timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "ci(actions)"

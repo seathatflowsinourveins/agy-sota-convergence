@@ -22,6 +22,7 @@ To prevent global dependency pollution, binary/wheel skew, and non-reproducible 
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`uv`** | Homebrew / Astral / `mise` | `0.13.10` | `mise use -g uv@0.13.10` *(or Homebrew / pinned `0.13.10` GitHub Release tarball)* | `uv --version` | `https://docs.astral.sh/uv/` |
 | **`mise`** | Homebrew / JDX Releases | `2026.11.14` | `brew install mise` *(or pinned `v2026.11.14` GitHub Release archive + `mise self-update 2026.11.14`)* | `mise --version` | `https://mise.jdx.dev/` |
+| **`prek`** | PyPI / GitHub / `mise` (`j178/prek`) | `0.5.12` (`2026-11-26`) | `mise use prek@0.5.12` | `prek --version` | `https://github.com/j178/prek` |
 
 ---
 
@@ -163,6 +164,7 @@ Verified live on macOS `arm64` using native package managers only (`mise`, isola
 | **`promptfoo`** | `0.126.0` | `0.126.0` | npm / global pin — **`EXACT PARITY`** |
 | **`mise`** | `2026.11.14 macos-arm64 (2026-11-24)` | `2026.11.14` | `mise self-update 2026.11.14` — **`EXACT PARITY`** |
 | **`uv`** | `uv 0.13.10` | `0.13.10` | `mise use -g uv@0.13.10` — **`EXACT PARITY`** |
+| **`prek`** | `prek 0.5.12` | `0.5.12` | `mise use prek@0.5.12` — **`EXACT PARITY`** |
 | **`ty`** | `ty 0.0.113` *(Mac)* | `0.0.113` | `mise` + `uv tool install ty==0.0.113` — **`EXACT PARITY`** |
 | **`ruff`** | `ruff 0.17.6` | `0.17.6` | `mise` + `uv tool` — **`EXACT PARITY`** |
 | **`ast-grep`** | `ast-grep 0.51.3` | `0.51.3` | `mise` + `uv tool` — **`EXACT PARITY`** |
