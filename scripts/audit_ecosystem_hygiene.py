@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
 """Read-only, zero-secret local Google Antigravity (AGY) ecosystem hygiene auditor.
 
-Audits non-secret customization files under ``~/.gemini/`` and ``~/.agents/``:
-- Global rule files (``GEMINI.md`` / ``AGENTS.md``) against <=45L, <=1,600c, and 20k-token budgets.
-- Modular rules (``~/.gemini/config/rules/*.md``) for snake_case YAML ``trigger:`` and 24 KB caps.
-- Skill roots (``~/.gemini/config/skills``, ``~/.gemini/skills``, ``~/.gemini/antigravity-cli/skills``,
-  ``~/.agents/skills``) for hard-copied duplicates, hash drift, >1-level nesting, and >1,024-char
-  descriptions.
-- Hooks structure (``~/.gemini/config/hooks.json``) for valid JSON, ``PreToolUse`` gate presence,
-  and stale ``.bak`` leftovers (never prints env/token values).
-- Retiring 2026-11-30 model slugs and deprecated legacy patterns across non-secret ``.md`` files.
-
-SECURITY INVARIANT:
-Strictly read-only. Never opens ``.env*``, ``config.json``, ``mcp_config.json``,
-``settings.json``, ``mcp_oauth_tokens.json``, ``auth.json``, or ``~/Documents/upstream/``.
+Audits non-secret customization files, Codex trust, retired global shims & LaunchAgents.
+Never opens .env*, config.json, mcp_config.json, settings.json, auth.json, or upstream/.
 """
 
 from __future__ import annotations
@@ -35,6 +24,10 @@ FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
 )
 FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .kube .gnupg".split())
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
+RETIRED_SHIM_NAMES: frozenset[str] = frozenset("omp qmd omniroute omc omx muse dsh".split())
+RETIRED_PLIST_RE = re.compile(
+    r"(?:^com\.mac-sota\.|qmd|omniroute|(?:^|[._-])omp(?:[._-]|$))", re.IGNORECASE
+)
 
 RETIRING_NOV30_RE = re.compile(
     r"\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
@@ -60,20 +53,23 @@ SKILL_DESC_MAX_CHARS = 1_024
 SKILL_DESC_NEAR_CAP_CHARS = 950
 
 
+def _add(findings: list[dict[str, str]], sev: str, code: str, detail: str) -> None:
+    findings.append({"severity": sev, "code": code, "detail": detail})
+
+
 def _is_forbidden_path(path: Path) -> bool:
     """Return True if path OR its resolved symlink target enters a forbidden boundary."""
-    candidates: list[Path] = [path]
     try:
-        candidates.append(path.resolve(strict=False))
+        candidates = (path, path.resolve(strict=False))
     except OSError:
         return True
     for cand in candidates:
-        name_cf = cand.name.casefold()
-        if name_cf.startswith(".env"):
-            return True
-        if name_cf in FORBIDDEN_FILENAMES:
-            return True
-        if any(part.casefold() in FORBIDDEN_PATH_PARTS for part in cand.parts):
+        ncf = cand.name.casefold()
+        if (
+            ncf.startswith(".env")
+            or ncf in FORBIDDEN_FILENAMES
+            or any(part.casefold() in FORBIDDEN_PATH_PARTS for part in cand.parts)
+        ):
             return True
     return False
 
@@ -209,21 +205,14 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
         }
         present.append(entry)
         if size_bytes > RULE_FILE_MAX_BYTES:
-            d = f"{path.name} is {size_bytes} bytes (cap {RULE_FILE_MAX_BYTES})."
-            findings.append({"severity": "HIGH", "code": "RULE_OVER_24KB", "detail": d})
+            _add(findings, "HIGH", "RULE_OVER_24KB", f"{path.name} is {size_bytes}B (cap 24000).")
         if line_count > GLOBAL_CHARTER_MAX_LINES or char_count > GLOBAL_CHARTER_MAX_CHARS:
-            d = (
-                f"{path} has {line_count}L/{char_count}c "
-                f"(target <={GLOBAL_CHARTER_MAX_LINES}L, <={GLOBAL_CHARTER_MAX_CHARS}c)."
+            _add(
+                findings, "MEDIUM", "GLOBAL_CHARTER_BLOAT", f"{path}: {line_count}L/{char_count}c."
             )
-            findings.append({"severity": "MEDIUM", "code": "GLOBAL_CHARTER_BLOAT", "detail": d})
     resolved_set = {item["resolved"] for item in present}
     if len(resolved_set) > 1:
-        d = (
-            f"{len(resolved_set)} distinct global rule files loaded cumulatively: "
-            f"{[item['path'] for item in present]}"
-        )
-        findings.append({"severity": "HIGH", "code": "DUPLICATE_GLOBAL_CHARTERS", "detail": d})
+        _add(findings, "HIGH", "DUPLICATE_GLOBAL_CHARTERS", f"{len(resolved_set)} global charters.")
 
     modular_rules: list[dict[str, Any]] = []
     seen_rules: set[str] = set()
@@ -235,8 +224,7 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
             rel = md_file.relative_to(rules_dir)
             depth = len(rel.parts) - 1
             try:
-                text = _safe_read_text(md_file)
-                size_bytes = md_file.stat().st_size
+                text, size_bytes = _safe_read_text(md_file), md_file.stat().st_size
             except (OSError, PermissionError) as exc:
                 _record_unreadable(unreadable, findings, md_file, "modular_rule", exc, seen_rules)
                 continue
@@ -247,32 +235,31 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
                 {"file": str(rel), "bytes": size_bytes, "depth": depth, "status": status}
             )
             if depth >= 1:
-                d = f"~/.gemini/config/rules/{rel} is nested >1 level and silently skipped."
-                findings.append({"severity": "MEDIUM", "code": "NESTED_RULE_SKIPPED", "detail": d})
+                _add(findings, "MEDIUM", "NESTED_RULE_SKIPPED", f"rules/{rel} nested >1 level.")
             if size_bytes > RULE_FILE_MAX_BYTES:
-                d = f"rules/{rel} is {size_bytes} bytes (cap {RULE_FILE_MAX_BYTES})."
-                findings.append({"severity": "HIGH", "code": "RULE_OVER_24KB", "detail": d})
+                _add(findings, "HIGH", "RULE_OVER_24KB", f"rules/{rel} is {size_bytes}B.")
             if status != "ok" or fields is None:
-                d = f"rules/{rel} frontmatter error ({status}); silently discarded by AGY."
-                findings.append({"severity": "HIGH", "code": "RULE_BAD_FRONTMATTER", "detail": d})
-            else:
-                trigger_val = fields.get("trigger")
-                if trigger_val not in VALID_RULE_TRIGGERS:
-                    d = f"rules/{rel} has invalid/non-snake_case trigger: {trigger_val!r}."
-                    findings.append(
-                        {"severity": "HIGH", "code": "RULE_INVALID_TRIGGER", "detail": d}
-                    )
+                _add(findings, "HIGH", "RULE_BAD_FRONTMATTER", f"rules/{rel} frontmatter {status}.")
+            elif fields.get("trigger") not in VALID_RULE_TRIGGERS:
+                _add(
+                    findings,
+                    "HIGH",
+                    "RULE_INVALID_TRIGGER",
+                    f"rules/{rel} trigger {fields.get('trigger')!r}.",
+                )
 
     if rule_retiring:
-        d = f"{len(rule_retiring)} retiring 2026-11-30 model references found in modular rules."
-        findings.append({"severity": "HIGH", "code": "RETIRING_NOV30_MODEL_REF", "detail": d})
+        _add(
+            findings,
+            "HIGH",
+            "RETIRING_NOV30_MODEL_REF",
+            f"{len(rule_retiring)} retiring hits in rules.",
+        )
     if rule_legacy:
-        d = f"{len(rule_legacy)} deprecated legacy pattern references found in modular rules."
-        findings.append({"severity": "MEDIUM", "code": "LEGACY_PATTERN_REF", "detail": d})
+        _add(findings, "MEDIUM", "LEGACY_PATTERN_REF", f"{len(rule_legacy)} legacy hits in rules.")
     est_tokens = total_chars // 4
     if est_tokens > RULES_AGGREGATE_MAX_TOKENS:
-        d = f"Aggregate rules ~{est_tokens} tokens exceed {RULES_AGGREGATE_MAX_TOKENS}-token budget."
-        findings.append({"severity": "HIGH", "code": "RULES_BUDGET_EXCEEDED", "detail": d})
+        _add(findings, "HIGH", "RULES_BUDGET_EXCEEDED", f"Rules ~{est_tokens} > 20000 tokens.")
 
     return {
         "global_files": present,
@@ -299,8 +286,7 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
         "native_sandbox_assumed": False,
     }
     if bak_path.exists():
-        d = "Stale ~/.gemini/config/hooks.json.bak present on disk."
-        findings.append({"severity": "LOW", "code": "STALE_HOOKS_BACKUP", "detail": d})
+        _add(findings, "LOW", "STALE_HOOKS_BACKUP", "Stale ~/.gemini/config/hooks.json.bak.")
     if not hooks_path.exists() or _is_forbidden_path(hooks_path):
         result["native_sandbox_assumed"] = True
         return result, findings
@@ -308,12 +294,15 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     try:
         raw = json.loads(_safe_read_text(hooks_path))
     except (OSError, PermissionError) as exc:
-        d = f"Unreadable ~/.gemini/config/hooks.json: {exc.strerror or type(exc).__name__}."
-        findings.append({"severity": "HIGH", "code": "HOOKS_JSON_UNREADABLE", "detail": d})
+        _add(
+            findings,
+            "HIGH",
+            "HOOKS_JSON_UNREADABLE",
+            f"Unreadable hooks.json: {exc.strerror or type(exc).__name__}.",
+        )
         return result, findings
     except json.JSONDecodeError as exc:
-        d = f"Invalid JSON in ~/.gemini/config/hooks.json: {exc.msg}."
-        findings.append({"severity": "HIGH", "code": "HOOKS_JSON_INVALID", "detail": d})
+        _add(findings, "HIGH", "HOOKS_JSON_INVALID", f"Invalid hooks.json: {exc.msg}.")
         return result, findings
 
     if isinstance(raw, dict):
@@ -486,19 +475,19 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             root_counts.get("gemini_skills", 0) > 0 or root_counts.get("cli_skills", 0) > 0,
             "MEDIUM",
             "CLI_SHADOW_SKILL_ROOT_NONEMPTY",
-            f"CLI-only override roots non-empty: gemini_skills={root_counts['gemini_skills']}, cli_skills={root_counts['cli_skills']}.",
+            f"CLI-only override roots non-empty: gemini={root_counts['gemini_skills']}, cli={root_counts['cli_skills']}.",
         ),
         (
             hard_copied_dups,
             "MEDIUM",
             "HARD_COPIED_SKILL_DUPLICATES",
-            f"{len(hard_copied_dups)} skills are unlinked hard copies across multiple roots.",
+            f"{len(hard_copied_dups)} unlinked hard-copied skills across roots.",
         ),
         (
             divergent_hashes,
             "HIGH",
             "DIVERGENT_SKILL_CONTENT",
-            f"{len(divergent_hashes)} duplicate skills have divergent SHA-256 content: {divergent_hashes}",
+            f"{len(divergent_hashes)} duplicate skills have divergent SHA-256: {divergent_hashes}",
         ),
         (
             over_1024_desc,
@@ -567,23 +556,30 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                 manifest = d / ".antigravity-plugin" / "plugin.json"
             version = "missing_manifest"
             if not (manifest.exists() or manifest.is_symlink()):
-                err = FileNotFoundError(2, "missing_manifest")
-                _record_unreadable(unreadable, findings, d / "plugin.json", "plugin_manifest", err)
+                _record_unreadable(
+                    unreadable,
+                    findings,
+                    d / "plugin.json",
+                    "plugin_manifest",
+                    FileNotFoundError(2, "missing_manifest"),
+                )
             elif _is_forbidden_path(manifest):
                 version = "forbidden_path"
-                err = PermissionError(13, "forbidden_path")
-                _record_unreadable(unreadable, findings, manifest, "plugin_manifest", err)
+                _record_unreadable(
+                    unreadable,
+                    findings,
+                    manifest,
+                    "plugin_manifest",
+                    PermissionError(13, "forbidden_path"),
+                )
             else:
                 try:
                     data = json.loads(_safe_read_text(manifest))
                     if not isinstance(data, dict):
                         raise ValueError("plugin manifest root must be a JSON object")
                     version = str(data.get("version", "unversioned"))
-                except (OSError, PermissionError) as exc:
-                    version = "unreadable"
-                    _record_unreadable(unreadable, findings, manifest, "plugin_manifest", exc)
-                except (json.JSONDecodeError, ValueError) as exc:
-                    version = "invalid_json"
+                except (OSError, PermissionError, json.JSONDecodeError, ValueError) as exc:
+                    version = "unreadable" if isinstance(exc, OSError) else "invalid_json"
                     _record_unreadable(unreadable, findings, manifest, "plugin_manifest", exc)
             plugins.append({"dir": d.name, "version": version})
 
@@ -594,13 +590,12 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
             if not d.is_dir() or _is_forbidden_path(d):
                 continue
             sjson = d / "sidecar.json"
-            if not (sjson.exists() or sjson.is_symlink()):
-                err = FileNotFoundError(2, "missing_manifest")
-                _record_unreadable(unreadable, findings, sjson, "sidecar_manifest", err)
-                sidecars.append({"id": d.name, "valid": False})
-                continue
-            if _is_forbidden_path(sjson):
-                err = PermissionError(13, "forbidden_path")
+            if not (sjson.exists() or sjson.is_symlink()) or _is_forbidden_path(sjson):
+                err: Exception = (
+                    PermissionError(13, "forbidden_path")
+                    if _is_forbidden_path(sjson)
+                    else FileNotFoundError(2, "missing_manifest")
+                )
                 _record_unreadable(unreadable, findings, sjson, "sidecar_manifest", err)
                 sidecars.append({"id": d.name, "valid": False})
                 continue
@@ -614,11 +609,12 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                 )
                 perms = data.get("agent_permissions") or {}
                 grants = perms.get("access_grants") if isinstance(perms, dict) else []
-                grants_mcp_cfg = any("mcp_config.json" in str(g) for g in (grants or []))
-                if grants_mcp_cfg:
-                    detail = f"Sidecar '{d.name}' grants unattended read_file on mcp_config.json."
-                    findings.append(
-                        {"severity": "LOW", "code": "SIDECAR_GRANTS_MCP_CONFIG", "detail": detail}
+                if any("mcp_config.json" in str(g) for g in (grants or [])):
+                    _add(
+                        findings,
+                        "LOW",
+                        "SIDECAR_GRANTS_MCP_CONFIG",
+                        f"Sidecar '{d.name}' grants mcp_config.json.",
                     )
                 sidecars.append(
                     {
@@ -639,10 +635,7 @@ def audit_mcp_cache(home: Path) -> dict[str, Any]:
     """Count lazy-cached MCP tool schema files under ~/.gemini/antigravity/mcp/ without reading secrets."""
     mcp_dir = home / ".gemini" / "antigravity" / "mcp"
     servers: dict[str, int] = {}
-    total_tools = 0
-    total_tool_name_chars = 0
-    total_instructions_chars = 0
-    total_deferred_schema_bytes = 0
+    total_tools = total_tool_name_chars = total_instructions_chars = total_deferred_schema_bytes = 0
 
     if mcp_dir.exists() and mcp_dir.is_dir():
         for d in sorted(mcp_dir.iterdir()):
@@ -742,13 +735,46 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
             cand = Path(str(raw_p)).expanduser().resolve(strict=False)
             if cand in roots or any(part.casefold() == "upstream" for part in cand.parts):
                 broad.append(str(raw_p))
-                d = f"~/.codex/config.toml trusts overly broad or immutable root: {raw_p}."
-                findings.append(
-                    {"severity": "HIGH", "code": "CODEX_BROAD_PARENT_TRUST", "detail": d}
-                )
+                _add(findings, "HIGH", "CODEX_BROAD_PARENT_TRUST", f"Broad Codex trust: {raw_p}.")
     return {
         "exists": True,
         "broad_trusted_projects": broad,
+        "unreadable_files": unreadable,
+    }, findings
+
+
+def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Filename-only zero-secret check for retired global shims and macOS LaunchAgents."""
+    findings: list[dict[str, str]] = []
+    unreadable: list[dict[str, str]] = []
+    retired_shims: list[str] = []
+    retired_plists: list[str] = []
+    for sdir in (home / ".local" / "share" / "mise" / "shims", home / ".local" / "bin"):
+        if not (sdir.exists() and sdir.is_dir()) or _is_forbidden_path(sdir):
+            continue
+        try:
+            entries = sorted(sdir.iterdir())
+        except (OSError, PermissionError) as exc:
+            _record_unreadable(unreadable, findings, sdir, "retired_shim_dir", exc)
+            continue
+        for ent in entries:
+            if {ent.name.casefold(), ent.stem.casefold()} & RETIRED_SHIM_NAMES:
+                retired_shims.append(str(ent))
+                _add(findings, "HIGH", "RETIRED_GLOBAL_SHIM", f"Retired global shim: {ent}.")
+    la_dir = home / "Library" / "LaunchAgents"
+    if la_dir.exists() and la_dir.is_dir() and not _is_forbidden_path(la_dir):
+        try:
+            plists = sorted(la_dir.iterdir())
+        except (OSError, PermissionError) as exc:
+            _record_unreadable(unreadable, findings, la_dir, "launch_agents_dir", exc)
+            plists = []
+        for ent in plists:
+            if ent.suffix.casefold() == ".plist" and RETIRED_PLIST_RE.search(ent.stem):
+                retired_plists.append(str(ent))
+                _add(findings, "HIGH", "RETIRED_LAUNCH_AGENT", f"Retired LaunchAgent: {ent.name}.")
+    return {
+        "retired_shims": retired_shims,
+        "retired_launch_agents": retired_plists,
         "unreadable_files": unreadable,
     }, findings
 
@@ -759,10 +785,11 @@ def run_audit(home: Path) -> dict[str, Any]:
     skills_data, f_skills = audit_skills_and_scans(home)
     ext_data, f_ext = audit_plugins_and_sidecars(home)
     codex_data, f_codex = audit_codex_trust(home)
+    retired_data, f_retired = audit_retired_shims_and_launchagents(home)
     mcp_cache = audit_mcp_cache(home)
     scorecard = _build_context_manifest_scorecard(rules_data, skills_data, ext_data, mcp_cache)
 
-    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex
+    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex + f_retired
     dedup_findings: list[dict[str, str]] = []
     seen_f: set[tuple[str, str, str]] = set()
     for f in all_findings:
@@ -776,6 +803,7 @@ def run_audit(home: Path) -> dict[str, Any]:
         *skills_data.get("unreadable_files", []),
         *ext_data.get("unreadable_files", []),
         *codex_data.get("unreadable_files", []),
+        *retired_data.get("unreadable_files", []),
     ):
         unreadable_by_path.setdefault(item["path"], item)
     if any(f["code"] == "HOOKS_JSON_UNREADABLE" for f in f_hooks):
@@ -805,6 +833,7 @@ def run_audit(home: Path) -> dict[str, Any]:
         "skills": skills_data,
         "plugins": ext_data["plugins"],
         "sidecars": ext_data["sidecars"],
+        "retired_host_artifacts": retired_data,
         "findings": dedup_findings,
     }
 
@@ -824,38 +853,19 @@ def main(argv: list[str] | None = None) -> int:
         gc, gs = sc["global_charter"], sc["global_skills"]
         r, sk, hk = report["rules"], report["skills"], report["hooks"]
         print(f"AGY Ecosystem Hygiene Audit ({report['audited_at_utc']}): {s['status']}")
+        print(f"  Rules: {len(r['global_files'])} global, ~{r['aggregate_est_tokens']} tok")
         print(
-            f"  Rules: {len(r['global_files'])} global, ~{r['aggregate_est_tokens']}/{r['budget_tokens']} tok"
+            f"  Skills: {sk['unique_user_skills']} unique, dups={sk['hard_copied_duplicate_count']}"
         )
-        print(
-            f"  Skills: {sk['unique_user_skills']} unique, dups={sk['hard_copied_duplicate_count']}, "
-            f"nov30={len(sk['retiring_nov30_model_hits'])}, legacy={len(sk['legacy_pattern_hits'])}"
-        )
-        print(
-            f"  Hooks: groups={sorted(hk['groups'])}, pretool_gate={hk['has_security_pretool_gate']}"
-        )
-        print(
-            f"  Scorecard: charter={gc['lines']}L/{gc['chars']}c (~{gc['est_tokens']} tok, "
-            f"within_45L_1600c={gc['within_45L_1600c']}), skills={gs['count']} (~{gs['est_desc_tokens']} tok), "
-            f"plugins={sc['plugins_count']}, sidecars={sc['sidecars_count']}"
-        )
-        print(
-            f"  MCP Cache: servers={sc['mcp_cached_servers']} (tools={sc['mcp_total_cached_tools']}, "
-            f"startup=~{sc['total_startup_context_est_tokens']} tok)"
-        )
+        print(f"  Hooks: groups={sorted(hk['groups'])}, pretool={hk['has_security_pretool_gate']}")
+        print(f"  Scorecard: charter={gc['lines']}L/{gc['chars']}c, skills={gs['count']}")
         print(f"  Findings ({s['total_findings']}): {s['severity_counts']}")
         for f in report["findings"]:
             print(f"    [{f['severity']}] {f['code']}: {f['detail']}")
-
-    return (
-        1
-        if args.strict
-        and (
-            report["summary"]["severity_counts"]["HIGH"] > 0
-            or report["summary"].get("incomplete_coverage")
-        )
-        else 0
+    bad = report["summary"]["severity_counts"]["HIGH"] > 0 or report["summary"].get(
+        "incomplete_coverage"
     )
+    return 1 if args.strict and bad else 0
 
 
 if __name__ == "__main__":

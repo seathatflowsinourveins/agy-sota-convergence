@@ -1332,7 +1332,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=82", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=84", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -3058,6 +3058,54 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("RETIRING_NOV30_MODEL_REF", codes)
             self.assertIn("LEGACY_PATTERN_REF", codes)
             self.assertIn("CODEX_BROAD_PARENT_TRUST", codes)
+
+    def test_52_hygiene_auditor_flags_retired_shims_and_launchagents(self) -> None:
+        audit_script = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            shims = fake_home / ".local" / "share" / "mise" / "shims"
+            lbin = fake_home / ".local" / "bin"
+            launch_agents = fake_home / "Library" / "LaunchAgents"
+            for d in (shims, lbin, launch_agents):
+                d.mkdir(parents=True)
+            # Clean approved shims and LaunchAgents must PASS with 0 findings
+            (shims / "agy").write_text("", encoding="utf-8")
+            (lbin / "xerj").write_text("", encoding="utf-8")
+            for ok_plist in (
+                "org.xerj.node.plist",
+                "local.knowledge.ollama.plist",
+                "com.apple.companion.plist",
+            ):
+                (launch_agents / ok_plist).write_text("", encoding="utf-8")
+            p_ok = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stdout + p_ok.stderr)
+            rep_ok = json.loads(p_ok.stdout)
+            self.assertEqual(rep_ok["summary"]["total_findings"], 0)
+            self.assertIs(rep_ok["security_boundary"]["secrets_accessed"], False)
+
+            # Retired shims & LaunchAgents must trigger HIGH findings and exit 1 in --strict
+            (shims / "qmd").write_text("", encoding="utf-8")
+            (lbin / "omp.cmd").write_text("", encoding="utf-8")
+            (launch_agents / "com.mac-sota.omniroute-local.plist").write_text("", encoding="utf-8")
+            (launch_agents / "local.omp.plist").write_text("", encoding="utf-8")
+            p_bad = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_bad.returncode, 1, msg=p_bad.stdout + p_bad.stderr)
+            rep_bad = json.loads(p_bad.stdout)
+            high_codes = {f["code"] for f in rep_bad["findings"] if f["severity"] == "HIGH"}
+            self.assertIn("RETIRED_GLOBAL_SHIM", high_codes)
+            self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
 
 
 if __name__ == "__main__":
