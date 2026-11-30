@@ -24,10 +24,8 @@ FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
 )
 FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .kube .gnupg".split())
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
-RETIRED_SHIM_NAMES: frozenset[str] = frozenset("omp qmd omniroute omc omx muse dsh".split())
-RETIRED_PLIST_RE = re.compile(
-    r"(?:^com\.mac-sota\.|qmd|omniroute|(?:^|[._-])omp(?:[._-]|$))", re.IGNORECASE
-)
+RETIRED_SHIM_NAMES: frozenset[str] = frozenset("omp qmd omc omx muse dsh".split())
+RETIRED_PLIST_RE = re.compile(r"(?:^com\.mac-sota\.|qmd|(?:^|[._-])omp(?:[._-]|$))", re.IGNORECASE)
 
 RETIRING_NOV30_RE = re.compile(
     r"\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"

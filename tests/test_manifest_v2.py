@@ -3095,9 +3095,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 d.mkdir(parents=True)
             # Clean approved shims and LaunchAgents must PASS with 0 findings
             (shims / "agy").write_text("", encoding="utf-8")
+            (shims / "omniroute").write_text("", encoding="utf-8")
             (lbin / "xerj").write_text("", encoding="utf-8")
             for ok_plist in (
                 "org.xerj.node.plist",
+                "org.omniroute.local.plist",
                 "local.knowledge.ollama.plist",
                 "com.apple.companion.plist",
             ):
