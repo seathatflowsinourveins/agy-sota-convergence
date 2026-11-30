@@ -38,7 +38,7 @@
 | `[01]` | `schema_draft_2020_12` | `$schema == "https://json-schema.org/draft/2020-12/schema"` |
 | `[02]` | `schema_validation` | Recursive Draft 2020-12 validation across all 11 blocks (`additionalProperties: false`, `0` errors) |
 | `[03]` | `disjoint_L0_L10_layers` | Exact 11 unique layers `L0`–`L10`, `38` mutually exclusive domains, `0` overlaps |
-| `[04]` | `zero_retiring_nov30_models_active` | Dot/hyphen/underscore normalized scan (`3[._-]8`, `4[._-]6`, `gemini[-_ ]?4[-_ ]?argon`, `gpt[-_ ]?oss[-_ ]?120b`, `sonnet-4.6`, `opus-4-6`, `argon-high`) across every root block except `deprecations_and_sunsets` |
+| `[04]` | `zero_retiring_nov30_models_active` | Dot/hyphen/underscore normalized scan (`3[._-]8`, `4[._-]6`, `gemini[-_ ]?4[-_ ]?argon`, `gpt[-_ ]?oss[-_ ]?120b`, `sonnet-4.6`, `opus-4-6`, `argon-high`, the Argon Orchestrator slug and display name, and underscore-suffixed model names) across every root block except `deprecations_and_sunsets` |
 | `[05]` | `zero_unpinned_placeholders` | Zero unpinned stub/floating tokens across the entire manifest |
 | `[06]` | `cross_session_9_routes_complete` | All 9 canonical cross-session routes uniquely present |
 | `[07]` | `compounding_7_stages_and_ratchets` | Exact 7 ordered flywheel stages (`1..7`), SkillEvaluator T1/T3 gates, hard anti-bloat ratchets (`24KB` / `20k` / `<=3` project-wide eager MCP / `delete_to_add_policy` / `temporal_invalidation_required`), and semantic `multi_hour_cadence` enforcement (`v3.3.0+`: unique cycle IDs/names, ASCII-only 1–2 digit 5-field cron, vendor-mapped `provider != reviewer_provider`, cross-checked Orca `--extra-agent-args=` allowlist excluding `-p` and `opencode` with repo-relative `--add-dir`, `host_scope` <-> `deployment_state` bijection accepting `active_noesis`/`queued_noesis` for `noesis_remote`, allowlisted `&&`-only `gate_command` banning pipes/wrappers/shell expansion) |
@@ -93,14 +93,14 @@ Repo Root : <repo-root>
 [07][PASS] compounding_7_stages_and_ratchets: 7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add), multi_hour_cadence (6 cycles, cross-vendor/cron/allowlist/host-scope verified)
 [08][PASS] security_and_sandbox_invariants: OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets
 [09][PASS] agy_5_surfaces_7_extensions: 5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false
-[10][PASS] sha256_integrity_seal: verified (126396 canonical bytes) sha256=d5dabefcfd091d64de01dcf05b5c26890eca231a87fc72faf4de9c195972dde8
+[10][PASS] sha256_integrity_seal: verified (126746 canonical bytes) sha256=99a1a0e5cec273efaedd41249ac63c92312ff113bf551539a0221d2cd57fae8e
 [11][PASS] adr_12_bounded_bijection_and_madr4: 12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified
 [12][PASS] adr_files_sha256_parity: 12/12 ADR markdown files verified byte-for-byte SHA-256 parity
 [13][PASS] clean_install_registry_coverage: 11/11 layers (L0-L10) covered across 65 pinned clean-install upstream entries (0 unpinned/latest)
 [14][PASS] saturation_proof_invariants: saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps
-[15][PASS] repo_hygiene_and_anti_bloat_ratchet: AGENTS.md (11L/1424c), 1 skill(s) <=1024c, 1 rule(s) snake_case <=24KB, .agents/hooks.json valid, 0 tilde deny rules (5 owned JSONs), SLOC ok (pre_tool_fail_closed.py=202/220, cross_session_hooks.py=213/220, sota_convergence_audit.py=287/300, audit_ecosystem_hygiene.py=791/800, verify_manifest.py=2489/2500)
+[15][PASS] repo_hygiene_and_anti_bloat_ratchet: AGENTS.md (11L/1424c), 1 skill(s) <=1024c, 1 rule(s) snake_case <=24KB, .agents/hooks.json valid, 0 tilde deny rules (5 owned JSONs), SLOC ok (pre_tool_fail_closed.py=202/220, cross_session_hooks.py=213/220, sota_convergence_audit.py=287/300, audit_ecosystem_hygiene.py=799/800, verify_manifest.py=2491/2500)
 [16][PASS] upstream_registry_and_map_parity: UPSTREAM.md 65/65 manifest winners (SPDX + HTTPS verified); upstream-map.toml 5/5 runtime .py adapters exact 1:1 bijection
-[17][PASS] repo_scaffolding_and_portal_integrity: 17/17 repo scaffolding & GitHub governance files present, scripts/check.sh executable, .gitleaks.toml valid, orca.yaml clean (no defaultTabs), 3/3 workflows 40-char SHA-pinned + harden-runner, zensical.toml 25/25 nav docs verified
+[17][PASS] repo_scaffolding_and_portal_integrity: 16/16 repo scaffolding & GitHub governance files present, scripts/check.sh executable, .gitleaks.toml valid, orca.yaml clean (no defaultTabs), 2/2 workflows 40-char SHA-pinned + harden-runner, zensical.toml 25/25 nav docs verified
 [18][PASS] agy_practice_plugin_and_zero_wrapper_contract: plugins/agy-sota-practice valid (2 rules, 3 skills, 2 least-privilege agents, 2 opt-in disabled hook groups, 8/8 byte-parity synced files, 0 shadow files, 0 banned wrappers, full-landscape guide wired in zensical.toml)
 CHECKS    : 18/18 passed
 RESULT    : VERIFIED PASS

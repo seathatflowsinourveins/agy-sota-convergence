@@ -26,6 +26,12 @@ from typing import Any
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+RETIRING_SELECTOR_ALIASES = (
+    "gemini-pro-orchestrator-argon",
+    "Orchestrator (Argon)",
+    "gemini_3_8_flash",
+    "gemini_3_8_flash_high",
+)
 
 
 def _load_verifier_module() -> Any:
@@ -610,6 +616,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rc5, out5 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
             self.assertEqual(rc5, 1, msg=out5)
             self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out5)
+
+            steward.write_text(
+                orig_steward.replace("model: pro", "model: claude-sonnet-4-6"), encoding="utf-8"
+            )
+            rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc, 1, msg=out)
+            self.assertIn("adr-steward.md: retiring model", out)
         finally:
             td.cleanup()
 
@@ -2961,11 +2974,16 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "gemini-4-argon-xhigh",
             "gemini-3.8",
             "gpt-oss-120b",
+            *RETIRING_SELECTOR_ALIASES,
         )
         safe_samples = (
             "claude-sonnet-5-5",
             "claude-opus-5-5",
             "gemini-4-neon-xhigh",
+            "gemini-pro-orchestrator",
+            "gemini-pro-orchestrator-neon",
+            "Orchestrator (Carbon)",
+            "gemini_3_7_flash_high",
             "gpt-6.2-astra",
         )
         for sample in retiring_samples:
@@ -2984,7 +3002,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ast_grep_bin = shutil.which("ast-grep")
         self.assertIsNotNone(ast_grep_bin, msg="ast-grep binary required for AST parity test")
         assert ast_grep_bin is not None
-        retiring_samples = ("sonnet-4.6", "opus-4.6", "opus_4_6", "argon-high", "argon-xhigh")
+        retiring_samples = (
+            "sonnet-4.6",
+            "opus-4.6",
+            "opus_4_6",
+            "argon-high",
+            "argon-xhigh",
+            *RETIRING_SELECTOR_ALIASES,
+        )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             for idx, slug in enumerate(retiring_samples):

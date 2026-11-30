@@ -69,9 +69,9 @@ RULE_FILE_MAX_BYTES = 24000
 
 RETIRING_NOV30_RE = re.compile(
     r"(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
-    r"argon[-_ ]?(?:low|medium|high|xhigh)|"
-    r"gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|"
-    r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b"
+    r"argon[-_ ]?(?:low|medium|high|xhigh)|(?:gemini[-_ ]pro[-_ ]orchestrator[-_ ]|orchestrator *[(])argon|"
+    r"gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|"
+    r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)(?:\b|_)"
 )
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -2144,6 +2144,8 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         if fm is None:
             errors.append(f"{af.relative_to(repo_root)}: {fm_err}")
             continue
+        if RETIRING_NOV30_RE.search(str(fm.get("model", ""))):
+            errors.append(f"{af.relative_to(repo_root)}: retiring model {fm['model']!r}")
         if str(fm.get("subagent", "")).lower() != "true":
             errors.append(f"{af.relative_to(repo_root)}: must set subagent: true")
         if str(fm.get("mainAgent", "")).lower() != "false":
