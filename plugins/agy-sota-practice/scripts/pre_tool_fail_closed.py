@@ -26,6 +26,11 @@ READ_WRITE_BASENAMES: frozenset[str] = frozenset(
         "mcp_oauth_tokens.json",
         "mcp_config.json",
         "admin_settings.json",
+        "age.txt",
+        "live-age.txt",
+        "id_rsa",
+        "id_ed25519",
+        "id_ecdsa",
     }
 )
 WRITE_ONLY_BASENAMES: frozenset[str] = frozenset({"hooks.json"})
@@ -81,7 +86,8 @@ DANGEROUS_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "protected_file_ref",
         re.compile(
             r"(?i)(?:^|[\s/'\"=<>])(\.env(?:\.[A-Za-z0-9_.-]+)?|auth\.json|\.git-credentials|"
-            r"_?\.netrc|mcp_oauth_tokens\.json|hooks\.json|mcp_config\.json|admin_settings\.json)"
+            r"_?\.netrc|mcp_oauth_tokens\.json|hooks\.json|mcp_config\.json|admin_settings\.json|"
+            r"(?:live-)?age\.txt|id_(?:rsa|ed25519|ecdsa))"
             r"(?:[\s;|&<>)'\"`]|$)"
         ),
     ),
