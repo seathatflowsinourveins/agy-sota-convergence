@@ -118,6 +118,11 @@ class TestPreToolFailClosedHook(unittest.TestCase):
                 "view_file",
                 {"AbsolutePath": "~/Documents/upstream/ref.md"},
             ),
+            ("age_txt", "view_file", {"AbsolutePath": "/tmp/age.txt"}),
+            ("live_age_txt", "view_file", {"AbsolutePath": "./live-age.txt"}),
+            ("id_ed25519", "view_file", {"AbsolutePath": "/tmp/id_ed25519"}),
+            ("id_rsa", "view_file", {"AbsolutePath": "/tmp/id_rsa"}),
+            ("id_ecdsa", "view_file", {"AbsolutePath": "/tmp/id_ecdsa"}),
         ]
         for label, tool_name, args in cases:
             with self.subTest(label=label):
@@ -141,6 +146,9 @@ class TestPreToolFailClosedHook(unittest.TestCase):
             ("upstream_ls", "ls ~/Documents/upstream"),
             ("config_json_cat", "cat ~/.gemini/config/config.json"),
             ("oauth_tokens_cat", "cat ~/.gemini/antigravity/mcp_oauth_tokens.json"),
+            ("age_txt_cat", "cat /tmp/age.txt"),
+            ("live_age_txt_cat", "cat ./live-age.txt"),
+            ("id_ed25519_cat", "cat /tmp/id_ed25519"),
         ]
         for label, cmd in commands:
             with self.subTest(label=label):
