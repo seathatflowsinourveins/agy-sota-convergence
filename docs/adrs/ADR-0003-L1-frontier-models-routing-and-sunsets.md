@@ -51,7 +51,7 @@ Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-2
 | **#4 Long-Horizon SWE / Science / >512K Ctx** | **`gemini-4-carbon`** (`gemini-4-carbon-high`) | **II `60.1`** (`High`), TB 4.1 `66.2%`, **CAI `55.5`** | Paid Pro, Ultra, Gemini Enterprise (AGY) |
 | **#5 Hosted Cross-Vendor Reviewer & Subagent Lead** | **`claude-opus-5-5`** / **`claude-sonnet-5-5`** (thinking) | **Opus II `59.1`** / **CAI `58.2`** (Max) / GDPval `1866`; **Sonnet II `54.7`** / **CAI `56.3`** | AGY hosted partner roster (`claude-opus-5-5-high`), Claude Code `teammateDefaultModel: opus` & `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: claude-opus-5-5` |
 | **Fast Frontier Executor / Free & SDK Default** | **`gemini-4-hydrogen`** (`gemini-4-hydrogen-xhigh`) | **II `54.1`** (`XHigh`), **CAI `52.3`** (4 thinking levels) | **All AGY plans** (Free, Plus, Pro, Ultra, Enterprise) & Python SDK `0.1.24` default |
-| **Dual-Model Planner/Executor Router** | AGY **`Orchestrator`** (`gemini-pro-orchestrator*`) | Native dual-model router (`Neon`/`Carbon`/`Claude Opus 5.5` Planner + `Hydrogen` Executor; Enterprise locked to Carbon High + Hydrogen High) | **Paid AGY plans only** (Pro, Ultra, Enterprise — unavailable on Free/Plus; bypass CLI `Orchestrator` on pure quality-priority turns where `Neon XHigh` / `Carbon High` dominates) |
+| **Dual-Model Planner/Executor Router** | AGY **`Orchestrator`** (CLI: `gemini-pro-orchestrator-neon` or `gemini-pro-orchestrator`) | Native dual-model router (`Neon`/`Carbon`/`Claude Opus 5.5` Planner + `Hydrogen` Executor; Enterprise locked to Carbon High + Hydrogen High) | **Paid AGY plans only** (Pro, Ultra, Enterprise — unavailable on Free/Plus; bypass CLI `Orchestrator` on pure quality-priority turns where `Neon XHigh` / `Carbon High` dominates) |
 | **Apple Silicon Local GPU Plane (Embeddings ONLY)** | **XERJ Candle `thenlper/gte-small`** (`384`-dim) + **Live Ollama `v0.40.19` installed:** `nemotron-3.5-embed:8b-q8_0` (`8.5 GB`, `4096`-dim) & MLX **`embeddinggemma-2:740m-mxfp8`** (`1.4 GB`, Apache-2.0, `768`-dim multimodal) *(SDK air-gapped fallback: `LiteRTAgentConfig` `litert-lm==0.20.0` / `LocalOpenAIAgentConfig`; zero Ollama reranker wrappers since Ollama `0.40.19` returns `404` on `/api/rerank` and ships `0` official `/library/` rerankers)* | `gte-small` (+7.5 nDCG@10 over MiniLM, 384d `/_memory` exact match); `nemotron-3.5-embed:8b-q8_0` `#1 RTEB-16 = 78.46` (live Tier-2 `similarity-check` backend); `embeddinggemma-2:740m-mxfp8` Apache-2.0 MLX MTEB Code `78.68` + multimodal VisDoc | Local `org.xerj.node` (`:9200`), Ollama `v0.40.19` (`:11434`, both models live-probed `200 OK` on `/v1/embeddings`); **zero sub-frontier coding spillover** (local `qwen3.8:27b` `18 GB` II `20.1` / TB4.1 `5.6%`, `Haiku 5.5` II `36.5`, `DeepSeek V4.1 Flash` II `32.4` excluded from coding paths) |
 | **Explicitly Banned Active Slots (`2026-11-30` Sunset)** | **None allowed:** `gemini-4-argon`, `gemini-3.8-flash`, `gpt-oss-120b`, `claude-sonnet-4-6`, `claude-opus-4-6` | Hard CI & manifest verification fail (`exit 1`) | All surfaces, scripts, manifests, and CI workflows |
 
@@ -77,8 +77,8 @@ for slug in gemini-4-neon gemini-4-carbon gemini-pro-orchestrator claude-opus-5-
 done
 
 # 2. Enforce zero retiring Nov-30 model slugs across repo customizations & workflows (explicit exit 1 = no matches)
-rg -i '(gemini[-_ ]?4[-_ ]?argon|gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|claude[-_ ]?(sonnet|opus)?[-_ ]?4[._-]6)' \
-  .agents/ .github/
+pattern="$(jq -er '.deprecations_and_sunsets.sunsets[] | select(.id == "sunset_2026_11_30_models").detection_pattern' manifest/compounding_manifest.v2.json)" || exit 1
+rg --hidden -e "$pattern" .agents/ .github/ plugins/ workflows/
 test $? -eq 1
 
 # 3. Verify host non-secret ecosystem hygiene strictly (fails on HIGH retiring-model hits)

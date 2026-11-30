@@ -31,9 +31,9 @@ RETIRED_PLIST_RE = re.compile(
 
 RETIRING_NOV30_RE = re.compile(
     r"\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
-    r"argon[-_ ]?(?:low|medium|high|xhigh)|"
-    r"gemini[-_ ]?3[._-]8|gpt[-_ ]?oss[-_ ]?120b|"
-    r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)\b",
+    r"argon[-_ ]?(?:low|medium|high|xhigh)|(?:gemini[-_ ]pro[-_ ]orchestrator[-_ ]|orchestrator *[(])argon|"
+    r"gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|"
+    r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)(?:\b|_)",
     re.IGNORECASE,
 )
 LEGACY_PATTERN_RE = re.compile(
