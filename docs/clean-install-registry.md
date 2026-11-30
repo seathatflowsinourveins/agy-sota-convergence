@@ -156,7 +156,7 @@ Verified live on macOS `arm64` using native package managers only (`mise`, isola
 | **`agy`** | `1.5.20` *(Mac, 2026-11-29)* | `1.5.20` | `mise use -g agy@1.5.20` — **`EXACT PARITY`** |
 | **`claude`** | `2.1.332` | `2.1.332` | Official CLI (`5` accounts, `codex@openai-codex v1.0.6`, `claude-fable-5-2`) — **`EXACT PARITY`** |
 | **`codex`** | `codex-cli 0.172.0` | `0.172.0` | Official Rust CLI (`3/5` paid frontier-capable Orca accounts out of `5` total on Mac [`2/5` Free-tier excluded] + paid `promax` on Noesis, `gpt-6.2-astra xhigh` + `-p sol`, `codex app-server`) — **`EXACT PARITY`** |
-| **`opencode`** | `opencode v2.4.2` | `2.4.2` | Official CLI (`opencode acp`, Tier-1 frontier model) — **`EXACT PARITY`** |
+| **`opencode`** | `opencode v2.4.3` | `2.4.3` | Official CLI (`opencode acp`, Tier-1 frontier model) — **`EXACT PARITY`** |
 | **`pi`** | `1.7.0` | `1.7.0` | Official CLI (`codemode`, `tool_search`, Tier-1 frontier roster) — **`EXACT PARITY`** |
 | **`gemini`** | `0.71.1` | `0.71.1` | Official CLI (API/Enterprise only; consumer tiers retired `2026-06-18`) — **`EXACT PARITY`** |
 | **`marimo`** | `0.26.0` | `0.26.0` | `uv tool install marimo==0.26.0` — **`EXACT PARITY`** |
@@ -179,4 +179,3 @@ Verified live on macOS `arm64` using native package managers only (`mise`, isola
 | **`orca`** | `1.4.280` | `v1.4.282` | Symlinked to `/Applications/Orca.app/Contents/Resources/bin/orca` (`v1.4.282` shipped `2026-11-29`; apply via Orca Desktop in-app updater on restart) — **`APP-MANAGED HOLD`** |
 
 **Safe Zero-Secret CLI Settings Check (`~/.gemini/antigravity-cli/settings.json`):** Boolean-only inspection of model-selection keys (`model`, `defaultModel`, `orchestrator`, `models`) confirmed `settings_json_exists: true` and **`retiring_model_hits_count: 0`** against the `2026-11-30` sunset regex (zero raw config contents or credentials accessed).
-

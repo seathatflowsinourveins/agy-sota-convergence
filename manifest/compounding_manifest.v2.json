@@ -273,7 +273,7 @@
         "Antigravity CLI `agy` (1.5.20: agentMode 'auto', artifactReviewPolicy 'always-proceed', TUI, headless `-p` json/stream-json, `agy acp` stdio server, `agy plugin`)",
         "Antigravity IDE Extensions (7 integrations: VS Code 1.13.0, Visual Studio 1.0.261116.0 [VS 2022 17.14+/2026], JetBrains/Zed/Xcode ACP 1.5.0, Eclipse 1.2.0, Android Studio ACP Registry)",
         "Antigravity Python SDK (`google-antigravity` 0.1.24) and Antigravity IDE (v2.8.0 standalone non-Enterprise editor)",
-        "Interoperable peer multi-runtime CLIs & tooling: Claude Code 2.1.332, Codex 0.172.0 (`codex app-server` + `codex@openai-codex` v1.0.6; `codex mcp-server` absent in 0.172.0), OpenCode 2.4.2, Pi 1.7.0, Gemini CLI 0.71.1 (API/Enterprise), Orca v1.4.280/v1.4.282, Promptfoo 0.126.0, Zensical 0.1.4, Marimo 0.26.0"
+        "Interoperable peer multi-runtime CLIs & tooling: Claude Code 2.1.332, Codex 0.172.0 (`codex app-server` + `codex@openai-codex` v1.0.6; `codex mcp-server` absent in 0.172.0), OpenCode 2.4.3, Pi 1.7.0, Gemini CLI 0.71.1 (API/Enterprise), Orca v1.4.280/v1.4.282, Promptfoo 0.126.0, Zensical 0.1.4, Marimo 0.26.0"
       ],
       "canonical_upstream_cloud": [
         "Antigravity Remote Agents (`antigravity.google.com`, `agy --remote-agent`)",
@@ -431,7 +431,7 @@
       ],
       "canonical_upstream_local": [
         "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, native `~/.agents/skills` (App `v2.36.0` + `agy 1.5.20`, `8/8` symlinked across Claude/Codex/OpenCode/Pi incl. MIT `obra/superpowers` `v7.0.2` `requesting-code-review` & `receiving-code-review`; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
-        "Episodic & Multi-Runtime Native Memory: AGY `2.36.0/1.5.20` (`transcript.jsonl`, `handoff_packet` JSON), Codex `0.172.0` (`[agents]`, read-only `reviewer`/`explorer`, `memories`, `multi_agent_v2`), Claude `2.1.332` (`Agent Teams`, `autoMemory`; `ty` is sole Python type checker, zero `pyright-lsp`), Gemini CLI `0.71.1` (`trustedFolders`), OpenCode `2.4.2` (v2 schema + Rule 5 denies), Pi `1.7.0` (uninstalled `DSH` retired)",
+        "Episodic & Multi-Runtime Native Memory: AGY `2.36.0/1.5.20` (`transcript.jsonl`, `handoff_packet` JSON), Codex `0.172.0` (`[agents]`, read-only `reviewer`/`explorer`, `memories`, `multi_agent_v2`), Claude `2.1.332` (`Agent Teams`, `autoMemory`; `ty` is sole Python type checker, zero `pyright-lsp`), Gemini CLI `0.71.1` (`trustedFolders`), OpenCode `2.4.3` (v2 schema + Rule 5 denies), Pi `1.7.0` (uninstalled `DSH` retired)",
         "Dual-Host Local Semantic & Structural Plane: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200`) running Candle neural `thenlper/gte-small` (384-dim matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` via `mise` shim across all harnesses + dual-host Ollama `v0.40.19` `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096-dim) paired with Mac Apple Silicon MLX `embeddinggemma-2:740m-mxfp8` & Noesis RTX 4090 CUDA `embeddinggemma-2:740m-q8_0` (768-dim Apache-2.0 multimodal) (strict global/project separation: 0 trading indices/MCPs globally; 0 community Ollama rerankers)"
       ],
       "canonical_upstream_cloud": [
@@ -1330,7 +1330,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "changelogs",
-        "sha256": "3a9f516b62df56d95a721a8dfa03b7a1da3bcd24dac03c5938ae3d63220ce148"
+        "sha256": "67753d86c33e79b359cf4d96a508d5860f3113131b9df3b9fb2949455aaeee25"
       },
       {
         "id": "ADR-0004",
@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "changelogs",
-        "sha256": "004428f80b8cba49a3335d0e3ae92b10c9c38a469eeaf86328cc824f36ca9820"
+        "sha256": "1ee9a9d5a7d95fc8e7fd0a05f6e5c9da60f23eb182dafe1503e0ccad505e4fba"
       },
       {
         "id": "ADR-0005",
@@ -1360,7 +1360,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "cross-session",
-        "sha256": "09b4258880bbee8160aad17ec7c7f1016a85bc8b3655038981e409cc1937cdc3"
+        "sha256": "55af31208a759c520abf14d8db1b474b302392c2c38a8a3c976d85e920fe3272"
       },
       {
         "id": "ADR-0007",
@@ -1390,7 +1390,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "sota-ecosystem",
-        "sha256": "547a2c048f5b12bf3b870d9e86ddc909b0fe2348fa73e5913bf29effaa48684c"
+        "sha256": "07f64f0d015ee28955189df8546b78397d6e43d6f098d0f3c05df39ca1bcfbf4"
       },
       {
         "id": "ADR-0010",
@@ -2286,6 +2286,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "99a1a0e5cec273efaedd41249ac63c92312ff113bf551539a0221d2cd57fae8e"
+    "sha256": "2696188d54671d60db430d7509a2b008334c7148779c909a742adc0a34165c85"
   }
 }

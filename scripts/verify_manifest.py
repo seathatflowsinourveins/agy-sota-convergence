@@ -1589,6 +1589,7 @@ def _load_orca_yaml_pyyaml(orca_text: str) -> tuple[bool, Any, list[str]]:
     """Parse orca.yaml via PyYAML SafeLoader + duplicate-key detection when available."""
     try:
         yaml_mod = importlib.import_module("yaml")
+        yaml_resolver = importlib.import_module("yaml.resolver")
     except ModuleNotFoundError:
         return (False, None, [])
     dup_errors: list[str] = []
@@ -1606,9 +1607,7 @@ def _load_orca_yaml_pyyaml(orca_text: str) -> tuple[bool, Any, list[str]]:
             mapping[key] = loader.construct_object(val_node, deep=deep)
         return mapping
 
-    strict_loader.add_constructor(
-        yaml_mod.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique
-    )
+    strict_loader.add_constructor(yaml_resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique)
     try:
         return (True, yaml_mod.load(orca_text, Loader=strict_loader), dup_errors)
     except Exception as exc:
