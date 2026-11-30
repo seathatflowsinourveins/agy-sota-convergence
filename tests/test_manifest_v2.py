@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import errno
+import hashlib
 import importlib.util
 import io
 import json
@@ -1308,7 +1309,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
     def test_30_pyproject_python_pins_all_exact_and_gate_13_osv_parity(self) -> None:
         data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        pins: list[str] = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
+        runtime_deps = data.get("project", {}).get("dependencies", [])
+        self.assertEqual(
+            runtime_deps,
+            [],
+            msg="stdlib-only repo must keep [project].dependencies empty (reference pins live in [dependency-groups])",
+        )
+        pins: list[str] = [str(d).strip() for d in runtime_deps]
         for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
             pins.extend(str(d).strip() for d in deps)
         pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
@@ -1345,7 +1352,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=84", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=85", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -2155,8 +2162,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            wf_dir = tmp / "workflows"
-            wf_dir.mkdir()
+            wf_dir = tmp / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
             (wf_dir / "ci.yml").write_text(
                 "jobs:\n"
                 "  build:\n"
@@ -2324,6 +2331,29 @@ class TestCompoundingManifestV2(unittest.TestCase):
             )
             self.assertIn("actions/setup-python", p_wf_miss.stderr)
 
+            # Syft location outside .github/workflows/ (e.g., /evil/ci.yml) or path traversal must FAIL closed
+            evil_syft_arts = [
+                {
+                    **good_syft_arts[0],
+                    "locations": [{"path": "/evil/ci.yml"}],
+                },
+                *good_syft_arts[1:],
+            ]
+            p_evil_loc = _run_gh(good_repo_comps, good_osv_sbom, True, evil_syft_arts)
+            self.assertEqual(p_evil_loc.returncode, 1)
+            self.assertIn("Invalid Syft JSON artifact location path", p_evil_loc.stderr)
+
+            traversal_syft_arts = [
+                {
+                    **good_syft_arts[0],
+                    "locations": [{"path": "/.github/workflows/../other/ci.yml"}],
+                },
+                *good_syft_arts[1:],
+            ]
+            p_trav_loc = _run_gh(good_repo_comps, good_osv_sbom, True, traversal_syft_arts)
+            self.assertEqual(p_trav_loc.returncode, 1)
+            self.assertIn("Invalid Syft JSON artifact location path", p_trav_loc.stderr)
+
             # Malformed Syft GitHub PURL without @version must FAIL closed
             p_bad_purl = _run_gh(
                 [{"purl": "pkg:github/actions/checkout"}], good_osv_sbom[:1], False
@@ -2342,8 +2372,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         purl = f"pkg:github/native-agent-stack/.github@{sha}#{subpath}"
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            wf_dir = tmp / "workflows"
-            wf_dir.mkdir()
+            wf_dir = tmp / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
             (wf_dir / "gate.yml").write_text(
                 f"jobs:\n  c:\n    uses: {act_full}@{sha}\n", encoding="utf-8"
             )
@@ -2485,10 +2515,10 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 syft_arts: list[dict[str, Any]] | None,
                 action_pins: dict[str, str] | None = None,
             ) -> subprocess.CompletedProcess[str]:
-                wf_dir = tmp / "wfs"
+                wf_dir = tmp / ".github" / "workflows"
                 if wf_dir.exists():
                     shutil.rmtree(wf_dir)
-                wf_dir.mkdir()
+                wf_dir.mkdir(parents=True)
                 for name, body in workflows.items():
                     (wf_dir / name).write_text(body, encoding="utf-8")
                 cdx_f = tmp / "sbom.cdx.json"
@@ -2786,10 +2816,10 @@ class TestCompoundingManifestV2(unittest.TestCase):
             def _run_case(
                 wf_line: str, sha: str, purl_ver: str, comment: str
             ) -> subprocess.CompletedProcess[str]:
-                wf_dir = tmp / "wfs"
+                wf_dir = tmp / ".github" / "workflows"
                 if wf_dir.exists():
                     shutil.rmtree(wf_dir)
-                wf_dir.mkdir()
+                wf_dir.mkdir(parents=True)
                 (wf_dir / "ci.yml").write_text(f"      - {wf_line}\n", encoding="utf-8")
                 purl = f"pkg:github/actions/checkout@{purl_ver}"
                 cdx_f = tmp / "sbom.cdx.json"
@@ -3133,6 +3163,50 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
+
+    def test_53_manifest_guide_prek_and_zero_runtime_deps_parity(self) -> None:
+        # 1. prek.toml <-> mise.toml <-> docs/clean-install-registry.md exact pin parity
+        prek_toml = tomllib.loads((REPO_ROOT / "prek.toml").read_text(encoding="utf-8"))
+        mise_toml = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))
+        prek_ver = str(prek_toml.get("minimum_prek_version", "")).strip()
+        self.assertTrue(prek_ver)
+        self.assertEqual(
+            mise_toml.get("tools", {}).get("prek"),
+            prek_ver,
+            msg="mise.toml [tools].prek must match prek.toml minimum_prek_version",
+        )
+        registry_md = (REPO_ROOT / "docs" / "clean-install-registry.md").read_text(encoding="utf-8")
+        self.assertIn("prek", registry_md)
+        self.assertIn(prek_ver, registry_md)
+
+        # 2. .github/dependabot.yml cooldown parity on all ecosystems
+        dep_yml = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        self.assertGreaterEqual(dep_yml.count("default-days: 7"), 2)
+
+        # 3. docs/manifest-guide.md root seal + 12/12 ADR table (bytes, sha256) parity
+        manifest_data = json.loads(
+            (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        guide_md = (REPO_ROOT / "docs" / "manifest-guide.md").read_text(encoding="utf-8")
+        expected_root_sha = str(manifest_data["integrity"]["sha256"])
+        self.assertIn(f"sha256={expected_root_sha}", guide_md)
+
+        adr_row_re = re.compile(
+            r"^\|\s*`(ADR-\d{4})`\s*\|\s*`[^`]+`\s*\|\s*`[^`]+`\s*\|\s*\[[^\]]+\]\([^)]+\)\s*\|\s*`([0-9,]+)`\s*\|\s*`([0-9a-f]{64})`\s*\|$",
+            flags=re.MULTILINE,
+        )
+        guide_rows = {
+            adr_id: (int(bytes_str.replace(",", "")), sha_hex)
+            for adr_id, bytes_str, sha_hex in adr_row_re.findall(guide_md)
+        }
+        manifest_adrs = {item["id"]: item for item in manifest_data["adr_governance"]["adrs"]}
+        self.assertEqual(set(guide_rows), set(manifest_adrs))
+        self.assertEqual(len(guide_rows), 12)
+        for adr_id, item in manifest_adrs.items():
+            disk_bytes = (REPO_ROOT / item["file"]).read_bytes()
+            disk_sha = hashlib.sha256(disk_bytes).hexdigest()
+            self.assertEqual(guide_rows[adr_id], (len(disk_bytes), disk_sha), msg=adr_id)
+            self.assertEqual(item["sha256"], disk_sha, msg=adr_id)
 
 
 if __name__ == "__main__":

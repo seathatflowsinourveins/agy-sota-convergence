@@ -159,6 +159,7 @@ verify_sbom_osv() {
   local action_pins_json="${7:-}"
   python3 - "$repo_sbom" "$py_sbom" "$osv_json" "$req_file" "$workflows_dir" "$repo_syft_json" "$action_pins_json" <<'PY'
 import json
+import posixpath
 import re
 import sys
 from collections import Counter, defaultdict
@@ -242,11 +243,17 @@ if wf_dir_arg:
     wf_dir = Path(wf_dir_arg)
     if not wf_dir.is_dir():
         sys.exit(f"[ERROR] Workflows directory not found for Gate 13 reconciliation: {wf_dir}")
+    wf_rel_dir = (
+        ".github/workflows"
+        if wf_dir.parts[-2:] == (".github", "workflows")
+        else posixpath.normpath(wf_dir.as_posix().lstrip("/"))
+    )
     uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)['\"]?(?:\s*#\s*(.+?))?\s*$")
     wf_uses: Counter[tuple[str, str, str]] = Counter()
     wf_action_shas: set[tuple[str, str]] = set()
     wf_comments: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     for wf in sorted(wf_dir.glob("*.y*ml")):
+        wf_rel = f"{wf_rel_dir}/{wf.name}"
         for ln in wf.read_text(encoding="utf-8").splitlines():
             um = uses_re.match(ln)
             if not um:
@@ -268,7 +275,7 @@ if wf_dir_arg:
                     f"[ERROR] Unsealed workflow action SHA in {wf.name}: "
                     f"{act_l}@{sha_l} is not in the sealed pin registry"
                 )
-            key = (wf.name, act_l, sha_l)
+            key = (wf_rel, act_l, sha_l)
             wf_uses[key] += 1
             wf_action_shas.add((act_l, sha_l))
             comment_raw = (um.group(2) or "").strip()
@@ -343,8 +350,18 @@ if wf_dir_arg:
                 loc_path = str(loc.get("path", "")).strip() if isinstance(loc, dict) else ""
                 if not loc_path:
                     sys.exit(f"[ERROR] Syft JSON artifact missing location path for {purl!r}")
-                wf_name = Path(loc_path).name
-                key = (wf_name, act_l, sha_l)
+                loc_norm = posixpath.normpath(loc_path.replace("\\", "/").lstrip("/"))
+                if (
+                    not loc_norm
+                    or loc_norm in {".", ".."}
+                    or loc_norm.startswith("../")
+                    or "/../" in loc_norm
+                    or not loc_norm.startswith(".github/workflows/")
+                ):
+                    sys.exit(
+                        f"[ERROR] Invalid Syft JSON artifact location path for {purl!r}: {loc_path!r}"
+                    )
+                key = (loc_norm, act_l, sha_l)
                 syft_uses[key] += 1
                 if meta_comment:
                     comments = wf_comments.get(key, set())
@@ -510,7 +527,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=84
+MIN_UNITTESTS=85
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
