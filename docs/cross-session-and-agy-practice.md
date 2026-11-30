@@ -1,7 +1,7 @@
 # Cross-Session Messaging & Google Antigravity (AGY) Operational Practice
 
-> **As-of Date:** 2026-11-26  
-> **Scope:** Authoritative operational manual synthesizing native Google Antigravity (AGY 2.0) cross-session and multi-agent routing (`L3`/`L4`), adjacent federated protocols (`Orca`, `A2A v1.0`, `MCP 2026-07-28`), durable continuity patterns (`L6`/`L7`), and end-to-end AGY harness engineering across App (`v2.35.2`), Go CLI (`agy` `v1.5.18` GitHub / `v1.5.16` docs), IDE (`v2.8.0`), 7 IDE Extensions, ACP, MCP Apps, and Python SDK (`google-antigravity==0.1.24`).  
+> **As-of Date:** 2026-11-26
+> **Scope:** Authoritative operational manual synthesizing native Google Antigravity (AGY 2.0) cross-session and multi-agent routing (`L3`/`L4`), adjacent federated protocols (`Orca`, `A2A v1.0`, `MCP 2026-07-28`), durable continuity patterns (`L6`/`L7`), and end-to-end AGY harness engineering across App (`v2.35.2`), Go CLI (`agy` `v1.5.18` GitHub / `v1.5.16` docs), IDE (`v2.8.0`), 7 IDE Extensions, ACP, MCP Apps, and Python SDK (`google-antigravity==0.1.24`).
 > **Companion Architecture:** [Disjoint L0–L10 Convergence Stack](convergence-stack.md) · [Context & Manifest Audit](context-manifest-audit.md) · [Compounding Flywheel](compounding-flywheel.md) · [ADR-0002](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md)–[ADR-0012](adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md)
 
 ---

@@ -1,6 +1,6 @@
 # SOTA AI Agent Ecosystem, Open Protocols, Frameworks & Prompt-Cache Pareto Matrix (Late 2026)
 
-**As-of Date:** 2026-11-26  
+**As-of Date:** 2026-11-26
 **Scope:** Canonical standalone benchmark of Google Antigravity (AGY 2.0) across coding harnesses, the 5-layer open AAIF/CNCF protocol stack, 11 agentic frameworks, durable execution & isolation sandboxes, prompt-cache/effort Pareto tuning, cross-harness portable filesystem convergence, and explicitly rejected/superseded alternatives.
 
 ---
