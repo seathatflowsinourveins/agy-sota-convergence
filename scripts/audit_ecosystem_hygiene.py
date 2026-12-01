@@ -629,19 +629,37 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
     return {"plugins": plugins, "sidecars": sidecars, "unreadable_files": unreadable}, findings
 
 
-def audit_mcp_cache(home: Path) -> dict[str, Any]:
+def _safe_iterdir(
+    path: Path,
+    scope: str,
+    unreadable: list[dict[str, str]],
+    findings: list[dict[str, str]],
+) -> list[Path] | None:
+    try:
+        return sorted(path.iterdir())
+    except (OSError, PermissionError) as exc:
+        _record_unreadable(unreadable, findings, path, scope, exc)
+        return None
+
+
+def audit_mcp_cache(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Count lazy-cached MCP tool schema files under ~/.gemini/antigravity/mcp/ without reading secrets."""
     mcp_dir = home / ".gemini" / "antigravity" / "mcp"
     servers: dict[str, int] = {}
+    findings: list[dict[str, str]] = []
+    unreadable: list[dict[str, str]] = []
     total_tools = total_tool_name_chars = total_instructions_chars = total_deferred_schema_bytes = 0
 
-    if mcp_dir.exists() and mcp_dir.is_dir():
-        for d in sorted(mcp_dir.iterdir()):
+    if mcp_dir.exists() and mcp_dir.is_dir() and not _is_forbidden_path(mcp_dir):
+        for d in _safe_iterdir(mcp_dir, "mcp_cache", unreadable, findings) or ():
             if not d.is_dir() or _is_forbidden_path(d):
+                continue
+            entries = _safe_iterdir(d, "mcp_cache", unreadable, findings)
+            if entries is None:
                 continue
             json_files = [
                 f
-                for f in sorted(d.iterdir())
+                for f in entries
                 if f.is_file() and f.suffix == ".json" and not _is_forbidden_path(f)
             ]
             servers[d.name] = len(json_files)
@@ -650,21 +668,22 @@ def audit_mcp_cache(home: Path) -> dict[str, Any]:
                 try:
                     total_deferred_schema_bytes += jf.stat().st_size
                     total_tool_name_chars += len(jf.stem)
-                except OSError:
-                    continue
+                except (OSError, PermissionError) as exc:
+                    _record_unreadable(unreadable, findings, jf, "mcp_cache_schema", exc)
             inst = d / "instructions.md"
             if inst.is_file() and not _is_forbidden_path(inst):
                 try:
                     total_instructions_chars += len(_safe_read_text(inst))
-                except (OSError, PermissionError):
-                    pass
+                except (OSError, PermissionError) as exc:
+                    _record_unreadable(unreadable, findings, inst, "mcp_cache_instructions", exc)
 
     return {
         "servers": servers,
         "total_cached_tools": total_tools,
         "lazy_index_est_tokens": (total_tool_name_chars + total_instructions_chars) // 4,
         "deferred_schema_est_tokens": total_deferred_schema_bytes // 4,
-    }
+        "unreadable_files": unreadable,
+    }, findings
 
 
 def _build_context_manifest_scorecard(
@@ -750,23 +769,13 @@ def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], li
     for sdir in (home / ".local" / "share" / "mise" / "shims", home / ".local" / "bin"):
         if not (sdir.exists() and sdir.is_dir()) or _is_forbidden_path(sdir):
             continue
-        try:
-            entries = sorted(sdir.iterdir())
-        except (OSError, PermissionError) as exc:
-            _record_unreadable(unreadable, findings, sdir, "retired_shim_dir", exc)
-            continue
-        for ent in entries:
+        for ent in _safe_iterdir(sdir, "retired_shim_dir", unreadable, findings) or ():
             if {ent.name.casefold(), ent.stem.casefold()} & RETIRED_SHIM_NAMES:
                 retired_shims.append(str(ent))
                 _add(findings, "HIGH", "RETIRED_GLOBAL_SHIM", f"Retired global shim: {ent}.")
     la_dir = home / "Library" / "LaunchAgents"
     if la_dir.exists() and la_dir.is_dir() and not _is_forbidden_path(la_dir):
-        try:
-            plists = sorted(la_dir.iterdir())
-        except (OSError, PermissionError) as exc:
-            _record_unreadable(unreadable, findings, la_dir, "launch_agents_dir", exc)
-            plists = []
-        for ent in plists:
+        for ent in _safe_iterdir(la_dir, "launch_agents_dir", unreadable, findings) or ():
             if ent.suffix.casefold() == ".plist" and RETIRED_PLIST_RE.search(ent.stem):
                 retired_plists.append(str(ent))
                 _add(findings, "HIGH", "RETIRED_LAUNCH_AGENT", f"Retired LaunchAgent: {ent.name}.")
@@ -784,10 +793,10 @@ def run_audit(home: Path) -> dict[str, Any]:
     ext_data, f_ext = audit_plugins_and_sidecars(home)
     codex_data, f_codex = audit_codex_trust(home)
     retired_data, f_retired = audit_retired_shims_and_launchagents(home)
-    mcp_cache = audit_mcp_cache(home)
+    mcp_cache, f_mcp = audit_mcp_cache(home)
     scorecard = _build_context_manifest_scorecard(rules_data, skills_data, ext_data, mcp_cache)
 
-    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex + f_retired
+    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex + f_retired + f_mcp
     dedup_findings: list[dict[str, str]] = []
     seen_f: set[tuple[str, str, str]] = set()
     for f in all_findings:
@@ -796,14 +805,9 @@ def run_audit(home: Path) -> dict[str, Any]:
             seen_f.add(fk)
             dedup_findings.append(f)
     unreadable_by_path: dict[str, dict[str, str]] = {}
-    for item in (
-        *rules_data.get("unreadable_files", []),
-        *skills_data.get("unreadable_files", []),
-        *ext_data.get("unreadable_files", []),
-        *codex_data.get("unreadable_files", []),
-        *retired_data.get("unreadable_files", []),
-    ):
-        unreadable_by_path.setdefault(item["path"], item)
+    for sec in (rules_data, skills_data, ext_data, codex_data, retired_data, mcp_cache):
+        for item in sec.get("unreadable_files", []):
+            unreadable_by_path.setdefault(item["path"], item)
     if any(f["code"] == "HOOKS_JSON_UNREADABLE" for f in f_hooks):
         hp = str(home / ".gemini" / "config" / "hooks.json")
         unreadable_by_path.setdefault(hp, {"scope": "hooks", "path": hp, "error": "unreadable"})

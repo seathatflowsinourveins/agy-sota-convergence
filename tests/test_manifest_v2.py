@@ -339,7 +339,6 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            (fake_home / ".env").write_text("SECRET_TOKEN=must-never-read\n", encoding="utf-8")
             (fake_home / ".gemini" / "antigravity" / "mcp" / "demo-mcp" / "tool_a.json").write_text(
                 '{"name":"tool_a","description":"demo"}\n', encoding="utf-8"
             )
@@ -371,7 +370,30 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(sc["mcp_cached_servers"], {"demo-mcp": 1})
             self.assertEqual(sc["mcp_total_cached_tools"], 1)
             self.assertGreater(sc["total_startup_context_est_tokens"], 0)
-            self.assertNotIn("must-never-read", proc.stdout)
+
+            audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+            spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+            self.assertIsNotNone(spec)
+            assert spec is not None and spec.loader is not None
+            hygiene = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(hygiene)
+
+            env_path = fake_home / ".env"
+            env_local_path = fake_home / ".env.local"
+            self.assertIs(hygiene._is_forbidden_path(env_path), True)
+            self.assertIs(hygiene._is_forbidden_path(env_local_path), True)
+            with (
+                mock.patch.object(
+                    Path, "read_text", side_effect=AssertionError("disk read attempted")
+                ),
+                mock.patch.object(
+                    Path, "read_bytes", side_effect=AssertionError("disk read attempted")
+                ),
+            ):
+                with self.assertRaises(PermissionError):
+                    hygiene._safe_read_text(env_path)
+                with self.assertRaises(PermissionError):
+                    hygiene._safe_sha256_prefix(env_path)
 
     def test_13b_ecosystem_hygiene_passes_without_custom_global_pretool_hook(self) -> None:
         for mode in ("no_hooks_file", "orca_telemetry_only"):
@@ -1352,7 +1374,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=85", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=86", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -1706,7 +1728,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         msg=f"{label}: stdlib parser unexpectedly passed",
                     )
 
-            # Valid Orca 1.4.280 worktree.sharedDirectories passes both Gate [17] and stdlib parser
+            # Valid Orca 1.4.285 worktree.sharedDirectories passes both Gate [17] and stdlib parser
             valid_wt = base + "worktree:\n  sharedDirectories:\n    - .cache\n    - node_modules\n"
             orca_yaml.write_text(valid_wt, encoding="utf-8")
             rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
@@ -3463,6 +3485,116 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 msg=adr_id,
             )
             self.assertEqual(item["sha256"], disk_sha, msg=adr_id)
+
+    def test_54_mcp_cache_unreadable_schema_and_instructions_fail_closed(self) -> None:
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        hygiene = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            mcp_srv = fake_home / ".gemini" / "antigravity" / "mcp" / "demo-mcp"
+            mcp_srv.mkdir(parents=True)
+            schema_file = mcp_srv / "tool_a.json"
+            schema_file.write_text('{"name":"tool_a"}\n', encoding="utf-8")
+            inst_file = mcp_srv / "instructions.md"
+            inst_file.write_text("# Demo MCP instructions\n", encoding="utf-8")
+
+            # 1. Cross-platform mocked stat OSError on cached schema JSON fails closed
+            orig_stat = Path.stat
+
+            def _failing_stat(self_path: Path, *args: Any, **kwargs: Any) -> Any:
+                if self_path == schema_file:
+                    raise PermissionError(errno.EACCES, "Permission denied", str(self_path))
+                return orig_stat(self_path, *args, **kwargs)
+
+            with (
+                mock.patch.object(Path, "is_file", lambda p: p in {schema_file, inst_file}),
+                mock.patch.object(Path, "stat", _failing_stat),
+            ):
+                rep_schema = hygiene.run_audit(fake_home)
+            self.assertIs(rep_schema["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_schema["summary"]["status"], "WARN")
+            self.assertGreaterEqual(rep_schema["summary"]["severity_counts"]["HIGH"], 1)
+            self.assertIn(
+                (str(schema_file), "mcp_cache_schema"),
+                {
+                    (item["path"], item["scope"])
+                    for item in rep_schema["summary"]["unreadable_files"]
+                },
+            )
+            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_schema["findings"]})
+
+            # 2. Cross-platform mocked PermissionError reading instructions.md fails closed
+            orig_safe_read = hygiene._safe_read_text
+
+            def _failing_read(path: Path) -> str:
+                if path == inst_file:
+                    raise PermissionError(errno.EACCES, "Permission denied", str(path))
+                return str(orig_safe_read(path))
+
+            with mock.patch.object(hygiene, "_safe_read_text", side_effect=_failing_read):
+                rep_inst = hygiene.run_audit(fake_home)
+            self.assertIs(rep_inst["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_inst["summary"]["status"], "WARN")
+            self.assertIn(
+                (str(inst_file), "mcp_cache_instructions"),
+                {(item["path"], item["scope"]) for item in rep_inst["summary"]["unreadable_files"]},
+            )
+            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_inst["findings"]})
+
+            # 3. Cross-platform mocked PermissionError enumerating MCP server directory fails closed
+            orig_iterdir = Path.iterdir
+
+            def _failing_iterdir(self_path: Path) -> Any:
+                if self_path == mcp_srv:
+                    raise PermissionError(errno.EACCES, "Permission denied", str(self_path))
+                return orig_iterdir(self_path)
+
+            with mock.patch.object(Path, "iterdir", _failing_iterdir):
+                rep_dir = hygiene.run_audit(fake_home)
+            self.assertIs(rep_dir["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_dir["summary"]["status"], "WARN")
+            self.assertIn(
+                (str(mcp_srv), "mcp_cache"),
+                {(item["path"], item["scope"]) for item in rep_dir["summary"]["unreadable_files"]},
+            )
+
+            # 4. Live POSIX chmod(0o000) --json --strict subprocess checks
+            if os.name != "nt":
+                for label, target, restore_mode in (
+                    ("instructions_file", inst_file, 0o600),
+                    ("server_dir", mcp_srv, 0o700),
+                ):
+                    with self.subTest(case=label):
+                        target.chmod(0o000)
+                        try:
+                            proc = subprocess.run(
+                                [
+                                    sys.executable,
+                                    str(audit_path),
+                                    "--home",
+                                    str(fake_home),
+                                    "--json",
+                                    "--strict",
+                                ],
+                                capture_output=True,
+                                text=True,
+                                check=False,
+                            )
+                            self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                            rep = json.loads(proc.stdout)
+                            self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                            self.assertEqual(rep["summary"]["status"], "WARN")
+                            self.assertIn(
+                                str(target),
+                                {item["path"] for item in rep["summary"]["unreadable_files"]},
+                            )
+                        finally:
+                            target.chmod(restore_mode)
 
 
 if __name__ == "__main__":

@@ -1753,7 +1753,7 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
 
 
 def _is_valid_orca_shared_dir(raw: object) -> bool:
-    """Match Orca 1.4.280 worktree.sharedDirectories safe relative path contract."""
+    """Match Orca 1.4.285 worktree.sharedDirectories safe relative path contract."""
     if not isinstance(raw, str) or not raw.strip():
         return False
     norm = raw.strip().replace("\\", "/").removeprefix("./").rstrip("/")

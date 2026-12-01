@@ -28,7 +28,7 @@ Without a strict `L2` architecture decision, teams suffer three failure modes: (
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Unified AGY Multi-Surface Harness (`App 2.36.0` + Go `agy 1.5.20` + `7` IDE Extensions / `agy acp` + Python SDK `0.1.24`), Native `~/.agents/skills` Discovery, Peer Multi-Runtime Interoperability (`Claude Code 2.1.332`, `Codex 0.172.0` + `codex app-server`, `OpenCode 2.4.3`, `Pi 1.7.0`, `Orca v1.4.280`/`v1.4.282`), and Enterprise Exclusion of Standalone IDE.**
+1. **Option 1 (Chosen): Unified AGY Multi-Surface Harness (`App 2.36.0` + Go `agy 1.5.20` + `7` IDE Extensions / `agy acp` + Python SDK `0.1.24`), Native `~/.agents/skills` Discovery, Peer Multi-Runtime Interoperability (`Claude Code 2.1.332`, `Codex 0.172.0` + `codex app-server`, `OpenCode 2.4.3`, `Pi 1.7.0`, `Orca v1.4.285`), and Enterprise Exclusion of Standalone IDE.**
 2. **Option 2 (Rejected): Standalone Antigravity IDE (`v2.8.0`) as the Sole Standardized Surface Across Personal and Enterprise Teams.**
 3. **Option 3 (Rejected): Legacy Gemini CLI (`@google/gemini-cli`) + Custom Python/Shell PTY Wrappers Around Interactive Terminals.**
 4. **Option 4 (Rejected): Proprietary Single-Vendor IDE Fork Exclusively (e.g., standardizing on Cursor or Devin Desktop alone without ACP interoperability).**
@@ -46,7 +46,7 @@ Canonical surface routing contract at `L2` (live-verified `2026-11-28`):
 | **IDE Extensions (7 IDEs)** | VS Code `1.13.0`, Visual Studio `1.0.261116.0` (VS 2022 `17.14+` or VS 2026), Eclipse `1.2.0`, JetBrains/Zed/Xcode `antigravity-acp 1.5.0`, Android Studio ACP Registry | Native in-editor inline diffs, `@terminal` context pills, editor comments, and ACP-native agent panels without leaving preferred IDEs | Yes (Android Studio Preview) | Shares workspace `.agents/` & personal `~/.gemini/config/` |
 | **Antigravity Python SDK** | `google-antigravity==0.1.24` (PyPI wheel) | Programmatic local/CI agent pipelines, custom Python tools, structured Pydantic outputs, `LiteRTAgentConfig`, native OTel tracing | Yes (`vertex=True` / Express Mode / `GEMINI_API_KEY`) | Declarative `LocalAgentConfig` (`skills_paths` or `inline_skills`, never both) |
 | **Antigravity IDE (Standalone)** | `2.8.0` | **Optional personal/consumer fallback only** (lightweight all-in-one editor) | **No** (excluded by `faq.md` & `enterprise.md`) | Workspace `.agents/` + personal `~/.gemini/config/` |
-| **Peer Interoperable Runtimes & Tooling** | **`claude-code 2.1.332`**, **`codex 0.172.0`** (+ `codex@openai-codex v1.0.6`), **`opencode 2.4.3`**, **`pi 1.7.0`**, **`gemini-cli 0.71.1`** *(API/Enterprise only)*, **`orca v1.4.280`/`v1.4.282`**, **`promptfoo 0.126.0`**, **`zensical 0.1.4`**, **`marimo 0.26.0`** | Max-utilization cross-vendor coding fleet (`5` Claude + `3/5` paid frontier-capable Codex accounts [`5` total; `2/5` Free-tier excluded] + AGY + OpenCode/Pi via Orca worktree DAGs), reactive notebooks (`marimo`), evals (`promptfoo`), docs (`zensical`). **Upstream correction:** `codex mcp-server` is **absent in `0.172.0`**, superseded by **`codex app-server`** JSON-RPC + `codex exec-server` + `codex@openai-codex v1.0.6` | Harness-native | Shared AAIF `AGENTS.md` + `~/.agents/skills/` + `ACP` (`agy acp`, `opencode acp`); zero third-party meta-harness wrappers (`OMC`/`OMX`/`OmO`) |
+| **Peer Interoperable Runtimes & Tooling** | **`claude-code 2.1.332`**, **`codex 0.172.0`** (+ `codex@openai-codex v1.0.6`), **`opencode 2.4.3`**, **`pi 1.7.0`**, **`gemini-cli 0.71.1`** *(API/Enterprise only)*, **`orca v1.4.285`**, **`promptfoo 0.126.0`**, **`zensical 0.1.4`**, **`marimo 0.26.0`** | Max-utilization cross-vendor coding fleet (`5` Claude + `3/5` paid frontier-capable Codex accounts [`5` total; `2/5` Free-tier excluded] + AGY + OpenCode/Pi via Orca worktree DAGs), reactive notebooks (`marimo`), evals (`promptfoo`), docs (`zensical`). **Upstream correction:** `codex mcp-server` is **absent in `0.172.0`**, superseded by **`codex app-server`** JSON-RPC + `codex exec-server` + `codex@openai-codex v1.0.6` | Harness-native | Shared AAIF `AGENTS.md` + `~/.agents/skills/` + `ACP` (`agy acp`, `opencode acp`); zero third-party meta-harness wrappers (`OMC`/`OMX`/`OmO`) |
 
 ### Consequences
 
@@ -114,7 +114,7 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
   mise use -g agy@1.5.20
   agy --version && agy acp --help
   ```
-- **Peer Multi-Runtime CLIs & Companion Tooling (`2026-11-29` live pins):** `claude 2.1.332` (+ `codex@openai-codex v1.0.6`), `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, `pi 1.7.0`, `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.280`/`v1.4.282`, `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
+- **Peer Multi-Runtime CLIs & Companion Tooling (`2026-11-29` live pins):** `claude 2.1.332` (+ `codex@openai-codex v1.0.6`), `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, `pi 1.7.0`, `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.285`, `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
 - **Antigravity Python SDK (`google-antigravity==0.1.24`):**
   ```bash
   uv add google-antigravity==0.1.24
