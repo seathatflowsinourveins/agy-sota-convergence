@@ -3755,6 +3755,37 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 {item["path"] for item in rep_loop["summary"]["unreadable_files"]},
             )
 
+        # Live subprocess symlink loop on enumerated skill directory fails closed (incl. Python 3.14 ELOOP)
+        with tempfile.TemporaryDirectory() as skill_td:
+            skill_home = Path(skill_td)
+            skills_root = skill_home / ".agents" / "skills"
+            skills_root.mkdir(parents=True)
+            skill_a = skills_root / "loop-a"
+            skill_b = skills_root / "loop-b"
+            skill_a.symlink_to(skill_b)
+            skill_b.symlink_to(skill_a)
+
+            proc_skill = subprocess.run(
+                [
+                    sys.executable,
+                    str(audit_path),
+                    "--home",
+                    str(skill_home),
+                    "--json",
+                    "--strict",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_skill.returncode, 1, msg=proc_skill.stdout + proc_skill.stderr)
+            rep_skill = json.loads(proc_skill.stdout)
+            self.assertIs(rep_skill["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_skill["summary"]["status"], "WARN")
+            skill_paths = {item["path"] for item in rep_skill["summary"]["unreadable_files"]}
+            self.assertIn(str(skill_a), skill_paths)
+            self.assertIn(str(skill_b), skill_paths)
+
 
 if __name__ == "__main__":
     unittest.main()

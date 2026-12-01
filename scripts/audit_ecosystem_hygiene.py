@@ -194,39 +194,37 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
 
 def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     findings: list[dict[str, str]] = []
-    candidates = [home / ".gemini" / p for p in GLOBAL_CHARTER_RELS]
     present: list[dict[str, Any]] = []
     unreadable: list[dict[str, str]] = []
     total_chars = 0
-    for path in candidates:
+    for rel_c in GLOBAL_CHARTER_RELS:
+        path = home / ".gemini" / rel_c
         if not (path.exists() or path.is_symlink()) or not _is_eligible_path(
             path, "global_charter", unreadable, findings
         ):
             continue
         try:
-            text = _safe_read_text(path)
-            size_bytes = path.stat().st_size
-            resolved_str = str(path.resolve())
-            sha_prefix = _safe_sha256_prefix(path)
+            text, size_bytes = _safe_read_text(path), path.stat().st_size
+            resolved_str, sha_prefix = str(path.resolve()), _safe_sha256_prefix(path)
         except (OSError, PermissionError, RuntimeError) as exc:
             _record_unreadable(unreadable, findings, path, "global_charter", exc)
             continue
-        line_count = len(text.splitlines())
-        char_count = len(text)
+        line_count, char_count = len(text.splitlines()), len(text)
         comment_chars = sum(len(m.group(0)) for m in HTML_COMMENT_RE.finditer(text))
         total_chars += char_count
-        entry = {
-            "path": str(path),
-            "is_symlink": path.is_symlink(),
-            "resolved": resolved_str,
-            "bytes": size_bytes,
-            "lines": line_count,
-            "chars": char_count,
-            "est_tokens": char_count // 4,
-            "html_comment_chars": comment_chars,
-            "sha256_prefix": sha_prefix,
-        }
-        present.append(entry)
+        present.append(
+            {
+                "path": str(path),
+                "is_symlink": path.is_symlink(),
+                "resolved": resolved_str,
+                "bytes": size_bytes,
+                "lines": line_count,
+                "chars": char_count,
+                "est_tokens": char_count // 4,
+                "html_comment_chars": comment_chars,
+                "sha256_prefix": sha_prefix,
+            }
+        )
         if size_bytes > RULE_FILE_MAX_BYTES:
             _add(findings, "HIGH", "RULE_OVER_24KB", f"{path.name} is {size_bytes}B (cap 24000).")
         if line_count > GLOBAL_CHARTER_MAX_LINES or char_count > GLOBAL_CHARTER_MAX_CHARS:
@@ -242,7 +240,7 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
     rule_retiring: list[dict[str, Any]] = []
     rule_legacy: list[dict[str, Any]] = []
     rules_dir = home / ".gemini" / "config" / "rules"
-    if rules_dir.exists() and rules_dir.is_dir():
+    if _safe_isdir(rules_dir, "modular_rule", unreadable, findings, True, seen_rules):
         for md_file in _walk_md(rules_dir, "modular_rule", unreadable, findings, seen_rules):
             rel = md_file.relative_to(rules_dir)
             depth = len(rel.parts) - 1
@@ -301,14 +299,17 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     }
     if bak_path.exists():
         _add(findings, "LOW", "STALE_HOOKS_BACKUP", "Stale ~/.gemini/config/hooks.json.bak.")
-    if not hooks_path.exists() or _is_forbidden_path(hooks_path):
+    if not (hooks_path.exists() or hooks_path.is_symlink()) or _matches_forbidden(hooks_path):
         result["native_sandbox_assumed"] = True
         return result, findings
 
     try:
+        if _matches_forbidden(hooks_path.resolve(strict=False)):
+            result["native_sandbox_assumed"] = True
+            return result, findings
         raw = json.loads(_safe_read_text(hooks_path))
-    except (OSError, PermissionError) as exc:
-        msg = f"Unreadable hooks.json: {exc.strerror or type(exc).__name__}."
+    except (OSError, PermissionError, RuntimeError) as exc:
+        msg = f"Unreadable hooks.json: {getattr(exc, 'strerror', None) or type(exc).__name__}."
         _add(findings, "HIGH", "HOOKS_JSON_UNREADABLE", msg)
         return result, findings
     except json.JSONDecodeError as exc:
@@ -360,21 +361,12 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
     md_files_scanned = 0
 
     for label, root in roots.items():
-        if not root.exists() or not root.is_dir():
+        if not _safe_isdir(root, "skill", unreadable, findings, True, seen_unreadable):
             root_counts[label] = 0
             continue
         direct_count = 0
-        try:
-            children = sorted(root.iterdir())
-        except OSError as exc:
-            _record_unreadable(unreadable, findings, root, "skill", exc, seen_unreadable)
-            children = []
-        for child in children:
-            if not (child.is_dir() or child.is_symlink()) or not _is_eligible_path(
-                child, "skill", unreadable, findings, seen_unreadable
-            ):
-                continue
-            if not child.is_dir():
+        for child in _safe_iterdir(root, "skill", unreadable, findings, seen_unreadable) or ():
+            if not _safe_isdir(child, "skill", unreadable, findings, False, seen_unreadable):
                 continue
             skill_md = child / "SKILL.md"
             if skill_md.exists() or skill_md.is_symlink():
@@ -542,9 +534,9 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
 
     plugins: list[dict[str, Any]] = []
     pdir = cfg / "plugins"
-    if pdir.exists() and pdir.is_dir():
-        for d in sorted(pdir.iterdir()):
-            if not d.is_dir() or _is_forbidden_path(d):
+    if _safe_isdir(pdir, "plugin_manifest", unreadable, findings, True):
+        for d in _safe_iterdir(pdir, "plugin_manifest", unreadable, findings) or ():
+            if not _safe_isdir(d, "plugin_manifest", unreadable, findings):
                 continue
             manifest = d / "plugin.json"
             if not (manifest.exists() or manifest.is_symlink()):
@@ -572,9 +564,9 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
 
     sidecars: list[dict[str, Any]] = []
     sdir = cfg / "sidecars"
-    if sdir.exists() and sdir.is_dir():
-        for d in sorted(sdir.iterdir()):
-            if not d.is_dir() or _is_forbidden_path(d):
+    if _safe_isdir(sdir, "sidecar_manifest", unreadable, findings, True):
+        for d in _safe_iterdir(sdir, "sidecar_manifest", unreadable, findings) or ():
+            if not _safe_isdir(d, "sidecar_manifest", unreadable, findings):
                 continue
             sjson = d / "sidecar.json"
             if not (sjson.exists() or sjson.is_symlink()) or _is_forbidden_path(sjson):
@@ -620,15 +612,28 @@ def _safe_stat(
     unreadable: list[dict[str, str]],
     findings: list[dict[str, str]],
     missing_ok: bool = False,
+    seen: set[str] | None = None,
 ) -> os.stat_result | None:
-    if not _is_eligible_path(path, scope, unreadable, findings):
+    if not _is_eligible_path(path, scope, unreadable, findings, seen):
         return None
     try:
         return path.stat()
     except OSError as exc:
         if not (missing_ok and isinstance(exc, FileNotFoundError)):
-            _record_unreadable(unreadable, findings, path, scope, exc)
+            _record_unreadable(unreadable, findings, path, scope, exc, seen)
         return None
+
+
+def _safe_isdir(
+    path: Path,
+    scope: str,
+    unreadable: list[dict[str, str]],
+    findings: list[dict[str, str]],
+    missing_ok: bool = False,
+    seen: set[str] | None = None,
+) -> bool:
+    st = _safe_stat(path, scope, unreadable, findings, missing_ok, seen)
+    return st is not None and stat.S_ISDIR(st.st_mode)
 
 
 def _safe_iterdir(
@@ -636,11 +641,12 @@ def _safe_iterdir(
     scope: str,
     unreadable: list[dict[str, str]],
     findings: list[dict[str, str]],
+    seen: set[str] | None = None,
 ) -> list[Path] | None:
     try:
         return sorted(path.iterdir())
     except (OSError, PermissionError) as exc:
-        _record_unreadable(unreadable, findings, path, scope, exc)
+        _record_unreadable(unreadable, findings, path, scope, exc, seen)
         return None
 
 
@@ -652,11 +658,9 @@ def audit_mcp_cache(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     unreadable: list[dict[str, str]] = []
     total_tools = total_tool_name_chars = total_instructions_chars = total_deferred_schema_bytes = 0
 
-    root_st = _safe_stat(mcp_dir, "mcp_cache", unreadable, findings, True)
-    if root_st is not None and stat.S_ISDIR(root_st.st_mode):
+    if _safe_isdir(mcp_dir, "mcp_cache", unreadable, findings, True):
         for d in _safe_iterdir(mcp_dir, "mcp_cache", unreadable, findings) or ():
-            dst = _safe_stat(d, "mcp_cache", unreadable, findings)
-            if dst is None or not stat.S_ISDIR(dst.st_mode):
+            if not _safe_isdir(d, "mcp_cache", unreadable, findings):
                 continue
             entries = _safe_iterdir(d, "mcp_cache", unreadable, findings)
             if entries is None:
@@ -773,14 +777,14 @@ def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], li
     retired_shims: list[str] = []
     retired_plists: list[str] = []
     for sdir in (home / ".local" / "share" / "mise" / "shims", home / ".local" / "bin"):
-        if not (sdir.exists() and sdir.is_dir()) or _is_forbidden_path(sdir):
+        if not _safe_isdir(sdir, "retired_shim_dir", unreadable, findings, True):
             continue
         for ent in _safe_iterdir(sdir, "retired_shim_dir", unreadable, findings) or ():
             if {ent.name.casefold(), ent.stem.casefold()} & RETIRED_SHIM_NAMES:
                 retired_shims.append(str(ent))
                 _add(findings, "HIGH", "RETIRED_GLOBAL_SHIM", f"Retired global shim: {ent}.")
     la_dir = home / "Library" / "LaunchAgents"
-    if la_dir.exists() and la_dir.is_dir() and not _is_forbidden_path(la_dir):
+    if _safe_isdir(la_dir, "launch_agents_dir", unreadable, findings, True):
         for ent in _safe_iterdir(la_dir, "launch_agents_dir", unreadable, findings) or ():
             if ent.suffix.casefold() == ".plist" and RETIRED_PLIST_RE.search(ent.stem):
                 retired_plists.append(str(ent))
