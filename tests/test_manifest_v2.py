@@ -339,7 +339,6 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            (fake_home / ".env").write_text("SECRET_TOKEN=must-never-read\n", encoding="utf-8")
             (fake_home / ".gemini" / "antigravity" / "mcp" / "demo-mcp" / "tool_a.json").write_text(
                 '{"name":"tool_a","description":"demo"}\n', encoding="utf-8"
             )
@@ -371,7 +370,30 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(sc["mcp_cached_servers"], {"demo-mcp": 1})
             self.assertEqual(sc["mcp_total_cached_tools"], 1)
             self.assertGreater(sc["total_startup_context_est_tokens"], 0)
-            self.assertNotIn("must-never-read", proc.stdout)
+
+            audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+            spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+            self.assertIsNotNone(spec)
+            assert spec is not None and spec.loader is not None
+            hygiene = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(hygiene)
+
+            env_path = fake_home / ".env"
+            env_local_path = fake_home / ".env.local"
+            self.assertIs(hygiene._is_forbidden_path(env_path), True)
+            self.assertIs(hygiene._is_forbidden_path(env_local_path), True)
+            with (
+                mock.patch.object(
+                    Path, "read_text", side_effect=AssertionError("disk read attempted")
+                ),
+                mock.patch.object(
+                    Path, "read_bytes", side_effect=AssertionError("disk read attempted")
+                ),
+            ):
+                with self.assertRaises(PermissionError):
+                    hygiene._safe_read_text(env_path)
+                with self.assertRaises(PermissionError):
+                    hygiene._safe_sha256_prefix(env_path)
 
     def test_13b_ecosystem_hygiene_passes_without_custom_global_pretool_hook(self) -> None:
         for mode in ("no_hooks_file", "orca_telemetry_only"):
@@ -1352,7 +1374,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=85", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=86", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -1706,7 +1728,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         msg=f"{label}: stdlib parser unexpectedly passed",
                     )
 
-            # Valid Orca 1.4.280 worktree.sharedDirectories passes both Gate [17] and stdlib parser
+            # Valid Orca 1.4.285 worktree.sharedDirectories passes both Gate [17] and stdlib parser
             valid_wt = base + "worktree:\n  sharedDirectories:\n    - .cache\n    - node_modules\n"
             orca_yaml.write_text(valid_wt, encoding="utf-8")
             rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
@@ -3463,6 +3485,306 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 msg=adr_id,
             )
             self.assertEqual(item["sha256"], disk_sha, msg=adr_id)
+
+    def test_54_mcp_cache_unreadable_schema_and_instructions_fail_closed(self) -> None:
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        hygiene = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            mcp_root = fake_home / ".gemini" / "antigravity" / "mcp"
+            mcp_srv = mcp_root / "demo-mcp"
+            mcp_srv.mkdir(parents=True)
+            schema_file = mcp_srv / "tool_a.json"
+            schema_file.write_text('{"name":"tool_a"}\n', encoding="utf-8")
+            inst_file = mcp_srv / "instructions.md"
+            inst_file.write_text("# Demo MCP instructions\n", encoding="utf-8")
+
+            # 1. Real stat classification probes (no is_file/is_dir bypass) fail closed on PermissionError
+            orig_stat = Path.stat
+            for case_label, failing_target, expected_scope in (
+                ("mcp_root_stat", mcp_root, "mcp_cache"),
+                ("server_dir_stat", mcp_srv, "mcp_cache"),
+                ("schema_file_stat", schema_file, "mcp_cache_schema"),
+                ("instructions_file_stat", inst_file, "mcp_cache_instructions"),
+            ):
+                with self.subTest(case=case_label):
+
+                    def _failing_stat(
+                        self_path: Path,
+                        *args: Any,
+                        _target: Path = failing_target,
+                        **kwargs: Any,
+                    ) -> Any:
+                        if self_path == _target:
+                            raise PermissionError(errno.EACCES, "Permission denied", str(self_path))
+                        return orig_stat(self_path, *args, **kwargs)
+
+                    with mock.patch.object(Path, "stat", _failing_stat):
+                        rep = hygiene.run_audit(fake_home)
+                    self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                    self.assertEqual(rep["summary"]["status"], "WARN")
+                    self.assertGreaterEqual(rep["summary"]["severity_counts"]["HIGH"], 1)
+                    self.assertIn(
+                        (str(failing_target), expected_scope),
+                        {
+                            (item["path"], item["scope"])
+                            for item in rep["summary"]["unreadable_files"]
+                        },
+                    )
+                    self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep["findings"]})
+
+            # 2. Cross-platform mocked PermissionError reading instructions.md fails closed
+            orig_safe_read = hygiene._safe_read_text
+
+            def _failing_read(path: Path) -> str:
+                if path == inst_file:
+                    raise PermissionError(errno.EACCES, "Permission denied", str(path))
+                return str(orig_safe_read(path))
+
+            with mock.patch.object(hygiene, "_safe_read_text", side_effect=_failing_read):
+                rep_inst = hygiene.run_audit(fake_home)
+            self.assertIs(rep_inst["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_inst["summary"]["status"], "WARN")
+            self.assertIn(
+                (str(inst_file), "mcp_cache_instructions"),
+                {(item["path"], item["scope"]) for item in rep_inst["summary"]["unreadable_files"]},
+            )
+            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_inst["findings"]})
+
+            # 3. Cross-platform mocked PermissionError enumerating MCP server directory fails closed
+            orig_iterdir = Path.iterdir
+
+            def _failing_iterdir(self_path: Path) -> Any:
+                if self_path == mcp_srv:
+                    raise PermissionError(errno.EACCES, "Permission denied", str(self_path))
+                return orig_iterdir(self_path)
+
+            with mock.patch.object(Path, "iterdir", _failing_iterdir):
+                rep_dir = hygiene.run_audit(fake_home)
+            self.assertIs(rep_dir["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_dir["summary"]["status"], "WARN")
+            self.assertIn(
+                (str(mcp_srv), "mcp_cache"),
+                {(item["path"], item["scope"]) for item in rep_dir["summary"]["unreadable_files"]},
+            )
+
+            # 4. Symlink loop inside mcp_cache (real disk loop + Python 3.12 RuntimeError probe)
+            orig_resolve = Path.resolve
+
+            def _py312_loop_resolve(self_path: Path, *args: Any, **kwargs: Any) -> Path:
+                if self_path == schema_file:
+                    raise RuntimeError(f"Symlink loop from {self_path}")
+                return orig_resolve(self_path, *args, **kwargs)
+
+            with mock.patch.object(Path, "resolve", _py312_loop_resolve):
+                self.assertIs(hygiene._is_forbidden_path(schema_file), True)
+                rep_py312 = hygiene.run_audit(fake_home)
+            self.assertIs(rep_py312["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_py312["summary"]["status"], "WARN")
+            self.assertIn(
+                (str(schema_file), "mcp_cache_schema"),
+                {
+                    (item["path"], item["scope"])
+                    for item in rep_py312["summary"]["unreadable_files"]
+                },
+            )
+            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_py312["findings"]})
+
+            with tempfile.TemporaryDirectory() as loop_td:
+                loop_home = Path(loop_td)
+                loop_mcp = loop_home / ".gemini" / "antigravity" / "mcp"
+                loop_srv = loop_mcp / "loop-srv"
+                loop_srv.mkdir(parents=True)
+                loop_a = loop_srv / "a.json"
+                loop_b = loop_srv / "b.json"
+                loop_a.symlink_to(loop_b)
+                loop_b.symlink_to(loop_a)
+                dir_a = loop_mcp / "dir_a"
+                dir_b = loop_mcp / "dir_b"
+                dir_a.symlink_to(dir_b)
+                dir_b.symlink_to(dir_a)
+
+                proc_loop = subprocess.run(
+                    [
+                        sys.executable,
+                        str(audit_path),
+                        "--home",
+                        str(loop_home),
+                        "--json",
+                        "--strict",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc_loop.returncode, 1, msg=proc_loop.stdout + proc_loop.stderr)
+                rep_loop = json.loads(proc_loop.stdout)
+                self.assertIs(rep_loop["summary"]["incomplete_coverage"], True)
+                self.assertEqual(rep_loop["summary"]["status"], "WARN")
+                loop_paths = {item["path"] for item in rep_loop["summary"]["unreadable_files"]}
+                self.assertIn(str(loop_a), loop_paths)
+                self.assertIn(str(dir_a), loop_paths)
+
+            # 5. Live POSIX chmod(0o000) --json --strict subprocess checks
+            if os.name != "nt":
+                for label, target, restore_mode in (
+                    ("instructions_file", inst_file, 0o600),
+                    ("server_dir", mcp_srv, 0o700),
+                    ("mcp_root", mcp_root, 0o700),
+                ):
+                    with self.subTest(case=label):
+                        target.chmod(0o000)
+                        try:
+                            proc = subprocess.run(
+                                [
+                                    sys.executable,
+                                    str(audit_path),
+                                    "--home",
+                                    str(fake_home),
+                                    "--json",
+                                    "--strict",
+                                ],
+                                capture_output=True,
+                                text=True,
+                                check=False,
+                            )
+                            self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                            rep = json.loads(proc.stdout)
+                            self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                            self.assertEqual(rep["summary"]["status"], "WARN")
+                            self.assertIn(
+                                str(target),
+                                {item["path"] for item in rep["summary"]["unreadable_files"]},
+                            )
+                        finally:
+                            target.chmod(restore_mode)
+
+    def test_55_eligible_charter_rule_skill_resolve_errors_fail_closed(self) -> None:
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        hygiene = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            charter = fake_home / ".gemini" / "GEMINI.md"
+            charter.parent.mkdir(parents=True)
+            charter.write_text("# Charter\n\n1. Fail closed.\n", encoding="utf-8")
+            rules_dir = fake_home / ".gemini" / "config" / "rules"
+            rules_dir.mkdir(parents=True)
+            rule_file = rules_dir / "guard.md"
+            rule_file.write_text("---\ntrigger: always_on\n---\n# Guard\n", encoding="utf-8")
+            skill_file = fake_home / ".agents" / "skills" / "demo" / "SKILL.md"
+            skill_file.parent.mkdir(parents=True)
+            skill_file.write_text(
+                "---\nname: demo\ndescription: Use when testing resolve errors.\n---\n# Demo\n",
+                encoding="utf-8",
+            )
+
+            orig_resolve = Path.resolve
+            for case_label, target, exc_obj in (
+                ("charter_oserror", charter, PermissionError(errno.EACCES, "Permission denied")),
+                ("charter_runtime", charter, RuntimeError(f"Symlink loop from {charter}")),
+                ("rule_runtime", rule_file, RuntimeError(f"Symlink loop from {rule_file}")),
+                ("skill_runtime", skill_file, RuntimeError(f"Symlink loop from {skill_file}")),
+            ):
+                with self.subTest(case=case_label):
+
+                    def _failing_resolve(
+                        self_path: Path,
+                        *args: Any,
+                        _target: Path = target,
+                        _exc: BaseException = exc_obj,
+                        **kwargs: Any,
+                    ) -> Path:
+                        if self_path == _target:
+                            raise _exc
+                        return orig_resolve(self_path, *args, **kwargs)
+
+                    with mock.patch.object(Path, "resolve", _failing_resolve):
+                        buf = io.StringIO()
+                        with contextlib.redirect_stdout(buf):
+                            rc = hygiene.main(["--home", str(fake_home), "--json", "--strict"])
+                    self.assertEqual(rc, 1, msg=buf.getvalue())
+                    rep = json.loads(buf.getvalue())
+                    self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                    self.assertEqual(rep["summary"]["status"], "WARN")
+                    self.assertGreaterEqual(rep["summary"]["severity_counts"]["HIGH"], 1)
+                    self.assertIn(
+                        str(target),
+                        {item["path"] for item in rep["summary"]["unreadable_files"]},
+                    )
+                    self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep["findings"]})
+
+        # Live subprocess symlink loop on eligible global charter fails closed under --strict
+        with tempfile.TemporaryDirectory() as loop_td:
+            loop_home = Path(loop_td)
+            gemini_dir = loop_home / ".gemini"
+            gemini_dir.mkdir(parents=True)
+            charter_link = gemini_dir / "GEMINI.md"
+            loop_peer = gemini_dir / "loop_charter.md"
+            charter_link.symlink_to(loop_peer)
+            loop_peer.symlink_to(charter_link)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(audit_path),
+                    "--home",
+                    str(loop_home),
+                    "--json",
+                    "--strict",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+            rep_loop = json.loads(proc.stdout)
+            self.assertIs(rep_loop["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_loop["summary"]["status"], "WARN")
+            self.assertIn(
+                str(charter_link),
+                {item["path"] for item in rep_loop["summary"]["unreadable_files"]},
+            )
+
+        # Live subprocess symlink loop on enumerated skill directory fails closed (incl. Python 3.14 ELOOP)
+        with tempfile.TemporaryDirectory() as skill_td:
+            skill_home = Path(skill_td)
+            skills_root = skill_home / ".agents" / "skills"
+            skills_root.mkdir(parents=True)
+            skill_a = skills_root / "loop-a"
+            skill_b = skills_root / "loop-b"
+            skill_a.symlink_to(skill_b)
+            skill_b.symlink_to(skill_a)
+
+            proc_skill = subprocess.run(
+                [
+                    sys.executable,
+                    str(audit_path),
+                    "--home",
+                    str(skill_home),
+                    "--json",
+                    "--strict",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_skill.returncode, 1, msg=proc_skill.stdout + proc_skill.stderr)
+            rep_skill = json.loads(proc_skill.stdout)
+            self.assertIs(rep_skill["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_skill["summary"]["status"], "WARN")
+            skill_paths = {item["path"] for item in rep_skill["summary"]["unreadable_files"]}
+            self.assertIn(str(skill_a), skill_paths)
+            self.assertIn(str(skill_b), skill_paths)
 
 
 if __name__ == "__main__":
