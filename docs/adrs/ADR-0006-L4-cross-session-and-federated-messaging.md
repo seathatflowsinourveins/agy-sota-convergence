@@ -86,10 +86,10 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local AGY Messaging** | `ConversationService`, Sidecars (`agentapi`), Hooks, Remote Control, SSH, CLI `stream-json` | Bundled in AGY App / `agy` CLI | App `2.36.0` / CLI `1.5.20` | Bundled in Antigravity App & `agy` (enable sidecars via App **Automations** dashboard; never hand-edit `config.json`) | `agy --version && agy remote-control --help` |
-| **Heterogeneous Local / Paired Host** | Orca CLI & Orchestration (`orca`) | GitHub Releases (`stablyai/orca`) | `v1.4.285` *(Mac live; WSL upgrades to `1.4.285` post-close)* | Install official Orca app & CLI binary (resolve via `ORCA_CLI_COMMAND` / `orca`) | `orca --version && orca skills get orchestration \| head -n 5` |
+| **Heterogeneous Local / Paired Host** | Orca CLI & Orchestration (`orca`) | GitHub Releases (`stablyai/orca`) | `v1.4.285` *(`2026-12-01`: Mac live; WSL upgrades to `1.4.285` post-close)* | Install official Orca app & CLI binary (resolve via `ORCA_CLI_COMMAND` / `orca`) | `orca --version && orca skills get orchestration \| head -n 5` |
 | **API-Key Multi-Provider Gateway (Optional)** | Bifrost (`maximhq/bifrost`, Apache-2.0 Go) | GitHub Releases / npm (`@maximhq/bifrost`) | `transports/v2.7.0` / npm `1.6.3` (`2026-11-27`) | `npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0` *(API keys + Ollama/vLLM only; **never** consumer OAuth proxying such as `CLIProxyAPI` or OAuth-mode `OmniRoute`)* | `curl -fsS http://127.0.0.1:8080/health` |
 | **Cross-Org Federation (Python)** | Official A2A Python SDK (`a2a-sdk`) | PyPI | `1.3.1` (`2026-11-17`) | `uv add "a2a-sdk==1.3.1"` | `uv run python -c "import a2a; print(a2a.__file__)"` |
 | **Cross-Org Federation (TypeScript)** | Official A2A JS/TS SDK (`@a2a-js/sdk`) | npm | `1.3.0` | `npm install --save-exact @a2a-js/sdk@1.3.0` | `node -e "console.log(require.resolve('@a2a-js/sdk'))"` |

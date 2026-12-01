@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import tomllib
 from pathlib import Path
@@ -167,10 +168,8 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
 def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     findings: list[dict[str, str]] = []
     candidates = [
-        home / ".gemini" / "GEMINI.md",
-        home / ".gemini" / "AGENTS.md",
-        home / ".gemini" / "config" / "GEMINI.md",
-        home / ".gemini" / "config" / "AGENTS.md",
+        home / ".gemini" / p
+        for p in ("GEMINI.md", "AGENTS.md", "config/GEMINI.md", "config/AGENTS.md")
     ]
     present: list[dict[str, Any]] = []
     unreadable: list[dict[str, str]] = []
@@ -238,21 +237,12 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
                 _add(findings, "HIGH", "RULE_OVER_24KB", f"rules/{rel} is {size_bytes}B.")
             if status != "ok" or fields is None:
                 _add(findings, "HIGH", "RULE_BAD_FRONTMATTER", f"rules/{rel} frontmatter {status}.")
-            elif fields.get("trigger") not in VALID_RULE_TRIGGERS:
-                _add(
-                    findings,
-                    "HIGH",
-                    "RULE_INVALID_TRIGGER",
-                    f"rules/{rel} trigger {fields.get('trigger')!r}.",
-                )
+            elif (tr := fields.get("trigger")) not in VALID_RULE_TRIGGERS:
+                _add(findings, "HIGH", "RULE_INVALID_TRIGGER", f"rules/{rel} trigger {tr!r}.")
 
     if rule_retiring:
-        _add(
-            findings,
-            "HIGH",
-            "RETIRING_NOV30_MODEL_REF",
-            f"{len(rule_retiring)} retiring hits in rules.",
-        )
+        n_ret = len(rule_retiring)
+        _add(findings, "HIGH", "RETIRING_NOV30_MODEL_REF", f"{n_ret} retiring hits in rules.")
     if rule_legacy:
         _add(findings, "MEDIUM", "LEGACY_PATTERN_REF", f"{len(rule_legacy)} legacy hits in rules.")
     est_tokens = total_chars // 4
@@ -292,12 +282,8 @@ def audit_hooks(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     try:
         raw = json.loads(_safe_read_text(hooks_path))
     except (OSError, PermissionError) as exc:
-        _add(
-            findings,
-            "HIGH",
-            "HOOKS_JSON_UNREADABLE",
-            f"Unreadable hooks.json: {exc.strerror or type(exc).__name__}.",
-        )
+        msg = f"Unreadable hooks.json: {exc.strerror or type(exc).__name__}."
+        _add(findings, "HIGH", "HOOKS_JSON_UNREADABLE", msg)
         return result, findings
     except json.JSONDecodeError as exc:
         _add(findings, "HIGH", "HOOKS_JSON_INVALID", f"Invalid hooks.json: {exc.msg}.")
@@ -554,22 +540,14 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                 manifest = d / ".antigravity-plugin" / "plugin.json"
             version = "missing_manifest"
             if not (manifest.exists() or manifest.is_symlink()):
+                err_p: Exception = FileNotFoundError(2, "missing_manifest")
                 _record_unreadable(
-                    unreadable,
-                    findings,
-                    d / "plugin.json",
-                    "plugin_manifest",
-                    FileNotFoundError(2, "missing_manifest"),
+                    unreadable, findings, d / "plugin.json", "plugin_manifest", err_p
                 )
             elif _is_forbidden_path(manifest):
                 version = "forbidden_path"
-                _record_unreadable(
-                    unreadable,
-                    findings,
-                    manifest,
-                    "plugin_manifest",
-                    PermissionError(13, "forbidden_path"),
-                )
+                err_p = PermissionError(13, "forbidden_path")
+                _record_unreadable(unreadable, findings, manifest, "plugin_manifest", err_p)
             else:
                 try:
                     data = json.loads(_safe_read_text(manifest))
@@ -608,12 +586,8 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                 perms = data.get("agent_permissions") or {}
                 grants = perms.get("access_grants") if isinstance(perms, dict) else []
                 if any("mcp_config.json" in str(g) for g in (grants or [])):
-                    _add(
-                        findings,
-                        "LOW",
-                        "SIDECAR_GRANTS_MCP_CONFIG",
-                        f"Sidecar '{d.name}' grants mcp_config.json.",
-                    )
+                    msg = f"Sidecar '{d.name}' grants mcp_config.json."
+                    _add(findings, "LOW", "SIDECAR_GRANTS_MCP_CONFIG", msg)
                 sidecars.append(
                     {
                         "id": d.name,
@@ -627,6 +601,21 @@ def audit_plugins_and_sidecars(home: Path) -> tuple[dict[str, Any], list[dict[st
                 sidecars.append({"id": d.name, "valid": False})
 
     return {"plugins": plugins, "sidecars": sidecars, "unreadable_files": unreadable}, findings
+
+
+def _safe_stat(
+    path: Path,
+    scope: str,
+    unreadable: list[dict[str, str]],
+    findings: list[dict[str, str]],
+    missing_ok: bool = False,
+) -> os.stat_result | None:
+    try:
+        return path.stat()
+    except OSError as exc:
+        if not (missing_ok and isinstance(exc, FileNotFoundError)):
+            _record_unreadable(unreadable, findings, path, scope, exc)
+        return None
 
 
 def _safe_iterdir(
@@ -650,32 +639,43 @@ def audit_mcp_cache(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     unreadable: list[dict[str, str]] = []
     total_tools = total_tool_name_chars = total_instructions_chars = total_deferred_schema_bytes = 0
 
-    if mcp_dir.exists() and mcp_dir.is_dir() and not _is_forbidden_path(mcp_dir):
+    root_st = (
+        None
+        if _is_forbidden_path(mcp_dir)
+        else _safe_stat(mcp_dir, "mcp_cache", unreadable, findings, True)
+    )
+    if root_st is not None and stat.S_ISDIR(root_st.st_mode):
         for d in _safe_iterdir(mcp_dir, "mcp_cache", unreadable, findings) or ():
-            if not d.is_dir() or _is_forbidden_path(d):
+            if _is_forbidden_path(d):
+                continue
+            dst = _safe_stat(d, "mcp_cache", unreadable, findings)
+            if dst is None or not stat.S_ISDIR(dst.st_mode):
                 continue
             entries = _safe_iterdir(d, "mcp_cache", unreadable, findings)
             if entries is None:
                 continue
-            json_files = [
-                f
-                for f in entries
-                if f.is_file() and f.suffix == ".json" and not _is_forbidden_path(f)
-            ]
-            servers[d.name] = len(json_files)
-            total_tools += len(json_files)
-            for jf in json_files:
-                try:
-                    total_deferred_schema_bytes += jf.stat().st_size
-                    total_tool_name_chars += len(jf.stem)
-                except (OSError, PermissionError) as exc:
-                    _record_unreadable(unreadable, findings, jf, "mcp_cache_schema", exc)
+            srv_tools = 0
+            for jf in entries:
+                if jf.suffix != ".json" or _is_forbidden_path(jf):
+                    continue
+                fst = _safe_stat(jf, "mcp_cache_schema", unreadable, findings)
+                if fst is None or not stat.S_ISREG(fst.st_mode):
+                    continue
+                srv_tools += 1
+                total_deferred_schema_bytes += fst.st_size
+                total_tool_name_chars += len(jf.stem)
+            servers[d.name] = srv_tools
+            total_tools += srv_tools
             inst = d / "instructions.md"
-            if inst.is_file() and not _is_forbidden_path(inst):
-                try:
-                    total_instructions_chars += len(_safe_read_text(inst))
-                except (OSError, PermissionError) as exc:
-                    _record_unreadable(unreadable, findings, inst, "mcp_cache_instructions", exc)
+            if not _is_forbidden_path(inst):
+                ist = _safe_stat(inst, "mcp_cache_instructions", unreadable, findings, True)
+                if ist is not None and stat.S_ISREG(ist.st_mode):
+                    try:
+                        total_instructions_chars += len(_safe_read_text(inst))
+                    except (OSError, PermissionError) as exc:
+                        _record_unreadable(
+                            unreadable, findings, inst, "mcp_cache_instructions", exc
+                        )
 
     return {
         "servers": servers,
@@ -753,11 +753,8 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
             if cand in roots or any(part.casefold() == "upstream" for part in cand.parts):
                 broad.append(str(raw_p))
                 _add(findings, "HIGH", "CODEX_BROAD_PARENT_TRUST", f"Broad Codex trust: {raw_p}.")
-    return {
-        "exists": True,
-        "broad_trusted_projects": broad,
-        "unreadable_files": unreadable,
-    }, findings
+    res = {"exists": True, "broad_trusted_projects": broad, "unreadable_files": unreadable}
+    return res, findings
 
 
 def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:

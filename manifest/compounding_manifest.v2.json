@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "changelogs",
-        "sha256": "1d5b71a0256d3c058f813e6a45248b573a656c5e52ed70b0f0cc7231cf5eb707"
+        "sha256": "355a465f9f658e19999457fedbddab93f6f0fa9d35cd4bfc65a2cbc18a5e2de0"
       },
       {
         "id": "ADR-0005",
@@ -1360,7 +1360,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "cross-session",
-        "sha256": "71e9631d895804d2695654eb08995ea5c3d027373d3c69b75e4e8ad7e4dfa403"
+        "sha256": "85eaa3904fd6d5d412dd60528cc91d0b2c61020e8dfaa1cb381f7c23e237cc3b"
       },
       {
         "id": "ADR-0007",
@@ -2286,6 +2286,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "143390a76761557b2f50642eba356a48799adcb9db51f3d35820f9194de3a26b"
+    "sha256": "cc4960b1ea9621e39691ff4ceb7ef10a8f1ae65ca2f40d3a867ef15caf9e5b14"
   }
 }

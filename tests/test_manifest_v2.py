@@ -3496,37 +3496,47 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             fake_home = Path(td)
-            mcp_srv = fake_home / ".gemini" / "antigravity" / "mcp" / "demo-mcp"
+            mcp_root = fake_home / ".gemini" / "antigravity" / "mcp"
+            mcp_srv = mcp_root / "demo-mcp"
             mcp_srv.mkdir(parents=True)
             schema_file = mcp_srv / "tool_a.json"
             schema_file.write_text('{"name":"tool_a"}\n', encoding="utf-8")
             inst_file = mcp_srv / "instructions.md"
             inst_file.write_text("# Demo MCP instructions\n", encoding="utf-8")
 
-            # 1. Cross-platform mocked stat OSError on cached schema JSON fails closed
+            # 1. Real stat classification probes (no is_file/is_dir bypass) fail closed on PermissionError
             orig_stat = Path.stat
-
-            def _failing_stat(self_path: Path, *args: Any, **kwargs: Any) -> Any:
-                if self_path == schema_file:
-                    raise PermissionError(errno.EACCES, "Permission denied", str(self_path))
-                return orig_stat(self_path, *args, **kwargs)
-
-            with (
-                mock.patch.object(Path, "is_file", lambda p: p in {schema_file, inst_file}),
-                mock.patch.object(Path, "stat", _failing_stat),
+            for case_label, failing_target, expected_scope in (
+                ("mcp_root_stat", mcp_root, "mcp_cache"),
+                ("server_dir_stat", mcp_srv, "mcp_cache"),
+                ("schema_file_stat", schema_file, "mcp_cache_schema"),
+                ("instructions_file_stat", inst_file, "mcp_cache_instructions"),
             ):
-                rep_schema = hygiene.run_audit(fake_home)
-            self.assertIs(rep_schema["summary"]["incomplete_coverage"], True)
-            self.assertEqual(rep_schema["summary"]["status"], "WARN")
-            self.assertGreaterEqual(rep_schema["summary"]["severity_counts"]["HIGH"], 1)
-            self.assertIn(
-                (str(schema_file), "mcp_cache_schema"),
-                {
-                    (item["path"], item["scope"])
-                    for item in rep_schema["summary"]["unreadable_files"]
-                },
-            )
-            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_schema["findings"]})
+                with self.subTest(case=case_label):
+
+                    def _failing_stat(
+                        self_path: Path,
+                        *args: Any,
+                        _target: Path = failing_target,
+                        **kwargs: Any,
+                    ) -> Any:
+                        if self_path == _target:
+                            raise PermissionError(errno.EACCES, "Permission denied", str(self_path))
+                        return orig_stat(self_path, *args, **kwargs)
+
+                    with mock.patch.object(Path, "stat", _failing_stat):
+                        rep = hygiene.run_audit(fake_home)
+                    self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                    self.assertEqual(rep["summary"]["status"], "WARN")
+                    self.assertGreaterEqual(rep["summary"]["severity_counts"]["HIGH"], 1)
+                    self.assertIn(
+                        (str(failing_target), expected_scope),
+                        {
+                            (item["path"], item["scope"])
+                            for item in rep["summary"]["unreadable_files"]
+                        },
+                    )
+                    self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep["findings"]})
 
             # 2. Cross-platform mocked PermissionError reading instructions.md fails closed
             orig_safe_read = hygiene._safe_read_text
@@ -3568,6 +3578,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 for label, target, restore_mode in (
                     ("instructions_file", inst_file, 0o600),
                     ("server_dir", mcp_srv, 0o700),
+                    ("mcp_root", mcp_root, 0o700),
                 ):
                     with self.subTest(case=label):
                         target.chmod(0o000)
