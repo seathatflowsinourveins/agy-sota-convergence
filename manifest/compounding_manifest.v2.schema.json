@@ -21,7 +21,8 @@
   "$defs": {
     "nonEmptyString": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "\\S"
     },
     "isoDate": {
       "type": "string",
@@ -37,7 +38,7 @@
     },
     "httpsUrl": {
       "type": "string",
-      "pattern": "^https://[^\\s]+$"
+      "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#][^\\s]*)?$"
     },
     "sha256Hex": {
       "type": "string",
@@ -1017,7 +1018,7 @@
         "symmetric_grading_required": { "type": "boolean", "const": true },
         "decisions": {
           "type": "array",
-          "minItems": 6,
+          "minItems": 12,
           "items": { "$ref": "#/$defs/runtimeConvergenceDecision" }
         }
       }

@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-12-01",
         "owner_agent": "changelogs",
-        "sha256": "c11000ec886aa5a7a3b75508fdff95065ae2b9c5c48ad555e5a98a81178f8923"
+        "sha256": "ff049ca17835fc5da4bc8a6efa6ea2057d51a07a9705b466c300a3b5868d17d6"
       },
       {
         "id": "ADR-0005",
@@ -2291,7 +2291,7 @@
         "id": "antigravity",
         "name": "Google Antigravity (AGY 2.0)",
         "upstream_url": "https://antigravity.google/llms.txt",
-        "verified_version": "App 2.36.0 / CLI 1.5.20 / IDE 2.8.0 / SDK 0.1.24",
+        "verified_version": "Local evaluated/pinned: App 2.36.0 / CLI 1.5.20 / IDE 2.8.0 / SDK 0.1.24 (published 2026-12-01: App 2.37.0 / CLI 1.5.21 / IDE 2.9.0)",
         "verified_date": "2026-12-01",
         "license": "Proprietary (SDK: Apache-2.0)",
         "taxonomy": "primary_harness",
@@ -2305,7 +2305,7 @@
         "verified_gaps_or_risks": [
           "App, CLI, and IDE surfaces are proprietary binaries (only google-antigravity SDK is Apache-2.0)",
           "Rich UI features (MCP Apps ui:// iframes, Sidecars, Voice Mode, built-in isolated browser) remain App-only and require plain-text fallbacks in CLI/IDE",
-          "Standalone Antigravity IDE (v2.8.0) does not support Gemini Enterprise sign-in; upstream changelog.md can lag GitHub CLI releases by 1-3 patches",
+          "Standalone Antigravity IDE (local evaluated pin v2.8.0; published 2026-12-01 v2.9.0) does not support Gemini Enterprise sign-in; upstream changelog.md can lag GitHub CLI releases by 1-3 patches",
           "PreToolUse hooks fail open on non-zero exit codes unless wrapped fail-closed (exit 0 + deny JSON)"
         ],
         "convergence_rationale": "Anchors layers L0-L10 because it uniquely combines cross-platform OS kernel confinement, native ACP editor interoperability, unified progressive customization discovery, enterprise IAM/VPC-SC compliance, and full MCP 2026-07-28 + OTel standards without requiring wrapper daemons.",
@@ -2316,7 +2316,9 @@
         "primary_evidence_urls": [
           "https://antigravity.google/docs/sandbox.md",
           "https://antigravity.google/docs/ide/extensions/acp.md",
+          "https://antigravity.google/docs/changelog.md",
           "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20",
+          "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.21",
           "https://pypi.org/project/google-antigravity/0.1.24/"
         ]
       },
@@ -2337,7 +2339,7 @@
         "verified_gaps_or_risks": [
           "Proprietary closed-source runtime with single-vendor Anthropic model coupling",
           "No native ACP stdio server (editor and fleet integration rely on Agent SDK or Orca adapter)",
-          "Large open issue backlog (15,985 open issues on GitHub) and historical TOCTOU/symlink/SHA-pin security advisories requiring timely upgrades"
+          "Large GitHub open-item volume (15,985 open issues and pull requests as of 2026-12-01) and historical TOCTOU/symlink/SHA-pin security advisories requiring timely upgrades"
         ],
         "convergence_rationale": "Adopted as a Tier-1 peer runtime alongside AGY and Codex to provide OS-sandboxed Anthropic frontier capacity, cross-vendor adversarial review diversity, and AAIF AGENTS.md / ~/.agents/skills parity under Orca.",
         "operational_guardrails": [
@@ -2365,7 +2367,7 @@
           "Broad OpenAI contributor base (29.5% top-1 share), Bugcrowd VDP, and fast GHSA remediation (GHSA-w5fx-fh39-j5rw patched)"
         ],
         "verified_gaps_or_risks": [
-          "OpenAI-centric model routing and large issue volume (29,171 open issues)",
+          "OpenAI-centric model routing and large GitHub open-item volume (29,171 open issues and pull requests as of 2026-12-01)",
           "`codex mcp-server` subcommand removed in 0.172.0 (superseded by `codex app-server` L2/L4 harness protocol, not an L5 MCP server)",
           "Broad parent-directory trust entries (~, ~/Documents, /) in ~/.codex/config.toml can inadvertently trust untrusted sub-repos if misconfigured"
         ],
@@ -2421,7 +2423,7 @@
         "decision": "adopt_conditional",
         "sota_strengths": [
           "Zero dotenv autoload, zero detached background daemon, and zero cross-harness prompt-history harvesting",
-          "True air-gap kill switch (`PI_OFFLINE=1` / `--offline`) disabling all automatic network activity including model catalog refreshes (`docs/cli.md:245-246`)",
+          "Startup offline control (`PI_OFFLINE=1` / `--offline`) suppressing automatic startup network requests such as update checks and startup downloads (`docs/environment-variables.md#L84`); true air-gapped execution requires external egress isolation / containerization (`docs/containerization.md`)",
           "Fail-closed headless project-extension trust (`core/project-trust.ts:189-200`), QuickJS-sandboxed `codemode`, BM25 `tool_search`, and native MCP with OAuth CIMD/DCR",
           "Strict npm supply-chain hardening (`save-exact=true`, `min-release-age=2`, `--ignore-scripts`, `install-lock/`, SLSA v1 provenance) and calm semver v1.x cadence with 4 patched GHSAs"
         ],
@@ -2431,16 +2433,17 @@
           "Incomplete pre-trust boundary: reads project `sessionDir` pre-trust and loads `AGENTS.md`/`CLAUDE.md` regardless of trust (`docs/security.md:31, 57`)",
           "No native ACP server (requires external `pi-acp` bridge over RPC), no built-in sub-agents/plan mode/LSP (`README.md:19`), no supported-versions SLA table in `SECURITY.md`, and 67.5% top-1 commit concentration"
         ],
-        "convergence_rationale": "Retained strictly as a conditional, secondary minimal extensible peer under Orca because it is quiet, air-gappable (`PI_OFFLINE=1`), supply-chain hardened, and orthogonal to L3/L4/L7, never as a substitute for OS-sandboxed primary harnesses (AGY, Claude Code, Codex).",
+        "convergence_rationale": "Retained strictly as a conditional, secondary minimal extensible peer under Orca because it is quiet, suppresses automatic startup network requests via `PI_OFFLINE=1`, is supply-chain hardened, and stays orthogonal to L3/L4/L7—never as a substitute for OS-sandboxed primary harnesses (AGY, Claude Code, Codex) or external egress isolation in air-gapped runs.",
         "operational_guardrails": [
           "Run `pi` exclusively in trusted repositories or inside an external container/micro-VM (Gondolin, Docker, OpenShell)",
-          "Set `PI_OFFLINE=1` / `--offline` in air-gapped CI and preserve `defaultProjectTrust: \"ask\"` so headless RPC skips untrusted `.pi/` extensions and `.pi/mcp.json`"
+          "Set `PI_OFFLINE=1` / `--offline` to suppress automatic startup network requests, pair with external egress isolation/containerization for true air-gapped CI, and preserve `defaultProjectTrust: \"ask\"` so headless RPC skips untrusted `.pi/` extensions and `.pi/mcp.json`"
         ],
         "primary_evidence_urls": [
           "https://github.com/earendil-works/pi/blob/main/SECURITY.md",
           "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/security.md",
           "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/project-trust.ts",
-          "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md"
+          "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/environment-variables.md#L84",
+          "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/containerization.md"
         ]
       },
       {
@@ -2458,7 +2461,7 @@
           "Minimal declarative `orca.yaml` contract (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`, `worktree.sharedDirectories`) and native Rust `orca-sidecar` file watcher"
         ],
         "verified_gaps_or_risks": [
-          "Daily release cadence (`10,318` open issues) requires explicit version pinning across Mac and WSL/Windows hosts",
+          "Daily release cadence (`10,318` open issues and pull requests on GitHub as of 2026-12-01) requires explicit version pinning across Mac and WSL/Windows hosts",
           "`orca account select` is host-wide rather than per-worker, requiring precheck verification of paid plan tiers before Codex automations",
           "`--extra-agent-args=` allowlist excludes OpenCode and forbids combining extras with `--reuse-session`"
         ],
@@ -2491,11 +2494,11 @@
         "verified_gaps_or_risks": [
           "Un-disableable module-load dotenv autoload from `$HOME` and launch `<cwd>` into host `Bun.env` before CLI parsing or trust checks (`packages/utils/src/env.ts:289-293, 383-392`)",
           "Un-disableable headless daemon persistence forcing `launch.persist=true` and `bash.reapBackground=false` in print/JSON/RPC/ACP modes (`main.ts:1861-1865`, `daemon/client.ts:187-205`)",
-          "Silent default ingestion of peer harness histories (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`) with zero consent prompt and no dedicated CLI/env disable flag (`predict/foreign-history.ts:17-38`, `modes/settings.ts:1370`)",
-          "No OS kernel sandbox (`docs/bash-tool-runtime.md:52`), `yolo` default approval (`tools/settings.ts:455`), hardcoded `catalog.stencil.so`/`build.stencil.so`/`qa.omp.sh`, cross-profile `~/.omp/install-id`, and non-firewall `--offline` (`openai-compat.ts:85`, `docs/cli-reference.md:117`)",
+          "Default-on cross-harness foreign history seeding under `spelling.autocomplete: \"auto\"` ingesting peer histories (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`) with zero consent prompt and no dedicated CLI/env disable flag (suppressible only via explicit config or per-run `--config` overlay setting `spelling.autocomplete: \"off\"`; `predict/foreign-history.ts:17-38`, `word-completion.ts:162-169`, `docs/cli-reference.md#L78`)",
+          "No OS kernel sandbox (`docs/bash-tool-runtime.md:52`), `yolo` default approval (`tools/settings.ts:455`), and non-air-gappable third-party cloud coupling (`catalog.stencil.so`/`build.stencil.so`/`qa.omp.sh`, cross-profile `~/.omp/install-id`, and non-firewall `--offline`, `openai-compat.ts:85`, `docs/cli-reference.md:117`)",
           "Extreme release churn (30 releases in 29 days at v19.4.1 across 12,002 repo files) and minimal 18-line best-effort `.github/SECURITY.md`"
         ],
-        "convergence_rationale": "Strong standalone interactive terminal IDE-agent (explicitly NOT a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder), but excluded from the governed multi-harness convergence stack because four host-hygiene and air-gap behaviors lack CLI/env opt-outs in v19.4.1 and its monolithic footprint duplicates L2/L3/L5/L7/L8 primitives already owned cleanly by OS-sandboxed frontier harnesses, Orca, codebase-memory-mcp, and xerj.",
+        "convergence_rationale": "Strong standalone interactive terminal IDE-agent (explicitly NOT a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder), but excluded from the governed multi-harness convergence stack because v19.4.1 ships 3 un-disableable upstream defaults (module-load `.env` autoload, headless background daemon persistence, and non-air-gappable third-party cloud coupling) plus default-on cross-harness foreign history seeding under `spelling.autocomplete: \"auto\"` (suppressible only via an explicit config or per-run `--config` overlay setting `spelling.autocomplete: \"off\"`, with zero consent prompt), while its monolithic footprint duplicates L2/L3/L5/L7/L8 primitives already owned cleanly by OS-sandboxed frontier harnesses, Orca, codebase-memory-mcp, and xerj.",
         "operational_guardrails": [
           "Do not install `omp` globally on governed workstations or invoke it inside unattended headless Orca automations; flag global `omp` binaries via `EXCLUDED_HARNESS_GLOBAL_BIN` (not `RETIRED_GLOBAL_SHIM`)",
           "Cherry-pick engineering patterns (hash-anchored edits, ACP stdout isolation, HMAC secret redaction) independently rather than layering the binary"
@@ -2504,6 +2507,8 @@
           "https://github.com/can1357/oh-my-pi/blob/main/packages/utils/src/env.ts",
           "https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/main.ts",
           "https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/predict/foreign-history.ts",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/docs/cli-reference.md#L78",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/coding-agent/src/modes/view-model/prompt/word-completion.ts#L162-L169",
           "https://github.com/can1357/oh-my-pi/blob/main/packages/catalog/src/provider-models/openai-compat.ts",
           "https://github.com/can1357/oh-my-pi/blob/main/docs/bash-tool-runtime.md"
         ]
@@ -2568,7 +2573,7 @@
         "id": "cursor",
         "name": "Cursor",
         "upstream_url": "https://cursor.com/docs",
-        "verified_version": "Rolling 2026",
+        "verified_version": "3.32.24 (macOS stable release metadata, 2026-11-30 artifact)",
         "verified_date": "2026-12-01",
         "license": "Proprietary",
         "taxonomy": "peer_standalone_harness",
@@ -2579,7 +2584,7 @@
         ],
         "verified_gaps_or_risks": [
           "Proprietary single-vendor IDE fork imposing editor lock-in across multi-IDE enterprise fleets (.NET/VS, Java/JetBrains/Eclipse, Xcode, Zed)",
-          "Rolling unpinned commercial client outside reproducible `mise`/`uv` provenance pinning"
+          "Commercial desktop release (`3.32.24` macOS stable, `2026-11-30` artifact) distributed outside reproducible `mise`/`uv` package-manager provenance pinning"
         ],
         "convergence_rationale": "Excluded as a standardized SSOT harness under ADR-0004 Option 4 to avoid proprietary IDE fork lock-in while preserving passive AGENTS.md / SKILL.md / ACP compatibility for external contributors.",
         "operational_guardrails": [
@@ -2587,6 +2592,7 @@
         ],
         "primary_evidence_urls": [
           "https://cursor.com/docs",
+          "https://cursor.com/api/download?platform=darwin-universal&releaseTrack=stable",
           "https://agentclientprotocol.com/updates"
         ]
       },
@@ -2605,7 +2611,7 @@
         ],
         "verified_gaps_or_risks": [
           "Broad personal-assistant and autonomous-agent scope rather than focused repo-governed software engineering convergence",
-          "High canary velocity and very large open issue backlog (54,092 open issues); no bug bounty program (`SECURITY.md`)"
+          "High canary velocity and very large GitHub open-item volume (54,092 open issues and pull requests as of 2026-12-01); no bug bounty program (`SECURITY.md`)"
         ],
         "convergence_rationale": "Deferred / watched outside the focused coding-agent convergence stack because its general-assistant architecture and high canary churn fall outside our minimal, deterministically gated L0-L10 coding-harness charter.",
         "operational_guardrails": [
@@ -2619,9 +2625,9 @@
       },
       {
         "id": "omc_omx_omo_ruflo",
-        "name": "Meta-Harness Wrapper Daemons (OMC / OMX / OmO / OmA / Ruflo / BMAD)",
+        "name": "Meta-Harness Wrapper Daemons (OMC / OMX / OmO / Ruflo / BMAD)",
         "upstream_url": "https://github.com/ruvnet/ruflo",
-        "verified_version": "OMC v5.8.9 / OMX v0.22.29 / OmO v5.1.84 / Ruflo v3.80.9 / BMAD v6.12.4",
+        "verified_version": "Published 2026-12-01: OMC v5.8.10 / OMX v0.22.35 / OmO v5.1.90 / Ruflo v3.81.0 / BMAD v7.1.0 (prior evaluated snapshots: OMC v5.8.9 / OMX v0.22.29 / OmO v5.1.84 / Ruflo v3.80.9 / BMAD v6.12.4)",
         "verified_date": "2026-12-01",
         "license": "Mixed (MIT; OmO is non-OSI SUL-1.0)",
         "taxonomy": "meta_harness_wrapper",
@@ -2643,7 +2649,12 @@
           "https://nvd.nist.gov/vuln/detail/CVE-2026-59726",
           "https://github.com/advisories/GHSA-c4hm-4h84-2cf3",
           "https://arxiv.org/abs/2602.12670",
-          "https://arxiv.org/abs/2602.11988"
+          "https://arxiv.org/abs/2602.11988",
+          "https://github.com/Yeachan-Heo/oh-my-claudecode/releases/tag/v5.8.10",
+          "https://github.com/Yeachan-Heo/oh-my-codex/releases/tag/v0.22.35",
+          "https://github.com/code-yeongyu/oh-my-openagent/releases/tag/v5.1.90",
+          "https://github.com/ruvnet/ruflo/releases/tag/v3.81.0",
+          "https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v7.1.0"
         ]
       }
     ]
@@ -2652,6 +2663,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "e1bd29a09e65d8683612b6123368183dc892778072c8dafefc605560f2ef26a4"
+    "sha256": "758dfc8869ebb7d177886601d733342e4b19dcc28d70fb9fd68588c90d7bceca"
   }
 }

@@ -3238,10 +3238,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
             launch_agents = fake_home / "Library" / "LaunchAgents"
             for d in (shims, lbin, npm_bin, launch_agents):
                 d.mkdir(parents=True)
-            # Clean approved shims and LaunchAgents must PASS with 0 findings
+            # Clean approved shims, non-executable docs, directories & LaunchAgents must PASS
             (shims / "agy").write_text("", encoding="utf-8")
             (shims / "omniroute").write_text("", encoding="utf-8")
             (lbin / "xerj").write_text("", encoding="utf-8")
+            (npm_bin / "omp.md").write_text("# benign doc\n", encoding="utf-8")
+            (npm_bin / "omp").mkdir()
+            (shims / "qmd.md").write_text("# benign doc\n", encoding="utf-8")
+            (shims / "qmd").mkdir()
             for ok_plist in (
                 "org.xerj.node.plist",
                 "org.omniroute.local.plist",
@@ -3261,11 +3265,18 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(rep_ok["summary"]["total_findings"], 0)
             self.assertIs(rep_ok["security_boundary"]["secrets_accessed"], False)
             self.assertEqual(rep_ok["retired_host_artifacts"]["excluded_harness_bins"], [])
+            self.assertEqual(rep_ok["retired_host_artifacts"]["retired_shims"], [])
 
-            # Retired shims, excluded standalone peer binaries (omp), & retired LaunchAgents -> HIGH
+            # Retired shims, excluded standalone peer binaries (omp + symlink), & LaunchAgents -> HIGH
+            (npm_bin / "omp").rmdir()
+            (shims / "qmd").rmdir()
+            real_omp_target = fake_home / "real_omp_exec"
+            real_omp_target.write_text("#!/bin/sh\n", encoding="utf-8")
+            (npm_bin / "omp").symlink_to(real_omp_target)
             (shims / "qmd").write_text("", encoding="utf-8")
             (npm_bin / "omc").write_text("", encoding="utf-8")
             (lbin / "omp.cmd").write_text("", encoding="utf-8")
+            (lbin / "omp.sh").symlink_to(fake_home / "dangling_omp_target")
             (launch_agents / "com.mac-sota.omniroute-local.plist").write_text("", encoding="utf-8")
             (launch_agents / "local.qmd.plist").write_text("", encoding="utf-8")
             p_bad = subprocess.run(
@@ -3281,7 +3292,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("EXCLUDED_HARNESS_GLOBAL_BIN", high_codes)
             self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
-            self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 1)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 3)
+            self.assertIn(
+                str(npm_bin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
+            self.assertNotIn(
+                str(npm_bin / "omp.md"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
             self.assertNotIn(
                 str(launch_agents / "local.omp.plist"),
@@ -3813,43 +3830,109 @@ class TestCompoundingManifestV2(unittest.TestCase):
             finally:
                 td.cleanup()
 
-        # 2. v3.4.0 adversarial mutations fail Gate [14] (and/or Gate [02] schema)
+        # 2. Dropping EACH of the 12 required runtime IDs individually fails Gate [14] (and schema)
+        required_12_ids = (
+            "antigravity",
+            "claude_code",
+            "codex",
+            "opencode",
+            "pi",
+            "orca",
+            "oh_my_pi",
+            "goose",
+            "cline",
+            "cursor",
+            "hermes_agent",
+            "omc_omx_omo_ruflo",
+        )
+        for dropped_id in required_12_ids:
+            with self.subTest(drop_required_id=dropped_id):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                    data["runtime_convergence_rationale"]["decisions"] = [
+                        item
+                        for item in data["runtime_convergence_rationale"]["decisions"]
+                        if item["id"] != dropped_id
+                    ]
+                    tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"drop {dropped_id}:\n{out}")
+                    self.assertIn(
+                        "[14][FAIL] saturation_proof_invariants",
+                        out,
+                        msg=f"drop {dropped_id}:\n{out}",
+                    )
+                    self.assertIn(dropped_id, out, msg=f"drop {dropped_id}:\n{out}")
+                finally:
+                    td.cleanup()
+
+        # 3. v3.4.0 adversarial semantic & schema mutations fail Gate [14] (and Gate [02] where applicable)
         def _drop_block(d: dict[str, Any]) -> None:
             d.pop("runtime_convergence_rationale", None)
 
-        def _drop_oh_my_pi(d: dict[str, Any]) -> None:
-            d["runtime_convergence_rationale"]["decisions"] = [
-                item
-                for item in d["runtime_convergence_rationale"]["decisions"]
-                if item["id"] != "oh_my_pi"
-            ]
+        def _swap_goose_for_dummy(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "goose":
+                    item["id"] = "dummy_peer_12"
 
         def _dup_id(d: dict[str, Any]) -> None:
             decs = d["runtime_convergence_rationale"]["decisions"]
             decs.append(dict(decs[0]))
 
-        def _misclassify_omp(d: dict[str, Any]) -> None:
+        def _misclassify_omp_wrapper(d: dict[str, Any]) -> None:
             for item in d["runtime_convergence_rationale"]["decisions"]:
                 if item["id"] == "oh_my_pi":
                     item["taxonomy"] = "meta_harness_wrapper"
 
+        def _misclassify_omp_adopt_primary(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "oh_my_pi":
+                    item["taxonomy"] = "primary_harness"
+                    item["decision"] = "adopt_primary"
+
+        def _misclassify_omp_adopt_peer(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "oh_my_pi":
+                    item["decision"] = "adopt_peer"
+
         def _empty_gaps(d: dict[str, Any]) -> None:
             d["runtime_convergence_rationale"]["decisions"][0]["verified_gaps_or_risks"] = []
+
+        def _blank_rationale(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["convergence_rationale"] = "   \t\n "
+
+        def _blank_guardrail(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["operational_guardrails"] = ["   "]
 
         def _non_https_evidence(d: dict[str, Any]) -> None:
             d["runtime_convergence_rationale"]["decisions"][0]["primary_evidence_urls"] = [
                 "http://github.com/can1357/oh-my-pi"
             ]
 
+        def _empty_host_evidence(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["primary_evidence_urls"] = [
+                "https:///"
+            ]
+
+        def _empty_host_upstream(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["upstream_url"] = "https:///"
+
         mutations = [
-            ("missing_block_on_3_4_0", _drop_block),
-            ("missing_required_oh_my_pi", _drop_oh_my_pi),
-            ("duplicate_decision_id", _dup_id),
-            ("omp_misclassified_as_meta_wrapper", _misclassify_omp),
-            ("empty_verified_gaps_or_risks", _empty_gaps),
-            ("non_https_evidence_url", _non_https_evidence),
+            ("missing_block_on_3_4_0", _drop_block, False),
+            ("missing_required_goose_with_12_items", _swap_goose_for_dummy, True),
+            ("duplicate_decision_id", _dup_id, False),
+            ("omp_misclassified_as_meta_wrapper", _misclassify_omp_wrapper, True),
+            ("omp_valid_enum_primary_adopt_primary", _misclassify_omp_adopt_primary, True),
+            ("omp_valid_enum_peer_adopt_peer", _misclassify_omp_adopt_peer, True),
+            ("empty_verified_gaps_or_risks", _empty_gaps, False),
+            ("whitespace_only_convergence_rationale", _blank_rationale, False),
+            ("whitespace_only_operational_guardrail", _blank_guardrail, False),
+            ("non_https_evidence_url", _non_https_evidence, False),
+            ("empty_host_https_evidence_url", _empty_host_evidence, False),
+            ("empty_host_https_upstream_url", _empty_host_upstream, False),
         ]
-        for label, mutate in mutations:
+        for label, mutate, expect_schema_pass in mutations:
             with self.subTest(mutation=label):
                 td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
                 try:
@@ -3861,11 +3944,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     self.assertIn(
                         "[14][FAIL] saturation_proof_invariants", out, msg=f"{label}:\n{out}"
                     )
+                    if expect_schema_pass:
+                        self.assertIn(
+                            "[02][PASS] schema_validation: 0 errors", out, msg=f"{label}:\n{out}"
+                        )
+                    elif label in {
+                        "whitespace_only_convergence_rationale",
+                        "whitespace_only_operational_guardrail",
+                        "empty_host_https_evidence_url",
+                        "empty_host_https_upstream_url",
+                    }:
+                        self.assertIn("[02][FAIL] schema_validation", out, msg=f"{label}:\n{out}")
                 finally:
                     td.cleanup()
 
     def test_57_gate_18_excluded_harness_diagnostic_separation(self) -> None:
-        # oh-my-pi in repo config must emit excluded standalone peer harness diagnostic (not banned wrapper)
+        # 1. oh-my-pi in repo config emits excluded standalone peer harness diagnostic
         with self.subTest(case="oh_my_pi_excluded_peer_diagnostic"):
             td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
             try:
@@ -3882,7 +3976,47 @@ class TestCompoundingManifestV2(unittest.TestCase):
             finally:
                 td.cleanup()
 
-        # oh-my-claudecode still emits banned meta-harness wrapper diagnostic
+        # 2. orca.yaml invoking bare or path-qualified omp executable fails Gate [18]
+        for case_name, setup_cmd in (
+            ("orca_yaml_bare_omp_invocation", "omp --version"),
+            ("orca_yaml_path_qualified_omp_invocation", "/usr/local/bin/omp --help"),
+        ):
+            with self.subTest(case=case_name):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    orca_yml = troot / "orca.yaml"
+                    orca_yml.write_text(
+                        orca_yml.read_text(encoding="utf-8").replace("mise install", setup_cmd),
+                        encoding="utf-8",
+                    )
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=out)
+                    self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out)
+                    self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out)
+                    self.assertIn("excluded standalone peer harness reference", out)
+                    self.assertNotIn("banned meta-harness wrapper", out)
+                finally:
+                    td.cleanup()
+
+        # 3. Benign substring control (compounding, component, prompt, compare, openmp, omp_id, foo-omp.md) passes Gate [18]
+        with self.subTest(case="benign_omp_substrings_pass_gate_18"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                orca_yml = troot / "orca.yaml"
+                orca_yml.write_text(
+                    orca_yml.read_text(encoding="utf-8").replace(
+                        "mise install",
+                        "echo compounding component prompt compare openmp omp_id foo-omp.md",
+                    ),
+                    encoding="utf-8",
+                )
+                rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 0, msg=out)
+                self.assertIn("[18][PASS] agy_practice_plugin_and_zero_wrapper_contract", out)
+            finally:
+                td.cleanup()
+
+        # 4. oh-my-claudecode still emits banned meta-harness wrapper diagnostic
         with self.subTest(case="oh_my_claudecode_banned_wrapper_diagnostic"):
             td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
             try:

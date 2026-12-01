@@ -27,6 +27,7 @@ FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .ku
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
 RETIRED_SHIM_NAMES: frozenset[str] = frozenset("qmd omc omx muse dsh".split())
 EXCLUDED_HARNESS_BINS: frozenset[str] = frozenset(("omp",))
+SHIM_EXEC_SUFFIXES: frozenset[str] = frozenset(("", ".cmd", ".ps1", ".exe", ".bat", ".sh"))
 RETIRED_PLIST_RE = re.compile(r"(?:^com\.mac-sota\.|qmd)", re.IGNORECASE)
 
 RETIRING_NOV30_RE = re.compile(
@@ -731,12 +732,9 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
     unreadable: list[dict[str, str]] = []
     broad: list[str] = []
 
-    def _res(exists: bool) -> tuple[dict[str, Any], list[dict[str, str]]]:
-        return {
-            "exists": exists,
-            "broad_trusted_projects": broad,
-            "unreadable_files": unreadable,
-        }, findings
+    def _res(ex: bool) -> tuple[dict[str, Any], list[dict[str, str]]]:
+        res = {"exists": ex, "broad_trusted_projects": broad, "unreadable_files": unreadable}
+        return res, findings
 
     cfg = home / ".codex" / "config.toml"
     if not (cfg.exists() or cfg.is_symlink()):
@@ -772,11 +770,13 @@ def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], li
         if not _safe_isdir(sdir, "retired_shim_dir", unreadable, findings, True):
             continue
         for ent in _safe_iterdir(sdir, "retired_shim_dir", unreadable, findings) or ():
-            names = {ent.name.casefold(), ent.stem.casefold()}
-            if names & RETIRED_SHIM_NAMES:
+            if not ent.is_symlink() and ent.is_dir():
+                continue
+            cand = ent.stem.casefold() if ent.suffix.casefold() in SHIM_EXEC_SUFFIXES else ""
+            if cand in RETIRED_SHIM_NAMES:
                 retired_shims.append(str(ent))
                 _add(findings, "HIGH", "RETIRED_GLOBAL_SHIM", f"Retired global shim: {ent}.")
-            elif names & EXCLUDED_HARNESS_BINS:
+            elif cand in EXCLUDED_HARNESS_BINS:
                 excluded_bins.append(str(ent))
                 msg = f"Excluded standalone harness binary (ADR-0004): {ent}."
                 _add(findings, "HIGH", "EXCLUDED_HARNESS_GLOBAL_BIN", msg)
@@ -872,9 +872,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Findings ({s['total_findings']}): {s['severity_counts']}")
         for f in report["findings"]:
             print(f"    [{f['severity']}] {f['code']}: {f['detail']}")
-    bad = report["summary"]["severity_counts"]["HIGH"] > 0 or report["summary"].get(
-        "incomplete_coverage"
-    )
+    summ = report["summary"]
+    bad = summ["severity_counts"]["HIGH"] > 0 or summ.get("incomplete_coverage")
     return 1 if args.strict and bad else 0
 
 

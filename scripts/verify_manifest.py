@@ -30,6 +30,7 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "manifest" / "compounding_manifest.v2.json"
@@ -75,7 +76,10 @@ RETIRING_NOV30_RE = re.compile(
 )
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-HTTPS_RE = re.compile(r"^https://[^\s]+$")
+HTTPS_RE = re.compile(
+    r"^https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$"
+)
 UPSTREAM_ROW_RE = re.compile(
     r"^\|\s*\*\*(L(?:10|[0-9]))\*\*\s*\|\s*`([a-z0-9_]+)`\s*\|\s*"
     r"\[[^\]]+\]\((https://[^)\s]+)\)\s*\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|$"
@@ -159,9 +163,13 @@ BANNED_WRAPPER_RE = re.compile(
     r"(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|"
     r"oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
 )
-EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
+EXCLUDED_HARNESS_RE = re.compile(
+    r"(?im)(?:\boh-my-pi\b|"
+    r"(?:^|(?<=[\s\"'=/\\;|&(\[{`]))omp(?:\.(?:cmd|exe|ps1|bat|sh))?(?=$|[\s\"';|&)\]},`]))"
+)
 REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
-    "antigravity claude_code codex opencode pi oh_my_pi orca".split()
+    "antigravity claude_code codex opencode pi orca oh_my_pi "
+    "goose cline cursor hermes_agent omc_omx_omo_ruflo".split()
 )
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 WORKSTATION_PATH_RE = re.compile(
@@ -169,13 +177,7 @@ WORKSTATION_PATH_RE = re.compile(
 )
 FULL_LANDSCAPE_DOC_TARGET = "agy-harness-frameworks-and-full-landscape.md"
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-CRON_BOUNDS: tuple[tuple[int, int], ...] = (
-    (0, 59),
-    (0, 23),
-    (1, 31),
-    (1, 12),
-    (0, 7),
-)
+CRON_BOUNDS: tuple[tuple[int, int], ...] = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
 CRON_MONTH_NAMES: dict[str, int] = {
     m: i for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(), 1)
 }
@@ -2138,23 +2140,24 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             parity_ok_count += 1
 
     # 18.6 Zero-wrapper daemon invariant & explicit non-secret owned plugin file scan
-    wrapper_scan_paths: list[Path] = []
-    for rel_cfg in (
-        "pyproject.toml",
-        "mise.toml",
-        "orca.yaml",
-        *OWNED_AGENTS_JSON_FILES,
-        f"{PLUGIN_ROOT_REL}/plugin.json",
-        f"{PLUGIN_ROOT_REL}/hooks.json",
-        f"{PLUGIN_ROOT_REL}/templates/handoff_packet.schema.json",
-        f"{PLUGIN_ROOT_REL}/templates/permissions.baseline.json",
-        f"{PLUGIN_ROOT_REL}/templates/sidecar.scheduled.json",
-        f"{PLUGIN_ROOT_REL}/templates/sidecar.relay.json",
-        f"{PLUGIN_ROOT_REL}/workflows/workflow.json",
-    ):
-        cp = resolve_safe_repo_path(repo_root, rel_cfg)
-        if cp is not None and cp.is_file() and not _is_secret_path(cp):
-            wrapper_scan_paths.append(cp)
+    plugin_cfg_rels = (
+        "plugin.json hooks.json templates/handoff_packet.schema.json "
+        "templates/permissions.baseline.json templates/sidecar.scheduled.json "
+        "templates/sidecar.relay.json workflows/workflow.json"
+    ).split()
+    wrapper_scan_paths = [
+        cp
+        for rel_cfg in (
+            "pyproject.toml",
+            "mise.toml",
+            "orca.yaml",
+            *OWNED_AGENTS_JSON_FILES,
+            *(f"{PLUGIN_ROOT_REL}/{r}" for r in plugin_cfg_rels),
+        )
+        if (cp := resolve_safe_repo_path(repo_root, rel_cfg)) is not None
+        and cp.is_file()
+        and not _is_secret_path(cp)
+    ]
     for wp in wrapper_scan_paths:
         wtext = wp.read_text(encoding="utf-8", errors="ignore")
         if wmatch := BANNED_WRAPPER_RE.search(wtext):
@@ -2168,28 +2171,18 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 f"{ematch.group(0)!r} (see runtime_convergence_rationale)"
             )
 
-    owned_plugin_files: list[Path] = []
-    for rel_pf in (
-        "plugin.json",
-        "README.md",
-        "hooks.json",
-        "assets/logo.svg",
-        "scripts/pre_tool_fail_closed.py",
-        "scripts/cross_session_hooks.py",
-        "templates/handoff_packet.schema.json",
-        "templates/permissions.baseline.json",
-        "templates/sidecar.scheduled.json",
-        "templates/sidecar.relay.json",
-        "workflows/workflow.json",
-        "workflows/sota_convergence_audit.py",
-    ):
-        cand = resolve_safe_repo_path(plugin_root, rel_pf)
-        if cand is not None and cand.is_file() and not _is_secret_path(cand):
-            owned_plugin_files.append(cand)
-    owned_plugin_files.extend(plugin_rules)
-    owned_plugin_files.extend(plugin_skills)
-    owned_plugin_files.extend(plugin_skill_evals)
-    owned_plugin_files.extend(plugin_agents)
+    owned_plugin_rels = (
+        *plugin_cfg_rels,
+        *"README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split(),
+    )
+    owned_plugin_files = [
+        cand
+        for rel_pf in owned_plugin_rels
+        if (cand := resolve_safe_repo_path(plugin_root, rel_pf)) is not None
+        and cand.is_file()
+        and not _is_secret_path(cand)
+    ]
+    owned_plugin_files.extend((*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents))
     for pf in owned_plugin_files:
         if _is_secret_path(pf):
             continue
@@ -2223,6 +2216,16 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
+def _is_valid_https_url(val: Any) -> bool:
+    if not isinstance(val, str) or not HTTPS_RE.match(val):
+        return False
+    try:
+        p = urlparse(val)
+        return p.scheme == "https" and bool(p.hostname) and (p.port is None or 1 <= p.port <= 65535)
+    except ValueError:
+        return False
+
+
 def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[str]:
     """Validate symmetric upstream runtime_convergence_rationale (required for v3.4.0+)."""
     ver_str = str(manifest.get("metadata", {}).get("manifest_version", ""))
@@ -2239,6 +2242,10 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
         return ["runtime_convergence_rationale.decisions must be a non-empty list"]
     errors: list[str] = []
     seen_ids: set[str] = set()
+    scalar_keys = "name verified_version verified_date license convergence_rationale".split()
+    list_keys = (
+        "sota_strengths verified_gaps_or_risks operational_guardrails primary_evidence_urls".split()
+    )
     for idx, item in enumerate(decisions):
         if not isinstance(item, dict):
             errors.append(f"runtime_convergence_rationale.decisions[{idx}] must be an object")
@@ -2248,20 +2255,27 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
             errors.append(f"decisions[{idx}]: missing or duplicate id {rid!r}")
         else:
             seen_ids.add(rid)
-        if rid == "oh_my_pi" and item.get("taxonomy") == "meta_harness_wrapper":
-            errors.append("oh_my_pi must not use taxonomy='meta_harness_wrapper'")
-        for arr_key in ("sota_strengths", "verified_gaps_or_risks", "primary_evidence_urls"):
-            arr = item.get(arr_key)
-            if (
-                not isinstance(arr, list)
-                or not arr
-                or not all(isinstance(x, str) and x.strip() for x in arr)
+        if rid == "oh_my_pi" and (
+            item.get("taxonomy") != "peer_standalone_harness"
+            or item.get("decision") != "defer_exclude"
+        ):
+            errors.append(
+                "oh_my_pi must use taxonomy='peer_standalone_harness' and decision='defer_exclude'"
+            )
+        for sk in scalar_keys:
+            if not (isinstance(item.get(sk), str) and item[sk].strip()):
+                errors.append(f"{rid or idx}: {sk} must be a non-whitespace string")
+        if not _is_valid_https_url(item.get("upstream_url")):
+            errors.append(f"{rid or idx}: upstream_url must be a valid HTTPS URL with hostname")
+        for ak in list_keys:
+            arr = item.get(ak)
+            if not (
+                isinstance(arr, list) and arr and all(isinstance(x, str) and x.strip() for x in arr)
             ):
-                errors.append(f"{rid or idx}: {arr_key} must be a non-empty list of strings")
-            elif arr_key == "primary_evidence_urls" and not all(HTTPS_RE.match(x) for x in arr):
-                errors.append(f"{rid or idx}: primary_evidence_urls must contain valid HTTPS URLs")
-    missing = sorted(REQUIRED_CONVERGENCE_IDS - seen_ids)
-    if missing:
+                errors.append(f"{rid or idx}: {ak} must be a non-empty list of non-blank strings")
+            elif ak == "primary_evidence_urls" and not all(_is_valid_https_url(x) for x in arr):
+                errors.append(f"{rid or idx}: primary_evidence_urls require valid HTTPS hostnames")
+    if missing := sorted(REQUIRED_CONVERGENCE_IDS - seen_ids):
         errors.append(f"runtime_convergence_rationale missing required runtime IDs: {missing}")
     return errors
 
@@ -2432,15 +2446,9 @@ def check_semantic_and_saturation_invariants(
     surf = manifest.get("surfaces", {})
     exts = surf.get("antigravity_extensions", {}).get("integrations", [])
     ext_ids = {e.get("id") for e in exts if isinstance(e, dict)}
-    expected_ext_ids = {
-        "vscode",
-        "visual_studio",
-        "jetbrains",
-        "zed",
-        "xcode",
-        "eclipse",
-        "android_studio",
-    }
+    expected_ext_ids = set(
+        "vscode visual_studio jetbrains zed xcode eclipse android_studio".split()
+    )
     surf_ok = (
         surf.get("official_product_count") == 5
         and surf.get("antigravity_cli", {}).get("acp_subcommand") == "agy acp"
@@ -2630,22 +2638,14 @@ def _verify_manifest_data(
     return 0 if passed else 1
 
 
-def run_verify(
-    manifest_path: Path,
-    schema_path: Path,
-    repo_root: Path | None = None,
-) -> int:
+def run_verify(manifest_path: Path, schema_path: Path, repo_root: Path | None = None) -> int:
     effective_root = infer_repo_root(manifest_path, repo_root)
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     return _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path)
 
 
-def run_seal(
-    manifest_path: Path,
-    schema_path: Path,
-    repo_root: Path | None = None,
-) -> int:
+def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = None) -> int:
     effective_root = infer_repo_root(manifest_path, repo_root)
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -2661,80 +2661,45 @@ def run_seal(
         rel_file = str(entry.get("file", ""))
         adr_path = resolve_safe_repo_path(effective_root, rel_file)
         if adr_path is None or not adr_path.is_file():
-            print(
-                f"SEAL ERROR: cannot hash missing/unsafe ADR file {rel_file!r} under {effective_root}",
-                file=sys.stderr,
-            )
+            print(f"SEAL ERROR: cannot hash {rel_file!r} under {effective_root}", file=sys.stderr)
             return 1
         entry["sha256"] = compute_file_sha256(adr_path)
 
     if not isinstance(manifest.get("integrity"), dict):
         manifest["integrity"] = {}
-    manifest["integrity"]["algorithm"] = "sha256"
-    manifest["integrity"]["canonicalization"] = "json-utf8-sort-keys-compact"
-    manifest["integrity"]["payload_scope"] = "root_excluding_integrity_sha256"
-
+    manifest["integrity"].update(
+        algorithm="sha256",
+        canonicalization="json-utf8-sort-keys-compact",
+        payload_scope="root_excluding_integrity_sha256",
+    )
     digest, payload_bytes = compute_canonical_digest(manifest)
     manifest["integrity"]["sha256"] = digest
 
     # Fail-closed: verify full 18/18 candidate in memory BEFORE writing to disk
-    verify_rc = _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path)
-    if verify_rc != 0:
-        print(
-            "SEAL ABORTED: candidate manifest failed verification; disk file left untouched.",
-            file=sys.stderr,
-        )
+    if _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path) != 0:
+        print("SEAL ABORTED: candidate failed verification; disk file untouched.", file=sys.stderr)
         return 1
 
     manifest_path.write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     print(
-        f"SEALED: {manifest_path} ({payload_bytes} canonical bytes, 12 ADR SHA-256 embedded) "
-        f"sha256={digest}"
+        f"SEALED: {manifest_path} ({payload_bytes} canonical bytes, 12 ADR SHA-256) sha256={digest}"
     )
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Seal and verify the SOTA Convergence & Compounding Manifest (stdlib-only, 18 gates)."
-    )
+    parser = argparse.ArgumentParser(description="Seal and verify SOTA Manifest (18 gates).")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument(
-        "--seal",
-        action="store_true",
-        help="Embed live 12/12 ADR SHA-256 digests, compute canonical manifest SHA-256 seal, write manifest, and verify all 18 gates.",
-    )
-    mode.add_argument(
-        "--verify",
-        action="store_true",
-        help="Validate schema, semantic invariants, 12/12 MADR 4.0 ADRs + SHA-256 parity, clean-install coverage, saturation proof, repo hygiene ratchet, upstream provenance map, repo scaffolding/portal integrity, native plugin pack/zero-wrapper contract, and root SHA-256 seal.",
-    )
-    parser.add_argument(
-        "--manifest",
-        type=Path,
-        default=DEFAULT_MANIFEST,
-        help="Path to v2 manifest JSON file.",
-    )
-    parser.add_argument(
-        "--schema",
-        type=Path,
-        default=DEFAULT_SCHEMA,
-        help="Path to Draft 2020-12 JSON Schema file.",
-    )
-    parser.add_argument(
-        "--repo-root",
-        type=Path,
-        default=None,
-        help="Repository root directory containing docs/adrs/, AGENTS.md, and .agents/.",
-    )
+    mode.add_argument("--seal", action="store_true", help="Embed 12 ADR SHA-256s, seal & verify.")
+    mode.add_argument("--verify", action="store_true", help="Verify all 18 governance gates.")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="Manifest path.")
+    parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA, help="Schema path.")
+    parser.add_argument("--repo-root", type=Path, default=None, help="Repository root directory.")
     args = parser.parse_args()
-
-    if args.seal:
-        return run_seal(args.manifest, args.schema, args.repo_root)
-    return run_verify(args.manifest, args.schema, args.repo_root)
+    fn = run_seal if args.seal else run_verify
+    return fn(args.manifest, args.schema, args.repo_root)
 
 
 if __name__ == "__main__":
