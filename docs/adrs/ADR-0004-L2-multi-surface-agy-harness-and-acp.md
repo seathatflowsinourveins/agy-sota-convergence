@@ -2,8 +2,8 @@
 id: ADR-0004
 layer: L2
 status: accepted
-date: 2026-11-28
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
+date: 2026-12-01
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-01)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -28,25 +28,26 @@ Without a strict `L2` architecture decision, teams suffer three failure modes: (
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Unified AGY Multi-Surface Harness (`App 2.36.0` + Go `agy 1.5.20` + `7` IDE Extensions / `agy acp` + Python SDK `0.1.24`), Native `~/.agents/skills` Discovery, Peer Multi-Runtime Interoperability (`Claude Code 2.1.332`, `Codex 0.172.0` + `codex app-server`, `OpenCode 2.4.3`, `Pi 1.7.0`, `Orca v1.4.285`), and Enterprise Exclusion of Standalone IDE.**
+1. **Option 1 (Chosen): Unified AGY Multi-Surface Harness (`App 2.36.0` + Go `agy 1.5.20` + `7` IDE Extensions / `agy acp` + Python SDK `0.1.24`), Native `~/.agents/skills` Discovery, Peer Multi-Runtime Interoperability (`Claude Code 2.1.334` [local pin `2.1.332`], `Codex 0.172.0` + `codex app-server`, `OpenCode 2.4.3`, conditional `Pi 1.7.0`, `Orca v1.4.285`), Independent Exclusion of High-Side-Effect Standalone Peers (`oh-my-pi` `v19.4.1`) & Enterprise Exclusion of Standalone IDE.**
 2. **Option 2 (Rejected): Standalone Antigravity IDE (`v2.8.0`) as the Sole Standardized Surface Across Personal and Enterprise Teams.**
 3. **Option 3 (Rejected): Legacy Gemini CLI (`@google/gemini-cli`) + Custom Python/Shell PTY Wrappers Around Interactive Terminals.**
 4. **Option 4 (Rejected): Proprietary Single-Vendor IDE Fork Exclusively (e.g., standardizing on Cursor or Devin Desktop alone without ACP interoperability).**
+5. **Option 5 (Deferred / Excluded): Adopting `oh-my-pi` (`omp` `v19.4.1`) or Additional Redundant Standalone Peers (`Goose v1.61.1`, `Cline v4.1.28`, `Hermes Agent v0.23.5`) into the Active Multi-Harness Fleet.**
 
 ## Decision Outcome
 
-Chosen option: **Option 1 — Unified AGY Multi-Surface Harness with Shared Customization Graph & Native ACP**, because it aligns every surface to one verified upstream runtime, eliminates editor lock-in via `agy acp` and 7 official IDE extensions, cleanly enforces Enterprise auth boundaries, and replaces all legacy Gemini CLI and custom PTY glue.
+Chosen option: **Option 1 — Unified AGY Multi-Surface Harness with Shared Customization Graph & Native ACP**, because it aligns every surface to one verified upstream runtime, eliminates editor lock-in via `agy acp` and 7 official IDE extensions, cleanly enforces Enterprise auth boundaries, and replaces all legacy Gemini CLI and custom PTY glue while documenting symmetric, upstream-verified convergence rationales for every peer runtime in `manifest/compounding_manifest.v2.json` (`runtime_convergence_rationale`).
 
-Canonical surface routing contract at `L2` (live-verified `2026-11-28` unless noted):
+Canonical surface routing contract at `L2` (live-verified `2026-12-01` unless noted):
 
-| Surface | Pinned Version (`2026-11-28` unless noted) | Canonical Role | Enterprise Auth | Customization Root Contract |
+| Surface | Pinned Version (`2026-12-01` unless noted) | Canonical Role | Enterprise Auth | Customization Root Contract |
 | :--- | :--- | :--- | :---: | :--- |
 | **Antigravity App (2.0)** | **`2.36.0`** (`2026-11-27`) | Multi-agent desktop command center, visual diff/artifact review, built-in browser QA, Voice Mode, Sidecars/Automations, MCP Apps (`SEP-1865`), SSH hosts, expanded `Auto` mode, MCP OAuth offline refresh tokens | Yes (WIF/SSO/PAYG) | Workspace `.agents/` + `<repo>/.gemini/config.json`; **native `~/.agents/skills` discovery (`v2.36.0`)** eliminating manual App/CLI skill symlinks alongside `~/.gemini/config/` |
 | **Antigravity CLI (`agy`)** | **`1.5.20`** (`2026-11-29`, GitHub/local) | Terminal-first interactive TUI (`agentMode: "auto"`, `artifactReviewPolicy: "always-proceed"`, `enableTerminalSandbox: true`), SSH sessions, headless CI (`agy -p "$PROMPT" --output-format stream-json --json-schema "$SCHEMA"`), **`agy acp`** stdio JSON-RPC server | Yes (WIF/SSO/ADC/API Key) | Native `~/.agents/skills` + `~/.gemini/config/`; **ban** divergent hard copies in CLI-only `~/.gemini/skills/` or `~/.gemini/antigravity-cli/skills/` |
 | **IDE Extensions (7 IDEs)** | VS Code `1.13.0`, Visual Studio `1.0.261116.0` (VS 2022 `17.14+` or VS 2026), Eclipse `1.2.0`, JetBrains/Zed/Xcode `antigravity-acp 1.5.0`, Android Studio ACP Registry | Native in-editor inline diffs, `@terminal` context pills, editor comments, and ACP-native agent panels without leaving preferred IDEs | Yes (Android Studio Preview) | Shares workspace `.agents/` & personal `~/.gemini/config/` |
 | **Antigravity Python SDK** | `google-antigravity==0.1.24` (PyPI wheel) | Programmatic local/CI agent pipelines, custom Python tools, structured Pydantic outputs, `LiteRTAgentConfig`, native OTel tracing | Yes (`vertex=True` / Express Mode / `GEMINI_API_KEY`) | Declarative `LocalAgentConfig` (`skills_paths` or `inline_skills`, never both) |
 | **Antigravity IDE (Standalone)** | `2.8.0` | **Optional personal/consumer fallback only** (lightweight all-in-one editor) | **No** (excluded by `faq.md` & `enterprise.md`) | Workspace `.agents/` + personal `~/.gemini/config/` |
-| **Peer Interoperable Runtimes & Tooling** | **`claude-code 2.1.332`**, **`codex 0.172.0`** (+ `codex@openai-codex v1.0.6`), **`opencode 2.4.3`**, **`pi 1.7.0`**, **`gemini-cli 0.71.1`** *(API/Enterprise only)*, **`orca v1.4.285`** (`2026-12-01`), **`promptfoo 0.126.0`**, **`zensical 0.1.4`**, **`marimo 0.26.0`** | Max-utilization cross-vendor coding fleet (`5` Claude + `3/5` paid frontier-capable Codex accounts [`5` total; `2/5` Free-tier excluded] + AGY + OpenCode/Pi via Orca worktree DAGs), reactive notebooks (`marimo`), evals (`promptfoo`), docs (`zensical`). **Upstream correction:** `codex mcp-server` is **absent in `0.172.0`**, superseded by **`codex app-server`** JSON-RPC + `codex exec-server` + `codex@openai-codex v1.0.6` | Harness-native | Shared AAIF `AGENTS.md` + `~/.agents/skills/` + `ACP` (`agy acp`, `opencode acp`); zero third-party meta-harness wrappers (`OMC`/`OMX`/`OmO`) |
+| **Peer Interoperable Runtimes & Tooling** | **`claude-code 2.1.334`** *(local pin `2.1.332`)*, **`codex 0.172.0`** (+ `codex@openai-codex v1.0.6`), **`opencode 2.4.3`**, **`pi 1.7.0`** *(conditional peer)*, **`gemini-cli 0.71.1`** *(API/Enterprise only)*, **`orca v1.4.285`** (`2026-12-01`), **`promptfoo 0.126.0`**, **`zensical 0.1.4`**, **`marimo 0.26.0`** | Max-utilization cross-vendor coding fleet (`5` Claude + `3/5` paid frontier-capable Codex accounts [`5` total; `2/5` Free-tier excluded] + AGY + OpenCode + conditional Pi via Orca worktree DAGs), reactive notebooks (`marimo`), evals (`promptfoo`), docs (`zensical`). **Upstream correction:** `codex mcp-server` is **absent in `0.172.0`**, superseded by **`codex app-server`** JSON-RPC + `codex exec-server` + `codex@openai-codex v1.0.6`. **Symmetric `pi` guardrail:** `pi 1.7.0` has no OS sandbox (`SECURITY.md:50`), no per-tool approval prompt in interactive/RPC mode (`docs/security.md:3`), and no native ACP server — run strictly in trusted repos or containers/micro-VMs with `PI_OFFLINE=1` in air-gapped CI. | Harness-native | Shared AAIF `AGENTS.md` + `~/.agents/skills/` + `ACP` (`agy acp`, `opencode acp`); zero third-party meta-harness wrappers (`OMC`/`OMX`/`OmO`/`Ruflo`/`BMAD`); standalone peer `oh-my-pi` (`v19.4.1`) excluded independently (see Option 5 & `runtime_convergence_rationale`) |
 
 ### Consequences
 
@@ -103,6 +104,11 @@ python3 scripts/verify_manifest.py --verify
 - **Pro:** Polished editor experience inside one IDE fork.
 - **Con (Disqualifying):** Imposes editor lock-in, breaks multi-IDE enterprise fleets (`.NET`/Visual Studio, Java/Eclipse/JetBrains, Apple/Xcode, Android Studio), and lacks native integration with AGY's unified App/CLI/SDK/MCP-Apps ecosystem.
 
+### Option 5: Adopting `oh-my-pi` (`omp` `v19.4.1`) or Additional Redundant Standalone Peers (`Goose`, `Cline`, `Hermes Agent`)
+
+- **Pro (`omp` genuine SOTA strengths):** `can1357/oh-my-pi` (`v19.4.1`, MIT, npm SLSA v1 provenance) is a full standalone Rust+TS coding harness (explicitly **not** a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder) shipping native `omp acp`, line-hash-anchored edits, built-in LSP/DAP/subagents/browser, configurable tool approval tiers, HMAC secret redaction (`docs/secrets.md`), and native `stablyai/orca` support.
+- **Con (Disqualifying for governed multi-harness convergence):** Live `2026-12-01` upstream inspection confirms four host-hygiene/air-gap behaviors lack CLI or environment-variable opt-outs in `v19.4.1`: (1) unconditional module-load `.env` autoload from `$HOME/.env` and launch `<cwd>/.env` into host `Bun.env` before trust checks (`packages/utils/src/env.ts:289-293, 383-392`), (2) unconditional headless `launch.persist=true` / `bash.reapBackground=false` daemon persistence across print/JSON/RPC/ACP runs (`main.ts:1861-1865`), (3) default silent harvesting of peer `~/.claude/history.jsonl` and `~/.codex/history.jsonl` (`predict/foreign-history.ts:17-38`, `modes/settings.ts:1370`), and (4) hardcoded `catalog.stencil.so` / `build.stencil.so` / `qa.omp.sh` + persistent `~/.omp/install-id` paired with a non-firewall `--offline` flag (`openai-compat.ts:85`, `docs/cli-reference.md:117`). Compounded by zero OS kernel sandboxing (`docs/bash-tool-runtime.md:52`), `yolo` default approval, extreme release churn (`30` releases in `29` days), and heavy `L2`/`L3`/`L7` duplication, `omp` is deferred/excluded while its engineering patterns (hash-anchored edits, ACP stdout isolation, HMAC secret redaction) remain eligible for independent adoption. By contrast, `earendil-works/pi` (`v1.7.0`)—while honestly lacking an OS sandbox, per-tool RPC approval prompts, native ACP, built-in sub-agents/LSP, and a formal supported-versions SLA (plus `67.5%` top-1 commit concentration)—earns a bounded **conditional peer** slot strictly inside trusted repos/containers because it ships zero `.env` autoload, zero daemon persistence, zero foreign-history reads, a true `PI_OFFLINE=1` kill switch, fail-closed headless project-extension trust (`core/project-trust.ts:189-200`), and strict npm supply-chain hardening (`save-exact=true`, `min-release-age=2`, `--ignore-scripts`, `install-lock/`). `Goose v1.61.1`, `Cline v4.1.28`, and `Hermes Agent v0.23.5` are likewise deferred to avoid redundant `L2` fleet sprawl.
+
 ## Clean Upstream Installation & Adapter Boundary
 
 Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) (`L2`), [`../../mise.toml`](../../mise.toml), and [`../../pyproject.toml`](../../pyproject.toml):
@@ -114,7 +120,7 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
   mise use -g agy@1.5.20
   agy --version && agy acp --help
   ```
-- **Peer Multi-Runtime CLIs & Companion Tooling (`2026-11-29` / `2026-12-01` live pins):** `claude 2.1.332` (+ `codex@openai-codex v1.0.6`), `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, `pi 1.7.0`, `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.285` (`2026-12-01`), `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
+- **Peer Multi-Runtime CLIs & Companion Tooling (`2026-12-01` live pins):** `claude 2.1.334` *(local Mac pin `2.1.332` + `codex@openai-codex v1.0.6`)*, `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, conditional `pi 1.7.0` (`PI_OFFLINE=1`, trusted repos/containers only), `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.285` (`2026-12-01`), `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
 - **Antigravity Python SDK (`google-antigravity==0.1.24`):**
   ```bash
   uv add google-antigravity==0.1.24
@@ -137,4 +143,5 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
 - Gemini CLI Transition & Migration: `https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/`, `https://antigravity.google/docs/cli/gcli-migration.md`, `https://github.com/google-gemini/gemini-cli/blob/main/README.md`
 - Upstream CLI Releases & Python SDK PyPI: `https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20`, `https://pypi.org/project/google-antigravity/0.1.24/`
 - Agent Client Protocol Updates (v2 Preview): `https://agentclientprotocol.com/updates`
-- Repository Cross-References: [`../clean-install-registry.md`](../clean-install-registry.md), [`../convergence-stack.md`](../convergence-stack.md), [`../manifest-guide.md`](../manifest-guide.md).
+- Independent Upstream Peer Verification (`2026-12-01`): `https://github.com/can1357/oh-my-pi/blob/main/packages/utils/src/env.ts`, `https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/main.ts`, `https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/predict/foreign-history.ts`, `https://github.com/earendil-works/pi/blob/main/SECURITY.md`, `https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/security.md`, `https://github.com/stablyai/orca/releases/tag/v1.4.285`
+- Repository Cross-References: [`../clean-install-registry.md`](../clean-install-registry.md), [`../convergence-stack.md`](../convergence-stack.md), [`../agy-harness-frameworks-and-full-landscape.md`](../agy-harness-frameworks-and-full-landscape.md), [`../manifest-guide.md`](../manifest-guide.md).

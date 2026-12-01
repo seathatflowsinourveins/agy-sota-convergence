@@ -1,9 +1,9 @@
 {
   "metadata": {
     "manifest_id": "agy-sota-compounding-convergence-manifest",
-    "manifest_version": "3.3.13",
-    "schema_version": "2.2.0",
-    "as_of_date": "2026-11-29",
+    "manifest_version": "3.4.0",
+    "schema_version": "2.3.0",
+    "as_of_date": "2026-12-01",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -273,7 +273,7 @@
         "Antigravity CLI `agy` (1.5.20: agentMode 'auto', artifactReviewPolicy 'always-proceed', TUI, headless `-p` json/stream-json, `agy acp` stdio server, `agy plugin`)",
         "Antigravity IDE Extensions (7 integrations: VS Code 1.13.0, Visual Studio 1.0.261116.0 [VS 2022 17.14+/2026], JetBrains/Zed/Xcode ACP 1.5.0, Eclipse 1.2.0, Android Studio ACP Registry)",
         "Antigravity Python SDK (`google-antigravity` 0.1.24) and Antigravity IDE (v2.8.0 standalone non-Enterprise editor)",
-        "Interoperable peer multi-runtime CLIs & tooling: Claude Code 2.1.332, Codex 0.172.0 (`codex app-server` + `codex@openai-codex` v1.0.6; `codex mcp-server` absent in 0.172.0), OpenCode 2.4.3, Pi 1.7.0, Gemini CLI 0.71.1 (API/Enterprise), Orca v1.4.285, Promptfoo 0.126.0, Zensical 0.1.4, Marimo 0.26.0"
+        "Interoperable peer multi-runtime CLIs & tooling: Claude Code 2.1.334 (upstream 2026-12-01; local Mac pin 2.1.332), Codex 0.172.0 (`codex app-server` + `codex@openai-codex` v1.0.6; `codex mcp-server` absent in 0.172.0), OpenCode 2.4.3, Pi 1.7.0 (conditional peer; trusted repos/containers only), Gemini CLI 0.71.1 (API/Enterprise), Orca v1.4.285, Promptfoo 0.126.0, Zensical 0.1.4, Marimo 0.26.0"
       ],
       "canonical_upstream_cloud": [
         "Antigravity Remote Agents (`antigravity.google.com`, `agy --remote-agent`)",
@@ -526,7 +526,7 @@
       "canonical_upstream_local": [
         "Antigravity Python SDK native OpenTelemetry GenAI semantic tracing (since `v0.1.5`) + `opentelemetry-sdk==1.45.2` / `opentelemetry-exporter-otlp==1.45.2` / `opentelemetry-semantic-conventions==0.66b2`",
         "AGY CLI `/context` token-category grid, `/usage` quota monitor, and App Project Customizations token breakdown",
-        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.3.13` / schema `2.2.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.13 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
+        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.0` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.13 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
       ],
       "canonical_upstream_cloud": [
         "OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai`: `invoke_agent`, `execute_tool`, `invoke_workflow`, W3C `traceparent` in MCP `params._meta`)",
@@ -1338,9 +1338,9 @@
         "title": "Multi-Surface Google Antigravity Harness, 7 IDE Extensions & ACP Interoperability (`L2`)",
         "file": "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md",
         "status": "accepted",
-        "date": "2026-11-28",
+        "date": "2026-12-01",
         "owner_agent": "changelogs",
-        "sha256": "355a465f9f658e19999457fedbddab93f6f0fa9d35cd4bfc65a2cbc18a5e2de0"
+        "sha256": "c11000ec886aa5a7a3b75508fdff95065ae2b9c5c48ad555e5a98a81178f8923"
       },
       {
         "id": "ADR-0005",
@@ -2147,14 +2147,14 @@
         "pinned_version": "Python 3.12+ stdlib",
         "install_command": "Zero external install required; runs natively on standard Python 3 runtime",
         "verify_command": "python3 scripts/verify_manifest.py --verify",
-        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.3.13, Schema 2.2.0, 18 gates: multi_hour_cadence, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
+        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.4.0, Schema 2.3.0, 18 gates: multi_hour_cadence, symmetric upstream runtime_convergence_rationale, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
         "official_url": "https://json-schema.org/draft/2020-12/schema"
       }
     ]
   },
   "saturation_proof": {
     "saturation_status": "saturated",
-    "verified_as_of_date": "2026-11-29",
+    "verified_as_of_date": "2026-12-01",
     "zero_self_invention_verified": true,
     "unresolved_contradictions": 0,
     "unverified_claims": 0,
@@ -2282,10 +2282,376 @@
       "Workstation CLI version status (user-owned): Mac `orca` is live at `1.4.285` (`/Applications/Orca.app/Contents/Resources/bin/orca`); WSL upgrades to `1.4.285` post-close; `agy` `1.5.20` and `ty` `0.0.113` are active and synced on Mac `mise`"
     ]
   },
+  "runtime_convergence_rationale": {
+    "rubric_as_of_date": "2026-12-01",
+    "epistemic_doctrine": "independent_upstream_symmetric_rubric_zero_circularity",
+    "symmetric_grading_required": true,
+    "decisions": [
+      {
+        "id": "antigravity",
+        "name": "Google Antigravity (AGY 2.0)",
+        "upstream_url": "https://antigravity.google/llms.txt",
+        "verified_version": "App 2.36.0 / CLI 1.5.20 / IDE 2.8.0 / SDK 0.1.24",
+        "verified_date": "2026-12-01",
+        "license": "Proprietary (SDK: Apache-2.0)",
+        "taxonomy": "primary_harness",
+        "decision": "adopt_primary",
+        "sota_strengths": [
+          "Native OS kernel sandboxing across all three platforms (Linux namespaces, macOS Seatbelt SBPL, Windows 11 24H2+ AppContainer) with Deny > Ask > Allow precedence",
+          "Unified customization graph (AGENTS.md, .agents/rules/*.md, native ~/.agents/skills discovery, plugin.json) across 5 surfaces and 7 IDE integrations via native `agy acp`",
+          "Native intra-session orchestration (/swarm with zero-token swarm_wait, /run-workflow, subagents, /boost, /teamwork), MCP 2026-07-28 + MCP Apps (SEP-1865), and native OTel GenAI tracing in Python SDK",
+          "Enterprise WIF/SSO, regional VPC-SC/PSC, admin_settings.json MDM governance, and built-in isolated browser"
+        ],
+        "verified_gaps_or_risks": [
+          "App, CLI, and IDE surfaces are proprietary binaries (only google-antigravity SDK is Apache-2.0)",
+          "Rich UI features (MCP Apps ui:// iframes, Sidecars, Voice Mode, built-in isolated browser) remain App-only and require plain-text fallbacks in CLI/IDE",
+          "Standalone Antigravity IDE (v2.8.0) does not support Gemini Enterprise sign-in; upstream changelog.md can lag GitHub CLI releases by 1-3 patches",
+          "PreToolUse hooks fail open on non-zero exit codes unless wrapped fail-closed (exit 0 + deny JSON)"
+        ],
+        "convergence_rationale": "Anchors layers L0-L10 because it uniquely combines cross-platform OS kernel confinement, native ACP editor interoperability, unified progressive customization discovery, enterprise IAM/VPC-SC compliance, and full MCP 2026-07-28 + OTel standards without requiring wrapper daemons.",
+        "operational_guardrails": [
+          "Keep OS terminal sandbox enabled (enableTerminalSandbox: true / --sandbox) with zero tilde (~/) paths in Deny rules",
+          "Exclude standalone Antigravity IDE from Enterprise deployments; verify live GitHub CLI releases and PyPI SDK pins directly"
+        ],
+        "primary_evidence_urls": [
+          "https://antigravity.google/docs/sandbox.md",
+          "https://antigravity.google/docs/ide/extensions/acp.md",
+          "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.20",
+          "https://pypi.org/project/google-antigravity/0.1.24/"
+        ]
+      },
+      {
+        "id": "claude_code",
+        "name": "Anthropic Claude Code",
+        "upstream_url": "https://github.com/anthropics/claude-code",
+        "verified_version": "v2.1.334 (upstream 2026-12-01; local Mac pin 2.1.332)",
+        "verified_date": "2026-12-01",
+        "license": "Proprietary",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "adopt_peer",
+        "sota_strengths": [
+          "Native OS sandbox, granular permission tiers, workspace trust gating, Agent Teams, autoMemory, and native MCP client",
+          "Direct first-party access to Tier-1 Anthropic frontier models (Claude Fable 5.2, Opus 5.5, Sonnet 5.5) plus official codex@openai-codex v1.0.6 cross-vendor review plugin",
+          "Active HackerOne bug bounty program and transparent coordinated security disclosure (10 published and patched GHSAs)"
+        ],
+        "verified_gaps_or_risks": [
+          "Proprietary closed-source runtime with single-vendor Anthropic model coupling",
+          "No native ACP stdio server (editor and fleet integration rely on Agent SDK or Orca adapter)",
+          "Large open issue backlog (15,985 open issues on GitHub) and historical TOCTOU/symlink/SHA-pin security advisories requiring timely upgrades"
+        ],
+        "convergence_rationale": "Adopted as a Tier-1 peer runtime alongside AGY and Codex to provide OS-sandboxed Anthropic frontier capacity, cross-vendor adversarial review diversity, and AAIF AGENTS.md / ~/.agents/skills parity under Orca.",
+        "operational_guardrails": [
+          "Keep CLAUDE.md symlinked/aligned to AGENTS.md with zero custom global hook bloat and zero consumer-OAuth proxy scraping",
+          "Pin Claude Code upgrades cleanly and enforce cross-vendor review (Codex/AGY) on Claude-authored compounding synthesis branches"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/anthropics/claude-code",
+          "https://github.com/anthropics/claude-code/blob/main/SECURITY.md",
+          "https://github.com/anthropics/claude-code/releases/tag/v2.1.334"
+        ]
+      },
+      {
+        "id": "codex",
+        "name": "OpenAI Codex CLI",
+        "upstream_url": "https://github.com/openai/codex",
+        "verified_version": "rust-v0.172.0 (stable 2026-11-24; alpha rust-v0.174.0-alpha.17)",
+        "verified_date": "2026-12-01",
+        "license": "Apache-2.0",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "adopt_peer",
+        "sota_strengths": [
+          "Apache-2.0 compiled Rust CLI with native OS sandboxing (macOS Seatbelt, Linux Landlock/seccomp, Windows restricted token) and explicit project trust (~/.codex/config.toml)",
+          "Structured `codex app-server` JSON-RPC and `codex exec-server` protocol, native `[agents]`/memories/multi_agent_v2, and Tier-1 OpenAI frontier models (GPT-6.2 Astra/Sol)",
+          "Broad OpenAI contributor base (29.5% top-1 share), Bugcrowd VDP, and fast GHSA remediation (GHSA-w5fx-fh39-j5rw patched)"
+        ],
+        "verified_gaps_or_risks": [
+          "OpenAI-centric model routing and large issue volume (29,171 open issues)",
+          "`codex mcp-server` subcommand removed in 0.172.0 (superseded by `codex app-server` L2/L4 harness protocol, not an L5 MCP server)",
+          "Broad parent-directory trust entries (~, ~/Documents, /) in ~/.codex/config.toml can inadvertently trust untrusted sub-repos if misconfigured"
+        ],
+        "convergence_rationale": "Adopted as a Tier-1 Apache-2.0 OS-sandboxed peer runtime delivering OpenAI frontier execution, cross-vendor adversarial verification against Claude/AGY, and clean AAIF AGENTS.md / ~/.agents/skills interoperability.",
+        "operational_guardrails": [
+          "Enforce zero broad parent-folder trust entries in ~/.codex/config.toml via scripts/audit_ecosystem_hygiene.py",
+          "Restrict gpt-6.2-* automation turns strictly to paid frontier-capable Codex accounts (excluding Free-tier accounts)"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/openai/codex",
+          "https://github.com/openai/codex/blob/main/SECURITY.md",
+          "https://github.com/openai/codex/releases/tag/rust-v0.172.0"
+        ]
+      },
+      {
+        "id": "opencode",
+        "name": "OpenCode",
+        "upstream_url": "https://github.com/anomalyco/opencode",
+        "verified_version": "v2.4.3",
+        "verified_date": "2026-12-01",
+        "license": "MIT",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "adopt_peer",
+        "sota_strengths": [
+          "MIT-licensed multi-provider open-source harness with native `opencode acp` stdio server, MCP support, and AGENTS.md / SKILL.md parity",
+          "Healthiest OSS maintainer distribution among peers (top-1 contributor only 17.8% of top-10 commits across 230,472 stars)",
+          "Explicit threat model in SECURITY.md and patched historical HTTP server advisories (3 published GHSAs)"
+        ],
+        "verified_gaps_or_risks": [
+          "No built-in OS kernel sandbox (relies on process-level permission rules in opencode.json)",
+          "Historical critical/high local HTTP server RCE advisories (GHSA-c83v-7274-4vgp, GHSA-vxw4-wv6m-9hhh, GHSA-632h-h47v-g4x4) underscore never exposing its HTTP server unauthenticated",
+          "Excluded from Orca `--extra-agent-args=` allowlist (model/effort flags cannot be passed via Orca automation extra args)"
+        ],
+        "convergence_rationale": "Adopted as the primary vendor-neutral MIT OSS peer harness for multi-provider portability and native ACP interoperability without single-maintainer concentration or host-invasive daemons.",
+        "operational_guardrails": [
+          "Keep Rule 5 secret deny rules active in opencode.json and never bind OpenCode HTTP server on non-loopback interfaces",
+          "Omit `--extra-agent-args=` when dispatching OpenCode inside Orca automations"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/anomalyco/opencode",
+          "https://github.com/anomalyco/opencode/blob/dev/SECURITY.md",
+          "https://github.com/anomalyco/opencode/releases/tag/v2.4.3"
+        ]
+      },
+      {
+        "id": "pi",
+        "name": "Pi (earendil-works/pi)",
+        "upstream_url": "https://github.com/earendil-works/pi",
+        "verified_version": "v1.7.0",
+        "verified_date": "2026-12-01",
+        "license": "MIT",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "adopt_conditional",
+        "sota_strengths": [
+          "Zero dotenv autoload, zero detached background daemon, and zero cross-harness prompt-history harvesting",
+          "True air-gap kill switch (`PI_OFFLINE=1` / `--offline`) disabling all automatic network activity including model catalog refreshes (`docs/cli.md:245-246`)",
+          "Fail-closed headless project-extension trust (`core/project-trust.ts:189-200`), QuickJS-sandboxed `codemode`, BM25 `tool_search`, and native MCP with OAuth CIMD/DCR",
+          "Strict npm supply-chain hardening (`save-exact=true`, `min-release-age=2`, `--ignore-scripts`, `install-lock/`, SLSA v1 provenance) and calm semver v1.x cadence with 4 patched GHSAs"
+        ],
+        "verified_gaps_or_risks": [
+          "No built-in OS sandbox (`SECURITY.md:50` explicitly out of scope; delegates containment to Gondolin micro-VM, Docker, or OpenShell)",
+          "No per-tool approval prompt in interactive or headless `--mode rpc` execution (`docs/security.md:3`)",
+          "Incomplete pre-trust boundary: reads project `sessionDir` pre-trust and loads `AGENTS.md`/`CLAUDE.md` regardless of trust (`docs/security.md:31, 57`)",
+          "No native ACP server (requires external `pi-acp` bridge over RPC), no built-in sub-agents/plan mode/LSP (`README.md:19`), no supported-versions SLA table in `SECURITY.md`, and 67.5% top-1 commit concentration"
+        ],
+        "convergence_rationale": "Retained strictly as a conditional, secondary minimal extensible peer under Orca because it is quiet, air-gappable (`PI_OFFLINE=1`), supply-chain hardened, and orthogonal to L3/L4/L7, never as a substitute for OS-sandboxed primary harnesses (AGY, Claude Code, Codex).",
+        "operational_guardrails": [
+          "Run `pi` exclusively in trusted repositories or inside an external container/micro-VM (Gondolin, Docker, OpenShell)",
+          "Set `PI_OFFLINE=1` / `--offline` in air-gapped CI and preserve `defaultProjectTrust: \"ask\"` so headless RPC skips untrusted `.pi/` extensions and `.pi/mcp.json`"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/earendil-works/pi/blob/main/SECURITY.md",
+          "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/security.md",
+          "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/project-trust.ts",
+          "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md"
+        ]
+      },
+      {
+        "id": "orca",
+        "name": "Orca (stablyai/orca)",
+        "upstream_url": "https://github.com/stablyai/orca",
+        "verified_version": "v1.4.285 (Mac live; v1.4.286 published 2026-12-01)",
+        "verified_date": "2026-12-01",
+        "license": "MIT",
+        "taxonomy": "fleet_orchestrator",
+        "decision": "adopt_primary",
+        "sota_strengths": [
+          "MIT-licensed heterogeneous fleet switchboard coordinating 28 named agents (including AGY, Claude Code, Codex, OpenCode, Pi, and Oh My Pi) plus any CLI inside isolated Git worktrees",
+          "Native ACP and JSON-RPC chat streaming, typed agent orchestration mail (`orca orchestration`), multi-account striping, and `--precheck`-gated scheduled automations",
+          "Minimal declarative `orca.yaml` contract (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`, `worktree.sharedDirectories`) and native Rust `orca-sidecar` file watcher"
+        ],
+        "verified_gaps_or_risks": [
+          "Daily release cadence (`10,318` open issues) requires explicit version pinning across Mac and WSL/Windows hosts",
+          "`orca account select` is host-wide rather than per-worker, requiring precheck verification of paid plan tiers before Codex automations",
+          "`--extra-agent-args=` allowlist excludes OpenCode and forbids combining extras with `--reuse-session`"
+        ],
+        "convergence_rationale": "Adopted as the canonical L4 cross-vendor multi-agent orchestrator replacing fragile tmux/PTY scripts and custom git-worktree managers while treating every underlying coding harness cleanly as an independent peer.",
+        "operational_guardrails": [
+          "Enforce strict 3-key + worktree.sharedDirectories `orca.yaml` validation in Gate [17] (forbidding `defaultTabs`)",
+          "Gate multi-hour scheduled automations with atomic idempotency watermarks, sentinel worktrees, and paid-account prechecks"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/stablyai/orca",
+          "https://github.com/stablyai/orca/releases/tag/v1.4.285",
+          "https://github.com/stablyai/orca/blob/main/README.md"
+        ]
+      },
+      {
+        "id": "oh_my_pi",
+        "name": "Oh My Pi (omp)",
+        "upstream_url": "https://github.com/can1357/oh-my-pi",
+        "verified_version": "v19.4.1",
+        "verified_date": "2026-12-01",
+        "license": "MIT",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "defer_exclude",
+        "sota_strengths": [
+          "Native ACP stdio JSON-RPC server (`omp acp`) with stdout-to-stderr frame isolation (`modes/acp/acp-mode.ts:43-97`)",
+          "Line-hash-anchored structural editing, built-in LSP/DAP/AST-grep, Python/JS eval cells, browser/computer use, and parallel worktree subagents",
+          "Configurable tool approval tiers (`always-ask`, `always-ask-cached`, `write`, `yolo`) and HMAC-backed secret token obfuscation (`docs/secrets.md`)",
+          "MIT license, npm SLSA v1 provenance attestations, Unix socket/named-pipe daemon with mode-0600 token (loopback TCP opt-in only via `OMP_DAEMON_TCP`), and native `stablyai/orca` support"
+        ],
+        "verified_gaps_or_risks": [
+          "Un-disableable module-load dotenv autoload from `$HOME` and launch `<cwd>` into host `Bun.env` before CLI parsing or trust checks (`packages/utils/src/env.ts:289-293, 383-392`)",
+          "Un-disableable headless daemon persistence forcing `launch.persist=true` and `bash.reapBackground=false` in print/JSON/RPC/ACP modes (`main.ts:1861-1865`, `daemon/client.ts:187-205`)",
+          "Silent default ingestion of peer harness histories (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`) with zero consent prompt and no dedicated CLI/env disable flag (`predict/foreign-history.ts:17-38`, `modes/settings.ts:1370`)",
+          "No OS kernel sandbox (`docs/bash-tool-runtime.md:52`), `yolo` default approval (`tools/settings.ts:455`), hardcoded `catalog.stencil.so`/`build.stencil.so`/`qa.omp.sh`, cross-profile `~/.omp/install-id`, and non-firewall `--offline` (`openai-compat.ts:85`, `docs/cli-reference.md:117`)",
+          "Extreme release churn (30 releases in 29 days at v19.4.1 across 12,002 repo files) and minimal 18-line best-effort `.github/SECURITY.md`"
+        ],
+        "convergence_rationale": "Strong standalone interactive terminal IDE-agent (explicitly NOT a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder), but excluded from the governed multi-harness convergence stack because four host-hygiene and air-gap behaviors lack CLI/env opt-outs in v19.4.1 and its monolithic footprint duplicates L2/L3/L5/L7/L8 primitives already owned cleanly by OS-sandboxed frontier harnesses, Orca, codebase-memory-mcp, and xerj.",
+        "operational_guardrails": [
+          "Do not install `omp` globally on governed workstations or invoke it inside unattended headless Orca automations; flag global `omp` binaries via `EXCLUDED_HARNESS_GLOBAL_BIN` (not `RETIRED_GLOBAL_SHIM`)",
+          "Cherry-pick engineering patterns (hash-anchored edits, ACP stdout isolation, HMAC secret redaction) independently rather than layering the binary"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/can1357/oh-my-pi/blob/main/packages/utils/src/env.ts",
+          "https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/main.ts",
+          "https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/predict/foreign-history.ts",
+          "https://github.com/can1357/oh-my-pi/blob/main/packages/catalog/src/provider-models/openai-compat.ts",
+          "https://github.com/can1357/oh-my-pi/blob/main/docs/bash-tool-runtime.md"
+        ]
+      },
+      {
+        "id": "goose",
+        "name": "AAIF Goose",
+        "upstream_url": "https://github.com/aaif-goose/goose",
+        "verified_version": "v1.61.1",
+        "verified_date": "2026-12-01",
+        "license": "Apache-2.0",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "defer_exclude",
+        "sota_strengths": [
+          "Linux Foundation AAIF governed Apache-2.0 reference harness with native MCP, ACP, and A2A protocol support",
+          "Clean multi-provider architecture with AGENTS.md, SKILL.md, and declarative recipe workflows"
+        ],
+        "verified_gaps_or_risks": [
+          "No built-in OS sandbox (`SECURITY.md` explicitly instructs running inside a dedicated VM or container)",
+          "15-line `SECURITY.md` caution note without formal bug bounty or supported-versions SLA",
+          "Capabilities overlap directly with adopted AGY + OpenCode + Pi stack without adding unique frontier or isolation leverage"
+        ],
+        "convergence_rationale": "Respected AAIF standards peer deferred from active fleet deployment solely to prevent redundant L2 runtime sprawl where AGY, OpenCode, and Pi already cover MCP/ACP/A2A and multi-provider OSS workflows.",
+        "operational_guardrails": [
+          "Maintain AGENTS.md and SKILL.md interoperability for contributors running Goose externally",
+          "Require container/VM isolation if ever evaluated in CI"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/aaif-goose/goose",
+          "https://github.com/aaif-goose/goose/blob/main/SECURITY.md",
+          "https://github.com/aaif-goose/goose/releases/tag/v1.61.1"
+        ]
+      },
+      {
+        "id": "cline",
+        "name": "Cline",
+        "upstream_url": "https://github.com/cline/cline",
+        "verified_version": "v4.1.28 / CLI v3.0.76",
+        "verified_date": "2026-12-01",
+        "license": "Apache-2.0",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "defer_exclude",
+        "sota_strengths": [
+          "Apache-2.0 IDE + CLI coding agent with MCP support, human-in-the-loop approval flows, and broad editor adoption (72,031 stars)",
+          "Clear `SECURITY.md` with explicit supported-versions policy (most recent minor release) and Bugcrowd VDP"
+        ],
+        "verified_gaps_or_risks": [
+          "No built-in OS kernel sandbox (relies on IDE/approval prompts)",
+          "Heavier IDE extension coupling and separate state model duplicating AGY's 7 first-party IDE extensions and native ACP bridge"
+        ],
+        "convergence_rationale": "Deferred from active convergence because AGY IDE Extensions + `agy acp` and CLI-native peers (`claude`, `codex`, `opencode`) provide superior OS sandboxing and headless Orca composability without IDE-centric state duplication.",
+        "operational_guardrails": [
+          "Do not bundle Cline-specific config directories into the repository SSOT; rely on standard AGENTS.md"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/cline/cline",
+          "https://github.com/cline/cline/blob/main/SECURITY.md",
+          "https://github.com/cline/cline/releases/tag/v4.1.28"
+        ]
+      },
+      {
+        "id": "cursor",
+        "name": "Cursor",
+        "upstream_url": "https://cursor.com/docs",
+        "verified_version": "Rolling 2026",
+        "verified_date": "2026-12-01",
+        "license": "Proprietary",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "defer_exclude",
+        "sota_strengths": [
+          "Polished proprietary AI IDE and CLI (`cursor-agent`) with AGENTS.md, SKILL.md, MCP, and ACP support",
+          "Mature inline editing UX and cloud background agent sandboxing"
+        ],
+        "verified_gaps_or_risks": [
+          "Proprietary single-vendor IDE fork imposing editor lock-in across multi-IDE enterprise fleets (.NET/VS, Java/JetBrains/Eclipse, Xcode, Zed)",
+          "Rolling unpinned commercial client outside reproducible `mise`/`uv` provenance pinning"
+        ],
+        "convergence_rationale": "Excluded as a standardized SSOT harness under ADR-0004 Option 4 to avoid proprietary IDE fork lock-in while preserving passive AGENTS.md / SKILL.md / ACP compatibility for external contributors.",
+        "operational_guardrails": [
+          "Never commit `.cursor/rules/` forks that diverge from canonical `AGENTS.md` and `.agents/`"
+        ],
+        "primary_evidence_urls": [
+          "https://cursor.com/docs",
+          "https://agentclientprotocol.com/updates"
+        ]
+      },
+      {
+        "id": "hermes_agent",
+        "name": "Hermes Agent (NousResearch/hermes-agent)",
+        "upstream_url": "https://github.com/NousResearch/hermes-agent",
+        "verified_version": "v0.23.5 (stable 2026-11-28)",
+        "verified_date": "2026-12-01",
+        "license": "MIT",
+        "taxonomy": "peer_standalone_harness",
+        "decision": "defer_exclude",
+        "sota_strengths": [
+          "MIT open-source general-purpose agent harness (267,520 stars) with an exceptionally thorough 349-line `SECURITY.md` explicitly defining its load-bearing trust boundary",
+          "Strong open-weight / local-model support and native Orca CLI compatibility"
+        ],
+        "verified_gaps_or_risks": [
+          "Broad personal-assistant and autonomous-agent scope rather than focused repo-governed software engineering convergence",
+          "High canary velocity and very large open issue backlog (54,092 open issues); no bug bounty program (`SECURITY.md`)"
+        ],
+        "convergence_rationale": "Deferred / watched outside the focused coding-agent convergence stack because its general-assistant architecture and high canary churn fall outside our minimal, deterministically gated L0-L10 coding-harness charter.",
+        "operational_guardrails": [
+          "Track Hermes Agent security-boundary engineering in `SECURITY.md` as an ecosystem reference without installing it in production coding automations"
+        ],
+        "primary_evidence_urls": [
+          "https://github.com/NousResearch/hermes-agent",
+          "https://github.com/NousResearch/hermes-agent/blob/main/SECURITY.md",
+          "https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.5"
+        ]
+      },
+      {
+        "id": "omc_omx_omo_ruflo",
+        "name": "Meta-Harness Wrapper Daemons (OMC / OMX / OmO / OmA / Ruflo / BMAD)",
+        "upstream_url": "https://github.com/ruvnet/ruflo",
+        "verified_version": "OMC v5.8.9 / OMX v0.22.29 / OmO v5.1.84 / Ruflo v3.80.9 / BMAD v6.12.4",
+        "verified_date": "2026-12-01",
+        "license": "Mixed (MIT; OmO is non-OSI SUL-1.0)",
+        "taxonomy": "meta_harness_wrapper",
+        "decision": "quarantine_ban",
+        "sota_strengths": [
+          "Popularized reusable orchestration patterns (persistent goal loops, role-separated reviewers, worktree verification) now natively built into AGY 2.0, Claude Code, Codex, and Orca"
+        ],
+        "verified_gaps_or_risks": [
+          "Catastrophic daemon/bridge attack surface exemplified by Ruflo CVE-2026-59726 / GHSA-c4hm-4h84-2cf3 (CVSS 10.0 unauthenticated 0.0.0.0:3001 RCE, env key theft, AgentDB poisoning)",
+          "Severe context/skill bloat (29-85 eager skills) empirically shown to raise cost and degrade reliability (SkillsBench arXiv:2602.12670, ETH AGENTS.md arXiv:2602.11988)",
+          "Non-OSI SUL-1.0 license on `oh-my-openagent` and chronic wrapper drift across fast-moving upstream CLIs"
+        ],
+        "convergence_rationale": "Hard-banned structurally in Gate [18] (`BANNED_WRAPPER_RE`) and host hygiene audits (`RETIRED_GLOBAL_SHIM` across mise/local/npm-global bins): unlike standalone peer harnesses (`omp`, `pi`), these projects layer stateful wrapper daemons and mega-skill packs over native harnesses, violating ADR-0001 Zero-Self-Invention and L8 security.",
+        "operational_guardrails": [
+          "Block references in repo manifests/configs via `BANNED_WRAPPER_RE` in scripts/verify_manifest.py Gate [18]",
+          "Flag lingering global `omc`/`omx` shims across `~/.local/share/mise/shims`, `~/.local/bin`, and `~/.local/npm-global/bin` via scripts/audit_ecosystem_hygiene.py"
+        ],
+        "primary_evidence_urls": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2026-59726",
+          "https://github.com/advisories/GHSA-c4hm-4h84-2cf3",
+          "https://arxiv.org/abs/2602.12670",
+          "https://arxiv.org/abs/2602.11988"
+        ]
+      }
+    ]
+  },
   "integrity": {
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "cc4960b1ea9621e39691ff4ceb7ef10a8f1ae65ca2f40d3a867ef15caf9e5b14"
+    "sha256": "e1bd29a09e65d8683612b6123368183dc892778072c8dafefc605560f2ef26a4"
   }
 }

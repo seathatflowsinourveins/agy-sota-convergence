@@ -1,8 +1,8 @@
 # AGY Harness Frameworks, Meta-Harness Audit & Full-Landscape SOTA Practice
 
-**As-of Date:** 2026-11-29
+**As-of Date:** 2026-12-01
 
-**Manifest Baseline:** `v3.3.13` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
+**Manifest Baseline:** `v3.4.0` / Schema `2.3.0` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
 
 This guide answers the decisive architectural question for late-2026 **Google Antigravity (`AGY 2.0`)** teams: **should you install a third-party meta-harness wrapper daemon (`OMC`, `OMX`, `OmO`, `OmA`, `Ruflo`, `BMAD`) on top of AGY, or build directly on native AGY primitives plus a thin, `agy plugin validate`-verified plugin pack?**
 
@@ -21,19 +21,26 @@ Four primary empirical sources anchor this doctrine:
 
 ---
 
-## 2. Live-Verified (`2026-11-28`) 19-Project Meta-Harness & AGY Kit Census
+## 2. Live-Verified (`2026-12-01`) Meta-Harness Wrapper, Standalone Peer & AGY Kit Census
 
-Every star count, license, release tag, and URL below was verified live (`2026-11-26` initial star census, verified baseline `2026-11-28`, all URLs HTTP `200`).
+Every star count, license, release tag, and URL below was verified live (`2026-11-26`–`2026-12-01` against GitHub APIs, npm attestations, and primary source files, all URLs HTTP `200`). Wrapper daemons (Group A1) are separated strictly from standalone peer coding harnesses (Group A2) so standalone peers such as `oh-my-pi` are never misclassified as wrappers.
 
-### 2.1 Group A — CLI Wrapper Daemons & Multi-Model Meta-Harnesses
+### 2.1 Group A1 — CLI Wrapper Daemons & Multi-Model Meta-Harnesses (Quarantine / Ban)
 
 | Project | Repository | Stars | License | Verified Release (`Date`) | Observed Footprint | Failure Modes & Risk | AGY 2.0 Verdict |
 | :--- | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | **`oh-my-claudecode` (`OMC`)** | [`Yeachan-Heo/oh-my-claudecode`](https://github.com/Yeachan-Heo/oh-my-claudecode) | `41,084` | `MIT` | `v5.8.9` (`2026-11-25`) | `19` agents, `85` skills, `2` hook suites, Node/TS `.omc` state | Prompt/skill bloat (`85` skills), full-privilege shell hooks, redundant with AGY `/goal`, `/swarm`, `/teamwork` | **Quarantine Wrapper / Adopt Patterns Natively** |
 | **`oh-my-codex` (`OMX`)** | [`Yeachan-Heo/oh-my-codex`](https://github.com/Yeachan-Heo/oh-my-codex) | `33,852` | `MIT` | `v0.22.29` (`2026-11-26`) | `29` skills, Rust + Node wrapper, HUDs | Wrapper drift across fast-moving `openai/codex` (`rust-v0.172.0`); duplicates AGY `/plan`, `/swarm`, `/statusline` | **Quarantine Wrapper / Adopt Patterns Natively** |
 | **`oh-my-openagent` (`OmO`, fka `oh-my-opencode`)** | [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent) | `71,146` | **SUL-1.0** *(non-OSI)* | `v5.1.84` (`2026-11-26`) | Rust + Node multi-model graph wrapper | **Non-OSI Sustainable Use License 1.0**; multi-model MCP prompt-injection surface; superseded by AGY `Orchestrator` + `/boost` + `codebase-memory-mcp` | **Quarantine / Ban Wrapper** |
-| **`oh-my-pi` (`OMP`)** | [`can1357/oh-my-pi`](https://github.com/can1357/oh-my-pi) | `39,976` | `MIT` | `v19.2.1` (`2026-11-25`) | Standalone Rust + TS agent built on [`earendil-works/pi`](https://github.com/earendil-works/pi) | Full standalone harness (not an AGY plugin); running beside AGY splits session history, sandboxing, and auth | **Peer Standalone Harness (Do Not Wrap; Cherry-Pick Structural Patching Patterns)** |
 | **`Ruflo` (fka `claude-flow`)** | [`ruvnet/ruflo`](https://github.com/ruvnet/ruflo) | `82,511` | `MIT` | `v3.80.9` (`2026-11-26`) | Rust + Node swarm/MCP/Docker meta-harness | **CVSS `10.0` `CVE-2026-59726` / `GHSA-c4hm-4h84-2cf3`** (`< v3.16.3` unauthenticated `0.0.0.0:3001` RCE + key theft + `AgentDB` poisoning); massive daemon surface | **Quarantine / Ban Wrapper** |
+
+### 2.1b Group A2 — Standalone Peer Harnesses (Symmetric Evaluation: `omp` vs. `pi` & Deferred Peers)
+
+| Project | Repository | Stars | License & Provenance | Verified Release (`2026-12-01`) | Verified SOTA Strengths | Verified Upstream Gaps & Structural Risks | Convergence Verdict |
+| :--- | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| **`oh-my-pi` (`OMP`)** | [`can1357/oh-my-pi`](https://github.com/can1357/oh-my-pi) | `40,310` | `MIT` + npm SLSA v1 | `v19.4.1` (`2026-12-01`) | Standalone Rust + TS peer harness (**not** a wrapper, shim, LaunchAgent, or default loopback binder); native `omp acp` with stdout isolation, hash-anchored edits, built-in LSP/DAP/subagents/browser, configurable tool approval tiers, HMAC secret redaction, Unix socket/named-pipe daemon (`0600` token), native `Orca` support | Four host-hygiene/air-gap side effects lack CLI/env opt-outs in `v19.4.1`: (1) unconditional module-load `.env` autoload into host `Bun.env` (`packages/utils/src/env.ts:289-293, 383-392`), (2) forced headless `launch.persist=true` daemon (`main.ts:1861-1865`), (3) default silent `~/.claude` + `~/.codex` history ingestion (`predict/foreign-history.ts:17-38`, `modes/settings.ts:1370`), (4) hardcoded `catalog.stencil.so`/`build.stencil.so`/`qa.omp.sh`, persistent `~/.omp/install-id`, and non-firewall `--offline` (`openai-compat.ts:85`, `docs/cli-reference.md:117`). Also zero OS kernel sandbox (`docs/bash-tool-runtime.md:52`), `yolo` default approval, `30` releases in `29` days (`12,002` files), and `18`-line `.github/SECURITY.md` | **Exclude / Defer Standalone Peer** *(Not a Wrapper; Cherry-Pick Hash-Edit / ACP / HMAC Patterns Only)* |
+| **`Pi` (`earendil-works/pi`)** | [`earendil-works/pi`](https://github.com/earendil-works/pi) | `125,095` | `MIT` + npm SLSA v1 + `install-lock` | `v1.7.0` (`2026-11-27`) | Zero `.env` autoload, zero persistent daemon, zero foreign-history scraping; true air-gap kill switch (`PI_OFFLINE=1` / `--offline`); fail-closed headless project-extension trust (`core/project-trust.ts:189-200`); QuickJS `codemode`, BM25 `tool_search`, native MCP + OAuth CIMD/DCR; calm `v1.x` cadence (`4` patched GHSAs) & npm `min-release-age=2` / `--ignore-scripts` hardening | **No built-in OS sandbox** (`SECURITY.md:50` Out Of Scope), **no per-tool approval prompt** in interactive or `--mode rpc` (`docs/security.md:3`), incomplete pre-trust boundary (`sessionDir` read pre-trust; `AGENTS.md` always loaded), **no native ACP server** (requires external `pi-acp`), no built-in sub-agents/plan mode/LSP (`README.md:19`), no supported-versions SLA table in `SECURITY.md`, and `67.5%` top-1 commit concentration (`badlogic`) | **Adopt Conditional Peer** *(Trusted Repos / Containers Only; `PI_OFFLINE=1` in Air-Gapped CI)* |
+| **`Hermes Agent`** | [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) | `267,520` | `MIT` | `v0.23.5` (`2026-11-28`) | Exceptionally thorough `349`-line `SECURITY.md` trust boundary; strong open-weight/local model support; native Orca CLI compatibility | General-assistant scope outside repo-governed coding stack; high canary churn (`54,092` open issues); no bug bounty | **Defer / Watch** |
 
 ### 2.2 Group B — Methodology, Skill-Pack & Specification Frameworks
 
@@ -102,28 +109,31 @@ Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineeri
 
 ### 4.1 The 6 Pillars Mapped to Disjoint Layers `L0`–`L10`
 
-| Pillar | Layers | Native AGY 2.0 Core | Portable Cross-Harness SOTA Stack (`2026-11-28`) | Wrapper Permanently Eliminated |
+| Pillar | Layers | Native AGY 2.0 Core | Portable Cross-Harness SOTA Stack (`2026-12-01`) | Wrappers Eliminated / Unconverged Harnesses |
 | :--- | :--- | :--- | :--- | :--- |
-| **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces (`App 2.36.0` / `agy 1.5.20`) + `agy acp` | Tier-1 Artificial Analysis frontier roster (`Claude Fable 5.2`, `GPT-6.2 Astra` + `-p sol`, `Gemini 4 Neon/Carbon`, `Opus 5.5`), cloud microVMs (`E2B 2.66.0`, `Daytona 2.3.0`, `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; 10 interoperable harnesses | `OMP` global install; `OmO` multi-model proxies; `CLIProxyAPI` |
+| **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces (`App 2.36.0` / `agy 1.5.20`) + `agy acp` | Tier-1 Artificial Analysis frontier roster (`Claude Fable 5.2`, `GPT-6.2 Astra` + `-p sol`, `Gemini 4 Neon/Carbon`, `Opus 5.5`), cloud microVMs (`E2B 2.66.0`, `Daytona 2.3.0`, `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; symmetric `runtime_convergence_rationale` across late-2026 peers | Wrappers (`OmO`, `CLIProxyAPI`); unconverged standalone peer (`OMP` global install — see §2.1b) |
 | **P2 — Progressive Customizations & Thin Plugin** | `L2`, `L3` | `AGENTS.md` (`<=45L/1,600c`, `0` HTML comments), native `~/.agents/skills` discovery (`App 2.36.0`), snake_case `.agents/rules/*.md`, `SKILL.md` (`<=1,024c`), `plugins/agy-sota-practice/` `v3.3.13` (`agy plugin validate --strict` `0` findings) | Dual-harness SSOT: `AGENTS.md` (+ `CLAUDE.md` symlink), AAIF `SKILL.md`, `1–3` Grade-A skills + `2` scoped subagents (`adr-steward`, `sota-auditor`) | `OMC` (`85` skills), `OmA` (`64` skills), `agentic-awesome-skills` bulk dumps |
 | **P3 — Tiered Orchestration & Durability** | `L3`, `L4`, `L6` | `/swarm`, `/teamwork`, `/goal`, `/run-workflow`, `/plan`, `/grill-me`, `ConversationService`, Sidecars, `agy acp` | 5-Tier Multi-Runtime Orca Workflow (`Orca v1.4.285` live on Mac; WSL upgrades to `1.4.285` post-close; `5` Claude + `3/5` paid frontier Codex on Mac + paid `promax` Codex on Noesis, `codex@openai-codex v1.0.6`), `A2A v1.0`, `DBOS 3.7.0`, `Temporal 1.37.0`, `Restate 1.5.5`, `Google ADK`, `PydanticAI`, `LangGraph`, `MAF` | `OMC`/`OMX`/`OmO`/`Ruflo` swarm daemons; `hcom`; `BMAD-METHOD` |
 | **P4 — Protocol-Native Tools & Disjoint Memory** | `L5`, `L7` | `MCP 2026-07-28` (`0` `SEP-2577`), App `2.36.0` OAuth offline refresh, clean Marketplace plugin core, MCP Apps (`ui://`), `/learn`, `/compact` | `codebase-memory-mcp 0.12.1` + managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` Candle `thenlper/gte-small` 384d, `0` trading indices globally) + Tier-B `nemotron-3.5-embed` + `bifrost v2.7.0` (API-key gateway) + `Graphiti`/`Letta`/`Mem0` | `Beads` Dolt daemon; `Ruflo` `0.0.0.0` MCP bridges; `agy-fast`; removed `codex mcp-server` |
 | **P5 — Zero Custom Global Hooks & Supply-Chain CI** | `L8` | OS Seatbelt sandbox + `agentMode: "auto"` + `Deny > Ask > Allow` (`0` `~/`), `0` custom global hooks across 14 macOS configs, opt-in `"enabled": false` root `hooks.json` (`exit 0` + `deny`), isolated browser | `ast-grep 0.51.3` (incl. `no-wildcard-mcp-bridge-bind`), `ruff`, `ty`, `shellcheck`, `gitleaks 8.30.1`, `zizmor 1.33.1`, `trivy`, `syft`->`osv-scanner`, 40-char SHA + `harden-runner v2.23.0` | Custom global `PreToolUse` shims; unvetted third-party shell hooks; prose-only safety rules |
 | **P6 — Adversarial Evals & Sealed Governance** | `L9`, `L10` | Native SDK OTel GenAI tracing, 18-gate sealed manifest, bounded 12 MADR 4.0.0 ADRs | `Inspect AI 0.3.292` + `Harbor 0.27.0` + `Promptfoo 0.126.0` + `skillevaluator 1.2.1` + `DSPy 3.5.0`/`GEPA 0.1.4` + `Marimo 0.26.0` + `OTel 1.45.2` + `Zensical 0.1.4` | Unmeasured prompt packs; drifting `Spec Kit`/`BMAD` markdown |
 
-### 4.2 Live-Verified 10-Harness Interoperability Matrix (`2026-11-28`)
+### 4.2 Live-Verified Late-2026 Harness Interoperability & Convergence Matrix (`2026-12-01`)
 
-| Coding Harness | Live Canonical Source | Verified Release (`2026-11-28`) | License | Charter / Rules | Skills / Plugins | Protocols |
+| Coding Harness | Live Canonical Source | Verified Release (`2026-12-01`) | License | Charter / Rules | Skills / Plugins & Isolation Posture | Protocols |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Google Antigravity (`AGY 2.0`)** | [`google-antigravity/antigravity-cli`](https://github.com/google-antigravity/antigravity-cli) | `App 2.36.0` / `CLI 1.5.20` / `IDE 2.8.0` / `SDK 0.1.24` | Proprietary (`SDK`: Apache-2.0) | `AGENTS.md` + `.agents/rules/*.md` | Native `~/.agents/skills` + `SKILL.md` + `plugin.json` | `MCP 2026-07-28`, `agy acp`, `A2A` |
-| **Anthropic Claude Code** | [`anthropics/claude-code`](https://github.com/anthropics/claude-code) | `v2.1.332` (`157,226★`) | Proprietary | `CLAUDE.md` (`@AGENTS.md`) + `.claude/rules/` | `SKILL.md` + `.claude-plugin/` (`codex@openai-codex v1.0.6`) | `MCP`, Agent SDK |
-| **OpenAI Codex CLI** | [`openai/codex`](https://github.com/openai/codex) | `rust-v0.172.0` (`136,586★`) | `Apache-2.0` | `AGENTS.md` + `.codex/rules/` | `SKILL.md` + `.agents/skills` | `MCP` client, `codex app-server` (`mcp-server` removed), Agents SDK |
-| **OpenCode** | [`anomalyco/opencode`](https://github.com/anomalyco/opencode) | `v2.4.3` | `MIT` | `AGENTS.md` + `opencode.json` | `SKILL.md` + plugin hooks | `MCP`, `ACP` (`opencode acp`) |
-| **Gemini CLI** | [`google-gemini/gemini-cli`](https://github.com/google-gemini/gemini-cli) | `v0.71.1` (`109,198★`) | `Apache-2.0` | `AGENTS.md` / `GEMINI.md` | `SKILL.md` + extensions (`conductor`) | `MCP`, `ACP`, `A2A` *(API/Enterprise only)* |
-| **AAIF Goose** | [`aaif-goose/goose`](https://github.com/aaif-goose/goose) | `v1.61.1` (`57,042★`) | `Apache-2.0` | `AGENTS.md` / recipes | `SKILL.md` + MCP extensions | `MCP`, `ACP`, `A2A` |
+| **Google Antigravity (`AGY 2.0`)** | [`google-antigravity/antigravity-cli`](https://github.com/google-antigravity/antigravity-cli) | `App 2.36.0` / `CLI 1.5.20` / `IDE 2.8.0` / `SDK 0.1.24` | Proprietary (`SDK`: Apache-2.0) | `AGENTS.md` + `.agents/rules/*.md` | Native `~/.agents/skills` + `SKILL.md` + `plugin.json`; OS kernel sandbox (`Adopt Primary`) | `MCP 2026-07-28`, `agy acp`, `A2A` |
+| **Anthropic Claude Code** | [`anthropics/claude-code`](https://github.com/anthropics/claude-code) | `v2.1.334` (`157,788★`; local pin `2.1.332`) | Proprietary | `CLAUDE.md` (`@AGENTS.md`) + `.claude/rules/` | `SKILL.md` + `.claude-plugin/` (`codex@openai-codex v1.0.6`); OS sandbox (`Adopt Peer`) | `MCP`, Agent SDK |
+| **OpenAI Codex CLI** | [`openai/codex`](https://github.com/openai/codex) | `rust-v0.172.0` (`137,006★`) | `Apache-2.0` | `AGENTS.md` + `.codex/rules/` | `SKILL.md` + `.agents/skills`; OS Seatbelt/Landlock (`Adopt Peer`) | `MCP` client, `codex app-server` (`mcp-server` removed), Agents SDK |
+| **OpenCode** | [`anomalyco/opencode`](https://github.com/anomalyco/opencode) | `v2.4.3` (`230,472★`) | `MIT` | `AGENTS.md` + `opencode.json` | `SKILL.md` + plugin hooks; no OS sandbox (`Adopt Peer`) | `MCP`, `ACP` (`opencode acp`) |
+| **Pi (`earendil-works/pi`)** | [`earendil-works/pi`](https://github.com/earendil-works/pi) | `v1.7.0` (`125,095★`) | `MIT` | `AGENTS.md` | QuickJS `codemode` + `tool_search` + MCP; **no OS sandbox, no RPC tool prompts, no native ACP**; `PI_OFFLINE=1` + fail-closed headless project trust (`Adopt Conditional`) | `--mode rpc` JSONL, `MCP` |
+| **Oh My Pi (`omp`)** | [`can1357/oh-my-pi`](https://github.com/can1357/oh-my-pi) | `v19.4.1` (`40,310★`) | `MIT` | `AGENTS.md` + `.omp/config.yml` | Built-in LSP/DAP/subagents/browser/HMAC secrets; **no OS sandbox**, un-disableable `.env` autoload & headless daemon (`Defer / Exclude Standalone Peer`) | `MCP`, `ACP` (`omp acp`), `RPC` |
+| **Gemini CLI** | [`google-gemini/gemini-cli`](https://github.com/google-gemini/gemini-cli) | `v0.71.1` (`109,198★`) | `Apache-2.0` | `AGENTS.md` / `GEMINI.md` | `SKILL.md` + extensions (`conductor`) *(API/Enterprise only)* | `MCP`, `ACP`, `A2A` |
+| **AAIF Goose** | [`aaif-goose/goose`](https://github.com/aaif-goose/goose) | `v1.61.1` (`57,210★`) | `Apache-2.0` | `AGENTS.md` / recipes | `SKILL.md` + MCP extensions; delegates OS sandbox to VM/Docker (`Defer`) | `MCP`, `ACP`, `A2A` |
+| **Cline** | [`cline/cline`](https://github.com/cline/cline) | `v4.1.28` / CLI `v3.0.76` (`72,031★`) | `Apache-2.0` | `AGENTS.md` / `.clinerules` | IDE-centric + CLI approvals; Bugcrowd VDP (`Defer`) | `MCP` |
+| **Hermes Agent** | [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) | `v0.23.5` (`267,520★`) | `MIT` | General-assistant config | `349`-line `SECURITY.md`; high canary churn (`Defer / Watch`) | `MCP`, CLI |
 | **OpenHands** | [`OpenHands/OpenHands`](https://github.com/OpenHands/OpenHands) | `v1.46.0` (`94,493★`) | `MIT` | Repo instructions / microagents | `SKILL.md` + microagents | `MCP`, `ACP`, Cloud SDK |
-| **Pi (`earendil-works/pi`)** | [`earendil-works/pi`](https://github.com/earendil-works/pi) | `v1.7.0` | `MIT` | `AGENTS.md` | `codemode` + `tool_search` + MCP | Unified LLM API, `MCP` |
-| **Cursor** | [`cursor.com/docs`](https://cursor.com/docs) | Rolling (`2026`) | Proprietary | `AGENTS.md` + `.cursor/rules/` | `SKILL.md` + marketplace plugins | `MCP`, `ACP` |
+| **Cursor** | [`cursor.com/docs`](https://cursor.com/docs) | Rolling (`2026`) | Proprietary | `AGENTS.md` + `.cursor/rules/` | `SKILL.md` + marketplace plugins (`Defer / Exclude SSOT`) | `MCP`, `ACP` |
 | **Windsurf** | [`docs.windsurf.com`](https://docs.windsurf.com/) | Rolling (`2026`) | Proprietary | `AGENTS.md` + `.windsurf/rules/` | `SKILL.md` + workflows | `MCP` |
 
 ---
@@ -144,7 +154,7 @@ flowchart TD
         GT["scripts/check.sh (15/15) + .github/workflows/* (40-char SHA, harden-runner v2.23.0, zizmor)"]
     end
 
-    subgraph RUNTIMES["5 Native Upstream Harnesses (Zero OMC/OMX/OMO/OMP Overlays)"]
+    subgraph RUNTIMES["5 Native Upstream Harnesses (Zero OMC/OMX/OMO Wrappers; Excluded Standalone Peer: OMP)"]
         AGY["AGY 2.0 (App 2.36.0 / Go agy 1.5.20 / IDE / 7 Exts / SDK / agy acp)"]
         CC["Claude Code (CLAUDE.md -> AGENTS.md, native hooks/skills)"]
         CX["Codex CLI (reads AGENTS.md + .agents/skills + Seatbelt/Landlock)"]

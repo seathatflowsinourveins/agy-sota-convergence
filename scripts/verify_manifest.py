@@ -142,43 +142,26 @@ PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
 PLUGIN_ALLOWED_AGENT_TOOLS = set(
     "view_file grep_search find_by_name list_dir run_command send_message".split()
 )
-PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = (
-    (
-        ".agents/scripts/pre_tool_fail_closed.py",
-        "plugins/agy-sota-practice/scripts/pre_tool_fail_closed.py",
-    ),
-    (
-        ".agents/scripts/cross_session_hooks.py",
-        "plugins/agy-sota-practice/scripts/cross_session_hooks.py",
-    ),
-    (
-        ".agents/schemas/handoff_packet.schema.json",
-        "plugins/agy-sota-practice/templates/handoff_packet.schema.json",
-    ),
-    (
-        ".agents/templates/permissions.baseline.json",
-        "plugins/agy-sota-practice/templates/permissions.baseline.json",
-    ),
-    (
-        ".agents/templates/sidecar.scheduled.json",
-        "plugins/agy-sota-practice/templates/sidecar.scheduled.json",
-    ),
-    (
-        ".agents/templates/sidecar.relay.json",
-        "plugins/agy-sota-practice/templates/sidecar.relay.json",
-    ),
-    (
-        "workflows/workflow.json",
-        "plugins/agy-sota-practice/workflows/workflow.json",
-    ),
-    (
-        "workflows/sota_convergence_audit.py",
-        "plugins/agy-sota-practice/workflows/sota_convergence_audit.py",
-    ),
+PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = tuple(
+    (s, f"{PLUGIN_ROOT_REL}/{d}")
+    for s, d in (
+        (".agents/scripts/pre_tool_fail_closed.py", "scripts/pre_tool_fail_closed.py"),
+        (".agents/scripts/cross_session_hooks.py", "scripts/cross_session_hooks.py"),
+        (".agents/schemas/handoff_packet.schema.json", "templates/handoff_packet.schema.json"),
+        (".agents/templates/permissions.baseline.json", "templates/permissions.baseline.json"),
+        (".agents/templates/sidecar.scheduled.json", "templates/sidecar.scheduled.json"),
+        (".agents/templates/sidecar.relay.json", "templates/sidecar.relay.json"),
+        ("workflows/workflow.json", "workflows/workflow.json"),
+        ("workflows/sota_convergence_audit.py", "workflows/sota_convergence_audit.py"),
+    )
 )
 BANNED_WRAPPER_RE = re.compile(
     r"(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|"
-    r"oh-my-pi|oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
+    r"oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
+)
+EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
+REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
+    "antigravity claude_code codex opencode pi oh_my_pi orca".split()
 )
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 WORKSTATION_PATH_RE = re.compile(
@@ -212,49 +195,16 @@ ALLOWED_EFFORT_LEVELS: frozenset[str] = frozenset(
     {"minimal", "low", "medium", "high", "xhigh", "max"}
 )
 ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(
-    {
-        "python3",
-        "python",
-        "bash",
-        "make",
-        "skillevaluator",
-        "inspect",
-        "promptfoo",
-        "uv",
-        "npx",
-        "ast-grep",
-        "ruff",
-        "ty",
-        "zensical",
-        "agy",
-    }
+    "python3 python bash make skillevaluator inspect promptfoo uv npx ast-grep ruff ty zensical agy".split()
 )
 GATE_SHELL_PUNCT_CHARS: frozenset[str] = frozenset(";|&<>")
 EVAL_BOOL_FLAGS: frozenset[str] = frozenset(
-    {
-        "-h",
-        "--help",
-        "-v",
-        "--verbose",
-        "-q",
-        "--quiet",
-        "--json",
-        "--dry-run",
-        "--no-llm",
-        "--strict",
-        "--block-on-agent-eval",
-        "--skip-baseline",
-        "--skip-with-skill",
-        "--stop-on-pass",
-        "--no-stop-on-pass",
-        "--fail-on-error",
-        "--no-fail-on-error",
-        "--sandbox-cleanup",
-        "--no-sandbox-cleanup",
-        "--no-cache",
-        "--no-write",
-        "--no-progress-bar",
-    }
+    (
+        "-h --help -v --verbose -q --quiet --json --dry-run --no-llm --strict "
+        "--block-on-agent-eval --skip-baseline --skip-with-skill --stop-on-pass "
+        "--no-stop-on-pass --fail-on-error --no-fail-on-error --sandbox-cleanup "
+        "--no-sandbox-cleanup --no-cache --no-write --no-progress-bar"
+    ).split()
 )
 
 
@@ -2206,11 +2156,16 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         if cp is not None and cp.is_file() and not _is_secret_path(cp):
             wrapper_scan_paths.append(cp)
     for wp in wrapper_scan_paths:
-        wmatch = BANNED_WRAPPER_RE.search(wp.read_text(encoding="utf-8", errors="ignore"))
-        if wmatch:
+        wtext = wp.read_text(encoding="utf-8", errors="ignore")
+        if wmatch := BANNED_WRAPPER_RE.search(wtext):
             errors.append(
                 f"{wp.relative_to(repo_root)}: banned meta-harness wrapper reference "
                 f"{wmatch.group(0)!r}"
+            )
+        if ematch := EXCLUDED_HARNESS_RE.search(wtext):
+            errors.append(
+                f"{wp.relative_to(repo_root)}: excluded standalone peer harness reference "
+                f"{ematch.group(0)!r} (see runtime_convergence_rationale)"
             )
 
     owned_plugin_files: list[Path] = []
@@ -2266,6 +2221,49 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         if ok
         else "; ".join(errors),
     )
+
+
+def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[str]:
+    """Validate symmetric upstream runtime_convergence_rationale (required for v3.4.0+)."""
+    ver_str = str(manifest.get("metadata", {}).get("manifest_version", ""))
+    ver_tuple = _parse_semver_tuple(ver_str)
+    block = manifest.get("runtime_convergence_rationale")
+    if block is None:
+        if ver_tuple is not None and ver_tuple >= (3, 4, 0):
+            return [f"manifest_version {ver_str!r} >= 3.4.0 requires runtime_convergence_rationale"]
+        return []
+    if not isinstance(block, dict):
+        return ["runtime_convergence_rationale must be an object"]
+    decisions = block.get("decisions")
+    if not isinstance(decisions, list) or not decisions:
+        return ["runtime_convergence_rationale.decisions must be a non-empty list"]
+    errors: list[str] = []
+    seen_ids: set[str] = set()
+    for idx, item in enumerate(decisions):
+        if not isinstance(item, dict):
+            errors.append(f"runtime_convergence_rationale.decisions[{idx}] must be an object")
+            continue
+        rid = str(item.get("id", "")).strip()
+        if not rid or rid in seen_ids:
+            errors.append(f"decisions[{idx}]: missing or duplicate id {rid!r}")
+        else:
+            seen_ids.add(rid)
+        if rid == "oh_my_pi" and item.get("taxonomy") == "meta_harness_wrapper":
+            errors.append("oh_my_pi must not use taxonomy='meta_harness_wrapper'")
+        for arr_key in ("sota_strengths", "verified_gaps_or_risks", "primary_evidence_urls"):
+            arr = item.get(arr_key)
+            if (
+                not isinstance(arr, list)
+                or not arr
+                or not all(isinstance(x, str) and x.strip() for x in arr)
+            ):
+                errors.append(f"{rid or idx}: {arr_key} must be a non-empty list of strings")
+            elif arr_key == "primary_evidence_urls" and not all(HTTPS_RE.match(x) for x in arr):
+                errors.append(f"{rid or idx}: primary_evidence_urls must contain valid HTTPS URLs")
+    missing = sorted(REQUIRED_CONVERGENCE_IDS - seen_ids)
+    if missing:
+        errors.append(f"runtime_convergence_rationale missing required runtime IDs: {missing}")
+    return errors
 
 
 def check_semantic_and_saturation_invariants(
@@ -2517,9 +2515,17 @@ def check_semantic_and_saturation_invariants(
         )
     )
 
-    # [14] Saturation proof invariants
+    # [14] Saturation proof invariants & symmetric runtime convergence rationale (v3.4.0+)
     sat = manifest.get("saturation_proof", {})
     adr_count_actual = len(manifest.get("adr_governance", {}).get("adrs", []))
+    rcr_errors = _validate_runtime_convergence_rationale(manifest)
+    rcr_block = manifest.get("runtime_convergence_rationale")
+    rcr_decs = rcr_block.get("decisions") if isinstance(rcr_block, dict) else None
+    rcr_note = (
+        f", runtime_convergence_rationale ({len(rcr_decs)} symmetric upstream decisions)"
+        if isinstance(rcr_decs, list)
+        else ""
+    )
     sat_ok = (
         sat.get("saturation_status") == "saturated"
         and sat.get("zero_self_invention_verified") is True
@@ -2533,15 +2539,16 @@ def check_semantic_and_saturation_invariants(
         and len(overlaps) == 0
         and sat.get("clean_install_layers_covered") == 11
         and len(covered_layers) == 11
+        and len(rcr_errors) == 0
     )
     checks.append(
         (
             "saturation_proof_invariants",
             sat_ok,
             "saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, "
-            "0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps"
+            f"0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
             if sat_ok
-            else f"saturation_proof invariant failed: {sat!r}",
+            else f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}",
         )
     )
 

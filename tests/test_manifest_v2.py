@@ -3234,8 +3234,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
             fake_home = Path(td)
             shims = fake_home / ".local" / "share" / "mise" / "shims"
             lbin = fake_home / ".local" / "bin"
+            npm_bin = fake_home / ".local" / "npm-global" / "bin"
             launch_agents = fake_home / "Library" / "LaunchAgents"
-            for d in (shims, lbin, launch_agents):
+            for d in (shims, lbin, npm_bin, launch_agents):
                 d.mkdir(parents=True)
             # Clean approved shims and LaunchAgents must PASS with 0 findings
             (shims / "agy").write_text("", encoding="utf-8")
@@ -3246,6 +3247,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "org.omniroute.local.plist",
                 "local.knowledge.ollama.plist",
                 "com.apple.companion.plist",
+                "local.omp.plist",
             ):
                 (launch_agents / ok_plist).write_text("", encoding="utf-8")
             p_ok = subprocess.run(
@@ -3258,12 +3260,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rep_ok = json.loads(p_ok.stdout)
             self.assertEqual(rep_ok["summary"]["total_findings"], 0)
             self.assertIs(rep_ok["security_boundary"]["secrets_accessed"], False)
+            self.assertEqual(rep_ok["retired_host_artifacts"]["excluded_harness_bins"], [])
 
-            # Retired shims & LaunchAgents must trigger HIGH findings and exit 1 in --strict
+            # Retired shims, excluded standalone peer binaries (omp), & retired LaunchAgents -> HIGH
             (shims / "qmd").write_text("", encoding="utf-8")
+            (npm_bin / "omc").write_text("", encoding="utf-8")
             (lbin / "omp.cmd").write_text("", encoding="utf-8")
             (launch_agents / "com.mac-sota.omniroute-local.plist").write_text("", encoding="utf-8")
-            (launch_agents / "local.omp.plist").write_text("", encoding="utf-8")
+            (launch_agents / "local.qmd.plist").write_text("", encoding="utf-8")
             p_bad = subprocess.run(
                 [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
                 capture_output=True,
@@ -3274,9 +3278,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rep_bad = json.loads(p_bad.stdout)
             high_codes = {f["code"] for f in rep_bad["findings"] if f["severity"] == "HIGH"}
             self.assertIn("RETIRED_GLOBAL_SHIM", high_codes)
+            self.assertIn("EXCLUDED_HARNESS_GLOBAL_BIN", high_codes)
             self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 1)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
+            self.assertNotIn(
+                str(launch_agents / "local.omp.plist"),
+                rep_bad["retired_host_artifacts"]["retired_launch_agents"],
+            )
 
     def test_53_manifest_guide_prek_and_zero_runtime_deps_parity(self) -> None:
         # 1. prek.toml <-> mise.toml <-> docs/clean-install-registry.md (Section 1 & Section 3 rows)
@@ -3785,6 +3795,108 @@ class TestCompoundingManifestV2(unittest.TestCase):
             skill_paths = {item["path"] for item in rep_skill["summary"]["unreadable_files"]}
             self.assertIn(str(skill_a), skill_paths)
             self.assertIn(str(skill_b), skill_paths)
+
+    def test_56_runtime_convergence_rationale_v3_4_0_and_backward_compat(self) -> None:
+        # 1. Archived v3.3.13 / schema 2.2.0 manifest without runtime_convergence_rationale passes
+        with self.subTest(case="v3_3_13_without_runtime_convergence_rationale"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                data["metadata"]["manifest_version"] = "3.3.13"
+                data["metadata"]["schema_version"] = "2.2.0"
+                data.pop("runtime_convergence_rationale", None)
+                tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 0, msg=out)
+                self.assertIn("[02][PASS] schema_validation: 0 errors", out)
+                self.assertIn("[14][PASS] saturation_proof_invariants", out)
+            finally:
+                td.cleanup()
+
+        # 2. v3.4.0 adversarial mutations fail Gate [14] (and/or Gate [02] schema)
+        def _drop_block(d: dict[str, Any]) -> None:
+            d.pop("runtime_convergence_rationale", None)
+
+        def _drop_oh_my_pi(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"] = [
+                item
+                for item in d["runtime_convergence_rationale"]["decisions"]
+                if item["id"] != "oh_my_pi"
+            ]
+
+        def _dup_id(d: dict[str, Any]) -> None:
+            decs = d["runtime_convergence_rationale"]["decisions"]
+            decs.append(dict(decs[0]))
+
+        def _misclassify_omp(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "oh_my_pi":
+                    item["taxonomy"] = "meta_harness_wrapper"
+
+        def _empty_gaps(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["verified_gaps_or_risks"] = []
+
+        def _non_https_evidence(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["primary_evidence_urls"] = [
+                "http://github.com/can1357/oh-my-pi"
+            ]
+
+        mutations = [
+            ("missing_block_on_3_4_0", _drop_block),
+            ("missing_required_oh_my_pi", _drop_oh_my_pi),
+            ("duplicate_decision_id", _dup_id),
+            ("omp_misclassified_as_meta_wrapper", _misclassify_omp),
+            ("empty_verified_gaps_or_risks", _empty_gaps),
+            ("non_https_evidence_url", _non_https_evidence),
+        ]
+        for label, mutate in mutations:
+            with self.subTest(mutation=label):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                    mutate(data)
+                    tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"{label}:\n{out}")
+                    self.assertIn(
+                        "[14][FAIL] saturation_proof_invariants", out, msg=f"{label}:\n{out}"
+                    )
+                finally:
+                    td.cleanup()
+
+    def test_57_gate_18_excluded_harness_diagnostic_separation(self) -> None:
+        # oh-my-pi in repo config must emit excluded standalone peer harness diagnostic (not banned wrapper)
+        with self.subTest(case="oh_my_pi_excluded_peer_diagnostic"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                pyproject = troot / "pyproject.toml"
+                pyproject.write_text(
+                    pyproject.read_text(encoding="utf-8") + "\n# accidental oh-my-pi pin\n",
+                    encoding="utf-8",
+                )
+                rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 1, msg=out)
+                self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out)
+                self.assertIn("excluded standalone peer harness reference", out)
+                self.assertNotIn("banned meta-harness wrapper", out)
+            finally:
+                td.cleanup()
+
+        # oh-my-claudecode still emits banned meta-harness wrapper diagnostic
+        with self.subTest(case="oh_my_claudecode_banned_wrapper_diagnostic"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                pyproject = troot / "pyproject.toml"
+                pyproject.write_text(
+                    pyproject.read_text(encoding="utf-8") + "\n# accidental oh-my-claudecode pin\n",
+                    encoding="utf-8",
+                )
+                rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 1, msg=out)
+                self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out)
+                self.assertIn("banned meta-harness wrapper", out)
+            finally:
+                td.cleanup()
 
 
 if __name__ == "__main__":
