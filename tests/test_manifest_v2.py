@@ -3573,7 +3573,64 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 {(item["path"], item["scope"]) for item in rep_dir["summary"]["unreadable_files"]},
             )
 
-            # 4. Live POSIX chmod(0o000) --json --strict subprocess checks
+            # 4. Symlink loop inside mcp_cache (real disk loop + Python 3.12 RuntimeError probe)
+            orig_resolve = Path.resolve
+
+            def _py312_loop_resolve(self_path: Path, *args: Any, **kwargs: Any) -> Path:
+                if self_path == schema_file:
+                    raise RuntimeError(f"Symlink loop from {self_path}")
+                return orig_resolve(self_path, *args, **kwargs)
+
+            with mock.patch.object(Path, "resolve", _py312_loop_resolve):
+                self.assertIs(hygiene._is_forbidden_path(schema_file), True)
+                rep_py312 = hygiene.run_audit(fake_home)
+            self.assertIs(rep_py312["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_py312["summary"]["status"], "WARN")
+            self.assertIn(
+                (str(schema_file), "mcp_cache_schema"),
+                {
+                    (item["path"], item["scope"])
+                    for item in rep_py312["summary"]["unreadable_files"]
+                },
+            )
+            self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep_py312["findings"]})
+
+            with tempfile.TemporaryDirectory() as loop_td:
+                loop_home = Path(loop_td)
+                loop_mcp = loop_home / ".gemini" / "antigravity" / "mcp"
+                loop_srv = loop_mcp / "loop-srv"
+                loop_srv.mkdir(parents=True)
+                loop_a = loop_srv / "a.json"
+                loop_b = loop_srv / "b.json"
+                loop_a.symlink_to(loop_b)
+                loop_b.symlink_to(loop_a)
+                dir_a = loop_mcp / "dir_a"
+                dir_b = loop_mcp / "dir_b"
+                dir_a.symlink_to(dir_b)
+                dir_b.symlink_to(dir_a)
+
+                proc_loop = subprocess.run(
+                    [
+                        sys.executable,
+                        str(audit_path),
+                        "--home",
+                        str(loop_home),
+                        "--json",
+                        "--strict",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc_loop.returncode, 1, msg=proc_loop.stdout + proc_loop.stderr)
+                rep_loop = json.loads(proc_loop.stdout)
+                self.assertIs(rep_loop["summary"]["incomplete_coverage"], True)
+                self.assertEqual(rep_loop["summary"]["status"], "WARN")
+                loop_paths = {item["path"] for item in rep_loop["summary"]["unreadable_files"]}
+                self.assertIn(str(loop_a), loop_paths)
+                self.assertIn(str(dir_a), loop_paths)
+
+            # 5. Live POSIX chmod(0o000) --json --strict subprocess checks
             if os.name != "nt":
                 for label, target, restore_mode in (
                     ("instructions_file", inst_file, 0o600),

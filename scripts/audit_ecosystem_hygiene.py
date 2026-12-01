@@ -56,21 +56,23 @@ def _add(findings: list[dict[str, str]], sev: str, code: str, detail: str) -> No
     findings.append({"severity": sev, "code": code, "detail": detail})
 
 
+def _matches_forbidden(cand: Path) -> bool:
+    ncf = cand.name.casefold()
+    return (
+        ncf.startswith(".env")
+        or ncf in FORBIDDEN_FILENAMES
+        or any(part.casefold() in FORBIDDEN_PATH_PARTS for part in cand.parts)
+    )
+
+
 def _is_forbidden_path(path: Path) -> bool:
     """Return True if path OR its resolved symlink target enters a forbidden boundary."""
-    try:
-        candidates = (path, path.resolve(strict=False))
-    except OSError:
+    if _matches_forbidden(path):
         return True
-    for cand in candidates:
-        ncf = cand.name.casefold()
-        if (
-            ncf.startswith(".env")
-            or ncf in FORBIDDEN_FILENAMES
-            or any(part.casefold() in FORBIDDEN_PATH_PARTS for part in cand.parts)
-        ):
-            return True
-    return False
+    try:
+        return _matches_forbidden(path.resolve(strict=False))
+    except (OSError, RuntimeError):
+        return True
 
 
 def _safe_read_text(path: Path) -> str:
@@ -182,7 +184,7 @@ def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]
             size_bytes = path.stat().st_size
             resolved_str = str(path.resolve())
             sha_prefix = _safe_sha256_prefix(path)
-        except (OSError, PermissionError) as exc:
+        except (OSError, PermissionError, RuntimeError) as exc:
             _record_unreadable(unreadable, findings, path, "global_charter", exc)
             continue
         line_count = len(text.splitlines())
@@ -353,7 +355,7 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                 try:
                     resolved_child = str(child.resolve())
                     skill_sha = _safe_sha256_prefix(skill_md)
-                except (OSError, PermissionError) as exc:
+                except (OSError, PermissionError, RuntimeError) as exc:
                     _record_unreadable(
                         unreadable, findings, skill_md, "skill", exc, seen_unreadable
                     )
@@ -398,7 +400,7 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
                 continue
             seen_real.add(real_key)
             text = _safe_read_text(skill_md)
-        except (OSError, PermissionError) as exc:
+        except (OSError, PermissionError, RuntimeError) as exc:
             _record_unreadable(
                 unreadable, findings, skill_md, "skill_frontmatter", exc, seen_unreadable
             )
@@ -610,9 +612,13 @@ def _safe_stat(
     findings: list[dict[str, str]],
     missing_ok: bool = False,
 ) -> os.stat_result | None:
+    if _matches_forbidden(path):
+        return None
     try:
+        if _matches_forbidden(path.resolve(strict=False)):
+            return None
         return path.stat()
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         if not (missing_ok and isinstance(exc, FileNotFoundError)):
             _record_unreadable(unreadable, findings, path, scope, exc)
         return None
@@ -639,15 +645,9 @@ def audit_mcp_cache(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     unreadable: list[dict[str, str]] = []
     total_tools = total_tool_name_chars = total_instructions_chars = total_deferred_schema_bytes = 0
 
-    root_st = (
-        None
-        if _is_forbidden_path(mcp_dir)
-        else _safe_stat(mcp_dir, "mcp_cache", unreadable, findings, True)
-    )
+    root_st = _safe_stat(mcp_dir, "mcp_cache", unreadable, findings, True)
     if root_st is not None and stat.S_ISDIR(root_st.st_mode):
         for d in _safe_iterdir(mcp_dir, "mcp_cache", unreadable, findings) or ():
-            if _is_forbidden_path(d):
-                continue
             dst = _safe_stat(d, "mcp_cache", unreadable, findings)
             if dst is None or not stat.S_ISDIR(dst.st_mode):
                 continue
@@ -656,7 +656,7 @@ def audit_mcp_cache(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
                 continue
             srv_tools = 0
             for jf in entries:
-                if jf.suffix != ".json" or _is_forbidden_path(jf):
+                if jf.suffix != ".json":
                     continue
                 fst = _safe_stat(jf, "mcp_cache_schema", unreadable, findings)
                 if fst is None or not stat.S_ISREG(fst.st_mode):
@@ -667,15 +667,12 @@ def audit_mcp_cache(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
             servers[d.name] = srv_tools
             total_tools += srv_tools
             inst = d / "instructions.md"
-            if not _is_forbidden_path(inst):
-                ist = _safe_stat(inst, "mcp_cache_instructions", unreadable, findings, True)
-                if ist is not None and stat.S_ISREG(ist.st_mode):
-                    try:
-                        total_instructions_chars += len(_safe_read_text(inst))
-                    except (OSError, PermissionError) as exc:
-                        _record_unreadable(
-                            unreadable, findings, inst, "mcp_cache_instructions", exc
-                        )
+            ist = _safe_stat(inst, "mcp_cache_instructions", unreadable, findings, True)
+            if ist is not None and stat.S_ISREG(ist.st_mode):
+                try:
+                    total_instructions_chars += len(_safe_read_text(inst))
+                except (OSError, PermissionError, RuntimeError) as exc:
+                    _record_unreadable(unreadable, findings, inst, "mcp_cache_instructions", exc)
 
     return {
         "servers": servers,
