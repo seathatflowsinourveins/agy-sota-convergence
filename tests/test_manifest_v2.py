@@ -3664,6 +3664,97 @@ class TestCompoundingManifestV2(unittest.TestCase):
                         finally:
                             target.chmod(restore_mode)
 
+    def test_55_eligible_charter_rule_skill_resolve_errors_fail_closed(self) -> None:
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene", audit_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        hygiene = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            charter = fake_home / ".gemini" / "GEMINI.md"
+            charter.parent.mkdir(parents=True)
+            charter.write_text("# Charter\n\n1. Fail closed.\n", encoding="utf-8")
+            rules_dir = fake_home / ".gemini" / "config" / "rules"
+            rules_dir.mkdir(parents=True)
+            rule_file = rules_dir / "guard.md"
+            rule_file.write_text("---\ntrigger: always_on\n---\n# Guard\n", encoding="utf-8")
+            skill_file = fake_home / ".agents" / "skills" / "demo" / "SKILL.md"
+            skill_file.parent.mkdir(parents=True)
+            skill_file.write_text(
+                "---\nname: demo\ndescription: Use when testing resolve errors.\n---\n# Demo\n",
+                encoding="utf-8",
+            )
+
+            orig_resolve = Path.resolve
+            for case_label, target, exc_obj in (
+                ("charter_oserror", charter, PermissionError(errno.EACCES, "Permission denied")),
+                ("charter_runtime", charter, RuntimeError(f"Symlink loop from {charter}")),
+                ("rule_runtime", rule_file, RuntimeError(f"Symlink loop from {rule_file}")),
+                ("skill_runtime", skill_file, RuntimeError(f"Symlink loop from {skill_file}")),
+            ):
+                with self.subTest(case=case_label):
+
+                    def _failing_resolve(
+                        self_path: Path,
+                        *args: Any,
+                        _target: Path = target,
+                        _exc: BaseException = exc_obj,
+                        **kwargs: Any,
+                    ) -> Path:
+                        if self_path == _target:
+                            raise _exc
+                        return orig_resolve(self_path, *args, **kwargs)
+
+                    with mock.patch.object(Path, "resolve", _failing_resolve):
+                        buf = io.StringIO()
+                        with contextlib.redirect_stdout(buf):
+                            rc = hygiene.main(["--home", str(fake_home), "--json", "--strict"])
+                    self.assertEqual(rc, 1, msg=buf.getvalue())
+                    rep = json.loads(buf.getvalue())
+                    self.assertIs(rep["summary"]["incomplete_coverage"], True)
+                    self.assertEqual(rep["summary"]["status"], "WARN")
+                    self.assertGreaterEqual(rep["summary"]["severity_counts"]["HIGH"], 1)
+                    self.assertIn(
+                        str(target),
+                        {item["path"] for item in rep["summary"]["unreadable_files"]},
+                    )
+                    self.assertIn("UNREADABLE_ELIGIBLE_FILE", {f["code"] for f in rep["findings"]})
+
+        # Live subprocess symlink loop on eligible global charter fails closed under --strict
+        with tempfile.TemporaryDirectory() as loop_td:
+            loop_home = Path(loop_td)
+            gemini_dir = loop_home / ".gemini"
+            gemini_dir.mkdir(parents=True)
+            charter_link = gemini_dir / "GEMINI.md"
+            loop_peer = gemini_dir / "loop_charter.md"
+            charter_link.symlink_to(loop_peer)
+            loop_peer.symlink_to(charter_link)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(audit_path),
+                    "--home",
+                    str(loop_home),
+                    "--json",
+                    "--strict",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+            rep_loop = json.loads(proc.stdout)
+            self.assertIs(rep_loop["summary"]["incomplete_coverage"], True)
+            self.assertEqual(rep_loop["summary"]["status"], "WARN")
+            self.assertIn(
+                str(charter_link),
+                {item["path"] for item in rep_loop["summary"]["unreadable_files"]},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

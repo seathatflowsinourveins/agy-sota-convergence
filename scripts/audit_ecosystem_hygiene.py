@@ -50,6 +50,12 @@ GLOBAL_CHARTER_MAX_CHARS = 1_600
 SKILL_NAME_MAX_CHARS = 64
 SKILL_DESC_MAX_CHARS = 1_024
 SKILL_DESC_NEAR_CAP_CHARS = 950
+GLOBAL_CHARTER_RELS: tuple[str, ...] = (
+    "GEMINI.md",
+    "AGENTS.md",
+    "config/GEMINI.md",
+    "config/AGENTS.md",
+)
 
 
 def _add(findings: list[dict[str, str]], sev: str, code: str, detail: str) -> None:
@@ -73,6 +79,23 @@ def _is_forbidden_path(path: Path) -> bool:
         return _matches_forbidden(path.resolve(strict=False))
     except (OSError, RuntimeError):
         return True
+
+
+def _is_eligible_path(
+    path: Path,
+    scope: str,
+    unreadable: list[dict[str, str]],
+    findings: list[dict[str, str]],
+    seen: set[str] | None = None,
+) -> bool:
+    """Return True if non-forbidden; record resolve errors on eligible paths as unreadable."""
+    if _matches_forbidden(path):
+        return False
+    try:
+        return not _matches_forbidden(path.resolve(strict=False))
+    except (OSError, RuntimeError) as exc:
+        _record_unreadable(unreadable, findings, path, scope, exc, seen)
+        return False
 
 
 def _safe_read_text(path: Path) -> str:
@@ -118,17 +141,19 @@ def _walk_md(
 
     def _on_err(exc: OSError) -> None:
         bad = Path(exc.filename) if exc.filename else root
-        if not _is_forbidden_path(bad):
+        if not _matches_forbidden(bad):
             _record_unreadable(unreadable, findings, bad, scope, exc, seen)
 
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root, onerror=_on_err):
         dp = Path(dirpath)
-        dirnames[:] = sorted(d for d in dirnames if not _is_forbidden_path(dp / d))
+        dirnames[:] = sorted(
+            d for d in dirnames if _is_eligible_path(dp / d, scope, unreadable, findings, seen)
+        )
         for name in dirnames + filenames:
             if (name == filename) if filename is not None else name.endswith(".md"):
                 cand = dp / name
-                if not _is_forbidden_path(cand):
+                if _is_eligible_path(cand, scope, unreadable, findings, seen):
                     found.append(cand)
     return sorted(found)
 
@@ -169,15 +194,14 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
 
 def audit_global_rules(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     findings: list[dict[str, str]] = []
-    candidates = [
-        home / ".gemini" / p
-        for p in ("GEMINI.md", "AGENTS.md", "config/GEMINI.md", "config/AGENTS.md")
-    ]
+    candidates = [home / ".gemini" / p for p in GLOBAL_CHARTER_RELS]
     present: list[dict[str, Any]] = []
     unreadable: list[dict[str, str]] = []
     total_chars = 0
     for path in candidates:
-        if not (path.exists() or path.is_symlink()) or _is_forbidden_path(path):
+        if not (path.exists() or path.is_symlink()) or not _is_eligible_path(
+            path, "global_charter", unreadable, findings
+        ):
             continue
         try:
             text = _safe_read_text(path)
@@ -346,11 +370,15 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             _record_unreadable(unreadable, findings, root, "skill", exc, seen_unreadable)
             children = []
         for child in children:
-            if not child.is_dir() or _is_forbidden_path(child):
+            if not (child.is_dir() or child.is_symlink()) or not _is_eligible_path(
+                child, "skill", unreadable, findings, seen_unreadable
+            ):
+                continue
+            if not child.is_dir():
                 continue
             skill_md = child / "SKILL.md"
             if skill_md.exists() or skill_md.is_symlink():
-                if _is_forbidden_path(skill_md):
+                if not _is_eligible_path(skill_md, "skill", unreadable, findings, seen_unreadable):
                     continue
                 try:
                     resolved_child = str(child.resolve())
@@ -392,7 +420,9 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
     for skill_name, locs in sorted(by_skill.items()):
         first_label = next(iter(locs))
         skill_md = roots[first_label] / skill_name / "SKILL.md"
-        if _is_forbidden_path(skill_md):
+        if not _is_eligible_path(
+            skill_md, "skill_frontmatter", unreadable, findings, seen_unreadable
+        ):
             continue
         try:
             real_key = str(skill_md.resolve())
@@ -428,13 +458,11 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             )
 
     # Also scan global GEMINI.md / AGENTS.md for retiring models and legacy patterns
-    for gfile in (
-        home / ".gemini" / "GEMINI.md",
-        home / ".gemini" / "AGENTS.md",
-        home / ".gemini" / "config" / "GEMINI.md",
-        home / ".gemini" / "config" / "AGENTS.md",
-    ):
-        if (gfile.exists() or gfile.is_symlink()) and not _is_forbidden_path(gfile):
+    for rel_g in GLOBAL_CHARTER_RELS:
+        gfile = home / ".gemini" / rel_g
+        if (gfile.exists() or gfile.is_symlink()) and _is_eligible_path(
+            gfile, "global_charter", unreadable, findings, seen_unreadable
+        ):
             try:
                 text = _safe_read_text(gfile)
             except (OSError, PermissionError) as exc:
@@ -446,68 +474,49 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             _scan_md_patterns(text, gfile.name, retiring_model_hits, legacy_hits)
 
     hard_copied_dups = [
-        name
-        for name, locs in sorted(by_skill.items())
+        n
+        for n, locs in sorted(by_skill.items())
         if len(locs) > 1 and len({v[1] for v in locs.values()}) > 1
     ]
     divergent_hashes = [
-        name
-        for name, locs in sorted(by_skill.items())
+        n
+        for n, locs in sorted(by_skill.items())
         if len(locs) > 1 and len({v[2] for v in locs.values()}) > 1
     ]
 
-    for cond, sev, code, detail in (
-        (
-            root_counts.get("gemini_skills", 0) > 0 or root_counts.get("cli_skills", 0) > 0,
-            "MEDIUM",
-            "CLI_SHADOW_SKILL_ROOT_NONEMPTY",
-            f"CLI-only override roots non-empty: gemini={root_counts['gemini_skills']}, cli={root_counts['cli_skills']}.",
-        ),
-        (
-            hard_copied_dups,
-            "MEDIUM",
-            "HARD_COPIED_SKILL_DUPLICATES",
-            f"{len(hard_copied_dups)} unlinked hard-copied skills across roots.",
-        ),
-        (
-            divergent_hashes,
-            "HIGH",
-            "DIVERGENT_SKILL_CONTENT",
-            f"{len(divergent_hashes)} duplicate skills have divergent SHA-256: {divergent_hashes}",
-        ),
-        (
-            over_1024_desc,
-            "MEDIUM",
-            "SKILL_DESC_OVER_1024",
-            f"Skills exceeding 1,024-char description cap: {over_1024_desc}",
-        ),
-        (
-            nested_skips,
+    g_cnt, c_cnt = root_counts.get("gemini_skills", 0), root_counts.get("cli_skills", 0)
+    if g_cnt > 0 or c_cnt > 0:
+        msg = f"CLI-only override roots non-empty: gemini={g_cnt}, cli={c_cnt}."
+        _add(findings, "MEDIUM", "CLI_SHADOW_SKILL_ROOT_NONEMPTY", msg)
+    if hard_copied_dups:
+        msg = f"{len(hard_copied_dups)} unlinked hard-copied skills across roots."
+        _add(findings, "MEDIUM", "HARD_COPIED_SKILL_DUPLICATES", msg)
+    if divergent_hashes:
+        msg = f"{len(divergent_hashes)} duplicate skills have divergent SHA-256: {divergent_hashes}"
+        _add(findings, "HIGH", "DIVERGENT_SKILL_CONTENT", msg)
+    if over_1024_desc:
+        msg = f"Skills exceeding 1,024-char description cap: {over_1024_desc}"
+        _add(findings, "MEDIUM", "SKILL_DESC_OVER_1024", msg)
+    if nested_skips:
+        _add(
+            findings,
             "MEDIUM",
             "NESTED_SKILL_SKIPPED",
             f"Nested >1-level skills silently skipped: {nested_skips}",
-        ),
-        (
-            frontmatter_errors,
+        )
+    if frontmatter_errors:
+        _add(
+            findings,
             "MEDIUM",
             "SKILL_FRONTMATTER_ERROR",
             f"Skill frontmatter errors: {frontmatter_errors}",
-        ),
-        (
-            retiring_model_hits,
-            "HIGH",
-            "RETIRING_NOV30_MODEL_REF",
-            f"{len(retiring_model_hits)} retiring 2026-11-30 model references found.",
-        ),
-        (
-            legacy_hits,
-            "MEDIUM",
-            "LEGACY_PATTERN_REF",
-            f"{len(legacy_hits)} deprecated legacy pattern references found.",
-        ),
-    ):
-        if cond:
-            findings.append({"severity": sev, "code": code, "detail": detail})
+        )
+    if retiring_model_hits:
+        msg = f"{len(retiring_model_hits)} retiring 2026-11-30 model references found."
+        _add(findings, "HIGH", "RETIRING_NOV30_MODEL_REF", msg)
+    if legacy_hits:
+        msg = f"{len(legacy_hits)} deprecated legacy pattern references found."
+        _add(findings, "MEDIUM", "LEGACY_PATTERN_REF", msg)
 
     return {
         "root_counts": root_counts,
@@ -612,13 +621,11 @@ def _safe_stat(
     findings: list[dict[str, str]],
     missing_ok: bool = False,
 ) -> os.stat_result | None:
-    if _matches_forbidden(path):
+    if not _is_eligible_path(path, scope, unreadable, findings):
         return None
     try:
-        if _matches_forbidden(path.resolve(strict=False)):
-            return None
         return path.stat()
-    except (OSError, RuntimeError) as exc:
+    except OSError as exc:
         if not (missing_ok and isinstance(exc, FileNotFoundError)):
             _record_unreadable(unreadable, findings, path, scope, exc)
         return None
@@ -729,18 +736,24 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
     findings: list[dict[str, str]] = []
     unreadable: list[dict[str, str]] = []
     broad: list[str] = []
+
+    def _res(exists: bool) -> tuple[dict[str, Any], list[dict[str, str]]]:
+        return {
+            "exists": exists,
+            "broad_trusted_projects": broad,
+            "unreadable_files": unreadable,
+        }, findings
+
     cfg = home / ".codex" / "config.toml"
-    if not (cfg.exists() or cfg.is_symlink()) or _is_forbidden_path(cfg):
-        return {"exists": False, "broad_trusted_projects": [], "unreadable_files": []}, findings
+    if not (cfg.exists() or cfg.is_symlink()):
+        return _res(False)
+    if not _is_eligible_path(cfg, "codex_config", unreadable, findings):
+        return _res(bool(unreadable))
     try:
         data = tomllib.loads(_safe_read_text(cfg))
     except (OSError, PermissionError, tomllib.TOMLDecodeError) as exc:
         _record_unreadable(unreadable, findings, cfg, "codex_config", exc)
-        return {
-            "exists": True,
-            "broad_trusted_projects": [],
-            "unreadable_files": unreadable,
-        }, findings
+        return _res(True)
     hres = home.resolve(strict=False)
     roots = {Path(hres.anchor), hres, hres / "Documents"}
     projs = data.get("projects")
@@ -750,8 +763,7 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
             if cand in roots or any(part.casefold() == "upstream" for part in cand.parts):
                 broad.append(str(raw_p))
                 _add(findings, "HIGH", "CODEX_BROAD_PARENT_TRUST", f"Broad Codex trust: {raw_p}.")
-    res = {"exists": True, "broad_trusted_projects": broad, "unreadable_files": unreadable}
-    return res, findings
+    return _res(True)
 
 
 def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
