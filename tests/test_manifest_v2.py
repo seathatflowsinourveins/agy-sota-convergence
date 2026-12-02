@@ -1378,11 +1378,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
             for tf in sorted((REPO_ROOT / "tests").glob("test_*.py"))
         )
         self.assertGreaterEqual(
-            test_defs, 108, msg=f"Expected >=108 test definitions, found {test_defs}"
+            test_defs, 109, msg=f"Expected >=109 test definitions, found {test_defs}"
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=108", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=109", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -4948,11 +4948,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.5+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Manifest v3.4.6+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.5")
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.6")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
@@ -5057,12 +5057,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("open item as of 2026-12-02", residuals)
         self.assertIn("Orca 1.4.285 host-wide MCP registry audit", residuals)
 
-        # Practice manual synced to App 2.37.0 / CLI 1.5.20
+        # Practice manual synced to App 2.37.0 / CLI 1.5.22
         practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
             encoding="utf-8"
         )
         self.assertIn("v2.37.0", practice)
-        self.assertIn("v1.5.20", practice)
+        self.assertIn("v1.5.22", practice)
         self.assertNotIn("v2.35.2", practice)
         self.assertNotIn("v1.5.18", practice)
 
@@ -5886,7 +5886,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
-        self.assertIn("1.5.20", entries["l0_agy_os_sandbox"]["verify_command"])
+        self.assertIn("1.5.22", entries["l0_agy_os_sandbox"]["verify_command"])
         self.assertIn("sys.exit(", entries["l0_modal_python"]["verify_command"])
         self.assertIn(
             "@e2b/code-interpreter@2.9.1", entries["l0_e2b_code_interpreter_ts"]["verify_command"]
@@ -5919,6 +5919,113 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         self.assertIn("NESTED_SKILL_SKIPPED", adr10)
         self.assertIn("orca-status", adr10)
+
+    def test_76_adopt_agy_1_5_22_early_and_gate13_syft_excludes(self) -> None:
+        """Owner Item #72 early agy 1.5.22 adoption parity across manifest, ADRs, UPSTREAM, registry & Gate 13 excludes."""
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        manifest = json.loads(manifest_text)
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.6")
+
+        cli_surf = manifest["surfaces"]["antigravity_cli"]
+        self.assertEqual(cli_surf["version_github_and_local"], "1.5.22")
+        self.assertEqual(cli_surf["release_date_github"], "2026-12-02")
+
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        expected_l0_smoke = (
+            "agy --version | grep -Fxq '1.5.22' && agy --help 2>&1 | grep -Fq -- '--sandbox'"
+        )
+        expected_l0_smoke_md = expected_l0_smoke.replace(" | ", r" \| ")
+        self.assertEqual(entries["l0_agy_os_sandbox"]["pinned_version"], "App 2.37.0 / CLI 1.5.22")
+        self.assertEqual(entries["l0_agy_os_sandbox"]["verify_command"], expected_l0_smoke)
+        self.assertEqual(entries["l2_agy_cli"]["pinned_version"], "1.5.22")
+        self.assertEqual(entries["l2_agy_cli"]["install_command"], "mise use -g agy@1.5.22")
+        self.assertEqual(
+            entries["l2_agy_cli"]["verify_command"],
+            'agy_version=$(agy --version) && test "$agy_version" = 1.5.22 && agy acp --help',
+        )
+        self.assertEqual(
+            entries["l2_agy_cli"]["official_url"],
+            "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22",
+        )
+        self.assertEqual(
+            entries["l2_ext_acp_editors"]["pinned_version"], "antigravity-acp 1.5.0 / agy 1.5.22"
+        )
+        self.assertIn(
+            'test "$agy_version" = 1.5.22', entries["l2_ext_acp_editors"]["verify_command"]
+        )
+        self.assertEqual(
+            entries["l3_agy_native_orchestration"]["pinned_version"],
+            "App 2.37.0 / CLI 1.5.22 / SDK 0.1.24",
+        )
+        self.assertEqual(
+            entries["l4_agy_cross_session_native"]["pinned_version"], "App 2.37.0 / CLI 1.5.22"
+        )
+        self.assertEqual(
+            entries["l8_agy_permissions_hooks_browser"]["pinned_version"],
+            "App 2.37.0 / CLI 1.5.22",
+        )
+
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        self.assertIn("CLI 1.5.22", decisions["antigravity"]["verified_version"])
+        self.assertIn(
+            "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22",
+            decisions["antigravity"]["primary_evidence_urls"],
+        )
+        self.assertNotIn("1.5.20", manifest_text)
+        self.assertNotIn("1.5.21", manifest_text)
+
+        adr2 = (REPO_ROOT / "docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md").read_text(
+            encoding="utf-8"
+        )
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        adr5 = (
+            REPO_ROOT / "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"
+        ).read_text(encoding="utf-8")
+        upstream = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
+        registry = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+
+        self.assertIn(expected_l0_smoke_md, adr2)
+        self.assertIn(expected_l0_smoke_md, registry)
+        self.assertIn('agy --version | grep -Fxq "1.5.22"', adr4)
+        self.assertIn("mise use -g agy@1.5.22", adr4)
+        self.assertIn("App `2.37.0` / CLI `1.5.22`", adr5)
+        self.assertIn("Item #72", adr5)
+        self.assertIn("adopted early", adr5)
+        self.assertNotIn(
+            "until re-probing on `agy 1.5.22` (which fixes `run_workflow` child agents in Orchestrator sessions) after cooldown clears on `2026-12-09`",
+            adr5,
+        )
+        self.assertIn("`App 2.37.0 / CLI 1.5.22`", upstream)
+        self.assertIn(
+            "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22",
+            upstream,
+        )
+        self.assertIn("mise use -g agy@1.5.22", registry)
+        for label, text in (
+            ("ADR-0002", adr2),
+            ("ADR-0004", adr4),
+            ("UPSTREAM.md", upstream),
+            ("clean-install-registry.md", registry),
+        ):
+            self.assertNotIn("1.5.20", text, msg=f"{label} still contains stale agy 1.5.20")
+
+        # Gate 13 syft dir:. excludes local gitignored .venv and uv.lock across check.sh, Makefile, and CI
+        expected_excludes = "--exclude './.venv/**' --exclude './uv.lock'"
+        for rel in (
+            "scripts/check.sh",
+            "Makefile",
+            ".github/workflows/sota-convergence-gates.yml",
+        ):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn(
+                f"syft dir:. {expected_excludes}",
+                txt,
+                msg=f"{rel} missing Gate 13 syft .venv/uv.lock exclude hardening",
+            )
 
 
 if __name__ == "__main__":

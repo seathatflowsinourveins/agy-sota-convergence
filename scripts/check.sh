@@ -526,7 +526,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=108
+MIN_UNITTESTS=109
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
@@ -644,7 +644,7 @@ if bad:
     sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
 Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
 PY
-syft dir:. -o cyclonedx-json="$TMP_DIR/sbom.cdx.json" -o syft-json="$TMP_DIR/sbom.syft.json"
+syft dir:. --exclude './.venv/**' --exclude './uv.lock' -o cyclonedx-json="$TMP_DIR/sbom.cdx.json" -o syft-json="$TMP_DIR/sbom.syft.json"
 syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
 osv-scanner scan source --no-resolve --format json --all-packages \
   -L "$TMP_DIR/sbom.cdx.json" -L "$TMP_DIR/requirements.txt" >"$TMP_DIR/osv.json"
