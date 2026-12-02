@@ -4302,6 +4302,56 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 '\n[daemons.container]\nimage = "alpine"\ncommand = ["mkdir", "-p", "build/omp"]\n',
                 False,
             ),
+            (
+                "mise_bootstrap_compose_engine_command_list_omp",
+                '\n[bootstrap.compose.app]\nengine_command = ["omp"]\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_compose_engine_command_str_omp",
+                '\n[bootstrap.compose.app]\nengine_command = "omp"\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_compose_engine_command_benign_docker",
+                '\n[bootstrap.compose.app]\nengine_command = ["docker", "compose"]\n',
+                False,
+            ),
+            (
+                "mise_settings_unix_default_file_shell_args_omp",
+                '\n[settings]\nunix_default_file_shell_args = ["omp", "-e"]\n',
+                True,
+            ),
+            (
+                "mise_settings_windows_default_file_shell_args_omp",
+                '\n[settings]\nwindows_default_file_shell_args = "omp /c"\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_echo_cmd_build_omp_benign",
+                '\n[oci]\nentrypoint = ["/bin/echo"]\ncmd = ["build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_oci_cmd_only_omp",
+                '\n[oci]\ncmd = ["omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_cmd_only_benign_build_omp",
+                '\n[oci]\ncmd = ["mkdir", "-p", "build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_oci_entrypoint_sh_c_cmd_omp",
+                '\n[oci]\nentrypoint = ["/bin/sh", "-c"]\ncmd = ["omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_sh_c_cmd_benign_build_omp",
+                '\n[oci]\nentrypoint = ["/bin/sh", "-c"]\ncmd = ["mkdir -p build/omp"]\n',
+                False,
+            ),
         ):
             with self.subTest(case=case_name):
                 td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()

@@ -103,9 +103,7 @@ RUNTIME_SLOC_CAPS: tuple[tuple[str, int, str], ...] = (
     ("scripts/audit_ecosystem_hygiene.py", 800, "stdlib governance auditor"),
     ("scripts/verify_manifest.py", 2500, "stdlib governance verifier"),
 )
-ORCA_ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
-    {"setupAgentStartupPolicy", "scripts", "worktree"}
-)
+ORCA_ALLOWED_TOP_KEYS = frozenset({"setupAgentStartupPolicy", "scripts", "worktree"})
 ORCA_ALLOWED_SCRIPT_KEYS: frozenset[str] = frozenset({"setup", "archive"})
 ORCA_ALLOWED_WORKTREE_KEYS: frozenset[str] = frozenset({"sharedDirectories"})
 ORCA_ALLOWED_STARTUP_POLICIES: frozenset[str] = frozenset({"wait-for-setup", "start-immediately"})
@@ -193,9 +191,7 @@ ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
     "opencode": frozenset(),
 }
 CODEX_ALLOWED_EFFORTS: frozenset[str] = frozenset({"minimal", "low", "medium", "high", "xhigh"})
-ALLOWED_EFFORT_LEVELS: frozenset[str] = frozenset(
-    {"minimal", "low", "medium", "high", "xhigh", "max"}
-)
+ALLOWED_EFFORT_LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
 ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(
     "python3 python bash make skillevaluator inspect promptfoo uv npx ast-grep ruff ty zensical agy".split()
 )
@@ -229,11 +225,8 @@ def _count_python_sloc(path: Path) -> int:
 
 
 def _provider_vendor(provider: str) -> str | None:
-    return {
-        "codex": "openai",
-        "claude": "anthropic",
-        "antigravity": "google",
-    }.get(provider.strip().lower())
+    p = provider.strip().lower()
+    return {"codex": "openai", "claude": "anthropic", "antigravity": "google"}.get(p)
 
 
 def _model_vendor(model: str) -> str | None:
@@ -2173,8 +2166,8 @@ MISE_SPECS = (
     "tasks:bkt:run,run_windows,skip_if,shell,file task_templates:bkt:run,run_windows,skip_if,shell,file hooks:b:run,run_windows,shell,script,scripts "
     "shell_alias:bk: wrappers:bk:command tools:k:postinstall,preinstall watch_files::run,shell doctor.checks::run,run_windows,shell "
     "daemons::run,init,ready_cmd:command bootstrap.hooks:b:run,run_windows bootstrap.services::command bootstrap.remote.hosts::bootstrap_command "
-    "bootstrap.compose:::command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: "
-    "task_config:s:shell oci:s::entrypoint,cmd settings:s:unix_default_inline_shell_args,windows_default_inline_shell_args settings.node:s:make"
+    "bootstrap.compose:::command,engine_command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: "
+    "task_config:s:shell settings:s::unix_default_inline_shell_args,windows_default_inline_shell_args,unix_default_file_shell_args,windows_default_file_shell_args settings.node:s:make"
 ).split()
 
 
@@ -2184,12 +2177,24 @@ def _match_omp_cmd(toks: list[str]) -> str | None:
         if toks[i] in {"[", "[["}:
             return None
         t = toks[i].strip("\"'()[]{},")
+        b = re.split(r"[/\\]", t)[-1].lower()
         if not t or re.match(r"[A-Za-z_]\w*=", t) or (i > 0 and t.startswith("-")):
             i += 1
-        elif t in {"!", "env", "exec", "command", "nohup", "nice", "sudo", "xargs"}:
+        elif b in {"!", "env", "exec", "command", "nohup", "nice", "sudo", "xargs"}:
             i += 1
-        elif t == "mise" and toks[i + 1 : i + 2] in (["x"], ["exec"]) and "--" in toks[i + 2 :]:
+        elif b == "mise" and toks[i + 1 : i + 2] in (["x"], ["exec"]) and "--" in toks[i + 2 :]:
             i = toks.index("--", i + 2) + 1
+        elif b in {"cmd", "cmd.exe", "pwsh", "pwsh.exe", "powershell", "powershell.exe"}:
+            fl = {"/c", "/k"} if b.startswith("cmd") else {"-c", "-command"}
+            j = next((k for k, a in enumerate(toks[i + 1 :], i + 1) if a.lower() in fl), -1)
+            return _scan_cmd_val(toks[j + 1 :], True) if j >= 0 else None
+        elif b in {"sh", "bash", "zsh", "dash", "ash", "ksh", "fish"}:
+            seen_c, j = False, i + 1
+            while j < len(toks) and len(toks[j]) > 1 and toks[j][0] in "-+" and toks[j] != "--":
+                seen_c |= bool(re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", toks[j]))
+                j += 2 if toks[j] in {"-o", "+o"} else 1
+            j += toks[j : j + 1] == ["--"]
+            return _match_shell_omp(toks[j]) if seen_c and j < len(toks) else None
         else:
             return t if OMP_CMD_RE.match(t) else None
     return None
@@ -2213,6 +2218,14 @@ def _scan_cmd_val(val: Any, argv: bool = False) -> str | None:
 
 
 def _walk_mise_toml(data: dict[str, Any]) -> str | None:
+    if isinstance(oci := data.get("oci"), dict):
+        vec = [
+            x
+            for v in (oci.get("entrypoint"), oci.get("cmd"))
+            for x in (v if isinstance(v, list) else [v] if isinstance(v, str) and v.strip() else ())
+        ]
+        if h := _scan_cmd_val(vec, True):
+            return h
     for spec in MISE_SPECS:
         path, flags, fstr, *av = spec.split(":")
         cur: Any = data
@@ -2496,14 +2509,12 @@ def check_semantic_and_saturation_invariants(
     surf = manifest.get("surfaces", {})
     exts = surf.get("antigravity_extensions", {}).get("integrations", [])
     ext_ids = {e.get("id") for e in exts if isinstance(e, dict)}
-    expected_ext_ids = set(
-        "vscode visual_studio jetbrains zed xcode eclipse android_studio".split()
-    )
+    exp_exts = set("vscode visual_studio jetbrains zed xcode eclipse android_studio".split())
     surf_ok = (
         surf.get("official_product_count") == 5
         and surf.get("antigravity_cli", {}).get("acp_subcommand") == "agy acp"
         and surf.get("antigravity_ide", {}).get("enterprise_supported") is False
-        and ext_ids == expected_ext_ids
+        and ext_ids == exp_exts
     )
     checks.append(
         (
@@ -2528,17 +2539,8 @@ def check_semantic_and_saturation_invariants(
             if not isinstance(entry, dict):
                 reg_errors.append(f"entries[{idx}]: not an object")
                 continue
-            eid, elayer, pver, icmd, vcmd, url = (
-                str(entry.get(k, ""))
-                for k in (
-                    "id",
-                    "layer",
-                    "pinned_version",
-                    "install_command",
-                    "verify_command",
-                    "official_url",
-                )
-            )
+            ks = "id layer pinned_version install_command verify_command official_url".split()
+            eid, elayer, pver, icmd, vcmd, url = (str(entry.get(k, "")) for k in ks)
             if not eid or eid in seen_reg_ids:
                 reg_errors.append(f"entries[{idx}]: missing or duplicate id {eid!r}")
             else:
@@ -2721,9 +2723,7 @@ def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = No
         print("SEAL ABORTED: candidate failed verification; disk file untouched.", file=sys.stderr)
         return 1
 
-    manifest_path.write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
     print(
         f"SEALED: {manifest_path} ({payload_bytes} canonical bytes, 12 ADR SHA-256) sha256={digest}"
     )
