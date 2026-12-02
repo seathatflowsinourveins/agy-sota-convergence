@@ -2,8 +2,8 @@
 id: ADR-0005
 layer: L3
 status: accepted
-date: 2026-11-28
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
+date: 2026-12-02
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -30,7 +30,7 @@ Complex software engineering, research, and audit tasks routinely outgrow a sing
 
 ## Decision Outcome
 
-Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matrix**, routing every intra-session multi-agent task deterministically by shape:
+Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matrix**, matching each intra-session multi-agent workload to the lightest sufficient native tier (note: `/swarm` starts only when the user types it (CLI v1.5.13: the swarm skill is no longer offered to the agent)):
 
 - **Focused side delegation (seconds–minutes):** Built-in or `.agents/agents/*.md` **Subagents** (`invoke_subagent`, `send_message`, `manage_subagents`; max 10-level nesting depth; clean context; `Running`/`Idle`/`Killed` lifecycle).
 - **Broad peer-collaborative work (minutes–hours):** **Native Swarm (`/swarm`)** — coordinator + named workers/pools + `@verifier` + `@monitor` (`swarm_monitor` skill with `*/3 * * * *` `IsDaemon: true` stall detection) on an ordered public board with `@mentions` (wakeup doorbells, never CCs), optional channels, `fork`, zero-token `swarm_wait{since: LAST}`, and history-preserving `swarm{action:"model"}` quota recovery.
@@ -42,6 +42,7 @@ Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matr
 - **Good:** Zero custom orchestration infrastructure; idle swarm workers cost zero tokens (`swarm_wait`); workflow agents return strictly JSON-Schema-validated payloads; parallel edit isolation (`workspace: "branch"|"share"`) prevents merge corruption; CLI `v1.5.16` fixed `/swarm` wakeup attribution to `"system"` preventing compaction/timer collisions.
 - **Good:** Clean separation from `L4` (cross-session/cross-host) and `L6` (durable cloud crash-replay), with zero overlapping responsibility.
 - **Bad:** Parallel workers consume model quota proportionally faster than a single thread; `run_workflow`'s `call_tool()` cannot interactively prompt the user (ungranted calls raise `ToolError` with `.denied == True`); `parallel()` cancels all sibling agents on a single failure; `/boost` and `/teamwork` require paid plans.
+- **Bad (Observed `agy 1.5.20` ACP `/run-workflow` runtime caveat, D8):** Two live `run_workflow` probes under `agy 1.5.20` (`agy acp`, Orca worker) returned `__name__='builtins'`, a running event loop, injected `parallel`/`pipeline`/`agent`/`phase`/`log`/`args`, **`call_tool` undefined (`NameError`)**, and `main_guard_fired=False`. Consequently, `workflows/sota_convergence_audit.py`'s `if __name__ == "__main__":` guard never fires under `/run-workflow` (and removing the guard would still fail in `_resolve_runtime()` because `call_tool` is absent). Per Decision D8, `workflows/sota_convergence_audit.py` remains untouched (`287/300` SLOC) until re-probing on `agy 1.5.22` (which fixes `run_workflow` child agents in Orchestrator sessions) after cooldown clears on `2026-12-09`.
 - **Neutral:** Killing a subagent or swarm worker permanently deletes its `share`/`branch` working copy—changes must always be merged/landed before `kill`.
 
 ### Confirmation
@@ -62,7 +63,7 @@ for rel in expected:
 print("L3_PLUGIN_AGENTS_OK")
 '
 
-# 2. Validate shipped Dynamic Workflow Python script parses cleanly on Python 3.8+ (matching AGY /run-workflow runtime)
+# 2. Parse-only check: validate shipped Dynamic Workflow Python script parses cleanly on Python 3.8+ (does not execute /run-workflow; on agy 1.5.20 ACP, __name__='builtins', call_tool is undefined, and main_guard_fired=False — re-probe deferred to agy 1.5.22 per D8)
 python3 -c '
 import ast, pathlib
 p = pathlib.Path("workflows/sota_convergence_audit.py")
@@ -71,8 +72,8 @@ ast.parse(p.read_text(encoding="utf-8"), feature_version=(3, 8))
 print("L3_WORKFLOW_SCRIPT_OK")
 '
 
-# 3. Ensure no custom polling loops target read_board or subagent status in .agents/ or workflows/ (explicit exit 1)
-grep -rnE "while\s+True.*(read_board|manage_subagents)" .agents/ workflows/; test $? -eq 1
+# 3. Ensure no custom polling loops target read_board or subagent status in .agents/ or workflows/ (safe under set -e)
+! grep -rnE "while\s+True.*(read_board|manage_subagents)" .agents/ workflows/
 
 # 4. Verify manifest seal & L3 disjointness gate pass cleanly
 python3 scripts/verify_manifest.py --verify
@@ -97,7 +98,7 @@ python3 scripts/verify_manifest.py --verify
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.37.0` / CLI `1.5.20` | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime; shipped `workflows/sota_convergence_audit.py` uses `TypeVar` + `from __future__ import annotations` for clean Python `3.8+` AST parsing; optional `ANTIGRAVITY_PYTHON` override for `3.12+`) | `agy --version && agy agents` |
-| **Programmatic Python** | `google-antigravity` SDK (`SubagentConfig`, `beta.workflows`) | PyPI | `0.1.24` (`2026-11-19`) | `uv add "google-antigravity==0.1.24"` *(wheel includes compiled `localharness` binary)* | `uv run python -c "import google.antigravity as ag; print(ag.__file__)"` |
+| **Programmatic Python** | `google-antigravity` SDK (`SubagentConfig`, `beta.workflows`) | PyPI | `0.1.24` (`2026-11-19`) | `uv add --group sdk "google-antigravity==0.1.24"` *(wheel includes compiled `localharness` binary)* | `uv run --group sdk python -c "import google.antigravity as ag, sys, importlib.metadata as m; v = m.version('google-antigravity'); print(ag.__file__, v); sys.exit(v != '0.1.24')"` |
 
 **Thin-Adapter Boundary:** Repositories contain only declarative `.agents/agents/<name>.md` personas (verifying exact tool names to avoid known hangs on misspelled tools) and concise `run_workflow` `.py` + `workflow.json` scripts (using `agent()`, `parallel()`, `pipeline()`, `call_tool()`, `trajectory()`). Zero custom agent-loop runners or polling supervisors.
 

@@ -1378,11 +1378,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
             for tf in sorted((REPO_ROOT / "tests").glob("test_*.py"))
         )
         self.assertGreaterEqual(
-            test_defs, 104, msg=f"Expected >=104 test definitions, found {test_defs}"
+            test_defs, 108, msg=f"Expected >=108 test definitions, found {test_defs}"
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=104", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=108", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -4948,11 +4948,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.4+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Manifest v3.4.5+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.4")
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.5")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
@@ -5518,6 +5518,189 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("gitleaks", entries["l8_gitleaks"]["upstream_name"])
         self.assertIn("zizmor", entries["l8_zizmor"]["upstream_name"])
         self.assertIn("trivy", entries["l8_trivy"]["upstream_name"])
+
+    def test_72_wave5_otel_v010_canonical_urls_and_sdk_group_smokes(self) -> None:
+        """Wave 5 locks OTel GenAI v0.1.0 canonical URLs, opentelemetry-python parity, and --group sdk smokes."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        sources = manifest["metadata"]["canonical_sources"]
+        self.assertIn(
+            "https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-spans.md",
+            sources,
+        )
+        self.assertIn(
+            "https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-agent-spans.md",
+            sources,
+        )
+        self.assertNotIn("https://opentelemetry.io/docs/specs/semconv/gen-ai/", sources)
+        self.assertNotIn(
+            "https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-agent-spans/", sources
+        )
+
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(
+            entries["l10_opentelemetry_sdk_otlp"]["official_url"],
+            "https://github.com/open-telemetry/opentelemetry-python",
+        )
+        for rel in ("UPSTREAM.md", "docs/clean-install-registry.md"):
+            self.assertIn(
+                "https://github.com/open-telemetry/opentelemetry-python",
+                (REPO_ROOT / rel).read_text(encoding="utf-8"),
+                msg=rel,
+            )
+
+        for eid in (
+            "l1_sdk_local_openai",
+            "l2_google_antigravity_sdk",
+            "l10_opentelemetry_sdk_otlp",
+            "l10_opentelemetry_semantic_conventions",
+        ):
+            self.assertIn("--group sdk", entries[eid]["install_command"], msg=eid)
+            self.assertIn("--group sdk", entries[eid]["verify_command"], msg=eid)
+
+        adr12 = (
+            REPO_ROOT / "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("gen_ai.invoke_agent.internal", adr12)
+        self.assertIn("gen_ai.operation.name` remains `invoke_workflow", adr12)
+        self.assertIn("deprecates in-package `gen_ai.*` constants", adr12)
+        self.assertIn("uv add --group sdk opentelemetry-sdk==1.45.2", adr12)
+        self.assertIn("uv run --group sdk python -c", adr12)
+        self.assertNotIn("(27 tests)", adr12)
+
+        layers = {layer["id"]: layer for layer in manifest["layers"]}
+        self.assertNotIn("at least 86 tests", layers["L10"]["verification_gate"])
+        self.assertIn(">= MIN_UNITTESTS", layers["L10"]["verification_gate"])
+        stage7_complements = " ".join(
+            manifest["compounding_flywheel"]["stages"][6]["upstream_complements"]
+        )
+        self.assertIn("12 inline steps, including the 18-gate verifier", stage7_complements)
+
+    def test_73_wave5_adr0011_skillevaluator_tier3_harbor_and_reference_pins(self) -> None:
+        """Wave 5 locks skillevaluator[tier2,tier3]==1.2.1, Tier 3 harbor==0.25.0 disclosure, and reference-only pins."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        se = entries["l9_skillevaluator"]
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", se["install_command"])
+        self.assertNotIn("skillevaluator[all]==1.2.1", se["install_command"])
+        self.assertIn("harbor[gke]==0.25.0", se["adapter_boundary"])
+        self.assertIn("mcp<2,>=1.30.0", se["adapter_boundary"])
+
+        for eid in ("l9_inspect_ai_harbor", "l9_harbor", "l9_promptfoo", "l9_dspy", "l9_gepa"):
+            self.assertIn(
+                "pinned, not executed by CI or check.sh",
+                entries[eid]["adapter_boundary"],
+                msg=eid,
+            )
+
+        layers = {layer["id"]: layer for layer in manifest["layers"]}
+        l9_gate = layers["L9"]["verification_gate"]
+        self.assertIn("CI enforces 70", l9_gate)
+        self.assertIn("Local-only", l9_gate)
+        self.assertIn("reference-only", l9_gate)
+
+        adr11 = (
+            REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", adr11)
+        self.assertNotIn("skillevaluator[all]==1.2.1", adr11)
+        self.assertIn("harbor[gke]==0.25.0", adr11)
+        self.assertIn("CI enforces 70", adr11)
+        self.assertIn("pinned, not executed by CI or check.sh", adr11)
+        self.assertNotIn("47 tests", adr11)
+        self.assertIn(">= MIN_UNITTESTS", adr11)
+
+        registry = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        self.assertNotIn("skillevaluator[all]==1.2.1", registry)
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", registry)
+
+    def test_74_wave5_research_corpus_files_reconciled_with_git_tracked(self) -> None:
+        """Wave 5 reconciles saturation_proof.research_corpus_files cleanly with all tracked files."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        corpus = manifest["saturation_proof"]["research_corpus_files"]
+        self.assertEqual(corpus, sorted(set(corpus)))
+        for required in (
+            "prek.toml",
+            ".agents/skills/sota-convergence-audit/evals/evals.json",
+            "plugins/agy-sota-practice/skills/adr-madr4-review/evals/evals.json",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/evals/evals.json",
+            "plugins/agy-sota-practice/skills/sota-practice-audit/evals/evals.json",
+        ):
+            self.assertIn(required, corpus, msg=f"Missing reconciled corpus file: {required}")
+        for rel in corpus:
+            self.assertTrue((REPO_ROOT / rel).is_file(), msg=f"Corpus file missing on disk: {rel}")
+
+        git_bin = shutil.which("git")
+        if git_bin is not None:
+            proc = subprocess.run(
+                [git_bin, "ls-files"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0:
+                tracked = sorted(line for line in proc.stdout.splitlines() if line)
+                self.assertEqual(corpus, tracked)
+
+    def test_75_wave5_adr0002_0005_0010_residuals_and_explicit_l0_checks(self) -> None:
+        """Wave 5 removes test $? -eq 1 under set -e, labels ADR-0005 #2 parse-only, and hardens L0/ADR-0010."""
+        adr2 = (REPO_ROOT / "docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md").read_text(
+            encoding="utf-8"
+        )
+        adr5 = (
+            REPO_ROOT / "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"
+        ).read_text(encoding="utf-8")
+        adr10 = (
+            REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
+        ).read_text(encoding="utf-8")
+
+        for label, text in (("ADR-0002", adr2), ("ADR-0005", adr5)):
+            self.assertNotIn("test $? -eq 1", text, msg=label)
+            self.assertIn("! grep -rnE", text, msg=label)
+
+        self.assertIn("Parse-only", adr5)
+        self.assertIn("__name__='builtins'", adr5)
+        self.assertIn("call_tool", adr5)
+        self.assertIn("main_guard_fired=False", adr5)
+        self.assertIn("starts only when the user types it (CLI v1.5.13", adr5)
+        self.assertIn("uv add --group sdk", adr5)
+
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("uv add --group sdk google-antigravity==0.1.24", adr4)
+
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertIn("1.5.20", entries["l0_agy_os_sandbox"]["verify_command"])
+        self.assertIn("sys.exit(", entries["l0_modal_python"]["verify_command"])
+        self.assertIn(
+            "@e2b/code-interpreter@2.9.1", entries["l0_e2b_code_interpreter_ts"]["verify_command"]
+        )
+        self.assertIn("4.169.1", entries["l0_cloudflare_sandbox"]["verify_command"])
+
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        registry_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        for label, text in (
+            ("ADR-0002", adr2),
+            ("manifest", manifest_text),
+            ("clean-install-registry.md", registry_text),
+        ):
+            self.assertNotIn("0.234.0", text, msg=label)
+            self.assertNotIn("0.232.0", text, msg=label)
+
+        self.assertIn("NESTED_SKILL_SKIPPED", adr10)
+        self.assertIn("orca-status", adr10)
 
 
 if __name__ == "__main__":
