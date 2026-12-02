@@ -4231,6 +4231,77 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 '\nscript = "build/omp"\n\n[tools.demo]\nversion = "build/omp"\n',
                 False,
             ),
+            (
+                "mise_doctor_checks_named_env_run_omp",
+                '\n[doctor.checks.env]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_named_files_run_omp",
+                '\n[settings]\nexperimental = true\n\n[daemons.files]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_doctor_checks_named_tasks_hint_benign_build_omp",
+                '\n[doctor.checks.tasks]\nrun = "echo ok"\nhint = "build/omp"\n',
+                False,
+            ),
+            (
+                "mise_daemons_init_str_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.app]\nrun = "echo ok"\ninit = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_init_list_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.app]\nrun = "echo ok"\ninit = ["echo setup", "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_daemons_init_list_benign_build_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.app]\nrun = "echo ok"\ninit = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_tasks_named_env_run_omp",
+                '\n[tasks.env]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_wrappers_named_vars_command_omp",
+                '\n[wrappers.vars]\ncommand = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_shell_alias_named_vars_omp",
+                '\n[shell_alias]\nvars = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_tools_postinstall_table_run_omp",
+                '\n[tools.demo]\nversion = "1.0.0"\n'
+                'postinstall = { run = "omp --version", when = "always" }\n',
+                True,
+            ),
+            (
+                "mise_deps_named_env_run_omp",
+                '\n[deps.env]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_command_argv_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.container]\nimage = "alpine"\ncommand = ["omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_daemons_command_argv_benign_build_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.container]\nimage = "alpine"\ncommand = ["mkdir", "-p", "build/omp"]\n',
+                False,
+            ),
         ):
             with self.subTest(case=case_name):
                 td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()

@@ -2113,30 +2113,22 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         "templates/permissions.baseline.json templates/sidecar.scheduled.json "
         "templates/sidecar.relay.json workflows/workflow.json"
     ).split()
-    wrapper_scan_paths = [
-        cp
-        for rel_cfg in (
-            "pyproject.toml",
-            "mise.toml",
-            "orca.yaml",
-            *OWNED_AGENTS_JSON_FILES,
-            *(f"{PLUGIN_ROOT_REL}/{r}" for r in plugin_cfg_rels),
-        )
-        if (cp := resolve_safe_repo_path(repo_root, rel_cfg)) is not None
-        and cp.is_file()
-        and not _is_secret_path(cp)
-    ]
-    for wp in wrapper_scan_paths:
+    for rel_cfg in (
+        *"pyproject.toml mise.toml orca.yaml".split(),
+        *OWNED_AGENTS_JSON_FILES,
+        *(f"{PLUGIN_ROOT_REL}/{r}" for r in plugin_cfg_rels),
+    ):
+        wp = resolve_safe_repo_path(repo_root, rel_cfg)
+        if wp is None or not wp.is_file() or _is_secret_path(wp):
+            continue
         wtext = wp.read_text(encoding="utf-8", errors="ignore")
+        rel_w = wp.relative_to(repo_root)
         if wmatch := BANNED_WRAPPER_RE.search(wtext):
-            errors.append(
-                f"{wp.relative_to(repo_root)}: banned meta-harness wrapper reference "
-                f"{wmatch.group(0)!r}"
-            )
+            errors.append(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
         if eref := _find_excluded_harness_ref(wtext, is_mise=wp.name == "mise.toml"):
             errors.append(
-                f"{wp.relative_to(repo_root)}: excluded standalone peer harness reference "
-                f"{eref!r} (see runtime_convergence_rationale)"
+                f"{rel_w}: excluded standalone peer harness reference {eref!r} "
+                "(see runtime_convergence_rationale)"
             )
 
     owned_plugin_rels = (
@@ -2144,29 +2136,22 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         *"README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split(),
     )
     owned_plugin_files = [
-        cand
-        for rel_pf in owned_plugin_rels
-        if (cand := resolve_safe_repo_path(plugin_root, rel_pf)) is not None
-        and cand.is_file()
-        and not _is_secret_path(cand)
+        p
+        for r in owned_plugin_rels
+        if (p := resolve_safe_repo_path(plugin_root, r)) is not None and p.is_file()
     ]
     owned_plugin_files.extend((*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents))
     for pf in owned_plugin_files:
-        if _is_secret_path(pf):
-            continue
-        ptxt = pf.read_text(encoding="utf-8", errors="ignore")
-        if WORKSTATION_PATH_RE.search(ptxt):
+        if not _is_secret_path(pf) and WORKSTATION_PATH_RE.search(pf.read_text("utf-8", "ignore")):
             errors.append(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")
 
-    landscape_doc = repo_root / "docs" / FULL_LANDSCAPE_DOC_TARGET
-    if not landscape_doc.is_file():
+    if not (repo_root / "docs" / FULL_LANDSCAPE_DOC_TARGET).is_file():
         errors.append(f"missing docs/{FULL_LANDSCAPE_DOC_TARGET}")
-    zensical_toml = repo_root / "zensical.toml"
-    if zensical_toml.is_file():
+    if (zensical_toml := repo_root / "zensical.toml").is_file():
         try:
             zdata = tomllib.loads(zensical_toml.read_text(encoding="utf-8"))
-            nav_targets = _collect_nav_targets(zdata.get("project", {}).get("nav", []))
-            if FULL_LANDSCAPE_DOC_TARGET not in nav_targets:
+            nav = _collect_nav_targets(zdata.get("project", {}).get("nav", []))
+            if FULL_LANDSCAPE_DOC_TARGET not in nav:
                 errors.append(f"zensical.toml nav missing {FULL_LANDSCAPE_DOC_TARGET!r}")
         except tomllib.TOMLDecodeError:
             pass  # Reported by Gate [17]
@@ -2184,13 +2169,13 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
-MISE_SKIP = frozenset(
-    "vars env settings plugins alias tool_alias redactions args patterns pattern sources outputs "
-    "depends depends_post wait_for description dir task usage hint files directories packages repos "
-    "dotfiles".split()
-)
-MISE_CMD = set("run run_windows skip_if shell file command cmd script scripts ready_cmd".split())
-MISE_SECS = frozenset("tasks task_templates hooks shell_alias wrappers tools".split())
+MISE_SPECS = (
+    "tasks:bkt:run,run_windows,skip_if,shell,file task_templates:bkt:run,run_windows,skip_if,shell,file hooks:b:run,run_windows,shell,script,scripts "
+    "shell_alias:bk: wrappers:bk:command tools:k:postinstall,preinstall watch_files::run,shell doctor.checks::run,run_windows,shell "
+    "daemons::run,init,ready_cmd:command bootstrap.hooks:b:run,run_windows bootstrap.services::command bootstrap.remote.hosts::bootstrap_command "
+    "bootstrap.compose:::command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: "
+    "task_config:s:shell oci:s::entrypoint,cmd settings:s:unix_default_inline_shell_args,windows_default_inline_shell_args settings.node:s:make"
+).split()
 
 
 def _match_omp_cmd(toks: list[str]) -> str | None:
@@ -2214,21 +2199,44 @@ def _match_shell_omp(cmd: str) -> str | None:
     return next((h for seg in SHELL_SEG_RE.split(cmd) if (h := _match_omp_cmd(seg.split()))), None)
 
 
-def _scan_mise(v: Any, cmd: bool = False, tl: bool = False) -> str | None:
-    if isinstance(v, str):
-        return _match_shell_omp(v) if cmd else None
-    if isinstance(v, list):
-        return next((h for x in v if (h := _scan_mise(x, cmd and type(x) is not dict, tl))), None)
-    for k, x in v.items() if isinstance(v, dict) else ():
-        if (kl := k.casefold()) in MISE_SKIP:
+def _scan_cmd_val(val: Any, argv: bool = False) -> str | None:
+    if isinstance(val, str):
+        return _match_shell_omp(val)
+    if isinstance(val, dict):
+        return _match_shell_omp(r) if isinstance(r := val.get("run"), str) else None
+    if isinstance(val, list) and val:
+        if argv:
+            toks = [str(x) for x in val]
+            return _match_shell_omp(toks[0]) if len(toks) == 1 else _match_omp_cmd(toks)
+        return next((h for x in val if isinstance(x, str) and (h := _match_shell_omp(x))), None)
+    return None
+
+
+def _walk_mise_toml(data: dict[str, Any]) -> str | None:
+    for spec in MISE_SPECS:
+        path, flags, fstr, *av = spec.split(":")
+        cur: Any = data
+        for seg in path.split("."):
+            cur = cur.get(seg) if isinstance(cur, dict) else None
+        if not isinstance(cur, (dict, list)):
             continue
-        if not tl and kl in MISE_SECS and isinstance(x, dict):
-            t = kl == "tools"
-            for a, b in x.items():
-                if h := a if kl != "hooks" and a.casefold() == "omp" else _scan_mise(b, not t, t):
+        d = isinstance(cur, dict)
+        ps = ((None, cur),) if "s" in flags else cur.items() if d else ((None, x) for x in cur)
+        flds, aflds = fstr.split(",") if fstr else (), av[0].split(",") if av and av[0] else ()
+        for k, val in ps:
+            if "k" in flags and isinstance(k, str) and k.casefold() == "omp":
+                return k
+            for it in val if isinstance(val, list) else (val,):
+                if isinstance(it, dict):
+                    t = it.get("tools") if "t" in flags else None
+                    if h := (
+                        next((m for f in flds if (m := _scan_cmd_val(it.get(f)))), None)
+                        or next((m for f in aflds if (m := _scan_cmd_val(it.get(f), True))), None)
+                        or (_walk_mise_toml({"tools": t}) if isinstance(t, dict) else None)
+                    ):
+                        return h
+                elif "b" in flags and (h := _scan_cmd_val(it)):
                     return h
-        elif h := _scan_mise(x, kl in ({"postinstall", "preinstall"} if tl else MISE_CMD), tl):
-            return h
     return None
 
 
@@ -2237,7 +2245,7 @@ def _find_excluded_harness_ref(text: str, *, is_mise: bool = False) -> str | Non
         return m.group(0)
     if is_mise:
         try:
-            return _scan_mise(tomllib.loads(text))
+            return _walk_mise_toml(tomllib.loads(text))
         except tomllib.TOMLDecodeError:
             pass
     for raw in text.splitlines():
@@ -2252,16 +2260,8 @@ def _find_excluded_harness_ref(text: str, *, is_mise: bool = False) -> str | Non
             obj = val
         if isinstance(obj, str) and obj[:1] == "'" == obj[-1:] and "'" not in obj[1:-1]:
             obj = obj[1:-1]
-        if isinstance(obj, str):
-            hit = _match_shell_omp(obj)
-        elif not isinstance(obj, list):
-            continue
-        elif is_mise or (k and k.casefold() in {"run", "run_windows"}) or len(obj) == 1:
-            hit = next((h for x in obj if isinstance(x, str) and (h := _match_shell_omp(x))), None)
-        else:
-            hit = _match_omp_cmd([str(x) for x in obj])
-        if hit:
-            return hit
+        if h := _scan_cmd_val(obj, not (is_mise or (k or "").lower() in {"run", "run_windows"})):
+            return h
     return None
 
 
