@@ -19,6 +19,7 @@ AI-native software engineering platforms (such as Google Antigravity spanning Ap
 * Enforce a strictly disjoint 11-layer convergence stack (`L0`–`L10`) with **zero functional overlap** and **zero unowned gaps**.
 * Prevent ADR sprawl and token bloat (consistent with ETH Zurich `arXiv:2602.11988` minimal-context evidence and AGY's `20,000`-token aggregate rules budget).
 * Mechanically enforce the **Upstream-Only, Native-First Thin Layer** doctrine via an unambiguous falsification gate rather than subjective prose guidelines.
+* Evaluate and audit upstream tools and repositories strictly on the **engineering quality and SOTA-ness of the repo itself**—with zero unneeded license-gating friction (owner Decision D3, `2026-12-02`)—while strictly preserving real security, supply-chain, secret-hygiene, and ToS controls (`L8`/`ADR-0006`/`ADR-0007`/`ADR-0010`).
 * Convert architectural decisions from passive Markdown into **executable Evolutionary Architecture fitness functions** (MADR 4.0 confirmation checks) backed by cryptographic SHA-256 tamper detection.
 * Keep ADRs first-class queryable for both human engineers (via static docs-as-code portal) and AI agents (via AST/hybrid-search MCP servers).
 

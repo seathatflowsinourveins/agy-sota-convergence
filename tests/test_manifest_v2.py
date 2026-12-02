@@ -1378,11 +1378,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
             for tf in sorted((REPO_ROOT / "tests").glob("test_*.py"))
         )
         self.assertGreaterEqual(
-            test_defs, 103, msg=f"Expected >=103 test definitions, found {test_defs}"
+            test_defs, 104, msg=f"Expected >=104 test definitions, found {test_defs}"
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=103", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=104", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -5174,8 +5174,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("trading", adr9.lower())
 
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
-        self.assertIn("XERJ v1.0.0-rc.105 binary licensing", residuals)
-        self.assertIn("owner-gated", residuals)
+        self.assertIn("XERJ v1.0.0-rc.105 host feedback opt-out", residuals)
+        self.assertIn("Decision D3", residuals)
+        self.assertNotIn("owner-gated", residuals)
 
     def test_67_wave3_p1_fail_closed_grep_and_factual_accuracy(self) -> None:
         """PR #18 P1: ADR-0006/0007/0008 use secret-safe fail-closed git grep -l + 4 factual fixes."""
@@ -5424,6 +5425,99 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         self.assertIn("Charter Rule 4", broker_rule)
         self.assertNotIn("ADR-0010", broker_rule)
+
+    def test_71_d3_xerj_frictionless_quality_only_policy(self) -> None:
+        """Decision D3 removes XERJ license friction, records quality-only policy, and updates upstream-map.toml."""
+        import tomllib
+
+        upstream_map = tomllib.loads((REPO_ROOT / "upstream-map.toml").read_text(encoding="utf-8"))
+        self.assertEqual(upstream_map.get("as_of_date"), "2026-12-02")
+
+        # Zero XERJ_ACCEPT_PROPRIETARY_BINARY friction gate anywhere in repository docs/config/scripts/plugins
+        scan_files = [
+            REPO_ROOT / "UPSTREAM.md",
+            REPO_ROOT / "upstream-map.toml",
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "manifest/compounding_manifest.v2.json",
+            *sorted((REPO_ROOT / "docs").rglob("*.md")),
+            *sorted((REPO_ROOT / "scripts").glob("*")),
+            *sorted((REPO_ROOT / "plugins").rglob("*")),
+        ]
+        for path in scan_files:
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            self.assertNotIn(
+                "XERJ_ACCEPT_PROPRIETARY_BINARY",
+                text,
+                msg=f"{path.relative_to(REPO_ROOT)} must not contain XERJ_ACCEPT_PROPRIETARY_BINARY",
+            )
+
+        # Zero license-based adoption holds on XERJ v1.0.0-rc.105 across manifest, UPSTREAM.md, and docs
+        xerj_policy_files = {
+            "manifest": REPO_ROOT / "manifest/compounding_manifest.v2.json",
+            "UPSTREAM.md": REPO_ROOT / "UPSTREAM.md",
+            "ADR-0009": REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md",
+            "CATALOG.md": REPO_ROOT / "docs/adrs/CATALOG.md",
+            "clean-install-registry.md": REPO_ROOT / "docs/clean-install-registry.md",
+            "convergence-stack.md": REPO_ROOT / "docs/convergence-stack.md",
+        }
+        forbidden_holds = (
+            "host adoption gated on owner decision",
+            "host adoption owner-gated",
+            "owner-gated exception",
+            "owner exception under the OSI upstream charter",
+            "(`gte-small`, owner-gated)",
+        )
+        for label, path in xerj_policy_files.items():
+            text = path.read_text(encoding="utf-8")
+            for hold in forbidden_holds:
+                self.assertNotIn(hold, text, msg=f"{label} retains removed license hold {hold!r}")
+            self.assertIn("Decision D3", text, msg=f"{label} missing Decision D3 policy reference")
+            self.assertIn(
+                "--disable-feedback",
+                text,
+                msg=f"{label} must preserve XERJ feedback egress control",
+            )
+
+        # Quality-and-SOTA-only evaluation policy recorded in META ADR-0001 and L7 ADR-0009
+        adr1 = (
+            REPO_ROOT / "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Decision D3", adr1)
+        self.assertIn("engineering quality and SOTA-ness", adr1)
+        self.assertIn("zero unneeded license-gating friction", adr1)
+
+        adr9 = xerj_policy_files["ADR-0009"].read_text(encoding="utf-8")
+        self.assertIn("engineering quality and SOTA-ness", adr9)
+        self.assertIn("format 4/5", adr9)
+        self.assertIn("format 3", adr9)
+        self.assertIn("not interchangeable", adr9)
+
+        # Real security/supply-chain/ToS controls and cooldown-held tool pins remain intact
+        manifest = json.loads(xerj_policy_files["manifest"].read_text(encoding="utf-8"))
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        self.assertEqual(entries["l7_xerj"]["pinned_version"], "v1.0.0-rc.105")
+        self.assertEqual(entries["l8_ty"]["pinned_version"], "0.0.113")
+        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.332"))
+        ci_wf = (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('version: "2026.11.14"', ci_wf)
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        adr7 = (REPO_ROOT / "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("OmniRoute", adr6)
+        self.assertIn("OmniRoute", adr7)
+        self.assertTrue((REPO_ROOT / "rules/ast-grep/no-live-broker-ports.yml").is_file())
+        self.assertTrue((REPO_ROOT / "rules/ast-grep/no-wildcard-mcp-bridge-bind.yml").is_file())
+        self.assertIn("gitleaks", entries["l8_gitleaks"]["upstream_name"])
+        self.assertIn("zizmor", entries["l8_zizmor"]["upstream_name"])
+        self.assertIn("trivy", entries["l8_trivy"]["upstream_name"])
 
 
 if __name__ == "__main__":
