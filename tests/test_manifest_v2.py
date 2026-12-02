@@ -5427,11 +5427,18 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("ADR-0010", broker_rule)
 
     def test_71_d3_xerj_frictionless_quality_only_policy(self) -> None:
-        """Decision D3 removes XERJ license friction, records quality-only policy, and updates upstream-map.toml."""
+        """Decision D3 removes XERJ license friction, records quality-only policy, and enforces dynamic pin/date parity."""
         import tomllib
 
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
         upstream_map = tomllib.loads((REPO_ROOT / "upstream-map.toml").read_text(encoding="utf-8"))
-        self.assertEqual(upstream_map.get("as_of_date"), "2026-12-02")
+        as_of_date = upstream_map.get("as_of_date")
+        self.assertIsInstance(as_of_date, str)
+        assert isinstance(as_of_date, str)
+        self.assertRegex(as_of_date, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(as_of_date, manifest["metadata"]["as_of_date"])
 
         # Zero XERJ_ACCEPT_PROPRIETARY_BINARY friction gate anywhere in repository docs/config/scripts/plugins
         scan_files = [
@@ -5494,17 +5501,41 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("format 3", adr9)
         self.assertIn("not interchangeable", adr9)
 
-        # Real security/supply-chain/ToS controls and cooldown-held tool pins remain intact
-        manifest = json.loads(xerj_policy_files["manifest"].read_text(encoding="utf-8"))
+        # Real security/supply-chain/ToS controls and dynamic pin parity remain intact
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertEqual(entries["l7_xerj"]["pinned_version"], "v1.0.0-rc.105")
-        self.assertEqual(entries["l8_ty"]["pinned_version"], "0.0.113")
-        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.332"))
+
+        pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        dev_deps = pyproject["dependency-groups"]["dev"]
+        ty_pin = entries["l8_ty"]["pinned_version"]
+        self.assertRegex(ty_pin, r"^\d+\.\d+\.\d+$")
+        self.assertIn(f"ty=={ty_pin}", dev_deps)
+
         ci_wf = (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn('version: "2026.11.14"', ci_wf)
+        self.assertIn(f"uvx ty=={ty_pin} check", ci_wf)
+
+        claude_ver_m = re.match(r"^(\d+\.\d+\.\d+)\b", decisions["claude_code"]["verified_version"])
+        self.assertIsNotNone(claude_ver_m)
+        assert claude_ver_m is not None
+        registry_text = xerj_policy_files["clean-install-registry.md"].read_text(encoding="utf-8")
+        self.assertIn(f"| **`claude`** | `{claude_ver_m.group(1)}`", registry_text)
+
+        mise_match = re.search(
+            r'uses:\s+jdx/mise-action@[0-9a-f]{40}.*?version:\s+"(\d{4}\.\d+\.\d+)"',
+            ci_wf,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(mise_match, msg="CI mise-action missing explicit mise version pin")
+        assert mise_match is not None
+        mise_ver = mise_match.group(1)
+        self.assertIn(
+            f"mise ({mise_ver})",
+            " ".join(manifest["clean_install_registry"]["isolation_standards"]),
+        )
+        self.assertIn(f"| **`mise`** | `{mise_ver}", registry_text)
         adr6 = (
             REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
         ).read_text(encoding="utf-8")
