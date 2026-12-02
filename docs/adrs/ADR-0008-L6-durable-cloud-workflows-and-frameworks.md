@@ -43,7 +43,7 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
   - **Explicit Cyclical State Graphs + Time-Travel Checkpoints:** **LangGraph 1.0** (`langgraph==1.2.24` / `@langchain/langgraph@1.7.5`).
   - **TypeScript Full-Stack (Next.js/Node):** **Mastra 1.0** (`mastra@1.40.2`, `@mastra/core@1.86.0`).
   - **Microsoft / .NET / Azure Enterprise:** **Microsoft Agent Framework 1.0 GA** (`agent-framework==1.26.0`, NuGet `Microsoft.Agents.AI 1.28.0`, officially superseding AutoGen + Semantic Kernel).
-  - **First-Party Lab / AWS Cloud Native:** **OpenAI Agents SDK** (`openai-agents==0.26.0`), **Claude Agent SDK** (`claude-agent-sdk==0.2.189`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache + Message Batches), **AWS Strands Agents** (`strands-agents==1.68.0`).
+  - **First-Party Lab / AWS Cloud Native:** **OpenAI Agents SDK** (`openai-agents==0.26.1`), **Claude Agent SDK** (`claude-agent-sdk==0.2.189`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache + Message Batches), **AWS Strands Agents** (`strands-agents==1.68.0`).
 - **Max-Utilization Tier-5 Escalation Path (`2026-11-28`):** Graduate interactive/Orca research & engineering workflows cleanly to `PydanticAI` / `Google ADK` backed by **`DBOS`** (zero-daemon local/Mac SQLite/Postgres durability), **`Restate`** (single-binary serverless durability), or **`Temporal`** (distributed enterprise replay), paired with reactive **`Marimo` (`0.26.0`)** notebooks for reproducible eval/analysis visualization and `L9` `Inspect AI` / `Harbor` verification. Keep persistent off-laptop autonomous agents (e.g., `NousResearch/hermes-agent`) strictly on isolated remote/serverless sandboxes (Modal/Daytona/VPS)—never polluting the local workstation global stack.
 
 ### Consequences
@@ -91,7 +91,7 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Zero-Cluster Durability** | DBOS Python (`dbos`) | PyPI | `3.7.0` (`2026-11-24`) | `uv add "dbos==3.7.0"` | `uv run python -c "import dbos; print(dbos.__version__)"` |
 | **Enterprise Durability** | Temporal Python SDK (`temporalio`) | PyPI | `1.37.0` (`2026-11-24`) | `uv add "temporalio==1.37.0"` | `uv run python -c "import temporalio; print(temporalio.__version__)"` |
@@ -101,7 +101,7 @@ python3 scripts/verify_manifest.py --verify
 | **Cyclical State Graph** | LangGraph 1.0 (`langgraph` / `@langchain/langgraph`) | PyPI / npm | `1.2.24` (`2026-11-20`) / `1.7.5` | `uv add "langgraph==1.2.24"` *(TS: `npm install --save-exact @langchain/langgraph@1.7.5`)* | `uv run python -c "import langgraph; print(langgraph.__file__)"` |
 | **Microsoft Enterprise** | Microsoft Agent Framework 1.0 (`agent-framework`) | PyPI | `1.26.0` (`2026-11-12`) | `uv add "agent-framework==1.26.0"` | `uv run python -c "import agent_framework; print(agent_framework.__file__)"` |
 | **TypeScript Full-Stack** | Mastra 1.0 (`mastra`, `@mastra/core`) | npm | `1.40.2` / `1.86.0` | `npm install --save-exact mastra@1.40.2 @mastra/core@1.86.0` | `npx mastra --version` |
-| **Lab / AWS SDKs** | `openai-agents` / `claude-agent-sdk` / `strands-agents` | PyPI | `0.26.0` / `0.2.189` / `1.68.0` | `uv add "openai-agents==0.26.0" "claude-agent-sdk==0.2.189" "strands-agents==1.68.0"` *(install individually as needed)* | `uv run python -c "import agents, claude_agent_sdk, strands; print('ok')"` |
+| **Lab / AWS SDKs** | `openai-agents` / `claude-agent-sdk` / `strands-agents` | PyPI | `0.26.1` (`2026-11-30`) / `0.2.189` / `1.68.0` | `uv add "openai-agents==0.26.1" "claude-agent-sdk==0.2.189" "strands-agents==1.68.0"` *(install individually as needed; the verify command expects all three)* | `uv run python -c "import agents, claude_agent_sdk, strands, sys, importlib.metadata as m; v = (m.version('openai-agents'), m.version('claude-agent-sdk'), m.version('strands-agents')); print(*v); sys.exit(v != ('0.26.1', '0.2.189', '1.68.0'))"` |
 
 **Thin-Adapter Boundary:** Application code defines only declarative typed schemas/graphs and thin Activity/Step wrappers binding chosen `L6` frameworks to `DBOS`/`Restate`/`Temporal` (or local AGY SDK `save_dir` + `conversation_id`). Never write custom replay logs, distributed lock managers, or retry state machines.
 

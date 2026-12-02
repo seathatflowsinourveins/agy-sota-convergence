@@ -74,11 +74,11 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.36.0` / CLI `1.5.20` | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy --version && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
-| **Cloud Firecracker microVM** | E2B Python SDK (`e2b`) | PyPI | `2.66.0` (`2026-11-26`) | `uv add "e2b==2.66.0"` *(or `e2b-code-interpreter==2.11.12`)* | `uv run python -c "import importlib.metadata as m; assert m.version('e2b') == '2.66.0'; print('ok')"` |
-| **Cloud Stateful Workspaces** | Daytona SDKs (`daytona` / `@daytona/sdk`) | PyPI / npm *(replaces deprecated `daytona-sdk` & `@daytonaio/sdk`)* | `2.3.0` (`2026-11-26`) | `uv add "daytona==2.3.0"` *(TS: `npm install --save-exact @daytona/sdk@2.3.0`)* | `uv run python -c "import importlib.metadata as m; assert m.version('daytona') == '2.3.0'; print('ok')"` |
+| **Cloud Firecracker microVM** | E2B Python SDK (`e2b`) | PyPI | `2.67.1` (`2026-11-30`) | `uv add "e2b==2.67.1"` *(with the interpreter: `uv add "e2b==2.67.1" "e2b-code-interpreter==2.11.14"`)* | `uv run python -c "import e2b, sys, importlib.metadata as m; v = m.version('e2b'); print(e2b.__name__, v); sys.exit(v != '2.67.1')"` *(with the interpreter: `uv run python -c "import e2b_code_interpreter, sys, importlib.metadata as m; v = (m.version('e2b'), m.version('e2b-code-interpreter')); print(*v); sys.exit(v != ('2.67.1', '2.11.14'))"`)* |
+| **Cloud Stateful Workspaces** | Daytona SDKs (`daytona` / `@daytona/sdk`) | PyPI / npm *(replaces deprecated `daytona-sdk` & `@daytonaio/sdk`)* | `2.4.0` (`2026-11-30`) | `uv add "daytona==2.4.0"` *(TS: `npm install --save-exact @daytona/sdk@2.4.0`)* | `uv run python -c "import daytona, sys, importlib.metadata as m; v = m.version('daytona'); print(v); sys.exit(v != '2.4.0')"` *(TS: `npm ls --depth=0 @daytona/sdk@2.4.0 && node -e "import('@daytona/sdk').then(() => console.log('ok'))"`)* |
 | **Cloud gVisor Burst / GPU** | Modal Python SDK (`modal`) | PyPI | `1.6.4` (`2026-11-12`) | `uv add "modal==1.6.4"` | `uv run modal --version` |
 | **Cloud Edge Containers** | Cloudflare Sandbox SDK (`@cloudflare/sandbox`) + Wrangler | npm | `@cloudflare/sandbox@1.0.3` / `wrangler@4.169.1` | `npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.169.1` | `npx wrangler --version` |
 

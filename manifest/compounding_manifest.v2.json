@@ -1,7 +1,7 @@
 {
   "metadata": {
     "manifest_id": "agy-sota-compounding-convergence-manifest",
-    "manifest_version": "3.4.0",
+    "manifest_version": "3.4.1",
     "schema_version": "2.3.0",
     "as_of_date": "2026-12-01",
     "architecture_doctrine": "upstream_only_zero_self_invention",
@@ -526,7 +526,7 @@
       "canonical_upstream_local": [
         "Antigravity Python SDK native OpenTelemetry GenAI semantic tracing (since `v0.1.5`) + `opentelemetry-sdk==1.45.2` / `opentelemetry-exporter-otlp==1.45.2` / `opentelemetry-semantic-conventions==0.66b2`",
         "AGY CLI `/context` token-category grid, `/usage` quota monitor, and App Project Customizations token breakdown",
-        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.0` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.13 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
+        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.1` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.13 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
       ],
       "canonical_upstream_cloud": [
         "OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai`: `invoke_agent`, `execute_tool`, `invoke_workflow`, W3C `traceparent` in MCP `params._meta`)",
@@ -1320,7 +1320,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "cross-session",
-        "sha256": "99f66feacf642d5691f6d4cfbf74b00386702df293d9875ea8850c38bd16c391"
+        "sha256": "a17396a04c8c71264aa2c966aaf8b05924a1701905e556dd47fabb4116a897d4"
       },
       {
         "id": "ADR-0003",
@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-12-01",
         "owner_agent": "changelogs",
-        "sha256": "56a5c1c2db0cf788277fcdbf2991f304039848068cc9c198451707f744db2cc9"
+        "sha256": "d8b94b610da9458a192c9aac705d35fbf66bcc00f763b11affb20e24392dcb2a"
       },
       {
         "id": "ADR-0005",
@@ -1360,7 +1360,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "cross-session",
-        "sha256": "85eaa3904fd6d5d412dd60528cc91d0b2c61020e8dfaa1cb381f7c23e237cc3b"
+        "sha256": "510b52cca97354405eb7cbc73e675c87a3b49d48cd81ba994da364d4ac7ecf2f"
       },
       {
         "id": "ADR-0007",
@@ -1380,7 +1380,7 @@
         "status": "accepted",
         "date": "2026-11-28",
         "owner_agent": "cross-session",
-        "sha256": "7aeab1194c70ab3f6a5b5645e3ac610a4aae872a617a5c4f38c71372870a2287"
+        "sha256": "e5bfb388426d08352bb1b0bbcdbf6975abec0c0bb2476638ad0dd4ef24d17ecb"
       },
       {
         "id": "ADR-0009",
@@ -1426,7 +1426,7 @@
   },
   "clean_install_registry": {
     "registry_doc": "docs/clean-install-registry.md",
-    "verified_date": "2026-11-29",
+    "verified_date": "2026-12-01",
     "isolation_standards": [
       "Zero global pip install: manage Python packages via uv (0.13.10) locked project environments (uv add <pkg>==<ver>, plus committed uv.lock on projects with third-party runtime deps) or isolated tools (uv tool install <pkg>==<ver>)",
       "Exact pinning & lockfiles: Node/TS packages pinned with --save-exact and restored via npm ci; CLI/security binaries pinned via mise (2026.11.14) in repo-scoped mise.toml",
@@ -1451,9 +1451,9 @@
         "layer": "L0",
         "upstream_name": "e2b",
         "registry_or_channel": "pypi",
-        "pinned_version": "2.66.0",
-        "install_command": "uv add e2b==2.66.0",
-        "verify_command": "uv run python -c \"import e2b; print(e2b.__name__)\"",
+        "pinned_version": "2.67.1",
+        "install_command": "uv add e2b==2.67.1",
+        "verify_command": "uv run python -c \"import e2b, sys, importlib.metadata as m; v = m.version('e2b'); print(e2b.__name__, v); sys.exit(v != '2.67.1')\"",
         "adapter_boundary": "Thin adapter invoking Firecracker microVMs; never self-host custom KVM wrappers for untrusted code",
         "official_url": "https://e2b.dev/resources/best-code-execution-sandboxes-for-ai-agents"
       },
@@ -1462,11 +1462,11 @@
         "layer": "L0",
         "upstream_name": "e2b-code-interpreter",
         "registry_or_channel": "pypi",
-        "pinned_version": "2.11.12",
-        "install_command": "uv add e2b-code-interpreter==2.11.12",
-        "verify_command": "uv run python -c \"import e2b_code_interpreter; print('ok')\"",
+        "pinned_version": "2.11.14",
+        "install_command": "uv add e2b==2.67.1 e2b-code-interpreter==2.11.14",
+        "verify_command": "uv run python -c \"import e2b_code_interpreter, sys, importlib.metadata as m; v = (m.version('e2b'), m.version('e2b-code-interpreter')); print(*v); sys.exit(v != ('2.67.1', '2.11.14'))\"",
         "adapter_boundary": "Stateful Firecracker microVM code execution client",
-        "official_url": "https://pypi.org/project/e2b-code-interpreter/2.11.12/"
+        "official_url": "https://pypi.org/project/e2b-code-interpreter/2.11.14/"
       },
       {
         "id": "l0_e2b_code_interpreter_ts",
@@ -1484,9 +1484,9 @@
         "layer": "L0",
         "upstream_name": "daytona",
         "registry_or_channel": "pypi",
-        "pinned_version": "2.3.0",
-        "install_command": "uv add daytona==2.3.0",
-        "verify_command": "uv run python -c \"import daytona; print('ok')\"",
+        "pinned_version": "2.4.0",
+        "install_command": "uv add daytona==2.4.0",
+        "verify_command": "uv run python -c \"import daytona, sys, importlib.metadata as m; v = m.version('daytona'); print(v); sys.exit(v != '2.4.0')\"",
         "adapter_boundary": "Stateful forkable cloud sandboxes; replaces deprecated daytona-sdk (0.234.0)",
         "official_url": "https://www.daytona.io/"
       },
@@ -1495,9 +1495,9 @@
         "layer": "L0",
         "upstream_name": "@daytona/sdk",
         "registry_or_channel": "npm",
-        "pinned_version": "2.3.0",
-        "install_command": "npm install --save-exact @daytona/sdk@2.3.0",
-        "verify_command": "node -e \"import('@daytona/sdk').then(() => console.log('ok'))\"",
+        "pinned_version": "2.4.0",
+        "install_command": "npm install --save-exact @daytona/sdk@2.4.0",
+        "verify_command": "npm ls --depth=0 @daytona/sdk@2.4.0 && node -e \"import('@daytona/sdk').then(() => console.log('ok'))\"",
         "adapter_boundary": "TypeScript client for Daytona forkable cloud workspaces; replaces deprecated @daytonaio/sdk (0.232.0)",
         "official_url": "https://www.daytona.io/docs"
       },
@@ -1639,9 +1639,9 @@
         "upstream_name": "Antigravity ACP Integrations (JetBrains, Zed, Xcode, Android Studio)",
         "registry_or_channel": "acp_registry",
         "pinned_version": "antigravity-acp 1.5.0 / agy 1.5.20",
-        "install_command": "Install Google Antigravity from JetBrains, Zed, Xcode, or Android Studio ACP Registry backed by agy acp",
-        "verify_command": "agy acp --help",
-        "adapter_boundary": "Standard ACP integration across 4 IDEs (JetBrains 2026.2.1+, Zed 0.140.0+, Xcode 27 beta 6+, Android Studio ACP Registry) with zero custom editor plugins",
+        "install_command": "Install Google Antigravity from the editor agent catalog in JetBrains, Zed, Xcode, or the Android Studio Agent picker, where ACP Registry clients fetch the antigravity-acp platform archive; alternatively, in every ACP client except Android Studio, register the agy 1.5.20 CLI as a custom agent with the single argument acp, using the absolute path printed by which agy as the command in Xcode and JetBrains, because Xcode does not read the shell PATH and JetBrains IDEs do not always inherit it, and the bare agy command only where the editor resolves it on PATH",
+        "verify_command": "agy_path=$(which agy) && agy_version=$(\"$agy_path\" --version) && test \"$agy_version\" = 1.5.20 && \"$agy_path\" acp --help",
+        "adapter_boundary": "Standard ACP integration across 4 IDEs (JetBrains 2026.2.1+, Zed 0.140.0+, Xcode 27 beta 6+, Android Studio ACP Registry) with zero custom editor plugins; the registry agent launches its bundled agy_acp_server archive, while the custom-agent CLI route runs agy acp (register the verified absolute path printed by which agy in Xcode and JetBrains) and is not used by Android Studio; for the ACP Registry route, require the installed antigravity-acp agent version to equal 1.5.0 (rejecting deferred 1.5.2) and verify the downloaded archive against the 1.5.0 descriptor's per-platform sha256 checksums pinned at ACP Registry commit 655791de14720cb08eaa9753f39ec0095f04fa2c (antigravity-acp/agent.json; for example, darwin-aarch64 declares shasum -a 256 agy-acp-server-1.5.0-darwin-arm64.zip = c82ecb4ef476bfc35cbe5b2745cdddef873b99c9f5bd7fd11e5ca1fc1667a3fc), then open the editor agent panel and run /usage (the ACP Registry lists antigravity-acp 1.5.2 (ACP Registry listing 2026-11-21) in the descriptor antigravity-acp/agent.json at registry commit e29b5bf3bfd8756db5d901690b43dc31e926ccd5; its darwin-aarch64 archive matched the descriptor sha256 and the extracted agent reported agentInfo version 1.5.2 to a sandboxed ACP initialize request; recorded as available only, adoption deferred until an editor installation is confirmed, because no ACP-capable editor (JetBrains IDE, Zed, Xcode or Android Studio) is installed on the Mac)",
         "official_url": "https://antigravity.google/docs/ide/extensions/acp.md"
       },
       {
@@ -1682,11 +1682,11 @@
         "layer": "L4",
         "upstream_name": "a2a-sdk",
         "registry_or_channel": "pypi",
-        "pinned_version": "1.3.1",
-        "install_command": "uv add a2a-sdk==1.3.1",
-        "verify_command": "uv run python -c \"import a2a; print(a2a.__name__)\"",
+        "pinned_version": "1.4.0",
+        "install_command": "uv add --group cloud a2a-sdk==1.4.0",
+        "verify_command": "uv run --group cloud python -c \"import a2a, sys, importlib.metadata as m; v = m.version('a2a-sdk'); print(a2a.__name__, v); sys.exit(v != '1.4.0')\"",
         "adapter_boundary": "Linux Foundation AAIF A2A v1.0 Agent Cards and 9-state task protocol across vendor/org boundaries",
-        "official_url": "https://pypi.org/project/a2a-sdk/1.3.1/"
+        "official_url": "https://pypi.org/project/a2a-sdk/1.4.0/"
       },
       {
         "id": "l4_a2a_sdk_ts",
@@ -1729,7 +1729,7 @@
         "pinned_version": "2.0.4",
         "install_command": "npm install --save-exact @modelcontextprotocol/ext-apps@2.0.4",
         "verify_command": "node -e \"import('@modelcontextprotocol/ext-apps').then(() => console.log('ok'))\"",
-        "adapter_boundary": "Sandboxed ui:// HTML MCP Apps (SEP-1865) rendering inline, side-panel, full-page, and custom viewers in AGY App v2.34.0+",
+        "adapter_boundary": "Sandboxed ui:// HTML MCP Apps (SEP-1865) rendering inline, side-panel, full-page, and custom viewers in AGY App v2.34.0+ (exact 2.1.0 is published and tested but is not on the npm default dist-tag; adoption deferred to maintainer review)",
         "official_url": "https://modelcontextprotocol.io/extensions/apps/overview"
       },
       {
@@ -1825,21 +1825,21 @@
         "layer": "L6",
         "upstream_name": "openai-agents / @openai/agents",
         "registry_or_channel": "pypi",
-        "pinned_version": "Python 0.26.0 / npm 0.22.0",
-        "install_command": "uv add openai-agents==0.26.0",
-        "verify_command": "uv run python -c \"import agents; print('ok')\"",
-        "adapter_boundary": "Lightweight OpenAI Handoffs, Guardrails, and Hosted Sandboxes (TypeScript alternative: npm install --save-exact @openai/agents@0.22.0)",
-        "official_url": "https://pypi.org/project/openai-agents/0.26.0/"
+        "pinned_version": "Python 0.26.1 / npm 0.23.0",
+        "install_command": "uv add openai-agents==0.26.1",
+        "verify_command": "uv run python -c \"import agents, sys, importlib.metadata as m; v = m.version('openai-agents'); print(v); sys.exit(v != '0.26.1')\"",
+        "adapter_boundary": "Lightweight OpenAI Handoffs, Guardrails, and Hosted Sandboxes (TypeScript alternative: npm install --save-exact @openai/agents@0.23.0, verified with npm ls --depth=0 @openai/agents@0.23.0 && node -e \"import('@openai/agents').then(() => console.log('ok'))\")",
+        "official_url": "https://pypi.org/project/openai-agents/0.26.1/"
       },
       {
         "id": "l6_claude_agent_sdk",
         "layer": "L6",
         "upstream_name": "claude-agent-sdk / @anthropic-ai/claude-agent-sdk",
         "registry_or_channel": "pypi",
-        "pinned_version": "Python 0.2.189 / npm 0.3.332",
+        "pinned_version": "Python 0.2.189 / npm 0.3.333",
         "install_command": "uv add claude-agent-sdk==0.2.189",
         "verify_command": "uv run python -c \"import claude_agent_sdk; print('ok')\"",
-        "adapter_boundary": "Programmatic Claude Code loop, hooks, and MCP embedding (TypeScript alternative: npm install --save-exact @anthropic-ai/claude-agent-sdk@0.3.332)",
+        "adapter_boundary": "Programmatic Claude Code loop, hooks, and MCP embedding (TypeScript alternative: npm install --save-exact @anthropic-ai/claude-agent-sdk@0.3.333, verified with npm ls --depth=0 @anthropic-ai/claude-agent-sdk@0.3.333 && node -e \"import('@anthropic-ai/claude-agent-sdk').then(() => console.log('ok'))\")",
         "official_url": "https://pypi.org/project/claude-agent-sdk/0.2.189/"
       },
       {
@@ -1949,7 +1949,7 @@
         "pinned_version": "0.0.113",
         "install_command": "uv tool install ty==0.0.113",
         "verify_command": "ty --version",
-        "adapter_boundary": "Fast Rust Python static type verification gate (0.0.113 pinned across PyPI, pyproject.toml, and local mise); sole Tier-0 Python type checker (zero pyright-lsp overlap)",
+        "adapter_boundary": "Fast Rust Python static type verification gate (0.0.113 pinned across PyPI, pyproject.toml, and local mise; 0.0.115 published 2026-11-30 and verified clean via uvx, adoption deferred); sole Tier-0 Python type checker (zero pyright-lsp overlap)",
         "official_url": "https://pypi.org/project/ty/0.0.113/"
       },
       {
@@ -2147,7 +2147,7 @@
         "pinned_version": "Python 3.12+ stdlib",
         "install_command": "Zero external install required; runs natively on standard Python 3 runtime",
         "verify_command": "python3 scripts/verify_manifest.py --verify",
-        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.4.0, Schema 2.3.0, 18 gates: multi_hour_cadence, symmetric upstream runtime_convergence_rationale, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
+        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.4.1, Schema 2.3.0, 18 gates: multi_hour_cadence, symmetric upstream runtime_convergence_rationale, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
         "official_url": "https://json-schema.org/draft/2020-12/schema"
       }
     ]
@@ -2279,7 +2279,8 @@
       "RESOLVED AND VERIFIED LIVE (2026-11-29 Multi-Hours Compounding Manifest v3.3.13 / Schema v2.2.0): Closed both P2 edge findings from Cycle 2 (46786da8 Run #12 / 4bb08e4e) and audited Cycle 3 (94449b05 agy-convergence-claude-compounding-synth) ahead of the 2026-11-30 hosted model sunset while keeping strictly 12/12 bounded MADR 4.0.0 ADRs (0 ADR-0013), all 5 runtime SLOC caps (pre_tool_fail_closed.py <= 220, cross_session_hooks.py <= 220, sota_convergence_audit.py <= 300, audit_ecosystem_hygiene.py <= 800, verify_manifest.py <= 2500), zero @unittest.skip*, and 100% cross-platform macOS + Windows NTFS unittest parity (80/80, 0 skips): (1) P2-1 scripts/audit_ecosystem_hygiene.py replaces silent rglob directory enumeration on rules & skills dirs with fail-closed os.walk(..., onerror=...) recording unreadable directory enumeration errors into incomplete_coverage (audit_ecosystem_hygiene.py 781/800 SLOC); (2) P2-2 .github/workflows/reusable-agy-sota-practice-gate.yml:222 & manifest/compounding_manifest.v2.json:1065 align retiring-model regexes with scripts/verify_manifest.py:70-75 to catch bare 4.6 retiring aliases ahead of 2026-11-30; (3) Audited 94449b05 (precheck rc=0, workspaceMode=new_per_run, setupDecision=skip, extraAgentArgs=--model claude-fable-5-2 --effort xhigh compliant with Orca allowlist & Gate [07]); backed by 2 new cross-platform unit tests (MIN_UNITTESTS=80 in check.sh & CI)",
       "Live Noesis remote automations (`#5` `c43a6700` `noesis-codex-heavy-eval-and-sandbox` & `#6` `bb0b3c70` `noesis-codex-global-parity-sentinel`, active paid `promax` Codex on `<noesis-env-id>`): Cycle `#6` precheck verified `0/0/0` (`cmd`/`pwsh`/`powershell`); Cycle `#5` skips cleanly (`skipped_precheck`, `0` tokens) until Docker Desktop is started and `v3.3.0+` is pulled on Noesis (zero Mac dependency)",
       "Private `.env*` / secret config Nov-30 check (strictly user-owned under Charter Rule 5): verify private `.env*` files outside agent read boundaries contain zero Nov-30 retiring model slugs",
-      "Workstation CLI version status (user-owned): Mac `orca` is live at `1.4.285` (`/Applications/Orca.app/Contents/Resources/bin/orca`); WSL upgrades to `1.4.285` post-close; `agy` `1.5.20` and `ty` `0.0.113` are active and synced on Mac `mise`"
+      "Workstation CLI version status and deferred tool adoption (user-owned): (1) Mac `orca` is live at `1.4.285` (`/Applications/Orca.app/Contents/Resources/bin/orca`); WSL upgrades to `1.4.285` post-close; (2) `ty` `0.0.115` published 2026-11-30 and verified clean (`uvx ty==0.0.115 check`), but adoption is deferred: the registry pin, `pyproject.toml`, CI, and skill pins all stay at `0.0.113` while the Mac global `mise` config exact-pins `ty` `0.0.113`; (3) Claude Code `2.1.333` published to npm 2026-11-30 (and `2.1.334` on 2026-12-01) while the workstation CLI stays at `2.1.332`, so every workstation Claude Code CLI reference keeps `2.1.332` until the local CLI updates (the adopted npm `@anthropic-ai/claude-agent-sdk` `0.3.333` ships its own bundled Claude Code `2.1.333` binary and is outside this workstation hold, while the Python `claude-agent-sdk` `0.2.189` still bundles Claude Code `2.1.332`, so by default the TypeScript SDK channel runs `2.1.333` and the Python SDK channel and the workstation CLI run `2.1.332`); `agy` `1.5.20` is active and synced on Mac `mise`; (4) the ACP Registry lists `antigravity-acp` `1.5.2` (ACP Registry listing 2026-11-21), whose `darwin-aarch64` archive matched the `sha256` in the registry descriptor at commit `e29b5bf3` and whose extracted agent reported `agentInfo` version `1.5.2` to a sandboxed ACP initialize request, but no ACP-capable editor (JetBrains IDE, Zed, Xcode or Android Studio) and no `antigravity-acp` agent is installed on the Mac, so the `l2_ext_acp_editors` pin stays `antigravity-acp 1.5.0 / agy 1.5.20` and adoption of `1.5.2` is deferred until an editor installation is confirmed",
+      "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day (the packument was last modified 2026-10-27, about half an hour after that publish) with no reason given upstream; upstream also reverted the version bump that day, reapplied it on 2026-11-10, and re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose first npm publish attempt failed at the publish step, with no reason given in the public run record, and whose re-run of 2026-11-12 has not completed, so the only npm `2.1.0` artifact is still the `6cc763a` build; advancing the pin is deferred to maintainer review"
     ]
   },
   "runtime_convergence_rationale": {
@@ -2668,6 +2669,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "c8c65d29508a1bf98db5dfcc4b34296189c3371eb418bd2a09c73e723077ab23"
+    "sha256": "e0da9e67484afa5e00682c646765a1d49ab58f0a6ebd83be4c5a366064fd0126"
   }
 }
