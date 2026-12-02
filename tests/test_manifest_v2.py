@@ -4948,11 +4948,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.2 records App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Manifest v3.4.3+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.2")
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.3")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
@@ -4986,6 +4986,196 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
         )
         self.assertEqual(plugin_meta["version"], "3.3.13")
+
+    def test_65_wave3_adr0006_0007_orca_mcp_and_ci_claim_accuracy(self) -> None:
+        """ADR-0006/0007 record Orca 1.4.285 primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        manifest = json.loads(manifest_text)
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.285 (Mac live)")
+
+        # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
+        for rel in (
+            "manifest/compounding_manifest.v2.json",
+            "UPSTREAM.md",
+            "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "docs/clean-install-registry.md",
+            "docs/convergence-stack.md",
+            "docs/adrs/CATALOG.md",
+            "docs/agy-harness-frameworks-and-full-landscape.md",
+        ):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("WSL upgrades to 1.4.285 post-close", content, msg=rel)
+
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "`ask`",
+            "`gate-resolve`",
+            "`gate-list`",
+            "`request-show`",
+            "`worker-stop`",
+            "`worker-abandon`",
+            "`worker-release`",
+            "`deny`",
+            "`--peek`",
+            "orca terminal send",
+            "worktree.sharedDirectories",
+            "deployed-dormant",
+            "2026-05-20",
+            "orca --version && orca status --json",
+            "Let coordinators approve worker permission prompts",
+        ):
+            self.assertIn(tok, adr6, msg=f"ADR-0006 missing {tok!r}")
+
+        adr7 = (REPO_ROOT / "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md").read_text(
+            encoding="utf-8"
+        )
+        for tok in (
+            "Orca `1.4.285` Host-Wide MCP Registry",
+            "domain-neutral servers",
+            "orca mcp env",
+            "SEP-2640",
+            "WebMCP bridge",
+            "mcp.server.sse",
+            "mcp.client.sse",
+            "uv add --group sdk",
+            "importlib.metadata",
+            "not SEP-2577 RPC strings",
+        ):
+            self.assertIn(tok, adr7, msg=f"ADR-0007 missing {tok!r}")
+        self.assertNotIn(
+            "Enforce zero SEP-2577 deprecated Roots/Sampling/Logging or legacy McpSseServer adoption via AST scan",
+            adr7,
+        )
+
+        # Dated remote-host residual and host-wide Orca MCP residual in manifest
+        residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
+        self.assertIn("open item as of 2026-12-02", residuals)
+        self.assertIn("Orca 1.4.285 host-wide MCP registry audit", residuals)
+
+        # Practice manual synced to App 2.37.0 / CLI 1.5.20
+        practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("v2.37.0", practice)
+        self.assertIn("v1.5.20", practice)
+        self.assertNotIn("v2.35.2", practice)
+        self.assertNotIn("v1.5.18", practice)
+
+    def test_66_wave3_adr0008_0009_metadata_checks_langgraph_and_xerj_disclosure(self) -> None:
+        """ADR-0008/0009 use importlib.metadata checks, pin @langchain/langgraph 1.7.5, list 8 skills, and disclose XERJ."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+
+        # DBOS and LangGraph use importlib.metadata.version (never fragile __version__ or __file__)
+        self.assertIn("importlib.metadata", entries["l6_dbos"]["verify_command"])
+        self.assertIn("m.version('dbos')", entries["l6_dbos"]["verify_command"])
+        self.assertIn("--group cloud", entries["l6_dbos"]["install_command"])
+        self.assertIn("importlib.metadata", entries["l6_langgraph"]["verify_command"])
+        self.assertIn("m.version('langgraph')", entries["l6_langgraph"]["verify_command"])
+        self.assertEqual(entries["l6_langgraph"]["pinned_version"], "Python 1.2.24 / npm 1.7.5")
+        self.assertIn("@langchain/langgraph@1.7.5", entries["l6_langgraph"]["adapter_boundary"])
+
+        # Empirically verify importlib.metadata.version pattern handles namespace/no-__version__ modules
+        td = tempfile.TemporaryDirectory(prefix="wave3_meta_check_")
+        try:
+            root = Path(td.name)
+            (root / "fake_pkg").mkdir()
+            dist_info = root / "fake_pkg-3.7.0.dist-info"
+            dist_info.mkdir()
+            (dist_info / "METADATA").write_text(
+                "Metadata-Version: 2.1\nName: fake-pkg\nVersion: 3.7.0\n",
+                encoding="utf-8",
+            )
+            env = {**os.environ, "PYTHONPATH": str(root)}
+            ok_cmd = (
+                "import fake_pkg, sys, importlib.metadata as m; "
+                "assert fake_pkg.__file__ is None and not hasattr(fake_pkg, '__version__'); "
+                "v = m.version('fake-pkg'); sys.exit(v != '3.7.0')"
+            )
+            ok_proc = subprocess.run(
+                [sys.executable, "-c", ok_cmd], env=env, capture_output=True, text=True, check=False
+            )
+            self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
+            bad_cmd = (
+                "import fake_pkg, sys, importlib.metadata as m; "
+                "v = m.version('fake-pkg'); sys.exit(v != '3.6.9')"
+            )
+            bad_proc = subprocess.run(
+                [sys.executable, "-c", bad_cmd],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_proc.returncode, 0)
+        finally:
+            td.cleanup()
+
+        adr8 = (
+            REPO_ROOT / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("dbos.__version__", adr8)
+        self.assertNotIn("langgraph.__file__", adr8)
+        self.assertIn("m.version('dbos')", adr8)
+        self.assertIn("m.version('langgraph')", adr8)
+        self.assertIn("@langchain/langgraph@1.7.5", adr8)
+        self.assertIn("./auth/ee", adr8)
+        self.assertIn("./agent-builder/ee", adr8)
+
+        # AutoGen sunset regex covers all AutoGen variants aligned with ast-grep
+        sunsets = {s["id"]: s for s in manifest["deprecations_and_sunsets"]["sunsets"]}
+        ag_pat = re.compile(sunsets["sunset_2026_04_02_autogen_sk"]["detection_pattern"])
+        for pkg in (
+            "autogen",
+            "autogen_agentchat",
+            "autogen_core",
+            "autogen_ext",
+            "autogen_studio",
+            "autogenstudio",
+            "pyautogen",
+            "semantic_kernel",
+        ):
+            self.assertIsNotNone(ag_pat.search(pkg), msg=f"AutoGen regex missed {pkg!r}")
+
+        # ADR-0009: XERJ binary licensing/feedback disclosures, 8 global skills, CBM #2530/trace_path, Layer-A cleanliness
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        for tok in (
+            "xerj-infer",
+            "xerj-serve",
+            "xerj-exec",
+            "not interchangeable",
+            "--disable-feedback",
+            "XERJ_DISABLE_FEEDBACK=true",
+            "#2530",
+            "trace_path",
+            "security-audit",
+            "test-driven-development",
+            "systematic-debugging",
+            "verification-before-completion",
+            "requesting-code-review",
+            "receiving-code-review",
+            "orca-cli",
+            "orchestration",
+            'grep -Fxq "xerj v1.0.0-rc.105"',
+            'grep -Fxq "codebase-memory-mcp 0.12.1"',
+        ):
+            self.assertIn(tok, adr9, msg=f"ADR-0009 missing {tok!r}")
+        self.assertNotIn("trace_call_path", adr9)
+        self.assertNotIn("uninstalled `DSH`", adr9)
+        self.assertNotIn("trading", adr9.lower())
+
+        residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
+        self.assertIn("XERJ v1.0.0-rc.105 binary licensing", residuals)
+        self.assertIn("owner-gated", residuals)
 
 
 if __name__ == "__main__":

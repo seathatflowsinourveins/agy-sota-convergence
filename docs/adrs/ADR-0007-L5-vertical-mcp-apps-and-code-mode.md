@@ -2,8 +2,8 @@
 id: ADR-0007
 layer: L5
 status: accepted
-date: 2026-11-28
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
+date: 2026-12-02
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -32,11 +32,13 @@ Connecting AI agents downward to databases, issue trackers, cloud APIs, memory s
 
 Chosen option: **Option 1 — MCP `2026-07-28` Stateless Core + Formal Extensions (`Tasks` & `MCP Apps SEP-1865`) + Lazy Loading / Code Mode**, because it aligns 1:1 with Linux Foundation AAIF governance, AGY App `v2.37.0` (MCP OAuth offline refresh tokens introduced in `v2.36.0` + `ui://` MCP Apps) / CLI `1.5.20` / SDK native MCP support, and late-2026 token-efficiency economics (up to 99.9% schema overhead reduction via Code Mode / lazy loading).
 
-Canonical global `L5` plugin & gateway posture (live-verified `2026-11-28`):
+Canonical global `L5` plugin, host-registry & gateway posture (live-verified `2026-12-02`):
 
-1. **Clean Global AGY Marketplace Plugin Core (`<= 3` Eager Cap Preserved via Lazy `call_mcp_tool`):** Standardize global workstation capabilities on verified official/partner Marketplace plugins: universal core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel` [`parallel_parallel-search`], `google-antigravity-sdk`, `google-developer-knowledge`) plus optional official Marketplace productivity/science plugins (`gdocs`, `scientific-literature`; `0` custom hooks/wrappers), alongside `L7` `codebase-memory-mcp` + `xerj`, keeping domain-specific servers (e.g., trading/broker MCPs) strictly scoped to project workspaces.
-2. **Clean API-Key & MCP Gateway Boundary (`maximhq/bifrost` `v2.7.0` Go Apache-2.0):** When programmatic SDK/eval pipelines require unified multi-provider API-key failover, semantic caching, OTel telemetry, or an MCP Gateway + Code Mode proxy, adopt **`maximhq/bifrost` `transports/v2.7.0`** strictly for pay-as-you-go API keys and local Ollama/vLLM backends. **Hard-ban consumer-OAuth proxying** (e.g., `CLIProxyAPI` or OAuth/stealth-mode `OmniRoute`) to eliminate account-ban and credential-spoofing risks.
-3. **Cross-Harness Protocol Boundary (`codex 0.172.0`):** `codex mcp-server` is **absent in `0.172.0`** and banned in `L5` `mcp_config.json`. `codex app-server` JSON-RPC and **`codex@openai-codex` `v1.0.6`** are Codex-specific **`L2`/`L4` harness protocols**—not drop-in `L5` MCP servers—so never register either in `mcp_config.json`.
+1. **Clean Global AGY Marketplace Plugin Core (`<= 3` Eager Cap Preserved via Lazy `call_mcp_tool`):** Standardize global workstation capabilities on verified official/partner Marketplace plugins: universal core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel` [`parallel_parallel-search`], `google-antigravity-sdk`, `google-developer-knowledge`) plus optional official Marketplace productivity/science plugins (`gdocs`, `scientific-literature`; `0` custom hooks/wrappers), alongside `L7` `codebase-memory-mcp` + `xerj`, keeping domain-specific servers strictly scoped to project workspaces.
+2. **Orca `1.4.285` Host-Wide MCP Registry (`L5` Plane — Domain-Neutral Only):** Orca `1.4.285` maintains a host-wide MCP server registry (`orca mcp connect` / `exec` / `env`, injected into new agent sessions on that host) alongside `mcp_config.json` and Marketplace plugins. Restrict the host-wide registry strictly to **domain-neutral servers** (`0` domain-specific MCPs globally), never emit saved environment secrets via `orca mcp env <id>`, and track periodic host-registry inspection as a dated user-delegated residual in the manifest because `orca mcp` exposes no `list` subcommand.
+3. **Clean API-Key & MCP Gateway Boundary (`maximhq/bifrost` `v2.7.0` Go Apache-2.0):** When programmatic SDK/eval pipelines require unified multi-provider API-key failover, semantic caching, OTel telemetry, or an MCP Gateway + Code Mode proxy, adopt **`maximhq/bifrost` `transports/v2.7.0`** strictly for pay-as-you-go API keys and local Ollama/vLLM backends. **Hard-ban consumer-OAuth proxying** (e.g., `CLIProxyAPI` or OAuth/stealth-mode `OmniRoute`) to eliminate account-ban and credential-spoofing risks.
+4. **Cross-Harness Protocol Boundary (`codex 0.172.0`):** `codex mcp-server` is **absent in `0.172.0`** and banned in `L5` `mcp_config.json`. `codex app-server` JSON-RPC and **`codex@openai-codex` `v1.0.6`** are Codex-specific **`L2`/`L4` harness protocols**—not drop-in `L5` MCP servers—so never register either in `mcp_config.json`.
+5. **L5 Watchlist (Deferred, Zero Adoption Today):** Track **MCP Skills Extension (`SEP-2640`)** (Python SDK support unreleased) and **`@modelcontextprotocol/ext-apps@2.1.0`** (npm default dist-tag stays `2.0.4`; `2.1.0` enables a WebMCP bridge by default; held pending maintainer review).
 
 ### Consequences
 
@@ -50,8 +52,8 @@ Canonical global `L5` plugin & gateway posture (live-verified `2026-11-28`):
 Run the following executable fitness gates from the repository root:
 
 ```bash
-# 1. Validate a checked-in non-secret MCP config fixture (never open live secret mcp_config.json):
-#    enforces zero tokens, XOR(command, serverUrl|url) banning httpUrl/legacy SSE, and <=3 project-wide eager tools
+# 1. Contract self-test for L5 non-secret MCP config invariants on a synthetic non-secret fixture
+#    (never open live secret mcp_config.json; validates zero tokens, XOR(command, serverUrl|url) banning httpUrl/legacy SSE, and <=3 project-wide eager tools)
 python3 -c '
 import json, re
 sample_fixture = json.dumps({
@@ -78,13 +80,17 @@ for name, srv in (cfg.get("mcpServers") or {}).items():
         if isinstance(tcfg, dict) and tcfg.get("eager") is True:
             eager_total += 1
 assert eager_total <= 3, f"Project-wide eager MCP count ({eager_total}) exceeds anti-bloat cap of 3"
-print("L5_MCP_CONFIG_SCHEMA_OK")
+print("L5_MCP_CONFIG_CONTRACT_SELF_TEST_OK")
 '
 
-# 2. Enforce zero SEP-2577 deprecated Roots/Sampling/Logging or legacy McpSseServer adoption via AST scan (avoids self-matching regex detectors)
+# 2. Enforce zero legacy Python HTTP+SSE MCP imports (McpSseServer, mcp.server.sse, mcp.client.sse) via CI ast-grep
+#    (rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml; note ast-grep gates Python legacy SSE/AutoGen/SK imports only, not SEP-2577 RPC strings)
 ast-grep scan && ast-grep scan --no-ignore hidden
 
-# 3. Verify manifest seal & L5 MCP/SEP-2577 invariants
+# 3. Verify zero SEP-2577 deprecated RPC strings (Roots/Sampling/Logging/Mcp-Session-Id) in active repo scripts, hooks & workflows
+! grep -rnE "(sampling/createMessage|roots/list|notifications/message|Mcp-Session-Id)" .agents/ scripts/ workflows/
+
+# 4. Verify manifest seal & L5 clean-install / deprecation ledger invariants
 python3 scripts/verify_manifest.py --verify
 ```
 
@@ -106,10 +112,10 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **MCP Python SDK** | Official MCP Python SDK (`mcp`) | PyPI | `2.3.0` (`2026-10-02`) | `uv add "mcp==2.3.0"` | `uv run python -c "import mcp; print(mcp.__file__)"` |
+| **MCP Python SDK** | Official MCP Python SDK (`mcp`) | PyPI | `2.3.0` (`2026-10-02`) | `uv add --group sdk "mcp==2.3.0"` | `uv run --group sdk python -c "import mcp, sys, importlib.metadata as m; v = m.version('mcp'); print(mcp.__name__, v); sys.exit(v != '2.3.0')"` |
 | **MCP TypeScript SDK (v2 Split)** | Official MCP TypeScript SDK (`@modelcontextprotocol/server` + `@modelcontextprotocol/client`, Apache-2.0) | npm | `2.4.0` *(speaks MCP `2026-07-28`; satisfies `ext-apps@2.0.4` `^2.0.0` peerDeps)* | `npm install --save-exact @modelcontextprotocol/server@2.4.0 @modelcontextprotocol/client@2.4.0` | `node -e "console.log(require.resolve('@modelcontextprotocol/server'), require.resolve('@modelcontextprotocol/client'))"` |
-| **MCP Apps (`SEP-1865`)** | Official MCP Apps Extension (`@modelcontextprotocol/ext-apps`) | npm | `2.0.4` | `npm install --save-exact @modelcontextprotocol/ext-apps@2.0.4` | `node -e "console.log(require.resolve('@modelcontextprotocol/ext-apps'))"` |
-| **API-Key & MCP Gateway (Optional)** | Bifrost (`maximhq/bifrost`, Apache-2.0 Go) | GitHub Releases / npm (`@maximhq/bifrost`) | `transports/v2.7.0` / npm `1.6.3` (`2026-11-27`) | `npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0` *(API keys + Ollama/vLLM only; zero consumer-OAuth proxying)* | `curl -fsS http://127.0.0.1:8080/health` |
+| **MCP Apps (`SEP-1865`)** | Official MCP Apps Extension (`@modelcontextprotocol/ext-apps`) | npm | `2.0.4` *(npm default dist-tag; `2.1.0` enables WebMCP bridge by default, held pending review)* | `npm install --save-exact @modelcontextprotocol/ext-apps@2.0.4` | `node -e "console.log(require.resolve('@modelcontextprotocol/ext-apps'))"` |
+| **API-Key & MCP Gateway (Optional)** | Bifrost (`maximhq/bifrost`, Apache-2.0 Go) | GitHub Releases / npm (`@maximhq/bifrost`) | `transports/v2.7.0` (`2026-11-27`) / npm `1.6.3` (`2026-05-20`) | `npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0` *(API keys + Ollama/vLLM only; zero consumer-OAuth proxying)* | `curl -fsS http://127.0.0.1:8080/health` |
 | **AGY MCP Client, Plugins & Apps Host** | Antigravity MCP Client + Marketplace Core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `google-antigravity-sdk`, `google-developer-knowledge`; optional official `gdocs`, `scientific-literature`) | Bundled in AGY App / CLI / SDK | App `2.37.0` / CLI `1.5.20` / SDK `0.1.24` | Bundled; declare servers in `.agents/mcp_config.json` or Marketplace plugins with OAuth PKCE offline refresh / CIMD / ADC | `agy plugin validate --strict <plugin-dir>` |
 
 **Thin-Adapter Boundary:** Custom code in `L5` is restricted to thin declarative `mcp_config.json` bindings (using `enabledTools` allowlists, lazy default with `<= 3` project-wide eager tools, and `${PLUGIN_ROOT}`/`${PLUGIN_DATA}` variables) and domain-specific MCP tool/resource handlers built directly on `mcp==2.3.0`, `@modelcontextprotocol/server@2.4.0` + `@modelcontextprotocol/client@2.4.0`, and `@modelcontextprotocol/ext-apps@2.0.4`. Zero custom JSON-RPC transports, zero hardcoded secrets, zero `SEP-2577` primitives.
