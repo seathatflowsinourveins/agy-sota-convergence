@@ -2,8 +2,8 @@
 id: ADR-0008
 layer: L6
 status: accepted
-date: 2026-11-28
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
+date: 2026-12-02
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -12,20 +12,20 @@ informed: [verifier, coordinator]
 
 ## Context and Problem Statement
 
-Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-medium coding loops, but production backend agent pipelines routinely run across hours or weeks, hit `429` rate limits, survive container restarts and rolling deploys, and suspend indefinitely waiting on human approvals or external A2A/webhook signals. Re-running non-idempotent side-effect tools or re-burning millions of prompt tokens after a pod eviction is operationally unacceptable. Meanwhile, legacy multi-agent frameworks (`AutoGen`, `Semantic Kernel`) entered maintenance mode in 2026 in favor of typed, durable-execution-native stacks. How should Layer `L6` pair durable execution engines with typed application frameworks without overlapping `L3` (intra-session orchestration) or `L7` (semantic/temporal memory)?
+Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-medium coding loops, but production backend agent pipelines routinely run across hours or weeks, hit `429` rate limits, survive container restarts and rolling deploys, and suspend indefinitely waiting on human approvals or external A2A/webhook signals. Re-running non-idempotent side-effect tools or re-burning millions of prompt tokens after a pod eviction is operationally unacceptable. Meanwhile, legacy Microsoft multi-agent frameworks (`AutoGen`, now archived, and `Semantic Kernel`, in maintenance mode) were superseded in 2026 by typed, durable-execution-native stacks. How should Layer `L6` pair durable execution engines with typed application frameworks without overlapping `L3` (intra-session orchestration) or `L7` (semantic/temporal memory)?
 
 ## Decision Drivers
 
 - **Crash-Proof Event-Sourced Replay:** Long-running agent loops must resume at the exact post-tool checkpoint after host crashes, OOM kills, or deployments with zero duplicate side-effect execution.
 - **Zero-Compute Indefinite HITL Suspension:** Multi-day human approval gates and async external webhooks must not hold idle worker containers or open HTTP sockets.
 - **Right-Sized Operational Footprint:** Single-database teams need zero-cluster durability (`DBOS`), serverless edge/event teams need replicated-log scale-to-zero (`Restate`), and enterprise multi-service fleets need battle-tested replay orchestration (`Temporal`).
-- **Typed Framework Convergence (Zero Legacy Debt):** Select strictly active, production-typed frameworks (**Google ADK**, **PydanticAI v2**, **LangGraph 1.0**, **Mastra 1.0**, **Microsoft Agent Framework 1.0 GA**, **OpenAI Agents SDK**, **Claude Agent SDK**, **AWS Strands Agents**) and ban maintenance-mode `AutoGen` / `Semantic Kernel` for greenfield work.
+- **Typed Framework Convergence (Zero Legacy Debt):** Select strictly active, production-typed frameworks (**Google ADK**, **PydanticAI v2**, **LangGraph 1.0**, **Mastra 1.0**, **Microsoft Agent Framework 1.0 GA**, **OpenAI Agents SDK**, **Claude Agent SDK**, **AWS Strands Agents**) and ban archived `AutoGen` and maintenance-mode `Semantic Kernel` for greenfield work.
 - **Strict Layer Disjointness (`L6` vs. `L7`):** `L6` owns execution checkpointing and activity replay; cross-session semantic/bi-temporal knowledge stays exclusively in `L7`.
 
 ## Considered Options
 
 1. **Option 1 (Chosen): Layered Upstream Durability (`DBOS` / `Restate` / `Temporal`) Hosting Typed Production Frameworks (`Google ADK`, `PydanticAI v2`, `LangGraph 1.0`, `Mastra 1.0`, `MAF 1.0`)** — with AGY App `v2.35.1+` (`2.37.0`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
-2. **Option 2 (Rejected): Maintenance-Mode Legacy Frameworks (`AutoGen` / `Semantic Kernel`) or Bare In-Memory Async Loops with Cron/SQL Polling Retries.**
+2. **Option 2 (Rejected): Archived/Maintenance-Mode Legacy Frameworks (`AutoGen` / `Semantic Kernel`) or Bare In-Memory Async Loops with Cron/SQL Polling Retries.**
 3. **Option 3 (Rejected): Custom In-House Distributed Workflow / State-Machine Queue Engine Built on Redis/Postgres.**
 
 ## Decision Outcome
@@ -41,14 +41,14 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
   - **Google Cloud / Polyglot / Native A2A+MCP:** **Google ADK** (`google-adk==2.15.1`).
   - **Python Strict Type Safety + Multi-Durability Adapters:** **PydanticAI v2** (`pydantic-ai==2.77.0`, 9 native durability adapters).
   - **Explicit Cyclical State Graphs + Time-Travel Checkpoints:** **LangGraph 1.0** (`langgraph==1.2.24` / `@langchain/langgraph@1.7.5`).
-  - **TypeScript Full-Stack (Next.js/Node):** **Mastra 1.0** (`mastra@1.40.2`, `@mastra/core@1.86.0`).
+  - **TypeScript Full-Stack (Next.js/Node):** **Mastra 1.0** (`mastra@1.40.2`, `@mastra/core@1.86.0`; core is Apache-2.0, while `@mastra/core` also exports `./auth/ee` and `./agent-builder/ee` under a source-available enterprise license—keep `./*/ee` opt-in/excluded under OSI-only deployments).
   - **Microsoft / .NET / Azure Enterprise:** **Microsoft Agent Framework 1.0 GA** (`agent-framework==1.26.0`, NuGet `Microsoft.Agents.AI 1.28.0`, officially superseding AutoGen + Semantic Kernel).
-  - **First-Party Lab / AWS Cloud Native:** **OpenAI Agents SDK** (`openai-agents==0.26.1`), **Claude Agent SDK** (`claude-agent-sdk==0.2.189`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache + Message Batches), **AWS Strands Agents** (`strands-agents==1.68.0`).
+  - **First-Party Lab / AWS Cloud Native:** **OpenAI Agents SDK** (`openai-agents==0.26.1`), **Claude Agent SDK** (`claude-agent-sdk==0.2.189`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache), **AWS Strands Agents** (`strands-agents==1.68.0`).
 - **Max-Utilization Tier-5 Escalation Path (`2026-11-28`):** Graduate interactive/Orca research & engineering workflows cleanly to `PydanticAI` / `Google ADK` backed by **`DBOS`** (zero-daemon local/Mac SQLite/Postgres durability), **`Restate`** (single-binary serverless durability), or **`Temporal`** (distributed enterprise replay), paired with reactive **`Marimo` (`0.26.0`)** notebooks for reproducible eval/analysis visualization and `L9` `Inspect AI` / `Harbor` verification. Keep persistent off-laptop autonomous agents (e.g., `NousResearch/hermes-agent`) strictly on isolated remote/serverless sandboxes (Modal/Daytona/VPS)—never polluting the local workstation global stack.
 
 ### Consequences
 
-- **Good:** Eliminates crash-induced duplicate tool side effects and lost multi-hour progress; cleanly separates deterministic orchestration replay from non-deterministic LLM/tool Activities; eliminates legacy maintenance debt from deprecated `AutoGen` and `Semantic Kernel`.
+- **Good:** Eliminates crash-induced duplicate tool side effects and lost multi-hour progress; cleanly separates deterministic orchestration replay from non-deterministic LLM/tool Activities; eliminates legacy debt from archived `AutoGen` and maintenance-mode `Semantic Kernel`.
 - **Good:** Native first-party integrations (Temporal LangGraph Plugin, PydanticAI `TemporalDurability`/`DBOSDurability`/`RestateAgent`) require minimal glue code and emit OTel GenAI traces (`L10`).
 - **Bad:** Deterministic workflow replay (Temporal/Restate) requires strict discipline—no unguarded `datetime.now()`, random UUIDs, or direct network I/O outside durable Activities/steps; Temporal clusters carry operational overhead unwarranted for simple single-machine jobs (use DBOS or AGY SDK persistence there).
 - **Neutral:** Framework choice inside `L6` remains cleanly swappable because tools (`L5`), inter-agent calls (`L4`), memory (`L7`), and telemetry (`L10`) sit behind open AAIF/CNCF protocol boundaries.
@@ -58,8 +58,8 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
 Run the following executable fitness gates from the repository root:
 
 ```bash
-# 1. Verify zero legacy maintenance-mode AutoGen, AG2, or Semantic Kernel dependencies in pyproject.toml (explicit exit 1 = no matches)
-grep -nEi "(pyautogen|autogen-(agentchat|core|ext)|ag2|semantic[-_]kernel)" pyproject.toml; test $? -eq 1
+# 1. Verify zero archived AutoGen, maintenance-mode Semantic Kernel, or unadopted community-fork ag2 dependencies in tracked pyproject.toml (paths-only, fail-closed: only exit 1 = no matches passes; note ag2ai/ag2 is an active fork, excluded only to avoid L6 sprawl)
+rc=0; git grep -l -Ei "(pyautogen|autogen(-(agentchat|core|ext|studio)|studio)?|ag2|semantic[-_]kernel)" -- pyproject.toml || rc=$?; [ "$rc" -eq 1 ] || exit 1
 
 # 2. Verify manifest schema's sdk_conversation_id_pattern enforces >=32-char alphanumeric+hyphen rule (rejecting underscores)
 python3 -c '
@@ -81,9 +81,9 @@ python3 scripts/verify_manifest.py --verify
 - **Pros:** Proven crash recovery, zero-compute HITL suspension, clean scaling ladder from SQLite (`DBOS`) to enterprise distributed clusters (`Temporal`), full type safety, zero vendor lock-in; passes the 5-Question Zero-Self-Invention test.
 - **Cons:** Developers must respect deterministic workflow-code vs. side-effect Activity boundaries.
 
-### Option 2: Maintenance-Mode Legacy Frameworks (`AutoGen`/`Semantic Kernel`) or Bare Async Loops
+### Option 2: Archived/Maintenance-Mode Legacy Frameworks (`AutoGen`/`Semantic Kernel`) or Bare Async Loops
 - **Pros:** Low initial learning curve for throwaway prototypes.
-- **Cons:** **Rejected** — `AutoGen` and `Semantic Kernel` are officially superseded by Microsoft Agent Framework 1.0 GA; bare async loops lose state on pod eviction, duplicate side effects on retry, and tie up compute during human approval pauses.
+- **Cons:** **Rejected** — `AutoGen` (archived) and `Semantic Kernel` (maintenance mode) are officially superseded by Microsoft Agent Framework 1.0 GA; bare async loops lose state on pod eviction, duplicate side effects on retry, and tie up compute during human approval pauses.
 
 ### Option 3: Custom In-House Postgres/Redis Job-Queue State Machine
 - **Pros:** No external workflow SDK dependency.
@@ -93,14 +93,14 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Zero-Cluster Durability** | DBOS Python (`dbos`) | PyPI | `3.7.0` (`2026-11-24`) | `uv add "dbos==3.7.0"` | `uv run python -c "import dbos; print(dbos.__version__)"` |
-| **Enterprise Durability** | Temporal Python SDK (`temporalio`) | PyPI | `1.37.0` (`2026-11-24`) | `uv add "temporalio==1.37.0"` | `uv run python -c "import temporalio; print(temporalio.__version__)"` |
-| **Serverless Durability** | Restate Python SDK (`restate-sdk`) | PyPI | `1.5.5` (`2026-11-24`) | `uv add "restate-sdk==1.5.5"` | `uv run python -c "import restate; print(restate.__file__)"` |
+| **Zero-Cluster Durability** | DBOS Python (`dbos`) | PyPI | `3.7.0` (`2026-11-24`) | `uv add --group cloud "dbos==3.7.0"` | `uv run --group cloud python -c "import dbos, sys, importlib.metadata as m; v = m.version('dbos'); print(dbos.__name__, v); sys.exit(v != '3.7.0')"` |
+| **Enterprise Durability** | Temporal Python SDK (`temporalio`) | PyPI | `1.37.0` (`2026-11-24`) | `uv add "temporalio==1.37.0"` | `uv run python -c "import temporalio, sys, importlib.metadata as m; v = m.version('temporalio'); print(temporalio.__name__, v); sys.exit(v != '1.37.0')"` |
+| **Serverless Durability** | Restate Python SDK (`restate-sdk`) | PyPI | `1.5.5` (`2026-11-24`) | `uv add "restate-sdk==1.5.5"` | `uv run python -c "import restate, sys, importlib.metadata as m; v = m.version('restate-sdk'); print(restate.__name__, v); sys.exit(v != '1.5.5')"` |
 | **Google Cloud / Polyglot** | Google ADK (`google-adk`) | PyPI | `2.15.1` (`2026-11-25`) | `uv add "google-adk==2.15.1"` | `uv run adk --version` |
-| **Typed Python + 9 Durability Adapters** | PydanticAI v2 (`pydantic-ai`) | PyPI | `2.77.0` (`2026-11-28`) | `uv add "pydantic-ai==2.77.0"` | `uv run python -c "import pydantic_ai; print(pydantic_ai.__version__)"` |
-| **Cyclical State Graph** | LangGraph 1.0 (`langgraph` / `@langchain/langgraph`) | PyPI / npm | `1.2.24` (`2026-11-20`) / `1.7.5` | `uv add "langgraph==1.2.24"` *(TS: `npm install --save-exact @langchain/langgraph@1.7.5`)* | `uv run python -c "import langgraph; print(langgraph.__file__)"` |
-| **Microsoft Enterprise** | Microsoft Agent Framework 1.0 (`agent-framework`) | PyPI | `1.26.0` (`2026-11-12`) | `uv add "agent-framework==1.26.0"` | `uv run python -c "import agent_framework; print(agent_framework.__file__)"` |
-| **TypeScript Full-Stack** | Mastra 1.0 (`mastra`, `@mastra/core`) | npm | `1.40.2` / `1.86.0` | `npm install --save-exact mastra@1.40.2 @mastra/core@1.86.0` | `npx mastra --version` |
+| **Typed Python + 9 Durability Adapters** | PydanticAI v2 (`pydantic-ai`) | PyPI | `2.77.0` (`2026-11-28`) | `uv add --group cloud "pydantic-ai==2.77.0"` | `uv run --group cloud python -c "import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.77.0')"` |
+| **Cyclical State Graph** | LangGraph 1.0 (`langgraph` / `@langchain/langgraph`) | PyPI / npm | Python `1.2.24` (`2026-11-20`) / npm `1.7.5` | `uv add "langgraph==1.2.24"` *(TS: `npm install --save-exact @langchain/langgraph@1.7.5`)* | `uv run python -c "import langgraph, sys, importlib.metadata as m; v = m.version('langgraph'); print(langgraph.__name__, v); sys.exit(v != '1.2.24')"` *(TS: `npm ls --depth=0 @langchain/langgraph@1.7.5 && node -e "import('@langchain/langgraph').then(() => console.log('ok'))"`)* |
+| **Microsoft Enterprise** | Microsoft Agent Framework 1.0 (`agent-framework`) | PyPI | `1.26.0` (`2026-11-12`) | `uv add "agent-framework==1.26.0"` | `uv run python -c "import agent_framework, sys, importlib.metadata as m; v = m.version('agent-framework'); print(agent_framework.__name__, v); sys.exit(v != '1.26.0')"` |
+| **TypeScript Full-Stack** | Mastra 1.0 (`mastra`, `@mastra/core`; note `./auth/ee` & `./agent-builder/ee` are source-available enterprise) | npm | `1.40.2` / `1.86.0` | `npm install --save-exact mastra@1.40.2 @mastra/core@1.86.0` | `npx mastra --version` |
 | **Lab / AWS SDKs** | `openai-agents` / `claude-agent-sdk` / `strands-agents` | PyPI | `0.26.1` (`2026-11-30`) / `0.2.189` / `1.68.0` | `uv add "openai-agents==0.26.1" "claude-agent-sdk==0.2.189" "strands-agents==1.68.0"` *(install individually as needed; the verify command expects all three)* | `uv run python -c "import agents, claude_agent_sdk, strands, sys, importlib.metadata as m; v = (m.version('openai-agents'), m.version('claude-agent-sdk'), m.version('strands-agents')); print(*v); sys.exit(v != ('0.26.1', '0.2.189', '1.68.0'))"` |
 
 **Thin-Adapter Boundary:** Application code defines only declarative typed schemas/graphs and thin Activity/Step wrappers binding chosen `L6` frameworks to `DBOS`/`Restate`/`Temporal` (or local AGY SDK `save_dir` + `conversation_id`). Never write custom replay logs, distributed lock managers, or retry state machines.

@@ -4948,11 +4948,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.2 records App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Manifest v3.4.3+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.2")
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.3")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
@@ -4986,6 +4986,398 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
         )
         self.assertEqual(plugin_meta["version"], "3.3.13")
+
+    def test_65_wave3_adr0006_0007_orca_mcp_and_ci_claim_accuracy(self) -> None:
+        """ADR-0006/0007 record Orca 1.4.285 primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        manifest = json.loads(manifest_text)
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.285 (Mac live)")
+
+        # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
+        for rel in (
+            "manifest/compounding_manifest.v2.json",
+            "UPSTREAM.md",
+            "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "docs/clean-install-registry.md",
+            "docs/convergence-stack.md",
+            "docs/adrs/CATALOG.md",
+            "docs/agy-harness-frameworks-and-full-landscape.md",
+        ):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("WSL upgrades to 1.4.285 post-close", content, msg=rel)
+
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "`ask`",
+            "`gate-resolve`",
+            "`gate-list`",
+            "`request-show`",
+            "`worker-stop`",
+            "`worker-abandon`",
+            "`worker-release`",
+            "`deny`",
+            "`--peek`",
+            "orca terminal send",
+            "worktree.sharedDirectories",
+            "deployed-dormant",
+            "2026-05-20",
+            "orca --version && orca status --json",
+            "Let coordinators approve worker permission prompts",
+        ):
+            self.assertIn(tok, adr6, msg=f"ADR-0006 missing {tok!r}")
+
+        adr7 = (REPO_ROOT / "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md").read_text(
+            encoding="utf-8"
+        )
+        for tok in (
+            "Orca `1.4.285` Host-Wide MCP Registry",
+            "domain-neutral servers",
+            "orca mcp env",
+            "SEP-2640",
+            "WebMCP bridge",
+            "mcp.server.sse",
+            "mcp.client.sse",
+            "uv add --group sdk",
+            "importlib.metadata",
+            "not SEP-2577 RPC strings",
+        ):
+            self.assertIn(tok, adr7, msg=f"ADR-0007 missing {tok!r}")
+        self.assertNotIn(
+            "Enforce zero SEP-2577 deprecated Roots/Sampling/Logging or legacy McpSseServer adoption via AST scan",
+            adr7,
+        )
+
+        # Dated remote-host residual and host-wide Orca MCP residual in manifest
+        residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
+        self.assertIn("open item as of 2026-12-02", residuals)
+        self.assertIn("Orca 1.4.285 host-wide MCP registry audit", residuals)
+
+        # Practice manual synced to App 2.37.0 / CLI 1.5.20
+        practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("v2.37.0", practice)
+        self.assertIn("v1.5.20", practice)
+        self.assertNotIn("v2.35.2", practice)
+        self.assertNotIn("v1.5.18", practice)
+
+    def test_66_wave3_adr0008_0009_metadata_checks_langgraph_and_xerj_disclosure(self) -> None:
+        """ADR-0008/0009 use importlib.metadata checks, pin @langchain/langgraph 1.7.5, list 8 skills, and disclose XERJ."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+
+        # DBOS and LangGraph use importlib.metadata.version (never fragile __version__ or __file__)
+        self.assertIn("importlib.metadata", entries["l6_dbos"]["verify_command"])
+        self.assertIn("m.version('dbos')", entries["l6_dbos"]["verify_command"])
+        self.assertIn("--group cloud", entries["l6_dbos"]["install_command"])
+        self.assertIn("importlib.metadata", entries["l6_langgraph"]["verify_command"])
+        self.assertIn("m.version('langgraph')", entries["l6_langgraph"]["verify_command"])
+        self.assertEqual(entries["l6_langgraph"]["pinned_version"], "Python 1.2.24 / npm 1.7.5")
+        self.assertIn("@langchain/langgraph@1.7.5", entries["l6_langgraph"]["adapter_boundary"])
+
+        # Empirically verify importlib.metadata.version pattern handles namespace/no-__version__ modules
+        td = tempfile.TemporaryDirectory(prefix="wave3_meta_check_")
+        try:
+            root = Path(td.name)
+            (root / "fake_pkg").mkdir()
+            dist_info = root / "fake_pkg-3.7.0.dist-info"
+            dist_info.mkdir()
+            (dist_info / "METADATA").write_text(
+                "Metadata-Version: 2.1\nName: fake-pkg\nVersion: 3.7.0\n",
+                encoding="utf-8",
+            )
+            env = {**os.environ, "PYTHONPATH": str(root)}
+            ok_cmd = (
+                "import fake_pkg, sys, importlib.metadata as m; "
+                "assert fake_pkg.__file__ is None and not hasattr(fake_pkg, '__version__'); "
+                "v = m.version('fake-pkg'); sys.exit(v != '3.7.0')"
+            )
+            ok_proc = subprocess.run(
+                [sys.executable, "-c", ok_cmd], env=env, capture_output=True, text=True, check=False
+            )
+            self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
+            bad_cmd = (
+                "import fake_pkg, sys, importlib.metadata as m; "
+                "v = m.version('fake-pkg'); sys.exit(v != '3.6.9')"
+            )
+            bad_proc = subprocess.run(
+                [sys.executable, "-c", bad_cmd],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_proc.returncode, 0)
+        finally:
+            td.cleanup()
+
+        adr8 = (
+            REPO_ROOT / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("dbos.__version__", adr8)
+        self.assertNotIn("langgraph.__file__", adr8)
+        self.assertIn("m.version('dbos')", adr8)
+        self.assertIn("m.version('langgraph')", adr8)
+        self.assertIn("@langchain/langgraph@1.7.5", adr8)
+        self.assertIn("./auth/ee", adr8)
+        self.assertIn("./agent-builder/ee", adr8)
+
+        # AutoGen sunset regex covers all AutoGen variants aligned with ast-grep
+        sunsets = {s["id"]: s for s in manifest["deprecations_and_sunsets"]["sunsets"]}
+        ag_pat = re.compile(sunsets["sunset_2026_04_02_autogen_sk"]["detection_pattern"])
+        for pkg in (
+            "autogen",
+            "autogen_agentchat",
+            "autogen_core",
+            "autogen_ext",
+            "autogen_studio",
+            "autogenstudio",
+            "pyautogen",
+            "semantic_kernel",
+        ):
+            self.assertIsNotNone(ag_pat.search(pkg), msg=f"AutoGen regex missed {pkg!r}")
+
+        # ADR-0009: XERJ binary licensing/feedback disclosures, 8 global skills, CBM #2530/trace_path, Layer-A cleanliness
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        for tok in (
+            "xerj-infer",
+            "xerj-serve",
+            "xerj-exec",
+            "not interchangeable",
+            "--disable-feedback",
+            "XERJ_DISABLE_FEEDBACK=true",
+            "#2530",
+            "trace_path",
+            "security-audit",
+            "test-driven-development",
+            "systematic-debugging",
+            "verification-before-completion",
+            "requesting-code-review",
+            "receiving-code-review",
+            "orca-cli",
+            "orchestration",
+            'grep -Fxq "xerj v1.0.0-rc.105"',
+            'grep -Fxq "codebase-memory-mcp 0.12.1"',
+        ):
+            self.assertIn(tok, adr9, msg=f"ADR-0009 missing {tok!r}")
+        self.assertNotIn("trace_call_path", adr9)
+        self.assertNotIn("uninstalled `DSH`", adr9)
+        self.assertNotIn("trading", adr9.lower())
+
+        residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
+        self.assertIn("XERJ v1.0.0-rc.105 binary licensing", residuals)
+        self.assertIn("owner-gated", residuals)
+
+    def test_67_wave3_p1_fail_closed_grep_and_factual_accuracy(self) -> None:
+        """PR #18 P1: ADR-0006/0007/0008 use secret-safe fail-closed git grep -l + 4 factual fixes."""
+        bash_bin = shutil.which("bash")
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(bash_bin)
+        self.assertIsNotNone(git_bin)
+        assert bash_bin is not None and git_bin is not None
+
+        adr_paths = {
+            "ADR-0006": REPO_ROOT
+            / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "ADR-0007": REPO_ROOT / "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md",
+            "ADR-0008": REPO_ROOT
+            / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
+        }
+        extracted: dict[str, str] = {}
+        for label, path in adr_paths.items():
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("! grep", text, msg=f"{label} still uses fail-open '! grep'")
+            m = re.search(
+                r'^rc=0; git grep -l [^\n]+\|\| rc=\$\?; \[ "\$rc" -eq 1 \] \|\| exit 1$',
+                text,
+                flags=re.MULTILINE,
+            )
+            self.assertIsNotNone(m, msg=f"{label} missing fail-closed git grep -l command")
+            assert m is not None
+            cmd = m.group(0)
+            self.assertNotIn(" .agents/ ", cmd, msg=f"{label} must not recurse bare .agents/")
+            extracted[label] = cmd
+
+        # Empirically test extracted commands in an isolated temp git repo (safe inside sandboxes)
+        with tempfile.TemporaryDirectory(prefix="wave3_p1_grep_") as td:
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            for d in (
+                ".agents/scripts",
+                "scripts",
+                "workflows",
+                "plugins/agy-sota-practice/scripts",
+                "plugins/agy-sota-practice/workflows",
+                ".github/workflows",
+            ):
+                (repo / d).mkdir(parents=True, exist_ok=True)
+            (repo / ".agents/scripts/hook.py").write_text("print('clean')\n", encoding="utf-8")
+            (repo / "scripts/run.sh").write_text("#!/usr/bin/env bash\necho ok\n", encoding="utf-8")
+            (repo / "workflows/wf.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "plugins/agy-sota-practice/scripts/hook.py").write_text(
+                "print('clean')\n", encoding="utf-8"
+            )
+            (repo / "plugins/agy-sota-practice/workflows/wf.py").write_text(
+                "x = 1\n", encoding="utf-8"
+            )
+            (repo / ".github/workflows/ci.yml").write_text("name: ci\n", encoding="utf-8")
+            (repo / "pyproject.toml").write_text(
+                '[project]\nname = "demo"\ndependencies = ["dbos==3.7.0"]\n', encoding="utf-8"
+            )
+
+            subprocess.run([git_bin, "init", "-q"], cwd=repo, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"], cwd=repo, check=True
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run([git_bin, "add", "."], cwd=repo, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Untracked .agents/mcp_config.json containing banned tokens must NEVER be read or fail
+            (repo / ".agents/mcp_config.json").write_text(
+                '{"headers": {"Mcp-Session-Id": "sensitive-val", "note": "sampling/createMessage terminal send"}}\n',
+                encoding="utf-8",
+            )
+            for label, cmd in extracted.items():
+                p = subprocess.run(
+                    [bash_bin, "-euo", "pipefail", "-c", cmd],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    p.returncode, 0, msg=f"{label} failed on clean repo: {p.stdout}{p.stderr}"
+                )
+                self.assertEqual(
+                    p.stdout, "", msg=f"{label} leaked stdout on clean repo: {p.stdout!r}"
+                )
+
+            # Tracked match must fail closed (exit 1) and print ONLY the file path (never line contents)
+            (repo / ".agents/scripts/hook.py").write_text(
+                "HEADER = 'Mcp-Session-Id: secret-body'\nCMD = 'terminal send secret-body'\n",
+                encoding="utf-8",
+            )
+            (repo / "pyproject.toml").write_text(
+                '[project]\ndependencies = ["pyautogen==0.2.0"]\n', encoding="utf-8"
+            )
+            for label, expected_path in (
+                ("ADR-0006", ".agents/scripts/hook.py"),
+                ("ADR-0007", ".agents/scripts/hook.py"),
+                ("ADR-0008", "pyproject.toml"),
+            ):
+                p = subprocess.run(
+                    [bash_bin, "-euo", "pipefail", "-c", extracted[label]],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(p.returncode, 1, msg=f"{label} must fail closed on tracked match")
+                self.assertEqual(p.stdout.strip(), expected_path)
+                self.assertNotIn("secret-body", p.stdout)
+
+            # Non-git dir (git grep exit >= 2) must fail closed (exit 1), never mask errors as pass
+            nongit = Path(td) / "nongit"
+            nongit.mkdir()
+            for label, cmd in extracted.items():
+                p = subprocess.run(
+                    [bash_bin, "-euo", "pipefail", "-c", cmd],
+                    cwd=nongit,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(p.returncode, 1, msg=f"{label} masked git grep error status >=2")
+
+        # Factual fix 1: Orca 1.4.285 deny works even while approval setting is off; only allow requires opt-in
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        adr6_text = adr_paths["ADR-0006"].read_text(encoding="utf-8")
+        practice_text = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
+            encoding="utf-8"
+        )
+        for label, text in (
+            ("manifest", manifest_text),
+            ("ADR-0006", adr6_text),
+            ("practice", practice_text),
+        ):
+            self.assertIn("`deny`", text, msg=label)
+            self.assertIn("`allow`", text, msg=label)
+            self.assertIn("is off", text, msg=f"{label} missing deny-while-off clarification")
+
+        # Factual fix 2: XERJ Nix source-build caveat in clean-install-registry.md & ADR-0009
+        registry_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        adr9_text = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        for tok in (
+            "nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version",
+            "nix run github:xerj-org/xerj/v1.0.0-rc.105 -- mcp --disable-feedback",
+            "result/bin/xerj",
+        ):
+            self.assertIn(tok, registry_text, msg=f"clean-install-registry.md missing {tok!r}")
+            self.assertIn(tok, adr9_text, msg=f"ADR-0009 missing {tok!r}")
+        self.assertIn("subsequent bare `xerj`", registry_text)
+
+        # Factual fix 3: CBM #2530 19-38 s macOS initialize attributed to 0.11.0 (not measured on 0.12.1)
+        upstream_text = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
+        for label, text in (
+            ("ADR-0009", adr9_text),
+            ("clean-install-registry.md", registry_text),
+            ("UPSTREAM.md", upstream_text),
+            ("manifest", manifest_text),
+        ):
+            self.assertIn("0.11.0", text, msg=f"{label} missing 0.11.0 attribution for #2530")
+            self.assertIn(
+                "not measured on", text, msg=f"{label} missing 'not measured on 0.12.1' caveat"
+            )
+
+        # Factual fix 4: docs/compounding-flywheel.md Cycle #5 deployed-dormant & Cycle #6 active
+        flywheel_text = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "`c43a6700`) | Noesis (`deployed-dormant`, blocked at Docker Desktop precheck",
+            flywheel_text,
+        )
+        self.assertIn("`bb0b3c70`) | Noesis (`active`, Windows)", flywheel_text)
+
+        # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, 6/8 cooled + 2/8 Mac-live Orca,
+        # CBM launcher shim clarity, zero Message Batches in ADR-0008, approve & PR #1767 notes
+        adr7_text = adr_paths["ADR-0007"].read_text(encoding="utf-8")
+        self.assertIn("SEP-2567-removed Mcp-Session-Id header", adr7_text)
+        self.assertNotIn("Roots/Sampling/Logging/Mcp-Session-Id", adr7_text)
+        self.assertIn("`SEP-2567`", manifest_text)
+        conv_text = (REPO_ROOT / "docs/convergence-stack.md").read_text(encoding="utf-8")
+        self.assertIn("**`SEP-2567`**-removed `Mcp-Session-Id`", conv_text)
+        self.assertIn("**`SEP-2596`**-deprecated legacy HTTP+SSE", conv_text)
+        self.assertNotIn("`Roots`, `Sampling`, `Logging`, legacy HTTP+SSE", conv_text)
+        self.assertIn("pure-Python launcher shim", registry_text)
+        adr8_text = adr_paths["ADR-0008"].read_text(encoding="utf-8")
+        self.assertNotIn("Message Batches", adr8_text)
+        self.assertIn("orca orchestration approve", adr6_text)
+        self.assertIn("#1767", adr9_text)
+        catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
+        guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
+        for label, text in (
+            ("ADR-0009", adr9_text),
+            ("manifest", manifest_text),
+            ("CATALOG.md", catalog_text),
+            ("manifest-guide.md", guide_text),
+        ):
+            self.assertIn("`6/8` cooled", text, msg=f"{label} missing 6/8 cooled provenance split")
+            self.assertIn(
+                "`2/8` Mac-live Orca", text, msg=f"{label} missing 2/8 Mac-live Orca split"
+            )
 
 
 if __name__ == "__main__":

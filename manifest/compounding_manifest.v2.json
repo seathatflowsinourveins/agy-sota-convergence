@@ -1,7 +1,7 @@
 {
   "metadata": {
     "manifest_id": "agy-sota-compounding-convergence-manifest",
-    "manifest_version": "3.4.2",
+    "manifest_version": "3.4.3",
     "schema_version": "2.3.0",
     "as_of_date": "2026-12-02",
     "architecture_doctrine": "upstream_only_zero_self_invention",
@@ -345,7 +345,7 @@
         "AGY Sidecars & Automations (`sidecar.json` + `CRON_TZ` + `agentapi new-conversation` / `agentapi send-message`)",
         "AGY Lifecycle Hooks (`SessionStart`/`PreInvocation`/`Stop` external state hydration)",
         "AGY CLI `--conversation`/`-r`/`--input-format stream-json` and App `@conversation:` / CLI `/resume` (Other tab)",
-        "5-Tier Multi-Runtime Orca Workflow & Multi-Hours Compounding Cadence: Tier 1 AGY `/swarm` -> Tier 2 Claude Code `2.1.332` + `codex@openai-codex` `v1.0.6` (`codex app-server`) -> Tier 3 Orca (`v1.4.285`, Mac live; WSL upgrades to `1.4.285` post-close) minimal upstream-parsed `orca.yaml` (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`) + native scheduled automations (4 active Mac + 2 active Noesis multi-hour cycles governed in `compounding_flywheel.multi_hour_cadence`, striping 5 Claude + 3/5 paid frontier-capable Codex accounts on Mac + paid promax Codex on Noesis + AGY/Pi via model/effort-only `--extra-agent-args=`; OpenCode omits `--extra-agent-args=`) -> Tier 4 Headless SDK/evals -> Tier 5 DBOS/Restate/Temporal + ACP/A2A"
+        "5-Tier Multi-Runtime Orca Workflow & Multi-Hours Compounding Cadence: Tier 1 AGY `/swarm` -> Tier 2 Claude Code `2.1.332` + `codex@openai-codex` `v1.0.6` (`codex app-server`) -> Tier 3 Orca (`v1.4.285`, Mac live; remote WSL/Windows upgrade tracked as a dated user-delegated residual) supervised orchestration (`ask`, `gate-create`/`gate-resolve`/`gate-list`, `request-show`, `worker-start`/`worker-stop`/`worker-abandon`/`worker-release`/`worker-keep-open`, `deny`, `check --peek`; `terminal send` `input_accepted`/`turn_started` receipts kept strictly separate for interactive shells/own pane) + minimal upstream-parsed `orca.yaml` (3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`) + native scheduled automations (4 active Mac + 2 deployed Noesis cycles [#6 active, #5 deployed-dormant until Docker Desktop runs] governed in `compounding_flywheel.multi_hour_cadence`, striping 5 Claude + 3/5 paid frontier-capable Codex accounts on Mac + paid promax Codex on Noesis + AGY/Pi via model/effort-only `--extra-agent-args=`; OpenCode omits `--extra-agent-args=`) -> Tier 4 Headless SDK/evals -> Tier 5 DBOS/Restate/Temporal + ACP/A2A"
       ],
       "canonical_upstream_cloud": [
         "Google A2A Protocol v1.0 (LF AAIF: `Agent Cards`, `contextId`, 9-state `Task` machine [8 operational + `TASK_STATE_UNSPECIFIED`], SSE streaming, `TaskPushNotificationConfig` webhooks)",
@@ -376,7 +376,7 @@
       "canonical_upstream_local": [
         "MCP `2026-07-28` Stateless Core over local `stdio` and Streamable HTTP (`mcp_config.json`, lazy schema caching on disk via `call_mcp_tool`, App `v2.36.0` MCP OAuth offline refresh tokens)",
         "MCP Apps `SEP-1865` (`2026-01-26`, `io.modelcontextprotocol/ui` + `com.google.antigravity/ui` `aux_pane`/`global`/`file` entrypoints, `@modelcontextprotocol/ext-apps`)",
-        "AGY Plugins (`plugin.json` schema `https://antigravity.google/schemas/v1/plugin.json`, `${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `variables`) and clean global Marketplace plugin core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `google-antigravity-sdk`, `google-developer-knowledge`; optional official Marketplace productivity/science plugins `gdocs` & `scientific-literature` carry 0 custom hooks/wrappers)",
+        "AGY Plugins (`plugin.json` schema `https://antigravity.google/schemas/v1/plugin.json`, `${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `variables`), clean global Marketplace plugin core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `google-antigravity-sdk`, `google-developer-knowledge`; optional official Marketplace productivity/science plugins `gdocs` & `scientific-literature` carry 0 custom hooks/wrappers), and Orca `1.4.285` host-wide MCP registry (`orca mcp connect`/`exec`/`env`, restricted strictly to domain-neutral servers with periodic inspection tracked as a dated user-delegated residual because `orca mcp` has no `list` subcommand)",
         "Clean API-key & MCP Gateway boundary (`maximhq/bifrost` `transports/v2.7.0` Go Apache-2.0; zero consumer-OAuth proxying; `codex mcp-server` absent in 0.172.0 and banned in L5 — `codex app-server` is an L2/L4 harness protocol, not an L5 MCP server)"
       ],
       "canonical_upstream_cloud": [
@@ -385,15 +385,15 @@
         "Programmatic Tool Calling / Cloudflare Code Mode (typed code execution over V8 Dynamic Workers cutting schema bloat)"
       ],
       "protocol_or_contract": [
-        "MCP `2026-07-28` stateless core; zero new adoption of `SEP-2596` deprecated legacy HTTP+SSE (removal-eligible since `2026-09-03`) or `SEP-2577` / `PR #2858` deprecated Sampling, Roots, Logging, and DCR (`2027-07-28` window)",
+        "MCP `2026-07-28` stateless core; zero new adoption of `SEP-2596` deprecated legacy HTTP+SSE (removal-eligible since `2026-09-03`) or `SEP-2577` / `PR #2858` deprecated Sampling, Roots, Logging, and DCR (`2027-07-28` window); WATCH (deferred): MCP Skills Extension (`SEP-2640`) & `@modelcontextprotocol/ext-apps@2.1.0` (WebMCP bridge on by default)",
         "MCP Apps single-file `ui://` HTML (`<=10 MiB`), persisted `CallToolResult <= 1 MiB`, `<=4` concurrent calls, default-deny CSP, plain-text `content` fallback for CLI/IDE"
       ],
       "forbidden_self_invention": [
         "Hand-written `postMessage` JSON-RPC iframe bridges instead of `@modelcontextprotocol/ext-apps`",
-        "Custom non-MCP tool wrappers or legacy HTTP+SSE (`McpSseServer`) endpoints",
+        "Custom non-MCP tool wrappers or legacy HTTP+SSE (`McpSseServer`, `mcp.server.sse`, `mcp.client.sse`) endpoints",
         "Eagerly pre-loading entire multi-dozen tool catalogs when lazy loading or Code Mode applies"
       ],
-      "verification_gate": "Run `agy plugin validate --strict --json`, confirm `<=3` project-wide eager MCP tools (`mcpServers.<server>.tools.<toolName>.eager`), verify Streamable HTTP / stdio only (banning `httpUrl`), and confirm zero `SEP-2577` deprecated calls."
+      "verification_gate": "Run `ast-grep scan && ast-grep scan --no-ignore hidden` (enforces zero legacy Python HTTP+SSE/AutoGen/SK imports via rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml), run fail-closed paths-only `git grep -l` across tracked scripts/hooks/workflows for zero `SEP-2577` RPC strings (Roots/Sampling/Logging) and `SEP-2567`-removed `Mcp-Session-Id`, run `agy plugin validate --strict --json`, and verify `<=3` project-wide eager MCP tools (`mcpServers.<server>.tools.<toolName>.eager`) & Streamable HTTP/stdio only (banning `httpUrl`)."
     },
     {
       "id": "L6",
@@ -412,7 +412,7 @@
         "Temporal (event-sourced workflow replay, Temporal LangGraph Plugin, PydanticAI `TemporalDurability`, OpenAI Agents SDK integration)",
         "Restate (replicated execution log + embedded KV for pausable serverless agents)",
         "DBOS Cloud/PostgreSQL durable execution",
-        "Typed application frameworks: Google ADK, PydanticAI v2, LangGraph 1.0, Microsoft Agent Framework 1.0 GA (superseding AutoGen + Semantic Kernel), Mastra 1.0 (TypeScript), AWS Strands + AgentCore"
+        "Typed application frameworks: Google ADK, PydanticAI v2, LangGraph 1.0 (`langgraph==1.2.24` / `@langchain/langgraph@1.7.5`), Microsoft Agent Framework 1.0 GA (superseding archived AutoGen + maintenance-mode Semantic Kernel), Mastra 1.0 (TypeScript; Apache-2.0 core, `./auth/ee` & `./agent-builder/ee` source-available enterprise disclosed), AWS Strands + AgentCore"
       ],
       "protocol_or_contract": [
         "Deterministic workflow state separated from non-deterministic LLM/tool Activities with idempotency keys",
@@ -420,10 +420,10 @@
       ],
       "forbidden_self_invention": [
         "Custom SQLite/Redis/cron retry state machines duplicating Temporal, Restate, or DBOS",
-        "New deployments built on maintenance-mode AutoGen or Semantic Kernel instead of Microsoft Agent Framework 1.0 GA",
+        "New deployments built on archived AutoGen or maintenance-mode Semantic Kernel instead of Microsoft Agent Framework 1.0 GA",
         "Running multi-day production workflows inside volatile interactive desktop chat loops"
       ],
-      "verification_gate": "Verify idempotent Activity boundaries, crash-restart replay tests without duplicate side effects, and zero maintenance-mode framework dependencies."
+      "verification_gate": "Verify idempotent Activity boundaries, `importlib.metadata.version` package checks (dbos/langgraph/pydantic-ai), crash-restart replay tests without duplicate side effects, and zero archived AutoGen or maintenance-mode Semantic Kernel dependencies."
     },
     {
       "id": "L7",
@@ -435,14 +435,14 @@
         "semantic_and_bitemporal_knowledge_graphs"
       ],
       "canonical_upstream_local": [
-        "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, `agentskills/agentskills` spec (`docs/specification.mdx` @ `83021e2be457a9b6679148719c1f6074f0ad975e`, `2026-11-04`, Apache-2.0/CC-BY-4.0), native `~/.agents/skills` (introduced App `v2.36.0`; live App `2.37.0` + `agy 1.5.20`, `8/8` symlinked byte-identical across Claude/Codex/OpenCode/Pi with exact already-cooled provenance and zero new unvetted installs: `cloudflare/security-audit-skill` @ `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` [MIT, `security-audit`], `obra/superpowers` `v7.0.2` @ `22f0b463e7a5e579904dd6211a520321035526f7` [MIT, 5 cherry-picked skills: `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`], and `stablyai/orca` `v1.4.285` [`d363d41b6f31`, MIT, 2 bundled skills: `orca-cli`, `orchestration`]; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
-        "Episodic & Multi-Runtime Native Memory: AGY `2.37.0/1.5.20` (`transcript.jsonl`, `handoff_packet` JSON), Codex `0.172.0` (`[agents]`, read-only `reviewer`/`explorer`, `memories`, `multi_agent_v2`), Claude `2.1.332` (`Agent Teams`, `autoMemory`; `ty` is sole Python type checker, zero `pyright-lsp`), Gemini CLI `0.71.1` (`trustedFolders`), OpenCode `2.4.3` (v2 schema + Rule 5 denies), Pi `1.7.0` (uninstalled `DSH` retired)",
-        "Dual-Host Local Semantic & Structural Plane: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200`) running Candle neural `thenlper/gte-small` (384-dim matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` via `mise` shim across all harnesses + dual-host Ollama `v0.40.19` `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096-dim) paired with Mac Apple Silicon MLX `embeddinggemma-2:740m-mxfp8` & Noesis RTX 4090 CUDA `embeddinggemma-2:740m-q8_0` (768-dim Apache-2.0 multimodal) (strict global/project separation: 0 trading indices/MCPs globally; 0 community Ollama rerankers)"
+        "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, `agentskills/agentskills` spec (`docs/specification.mdx` @ `83021e2be457a9b6679148719c1f6074f0ad975e`, `2026-11-04`, Apache-2.0/CC-BY-4.0), native `~/.agents/skills` (introduced App `v2.36.0`; live App `2.37.0` + `agy 1.5.20`, `8/8` symlinked byte-identical across Claude/Codex/OpenCode/Pi with exact upstream provenance (`6/8` cooled upstream + `2/8` Mac-live Orca `v1.4.285` bundled skills published `2026-12-01`, clearing 7-day cooldown `2026-12-08T11:43Z`; zero new unvetted installs): `cloudflare/security-audit-skill` @ `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` [MIT, `security-audit`], `obra/superpowers` `v7.0.2` @ `22f0b463e7a5e579904dd6211a520321035526f7` [MIT, 5 cherry-picked skills: `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`], and `stablyai/orca` `v1.4.285` [`d363d41b6f31`, MIT, 2 bundled skills: `orca-cli`, `orchestration`]; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
+        "Episodic & Multi-Runtime Native Memory: AGY `2.37.0/1.5.20` (`transcript.jsonl`, `handoff_packet` JSON), Codex `0.172.0` (`[agents]`, read-only `reviewer`/`explorer`, `memories`, `multi_agent_v2`), Claude `2.1.332` (`Agent Teams`, `autoMemory`; `ty` is sole Python type checker, zero `pyright-lsp`), Gemini CLI `0.71.1` (`trustedFolders`), OpenCode `2.4.3` (v2 schema + Rule 5 denies), Pi `1.7.0`",
+        "Dual-Host Local Semantic & Structural Plane: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200` — public source Apache-2.0 [format 3], prebuilt release binary since rc.101 bundles Proprietary crates `xerj-infer`/`xerj-serve`/`xerj-exec` [format 4/5, not interchangeable; host adoption gated on owner decision]; pin `xerj mcp --disable-feedback` / `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports; `xerj mcp` echoes client version over stdio and defaults to `2025-06-18` over `--http`) running Candle neural host override `thenlper/gte-small` (384-dim mutable HF Hub ID matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` (`mise` GitHub backend on macOS; PyPI wheel is a 16 KB shim; `17` MCP tools incl. `search_graph`, `trace_path`, `manage_adr` [one index doc/project]; open upstream issue `#2530`: 19-38 s macOS stdio `initialize` reported on `0.11.0`, not measured on `0.12.1`) + local custom GGUF Ollama `v0.40.19` `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096-dim, not an official `/library/` tag) paired with Apple Silicon MLX `embeddinggemma-2:740m-mxfp8` & remote CUDA `embeddinggemma-2:740m-q8_0` (768-dim Apache-2.0 multimodal) (strict Layer-A global/project separation: 0 domain-specific indices/MCPs globally; 0 community Ollama rerankers)"
       ],
       "canonical_upstream_cloud": [
         "Adopt-on-Trigger / WATCH Bi-Temporal & Memory Upstreams (zero custom RAG wrappers): Zep / Graphiti (`graphiti-core==0.32.1`, `Apache-2.0`, `valid_at`/`invalid_at` over MCP; `arXiv:2501.13956`)",
         "Letta (`letta==0.34.12`, `Apache-2.0`, tiered core/archival blocks, Git-backed MemFS, Sleep-Time Compute; `arXiv:2504.13171`)",
-        "Mem0 (`mem0ai==2.2.1`, `Apache-2.0`; `arXiv:2504.19413`), LangGraph cross-thread `BaseStore`, plus scale-out vector `WATCH` triggers `lancedb==0.41.0` (`Apache-2.0`, embedded Arrow/Lance multimodal) and `qdrant-client==1.20.0` (`Apache-2.0`, multi-tenant vector filtering)"
+        "Mem0 (`mem0ai==2.2.1`, `Apache-2.0`; `arXiv:2504.19413`), LangGraph cross-thread `BaseStore`, plus reviewed `WATCH` candidates outside the 65-entry active registry: `lancedb` (reviewed `0.41.0`, `Apache-2.0`, embedded Arrow/Lance multimodal) and `qdrant-client` (reviewed `1.20.0`, `Apache-2.0`, multi-tenant vector filtering)"
       ],
       "protocol_or_contract": [
         "Bi-temporal fact succession (`valid_at`, `invalid_at`) — never silent undated fact accumulation",
@@ -531,7 +531,7 @@
       "canonical_upstream_local": [
         "Antigravity Python SDK native OpenTelemetry GenAI semantic tracing (since `v0.1.5`) + `opentelemetry-sdk==1.45.2` / `opentelemetry-exporter-otlp==1.45.2` / `opentelemetry-semantic-conventions==0.66b2`",
         "AGY CLI `/context` token-category grid, `/usage` quota monitor, and App Project Customizations token breakdown",
-        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.2` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.13 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
+        "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.4`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.3` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.3.13 with `evals/evals.json`) + 3 hardened GitHub SOTA workflows (`harden-runner v2.23.0`, `zensical==0.1.4`) + one-command verifier (`scripts/check.sh` 15/15 local; 12/15 executed + 3/15 skipped in keyless CI) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
       ],
       "canonical_upstream_cloud": [
         "OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai` `v0.1.0` @ `d0e74ba6c48bcc4ded473b1828a8212f06b23753`, `2026-11-21`, Apache-2.0: `invoke_agent` [absorbing `invoke_workflow` in `v0.1.0`], `execute_tool`, W3C `traceparent` in MCP `params._meta`)",
@@ -653,13 +653,13 @@
         "id": "orca_heterogeneous",
         "mechanism": "Orca CLI & Multi-Agent Orchestration (`orca-cli` / `orchestration`)",
         "scope": "cross_vendor_local_remote",
-        "transport": "Typed Orca mailbox (`status`, `question`, `dispatch`, `merge_ready`, `handoff`) across local Git worktrees, SSH, WSL, and paired remote Orca servers",
+        "transport": "Typed Orca mailbox (`send`, `ask`, `reply`, `check [--peek]`, `request-show`, `gate-create`/`gate-resolve`/`gate-list`, `worker-start`/`worker-stop`/`worker-abandon`/`worker-release`, `deny`) across local Git worktrees, SSH, WSL, and paired remote Orca servers",
         "supports_followup_delivery": true,
         "best_for": "Heterogeneous multi-vendor coding teams mixing AGY, Claude Code, and OpenAI Codex across isolated worktrees with explicit fire-and-forget handoff vs. supervised task DAG semantics.",
-        "forbidden_use": "Raw PTY messaging (`terminal send`) or watch scripts running `orca orchestration check` that steal reactive mail wakes.",
+        "forbidden_use": "Raw PTY messaging (`terminal send`, whose `input_accepted`/`turn_started` submission receipts belong strictly to interactive shells/REPLs/own pane) or watch scripts running consuming `orca orchestration check` without `--peek` that steal reactive mail wakes.",
         "key_constraints": [
-          "Enforces idempotent replay receipts (`--retry-launch <operationId>` for `worktree create`, `--retry-of <dispatch_id>` for `orchestration worker-start`, `--retry-request <id>` for sends)",
-          "Read transcripts without waking sleeping agents via `orca agent read orca_session_id:<id>`",
+          "Enforces idempotent replay receipts (`--retry-launch <operationId>` for `worktree create`, `--retry-of <dispatch_id>` for `orchestration worker-start`, `--retry-request <id>` for sends & checks, `request-show` for effect verification)",
+          "Read transcripts without waking sleeping agents via `orca agent read orca_session_id:<id>` and inspect unread mail non-destructively via `check --peek`; coordinators may `deny` a worker's permission prompt with a reason even while 'Let coordinators approve worker permission prompts' is off, whereas `allow` requires that opt-in setting",
           "Silence, timeouts, or `unverifiable` liveness never prove process exit or authorize blind retries"
         ]
       },
@@ -989,7 +989,7 @@
           ],
           "precheck_contract": "Delta-gated atomically on `idempotency_key`: exit 0 strictly when sentinel `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` exists and its validated `idempotency_key` differs from `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` (zero raw timestamp thrash, zero idle scheduled Claude runs; manual `Run now` bypasses `--precheck` and is guarded in-prompt).",
           "gate_command": "make sync-plugin && bash scripts/check.sh",
-          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.4.2 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
+          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.4.3 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
         },
         {
           "id": "cycle_4_mac_agy_xerj_ecosystem_audit",
@@ -1150,23 +1150,23 @@
       },
       {
         "id": "sunset_2027_07_28_mcp_sep_2577",
-        "item": "MCP `2026-07-28` `SEP-2577` & `PR #2858` deprecations (Roots, Sampling, Logging, Dynamic Client Registration)",
+        "item": "MCP `2026-07-28` `SEP-2577` (Roots, Sampling, Logging), `PR #2858` (DCR), and `SEP-2567` (`Mcp-Session-Id` removal)",
         "category": "protocol",
         "effective_date": "2027-07-28",
         "status": "scheduled_window",
         "replacement": "MCP `2026-07-28` stateless core, MRTR stateless Elicitation, `io.modelcontextprotocol/tasks`, direct server LLM calls, and OAuth 2.0 PKCE CIMD",
         "detection_pattern": "(sampling/createMessage|roots/list|notifications/message|Mcp-Session-Id)",
-        "migration_action": "Adopt zero new Roots/Sampling/Logging/DCR features; migrate stateful MCP servers to stateless Streamable HTTP + CIMD before earliest removal eligibility on the first revision on or after 2027-07-28.",
+        "migration_action": "Adopt zero new `SEP-2577` deprecated Roots/Sampling/Logging or `PR #2858` DCR features (earliest removal eligibility on the first revision on or after 2027-07-28) and zero `SEP-2567`-removed `Mcp-Session-Id` headers (distinct from `SEP-2596` legacy HTTP+SSE, removal-eligible since 2026-09-03); migrate stateful MCP servers to stateless Streamable HTTP + CIMD.",
         "source_url": "https://modelcontextprotocol.io/specification/2026-07-28/deprecated"
       },
       {
         "id": "sunset_2026_04_02_autogen_sk",
-        "item": "Microsoft AutoGen and Semantic Kernel (moved to maintenance mode)",
+        "item": "Microsoft AutoGen (archived) and Semantic Kernel (moved to maintenance mode)",
         "category": "framework",
         "effective_date": "2026-04-02",
         "status": "maintenance_mode",
         "replacement": "Microsoft Agent Framework (MAF) 1.0 GA (.NET, Python, Go)",
-        "detection_pattern": "(?i)\\b(autogen|pyautogen|semantic[-_]kernel)\\b",
+        "detection_pattern": "(?i)\\b(autogen(?:_(?:agentchat|core|ext|studio)|studio)?|pyautogen|semantic[-_]kernel)\\b",
         "migration_action": "Migrate .NET/Python enterprise multi-agent workloads to Microsoft Agent Framework 1.0 GA or Google ADK / PydanticAI v2.",
         "source_url": "https://devblogs.microsoft.com/agent-framework/microsoft-agent-framework-at-build-2026-announce/"
       },
@@ -1315,7 +1315,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "1bd1331841d372af9ddbf9f5375f9504e16f4a4715f6c9852edacb98bea8f9a8"
+        "sha256": "513bd7e7b6f22445da7356d4c790352cb71056696a4b72cbb28dcd9d45123562"
       },
       {
         "id": "ADR-0002",
@@ -1363,9 +1363,9 @@
         "title": "L4 — Cross-Session, Multi-Host, and Federated Agent Messaging",
         "file": "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
         "status": "accepted",
-        "date": "2026-11-28",
+        "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "4f841bebac64216fb3fb8c4c40c9f34563f80b7197275ce58fbb73ff76d7c03f"
+        "sha256": "5b0fb004b349b4c3c4c6fb437ce60e1132162d464c61b256a9e4a651307dabc3"
       },
       {
         "id": "ADR-0007",
@@ -1373,9 +1373,9 @@
         "title": "L5 — Vertical Tool, Data, and UI Protocol (MCP 2026-07-28 Stateless Core, MCP Apps & Code Mode)",
         "file": "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md",
         "status": "accepted",
-        "date": "2026-11-28",
+        "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "0493188faec4f0bc0c4deb04dd7bc9bcca974430e156013cd475691f7ed8aa6e"
+        "sha256": "7e9bd75c5a49ece6c861cbe765ce9fdabd988a86f7e7b54e702546df85bc827c"
       },
       {
         "id": "ADR-0008",
@@ -1383,9 +1383,9 @@
         "title": "L6 — Durable Cloud Workflow Execution and Production Agent Frameworks",
         "file": "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
         "status": "accepted",
-        "date": "2026-11-28",
+        "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "0be02584a9786539ef9c726e3407712fe159668ff53e3f0e7224d7d4b5a7bdd3"
+        "sha256": "40d20246a19308add668fc95c64645ac9f7340958617f44e5f8222804a169cc0"
       },
       {
         "id": "ADR-0009",
@@ -1395,7 +1395,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "ead6adb358cefe3ff570252f0fed0265009a3facf7bc49458f2485320c0ecfb3"
+        "sha256": "1a7139a581bcfbe4f95edf4543640947983d1fbee6c8588355d6135758b280fd"
       },
       {
         "id": "ADR-0010",
@@ -1425,7 +1425,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "c0c7db44fe5ec058c2f0d81805069444df5c636e2cceea4b993ffe1c3f1bf264"
+        "sha256": "d626f023b6c447d2f22271fad725263a5d3506ca6848cac47a85e2b722c1d6b2"
       }
     ]
   },
@@ -1676,10 +1676,10 @@
         "layer": "L4",
         "upstream_name": "orca (stablyai/orca)",
         "registry_or_channel": "github_release",
-        "pinned_version": "v1.4.285 (Mac live; WSL upgrades to 1.4.285 post-close)",
+        "pinned_version": "v1.4.285 (Mac live)",
         "install_command": "Download pinned release v1.4.285 from https://github.com/stablyai/orca/releases/tag/v1.4.285",
         "verify_command": "orca --version && orca status --json",
-        "adapter_boundary": "Heterogeneous cross-agent (AGY/Claude/Codex) worktrees, terminal control, and mail orchestration (MIT release v1.4.285 / d363d41b6f31, provenance for bundled Layer-A skills orca-cli & orchestration); never script raw git worktree + tmux PTY hacks",
+        "adapter_boundary": "Heterogeneous cross-agent (AGY/Claude/Codex/OpenCode/Pi) worktrees, terminal control, mail orchestration (ask, gate-create/gate-resolve/gate-list, request-show, worker-start/worker-stop/worker-abandon/worker-release/worker-keep-open, deny, check --peek), and host-wide domain-neutral MCP (orca mcp; MIT release v1.4.285 / d363d41b6f31, provenance for bundled Layer-A skills orca-cli & orchestration); never script raw git worktree + tmux PTY hacks",
         "official_url": "https://github.com/stablyai/orca/releases/tag/v1.4.285"
       },
       {
@@ -1710,9 +1710,9 @@
         "upstream_name": "mcp",
         "registry_or_channel": "pypi",
         "pinned_version": "2.3.0",
-        "install_command": "uv add mcp==2.3.0",
-        "verify_command": "uv run python -c \"import mcp; print(mcp.__name__)\"",
-        "adapter_boundary": "Stateless Streamable HTTP and Stdio MCP 2026-07-28 servers; zero SEP-2577 deprecated Roots/Sampling/Logging or legacy HTTP+SSE",
+        "install_command": "uv add --group sdk mcp==2.3.0",
+        "verify_command": "uv run --group sdk python -c \"import mcp, sys, importlib.metadata as m; v = m.version('mcp'); print(mcp.__name__, v); sys.exit(v != '2.3.0')\"",
+        "adapter_boundary": "Stateless Streamable HTTP and Stdio MCP 2026-07-28 servers; zero SEP-2577 deprecated Roots/Sampling/Logging or legacy HTTP+SSE (mcp.server.sse/mcp.client.sse)",
         "official_url": "https://pypi.org/project/mcp/2.3.0/"
       },
       {
@@ -1734,7 +1734,7 @@
         "pinned_version": "2.0.4",
         "install_command": "npm install --save-exact @modelcontextprotocol/ext-apps@2.0.4",
         "verify_command": "node -e \"import('@modelcontextprotocol/ext-apps').then(() => console.log('ok'))\"",
-        "adapter_boundary": "Sandboxed ui:// HTML MCP Apps (SEP-1865) rendering inline, side-panel, full-page, and custom viewers in AGY App v2.34.0+ (exact 2.1.0 is published and tested but is not on the npm default dist-tag; adoption deferred to maintainer review)",
+        "adapter_boundary": "Sandboxed ui:// HTML MCP Apps (SEP-1865) rendering inline, side-panel, full-page, and custom viewers in AGY App v2.34.0+ (exact 2.1.0 enables a WebMCP bridge by default and is not on the npm default dist-tag; adoption deferred to maintainer review)",
         "official_url": "https://modelcontextprotocol.io/extensions/apps/overview"
       },
       {
@@ -1745,7 +1745,7 @@
         "pinned_version": "transports/v2.7.0 (npm @maximhq/bifrost@1.6.3)",
         "install_command": "npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0",
         "verify_command": "curl -fsS http://127.0.0.1:8080/health",
-        "adapter_boundary": "Apache-2.0 Go API-key & MCP gateway (<200us overhead, native OTel, semantic cache, Code Mode); strictly API-key and Ollama/vLLM routing; hard-bans consumer-OAuth proxies (CLIProxyAPI, OAuth-mode OmniRoute)",
+        "adapter_boundary": "Apache-2.0 Go API-key & MCP gateway (transports/v2.7.0 2026-11-27; npm 1.6.3 published 2026-05-20; <200us overhead, native OTel, semantic cache, Code Mode); strictly API-key and Ollama/vLLM routing; hard-bans consumer-OAuth proxies (CLIProxyAPI, OAuth-mode OmniRoute)",
         "official_url": "https://github.com/maximhq/bifrost/releases/tag/transports/v2.7.0"
       },
       {
@@ -1754,9 +1754,9 @@
         "upstream_name": "dbos",
         "registry_or_channel": "pypi",
         "pinned_version": "3.7.0",
-        "install_command": "uv add dbos==3.7.0",
-        "verify_command": "uv run python -c \"import dbos; print(dbos.__name__)\"",
-        "adapter_boundary": "Lightweight Postgres/SQLite crash-proof step checkpointing with zero custom SQL retry queues",
+        "install_command": "uv add --group cloud dbos==3.7.0",
+        "verify_command": "uv run --group cloud python -c \"import dbos, sys, importlib.metadata as m; v = m.version('dbos'); print(dbos.__name__, v); sys.exit(v != '3.7.0')\"",
+        "adapter_boundary": "Lightweight Postgres/SQLite crash-proof step checkpointing with zero custom SQL retry queues (dbos 3.7.0 omits dbos.__version__; verify version via importlib.metadata.version)",
         "official_url": "https://pypi.org/project/dbos/3.7.0/"
       },
       {
@@ -1766,7 +1766,7 @@
         "registry_or_channel": "pypi",
         "pinned_version": "1.37.0",
         "install_command": "uv add temporalio==1.37.0",
-        "verify_command": "uv run python -c \"import temporalio; print(temporalio.__version__)\"",
+        "verify_command": "uv run python -c \"import temporalio, sys, importlib.metadata as m; v = m.version('temporalio'); print(temporalio.__name__, v); sys.exit(v != '1.37.0')\"",
         "adapter_boundary": "Enterprise event-sourced deterministic workflow replay and indefinite HITL suspension",
         "official_url": "https://pypi.org/project/temporalio/1.37.0/"
       },
@@ -1777,7 +1777,7 @@
         "registry_or_channel": "pypi",
         "pinned_version": "1.5.5",
         "install_command": "uv add restate-sdk==1.5.5",
-        "verify_command": "uv run python -c \"import restate; print(restate.__name__)\"",
+        "verify_command": "uv run python -c \"import restate, sys, importlib.metadata as m; v = m.version('restate-sdk'); print(restate.__name__, v); sys.exit(v != '1.5.5')\"",
         "adapter_boundary": "Scale-to-zero pausable/steerable serverless durable agent execution",
         "official_url": "https://pypi.org/project/restate-sdk/1.5.5/"
       },
@@ -1798,20 +1798,20 @@
         "upstream_name": "pydantic-ai",
         "registry_or_channel": "pypi",
         "pinned_version": "2.77.0",
-        "install_command": "uv add pydantic-ai==2.77.0",
-        "verify_command": "uv run python -c \"import pydantic_ai; print(pydantic_ai.__version__)\"",
+        "install_command": "uv add --group cloud pydantic-ai==2.77.0",
+        "verify_command": "uv run --group cloud python -c \"import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.77.0')\"",
         "adapter_boundary": "Strictly typed Python agent runtime with native DBOSDurability, TemporalDurability, and RestateAgent adapters",
         "official_url": "https://pypi.org/project/pydantic-ai/2.77.0/"
       },
       {
         "id": "l6_langgraph",
         "layer": "L6",
-        "upstream_name": "langgraph",
+        "upstream_name": "langgraph / @langchain/langgraph",
         "registry_or_channel": "pypi",
-        "pinned_version": "1.2.24",
+        "pinned_version": "Python 1.2.24 / npm 1.7.5",
         "install_command": "uv add langgraph==1.2.24",
-        "verify_command": "uv run python -c \"import langgraph; print('ok')\"",
-        "adapter_boundary": "Explicit cyclical state graphs, checkpointers, HITL interrupts, and Temporal plugin integration",
+        "verify_command": "uv run python -c \"import langgraph, sys, importlib.metadata as m; v = m.version('langgraph'); print(langgraph.__name__, v); sys.exit(v != '1.2.24')\"",
+        "adapter_boundary": "Explicit cyclical state graphs, checkpointers, HITL interrupts, and Temporal plugin integration (langgraph is a namespace package where __file__ is None; verify version via importlib.metadata.version; TypeScript alternative: npm install --save-exact @langchain/langgraph@1.7.5, verified with npm ls --depth=0 @langchain/langgraph@1.7.5 && node -e \"import('@langchain/langgraph').then(() => console.log('ok'))\")",
         "official_url": "https://pypi.org/project/langgraph/1.2.24/"
       },
       {
@@ -1821,8 +1821,8 @@
         "registry_or_channel": "pypi",
         "pinned_version": "Python 1.26.0 / NuGet 1.28.0",
         "install_command": "uv add agent-framework==1.26.0",
-        "verify_command": "uv run python -c \"import agent_framework; print('ok')\"",
-        "adapter_boundary": "Microsoft Agent Framework 1.0 GA superseding maintenance-mode AutoGen and Semantic Kernel (.NET alternative: dotnet add package Microsoft.Agents.AI --version 1.28.0)",
+        "verify_command": "uv run python -c \"import agent_framework, sys, importlib.metadata as m; v = m.version('agent-framework'); print(agent_framework.__name__, v); sys.exit(v != '1.26.0')\"",
+        "adapter_boundary": "Microsoft Agent Framework 1.0 GA superseding archived AutoGen and maintenance-mode Semantic Kernel (.NET alternative: dotnet add package Microsoft.Agents.AI --version 1.28.0)",
         "official_url": "https://pypi.org/project/agent-framework/1.26.0/"
       },
       {
@@ -1866,7 +1866,7 @@
         "pinned_version": "mastra 1.40.2 / @mastra/core 1.86.0",
         "install_command": "npm install --save-exact mastra@1.40.2 @mastra/core@1.86.0",
         "verify_command": "npx mastra --version",
-        "adapter_boundary": "Native TypeScript Zod-typed agents and workflows with zero Python bridge required",
+        "adapter_boundary": "Native TypeScript Zod-typed agents and workflows with zero Python bridge required (Apache-2.0 covers core; @mastra/core@1.86.0 also exports ./auth/ee and ./agent-builder/ee under a source-available enterprise license)",
         "official_url": "https://mastra.ai"
       },
       {
@@ -1876,7 +1876,7 @@
         "registry_or_channel": "pypi",
         "pinned_version": "0.32.1",
         "install_command": "uv add graphiti-core==0.32.1",
-        "verify_command": "uv run python -c \"import graphiti_core; print('ok')\"",
+        "verify_command": "uv run python -c \"import graphiti_core, sys, importlib.metadata as m; v = m.version('graphiti-core'); print(graphiti_core.__name__, v); sys.exit(v != '0.32.1')\"",
         "adapter_boundary": "Bi-temporal knowledge graph (valid_at/invalid_at) exposed over MCP; zero append-only vector dumps",
         "official_url": "https://pypi.org/project/graphiti-core/0.32.1/"
       },
@@ -1887,7 +1887,7 @@
         "registry_or_channel": "pypi",
         "pinned_version": "letta 0.34.12 / letta-client 1.12.1",
         "install_command": "uv add letta==0.34.12 letta-client==1.12.1",
-        "verify_command": "uv run python -c \"import letta_client; print('ok')\"",
+        "verify_command": "uv run python -c \"import letta_client, sys, importlib.metadata as m; v = m.version('letta-client'); print(letta_client.__name__, v); sys.exit(v != '1.12.1')\"",
         "adapter_boundary": "Self-editing tiered context blocks, Git-backed MemFS, and Sleep-Time Compute consolidation",
         "official_url": "https://pypi.org/project/letta-client/1.12.1/"
       },
@@ -1898,7 +1898,7 @@
         "registry_or_channel": "pypi",
         "pinned_version": "2.2.1",
         "install_command": "uv add mem0ai==2.2.1",
-        "verify_command": "uv run python -c \"import mem0; print('ok')\"",
+        "verify_command": "uv run python -c \"import mem0, sys, importlib.metadata as m; v = m.version('mem0ai'); print(mem0.__name__, v); sys.exit(v != '2.2.1')\"",
         "adapter_boundary": "Low-latency hybrid vector+graph preference and entity memory",
         "official_url": "https://pypi.org/project/mem0ai/2.2.1/"
       },
@@ -1909,8 +1909,8 @@
         "registry_or_channel": "github_release",
         "pinned_version": "v1.0.0-rc.105",
         "install_command": "Download pinned release tarball v1.0.0-rc.105 from https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105",
-        "verify_command": "xerj --version",
-        "adapter_boundary": "Single static Rust hybrid BM25+Candle neural (thenlper/gte-small 384d) search and /_memory/{ns} MCP engine via managed launchd org.xerj.node (0 trading indices globally); never build custom RAG indexers",
+        "verify_command": "xerj --version | grep -Fxq 'xerj v1.0.0-rc.105'",
+        "adapter_boundary": "Single static Rust hybrid BM25+Candle neural (host override thenlper/gte-small 384d) search and /_memory/{ns} MCP engine via managed launchd org.xerj.node (0 domain-specific indices globally); Disclosure: public source is Apache-2.0 (format 3 only) whereas prebuilt release binaries since rc.101 bundle Proprietary crates (xerj-infer, xerj-serve, xerj-exec; format 4/5, not interchangeable; host adoption gated on owner decision) and enable default-on PR/POST field reports unless pinned with xerj mcp --disable-feedback or XERJ_DISABLE_FEEDBACK=true (xerj mcp defaults to 2025-06-18)",
         "official_url": "https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105"
       },
       {
@@ -1920,8 +1920,8 @@
         "registry_or_channel": "pypi",
         "pinned_version": "0.12.1",
         "install_command": "uv tool install codebase-memory-mcp==0.12.1",
-        "verify_command": "codebase-memory-mcp --version",
-        "adapter_boundary": "Native tree-sitter AST/call-graph MCP and manage_adr CRUD tool; zero ad-hoc regex code-graph scrapers",
+        "verify_command": "codebase-memory-mcp --version | grep -Fxq 'codebase-memory-mcp 0.12.1'",
+        "adapter_boundary": "Native tree-sitter AST/call-graph MCP (17 tools incl. search_graph, trace_path) and manage_adr (one index doc/project); macOS uses mise GitHub backend (PyPI wheel is a 16 KB downloader shim); open upstream issue #2530 (19-38 s macOS initialize reported on 0.11.0, not measured on 0.12.1); zero ad-hoc regex code-graph scrapers",
         "official_url": "https://github.com/DeusData/codebase-memory-mcp/releases/tag/v0.12.1"
       },
       {
@@ -2152,7 +2152,7 @@
         "pinned_version": "Python 3.12+ stdlib",
         "install_command": "Zero external install required; runs natively on standard Python 3 runtime",
         "verify_command": "python3 scripts/verify_manifest.py --verify",
-        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.4.2, Schema 2.3.0, 18 gates: multi_hour_cadence, symmetric upstream runtime_convergence_rationale, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
+        "adapter_boundary": "Upstream Draft 2020-12 JSON Schema & Python 3.12+ stdlib runtime implemented by governance verifier scripts/verify_manifest.py (Manifest v3.4.3, Schema 2.3.0, 18 gates: multi_hour_cadence, symmetric upstream runtime_convergence_rationale, 12-ADR disk-set & SHA-256 parity, UPSTREAM.md & upstream-map.toml bijection, shell-safe install_command hygiene, programmatic SLOC caps, GitHub 40-char SHA + harden-runner checks, zero-wrapper AGY plugin pack parity + canonical evals.json validation, and tamper-evident SHA-256 drift seal)",
         "official_url": "https://json-schema.org/draft/2020-12/schema"
       }
     ]
@@ -2282,10 +2282,12 @@
     ],
     "residual_user_delegated_checks": [
       "RESOLVED AND VERIFIED LIVE (2026-11-29 Multi-Hours Compounding Manifest v3.3.13 / Schema v2.2.0): Closed both P2 edge findings from Cycle 2 (46786da8 Run #12 / 4bb08e4e) and audited Cycle 3 (94449b05 agy-convergence-claude-compounding-synth) ahead of the 2026-11-30 hosted model sunset while keeping strictly 12/12 bounded MADR 4.0.0 ADRs (0 ADR-0013), all 5 runtime SLOC caps (pre_tool_fail_closed.py <= 220, cross_session_hooks.py <= 220, sota_convergence_audit.py <= 300, audit_ecosystem_hygiene.py <= 800, verify_manifest.py <= 2500), zero @unittest.skip*, and 100% cross-platform macOS + Windows NTFS unittest parity (80/80, 0 skips): (1) P2-1 scripts/audit_ecosystem_hygiene.py replaces silent rglob directory enumeration on rules & skills dirs with fail-closed os.walk(..., onerror=...) recording unreadable directory enumeration errors into incomplete_coverage (audit_ecosystem_hygiene.py 781/800 SLOC); (2) P2-2 .github/workflows/reusable-agy-sota-practice-gate.yml:222 & manifest/compounding_manifest.v2.json:1065 align retiring-model regexes with scripts/verify_manifest.py:70-75 to catch bare 4.6 retiring aliases ahead of 2026-11-30; (3) Audited 94449b05 (precheck rc=0, workspaceMode=new_per_run, setupDecision=skip, extraAgentArgs=--model claude-fable-5-2 --effort xhigh compliant with Orca allowlist & Gate [07]); backed by 2 new cross-platform unit tests (MIN_UNITTESTS=80 in check.sh & CI)",
-      "Live Noesis remote automations (`#5` `c43a6700` `noesis-codex-heavy-eval-and-sandbox` & `#6` `bb0b3c70` `noesis-codex-global-parity-sentinel`, active paid `promax` Codex on `<noesis-env-id>`): Cycle `#6` precheck verified `0/0/0` (`cmd`/`pwsh`/`powershell`); Cycle `#5` skips cleanly (`skipped_precheck`, `0` tokens) until Docker Desktop is started and `v3.3.0+` is pulled on Noesis (zero Mac dependency)",
+      "Noesis remote automations (status as of 2026-12-02: `#6` `bb0b3c70` `noesis-codex-global-parity-sentinel` active, precheck verified `0/0/0` across `cmd`/`pwsh`/`powershell`; `#5` `c43a6700` `noesis-codex-heavy-eval-and-sandbox` deployed-dormant, skipping cleanly as `skipped_precheck` with `0` tokens until Docker Desktop is started and `v3.3.0+` is pulled on Noesis; active paid `promax` Codex on `<noesis-env-id>`, zero Mac dependency)",
       "Private `.env*` / secret config Nov-30 check (strictly user-owned under Charter Rule 5): verify private `.env*` files outside agent read boundaries contain zero Nov-30 retiring model slugs",
-      "Workstation CLI version status and deferred tool adoption (user-owned): (1) Mac `orca` is live at `1.4.285` (`/Applications/Orca.app/Contents/Resources/bin/orca`); WSL upgrades to `1.4.285` post-close; (2) `ty` `0.0.115` published 2026-11-30 and verified clean (`uvx ty==0.0.115 check`), but adoption is deferred: the registry pin, `pyproject.toml`, CI, and skill pins all stay at `0.0.113` while the Mac global `mise` config exact-pins `ty` `0.0.113`; (3) Claude Code `2.1.333` published to npm 2026-11-30 (and `2.1.334` on 2026-12-01) while the workstation CLI stays at `2.1.332`, so every workstation Claude Code CLI reference keeps `2.1.332` until the local CLI updates (the adopted npm `@anthropic-ai/claude-agent-sdk` `0.3.333` ships its own bundled Claude Code `2.1.333` binary and is outside this workstation hold, while the Python `claude-agent-sdk` `0.2.189` still bundles Claude Code `2.1.332`, so by default the TypeScript SDK channel runs `2.1.333` and the Python SDK channel and the workstation CLI run `2.1.332`); `agy` `1.5.20` is active and synced on Mac `mise`; (4) the ACP Registry lists `antigravity-acp` `1.5.2` (ACP Registry listing 2026-11-21), whose `darwin-aarch64` archive matched the `sha256` in the registry descriptor at commit `e29b5bf3` and whose extracted agent reported `agentInfo` version `1.5.2` to a sandboxed ACP initialize request, but no ACP-capable editor (JetBrains IDE, Zed, Xcode or Android Studio) and no `antigravity-acp` agent is installed on the Mac, so the `l2_ext_acp_editors` pin stays `antigravity-acp 1.5.0 / agy 1.5.20` and adoption of `1.5.2` is deferred until an editor installation is confirmed",
-      "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day (the packument was last modified 2026-10-27, about half an hour after that publish) with no reason given upstream; upstream also reverted the version bump that day, reapplied it on 2026-11-10, and re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose first npm publish attempt failed at the publish step, with no reason given in the public run record, and whose re-run of 2026-11-12 has not completed, so the only npm `2.1.0` artifact is still the `6cc763a` build; advancing the pin is deferred to maintainer review"
+      "Workstation CLI version status and deferred tool adoption (user-owned; dated 2026-12-02): (1) Mac `orca` is live at `1.4.285` (`/Applications/Orca.app/Contents/Resources/bin/orca`); open item as of 2026-12-02: paired remote WSL/Windows host upgrade to Orca `1.4.285` is user-owned and not yet confirmed from this Mac; (2) `ty` `0.0.115` published 2026-11-30 and verified clean (`uvx ty==0.0.115 check`), but adoption is deferred: the registry pin, `pyproject.toml`, CI, and skill pins all stay at `0.0.113` while the Mac global `mise` config exact-pins `ty` `0.0.113`; (3) Claude Code `2.1.333` published to npm 2026-11-30 (and `2.1.334` on 2026-12-01) while the workstation CLI stays at `2.1.332`, so every workstation Claude Code CLI reference keeps `2.1.332` until the local CLI updates (the adopted npm `@anthropic-ai/claude-agent-sdk` `0.3.333` ships its own bundled Claude Code `2.1.333` binary and is outside this workstation hold, while the Python `claude-agent-sdk` `0.2.189` still bundles Claude Code `2.1.332`, so by default the TypeScript SDK channel runs `2.1.333` and the Python SDK channel and the workstation CLI run `2.1.332`); `agy` `1.5.20` is active and synced on Mac `mise`; (4) the ACP Registry lists `antigravity-acp` `1.5.2` (ACP Registry listing 2026-11-21), whose `darwin-aarch64` archive matched the `sha256` in the registry descriptor at commit `e29b5bf3` and whose extracted agent reported `agentInfo` version `1.5.2` to a sandboxed ACP initialize request, but no ACP-capable editor (JetBrains IDE, Zed, Xcode or Android Studio) and no `antigravity-acp` agent is installed on the Mac, so the `l2_ext_acp_editors` pin stays `antigravity-acp 1.5.0 / agy 1.5.20` and adoption of `1.5.2` is deferred until an editor installation is confirmed",
+      "Orca 1.4.285 host-wide MCP registry audit (user-owned, dated 2026-12-02): verify Orca's host-wide MCP registry (`orca mcp`, injected into new agent sessions on the host) contains strictly domain-neutral servers (`0` domain-specific/broker MCPs) and never leaks saved environment secrets via `orca mcp env <id>` (no `orca mcp list` CLI subcommand exists, and `scripts/audit_ecosystem_hygiene.py` stays at 799/800 SLOC)",
+      "XERJ v1.0.0-rc.105 binary licensing & host feedback opt-out decision (owner-gated, dated 2026-12-02): decide whether the prebuilt `xerj v1.0.0-rc.105` release binary (which since `rc.101` bundles Proprietary model crates `xerj-infer`, `xerj-serve`, and `xerj-exec` for index format 4/5, not interchangeable with the Apache-2.0 format-3 source build, with `104` `v1.0.0-rc.*` pre-release tags and no stable `v1.0.0`) receives an explicit owner exception under the OSI upstream charter vs. switching to the Apache-2.0 source build, and confirm host `mcp_config.json` (outside agent read boundaries) configures `xerj mcp --disable-feedback` or `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports",
+      "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, enables a WebMCP bridge by default, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day with no reason given upstream; upstream re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose npm publish attempt failed and re-run has not completed; advancing the pin is deferred to maintainer review"
     ]
   },
   "runtime_convergence_rationale": {
@@ -2464,7 +2466,7 @@
         "sota_strengths": [
           "MIT-licensed heterogeneous fleet switchboard coordinating 28 named agents (including AGY, Claude Code, Codex, OpenCode, Pi, and Oh My Pi) plus any CLI inside isolated Git worktrees",
           "Native ACP and JSON-RPC chat streaming, typed agent orchestration mail (`orca orchestration`), multi-account striping, and `--precheck`-gated scheduled automations",
-          "Minimal declarative `orca.yaml` contract (`setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive`, `worktree.sharedDirectories`) and native Rust `orca-sidecar` file watcher"
+          "Minimal declarative `orca.yaml` contract (3 required upstream-parsed lifecycle keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional Orca 1.4.285 `worktree.sharedDirectories`) and native Rust `orca-sidecar` file watcher"
         ],
         "verified_gaps_or_risks": [
           "Daily release cadence (`10,318` open issues and pull requests on GitHub as of 2026-12-01) requires explicit version pinning across Mac and WSL/Windows hosts",
@@ -2473,7 +2475,7 @@
         ],
         "convergence_rationale": "Adopted as the canonical L4 cross-vendor multi-agent orchestrator replacing fragile tmux/PTY scripts and custom git-worktree managers while treating every underlying coding harness cleanly as an independent peer.",
         "operational_guardrails": [
-          "Enforce strict 3-key + worktree.sharedDirectories `orca.yaml` validation in Gate [17] (forbidding `defaultTabs`)",
+          "Enforce 3 required lifecycle keys + optional `worktree.sharedDirectories` `orca.yaml` validation in Gate [17] (forbidding `defaultTabs`)",
           "Gate multi-hour scheduled automations with atomic idempotency watermarks, sentinel worktrees, and paid-account prechecks"
         ],
         "primary_evidence_urls": [
@@ -2674,6 +2676,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "b12331f84dad6b917830f67ae6912d58981e10a30ef4553776696fdf872f01fa"
+    "sha256": "0ac678e5b333c91019cec636f0fdd83c872131add10f7d2613f7cb14920af304"
   }
 }
