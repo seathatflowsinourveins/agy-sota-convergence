@@ -42,7 +42,7 @@ Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matr
 - **Good:** Zero custom orchestration infrastructure; idle swarm workers cost zero tokens (`swarm_wait`); workflow agents return strictly JSON-Schema-validated payloads; parallel edit isolation (`workspace: "branch"|"share"`) prevents merge corruption; CLI `v1.5.16` fixed `/swarm` wakeup attribution to `"system"` preventing compaction/timer collisions.
 - **Good:** Clean separation from `L4` (cross-session/cross-host) and `L6` (durable cloud crash-replay), with zero overlapping responsibility.
 - **Bad:** Parallel workers consume model quota proportionally faster than a single thread; `run_workflow`'s `call_tool()` cannot interactively prompt the user (ungranted calls raise `ToolError` with `.denied == True`); `parallel()` cancels all sibling agents on a single failure; `/boost` and `/teamwork` require paid plans.
-- **Bad (Observed `agy 1.5.20` ACP `/run-workflow` runtime caveat, D8):** Two live `run_workflow` probes under `agy 1.5.20` (`agy acp`, Orca worker) returned `__name__='builtins'`, a running event loop, injected `parallel`/`pipeline`/`agent`/`phase`/`log`/`args`, **`call_tool` undefined (`NameError`)**, and `main_guard_fired=False`. Consequently, `workflows/sota_convergence_audit.py`'s `if __name__ == "__main__":` guard never fires under `/run-workflow` (and removing the guard would still fail in `_resolve_runtime()` because `call_tool` is absent). Per Decision D8, `workflows/sota_convergence_audit.py` remains untouched (`287/300` SLOC) until re-probing on `agy 1.5.22` (which fixes `run_workflow` child agents in Orchestrator sessions) after cooldown clears on `2026-12-09`.
+- **Bad (Observed `agy 1.5.20` ACP `/run-workflow` runtime caveat, D8):** Two live `run_workflow` probes under `agy 1.5.20` (`agy acp`, Orca worker) returned `__name__='builtins'`, a running event loop, injected `parallel`/`pipeline`/`agent`/`phase`/`log`/`args`, **`call_tool` undefined (`NameError`)**, and `main_guard_fired=False`. Consequently, `workflows/sota_convergence_audit.py`'s `if __name__ == "__main__":` guard never fires under `/run-workflow` (and removing the guard would still fail in `_resolve_runtime()` because `call_tool` is absent). Per Decision D8 and owner decision Item #72 (`2026-12-02`), `agy 1.5.22` (which fixes `run_workflow` child agents in Orchestrator sessions) is adopted early—superseding the prior `2026-12-09` cooldown hold for `agy 1.5.22` while preserving other active holds—and `workflows/sota_convergence_audit.py` remains untouched (`287/300` SLOC) pending an explicit live `/run-workflow` re-probe on `agy 1.5.22`.
 - **Neutral:** Killing a subagent or swarm worker permanently deletes its `share`/`branch` working copy—changes must always be merged/landed before `kill`.
 
 ### Confirmation
@@ -63,7 +63,7 @@ for rel in expected:
 print("L3_PLUGIN_AGENTS_OK")
 '
 
-# 2. Parse-only check: validate shipped Dynamic Workflow Python script parses cleanly on Python 3.8+ (does not execute /run-workflow; on agy 1.5.20 ACP, __name__='builtins', call_tool is undefined, and main_guard_fired=False — re-probe deferred to agy 1.5.22 per D8)
+# 2. Parse-only check: validate shipped Dynamic Workflow Python script parses cleanly on Python 3.8+ (does not execute /run-workflow; prior agy 1.5.20 ACP probe observed __name__='builtins', call_tool undefined, and main_guard_fired=False — agy 1.5.22 adopted early 2026-12-02 per Item #72, pending live re-probe per D8)
 python3 -c '
 import ast, pathlib
 p = pathlib.Path("workflows/sota_convergence_audit.py")
@@ -82,7 +82,7 @@ python3 scripts/verify_manifest.py --verify
 ## Pros and Cons of the Options
 
 ### Option 1: AGY 4-Tier Native Intra-Session Orchestration Matrix
-- **Pros:** Covers every intra-session topology natively across App `v2.37.0`, CLI `v1.5.20`, and SDK `v0.1.24`; enforces structured schemas (`run_workflow`), public audit trails (`/swarm`), and adversarial verification (`@verifier`, `/boost`, `/teamwork`); passes the 5-Question Zero-Self-Invention test completely (declarative `.agents/agents/*.md` and short workflow scripts only).
+- **Pros:** Covers every intra-session topology natively across App `v2.37.0`, CLI `v1.5.22`, and SDK `v0.1.24`; enforces structured schemas (`run_workflow`), public audit trails (`/swarm`), and adversarial verification (`@verifier`, `/boost`, `/teamwork`); passes the 5-Question Zero-Self-Invention test completely (declarative `.agents/agents/*.md` and short workflow scripts only).
 - **Cons:** Requires operator discipline to pick the lightest sufficient tier (avoiding `/swarm` for single-file edits or `run_workflow` when peers need organic mid-flight negotiation).
 
 ### Option 2: Single-Agent Monolithic Context with Manual `/compact` Only
@@ -97,7 +97,7 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28`) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.37.0` / CLI `1.5.20` | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime; shipped `workflows/sota_convergence_audit.py` uses `TypeVar` + `from __future__ import annotations` for clean Python `3.8+` AST parsing; optional `ANTIGRAVITY_PYTHON` override for `3.12+`) | `agy --version && agy agents` |
+| **Interactive App / CLI** | AGY Subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` | Bundled in AGY App & `agy` CLI | App `2.37.0` / CLI `1.5.22` | Bundled in Antigravity App & `agy` (bundled Python 3.8+ runtime; shipped `workflows/sota_convergence_audit.py` uses `TypeVar` + `from __future__ import annotations` for clean Python `3.8+` AST parsing; optional `ANTIGRAVITY_PYTHON` override for `3.12+`) | `agy --version && agy agents` |
 | **Programmatic Python** | `google-antigravity` SDK (`SubagentConfig`, `beta.workflows`) | PyPI | `0.1.24` (`2026-11-19`) | `uv add --group sdk "google-antigravity==0.1.24"` *(wheel includes compiled `localharness` binary)* | `uv run --group sdk python -c "import google.antigravity as ag, sys, importlib.metadata as m; v = m.version('google-antigravity'); print(ag.__file__, v); sys.exit(v != '0.1.24')"` |
 
 **Thin-Adapter Boundary:** Repositories contain only declarative `.agents/agents/<name>.md` personas (verifying exact tool names to avoid known hangs on misspelled tools) and concise `run_workflow` `.py` + `workflow.json` scripts (using `agent()`, `parallel()`, `pipeline()`, `call_tool()`, `trajectory()`). Zero custom agent-loop runners or polling supervisors.

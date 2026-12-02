@@ -2,7 +2,7 @@
 
 **As-of Date:** 2026-12-02
 
-**Manifest Baseline:** `v3.4.5` / Schema `2.3.0` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
+**Manifest Baseline:** `v3.4.6` / Schema `2.3.0` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
 
 This guide answers the decisive architectural question for late-2026 **Google Antigravity (`AGY 2.0`)** teams: **should you install a third-party meta-harness wrapper daemon (`OMC`, `OMX`, `OmO`, `OmA`, `Ruflo`, `BMAD`) on top of AGY, or build directly on native AGY primitives plus a thin, `agy plugin validate`-verified plugin pack?**
 
@@ -63,7 +63,7 @@ Every star count, license, release tag, and URL below was verified live (`2026-1
 
 | Project / Channel | Live URL | Stars | License | Verified Release (`Date`) | Evaluation & AGY 2.0 Verdict |
 | :--- | :--- | ---: | :--- | :--- | :--- |
-| **Official AGY Marketplaces** (`antigravity-plugins-official`, `antigravity-plugins-partners`) | [`plugins.md`](https://antigravity.google/docs/plugins.md) & [`marketplace.md`](https://antigravity.google/docs/marketplace.md) | Official | Proprietary / Partner | Live (observed local pins `App 2.37.0` / `CLI 1.5.20`; `CLI 1.5.21` published `2026-12-01`, deferred) | **ADOPT NATIVELY (Primary Distribution Channel)** — curated global core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `google-antigravity-sdk`, `google-developer-knowledge`; optional official `gdocs`, `scientific-literature`), atomic enable/disable, native `agy plugin validate` compliance |
+| **Official AGY Marketplaces** (`antigravity-plugins-official`, `antigravity-plugins-partners`) | [`plugins.md`](https://antigravity.google/docs/plugins.md) & [`marketplace.md`](https://antigravity.google/docs/marketplace.md) | Official | Proprietary / Partner | Live (observed local pins `App 2.37.0` / `CLI 1.5.22`, adopted early `2026-12-02` per Item #72) | **ADOPT NATIVELY (Primary Distribution Channel)** — curated global core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `google-antigravity-sdk`, `google-developer-knowledge`; optional official `gdocs`, `scientific-literature`), atomic enable/disable, native `agy plugin validate` compliance |
 | **`Conductor` (`gemini-cli-extensions`)** | [`gemini-cli-extensions/conductor`](https://github.com/gemini-cli-extensions/conductor) | `3,808` | `Apache-2.0` | Active (`2026-09-01`) | **ADOPT ARCHITECTURE PATTERN** — gold-standard thin dual-harness (`plugin.json` + `.claude-plugin/`, `1` rule, `6` skills) reference |
 | **`Agentic Awesome Skills` (fka `antigravity-awesome-skills`)** | [`sickn33/agentic-awesome-skills`](https://github.com/sickn33/agentic-awesome-skills) | `50,397` | `MIT` | `v21.4.0` (`2026-11-26`) | **QUARANTINE BULK INSTALL / CHERRY-PICK ONLY** — `3,151` skills; never bulk-install; cherry-pick single skills gated by `skillevaluator==1.2.1` + SHA lock |
 | **`oh-my-antigravity` (`OmA` — Joonghyun-Lee-Frieren)** | [`Joonghyun-Lee-Frieren/oh-my-antigravity`](https://github.com/Joonghyun-Lee-Frieren/oh-my-antigravity) | `229` | `MIT` | `v1.2.0` (`2026-11-17`) | **QUARANTINE WRAPPER** — reproduces `OMC` bloat (`16` agents + `64` skills) on top of native AGY 2.0 primitives |
@@ -84,7 +84,7 @@ Every star count, license, release tag, and URL below was verified live (`2026-1
 
 ## 3. Exhaustive 14-Row Meta-Harness → Native AGY 2.0 Primitive Mapping
 
-Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineering`, `Beads`, and `hcom` maps directly onto a native AGY 2.0 primitive (verified live on `App 2.37.0` / `agy 1.5.20` / `SDK 0.1.24`), leaving only **six thin, zero-daemon declarative gaps** filled by `plugins/agy-sota-practice/`:
+Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineering`, `Beads`, and `hcom` maps directly onto a native AGY 2.0 primitive (verified live on `App 2.37.0` / `agy 1.5.22` / `SDK 0.1.24`), leaving only **six thin, zero-daemon declarative gaps** filled by `plugins/agy-sota-practice/`:
 
 | # | Meta-Harness Capability | Native AGY 2.0 Primitive | Surface Coverage | Native vs. Thin Gap Verdict |
 | :---: | :--- | :--- | :--- | :--- |
@@ -111,7 +111,7 @@ Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineeri
 
 | Pillar | Layers | Native AGY 2.0 Core | Portable Cross-Harness SOTA Stack (`2026-12-01`) | Wrappers Eliminated / Unconverged Harnesses |
 | :--- | :--- | :--- | :--- | :--- |
-| **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces (`App 2.37.0` / `agy 1.5.20`) + `agy acp` | Tier-1 Artificial Analysis frontier roster (`Claude Fable 5.2`, `GPT-6.2 Astra` + `-p sol`, `Gemini 4 Neon/Carbon`, `Opus 5.5`), cloud microVMs (`E2B 2.67.1` [`2026-11-30`], `Daytona 2.4.0` [`2026-11-30`], `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; symmetric `runtime_convergence_rationale` across late-2026 peers | Wrappers (`OmO`, `CLIProxyAPI`); unconverged standalone peer (`OMP` global install — see §2.1b) |
+| **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces (`App 2.37.0` / `agy 1.5.22`) + `agy acp` | Tier-1 Artificial Analysis frontier roster (`Claude Fable 5.2`, `GPT-6.2 Astra` + `-p sol`, `Gemini 4 Neon/Carbon`, `Opus 5.5`), cloud microVMs (`E2B 2.67.1` [`2026-11-30`], `Daytona 2.4.0` [`2026-11-30`], `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; symmetric `runtime_convergence_rationale` across late-2026 peers | Wrappers (`OmO`, `CLIProxyAPI`); unconverged standalone peer (`OMP` global install — see §2.1b) |
 | **P2 — Progressive Customizations & Thin Plugin** | `L2`, `L3` | `AGENTS.md` (`<=45L/1,600c`, `0` HTML comments), native `~/.agents/skills` discovery (introduced `App v2.36.0`), snake_case `.agents/rules/*.md`, `SKILL.md` (`<=1,024c`), `plugins/agy-sota-practice/` `v3.4.0` (`agy plugin validate --strict` `0` findings) | Dual-harness SSOT: `AGENTS.md` (+ `CLAUDE.md` symlink), AAIF `SKILL.md`, `1–3` Grade-A skills + `2` scoped subagents (`adr-steward`, `sota-auditor`) | `OMC` (`85` skills), `OmA` (`64` skills), `agentic-awesome-skills` bulk dumps |
 | **P3 — Tiered Orchestration & Durability** | `L3`, `L4`, `L6` | `/swarm`, `/teamwork`, `/goal`, `/run-workflow`, `/plan`, `/grill-me`, `ConversationService`, Sidecars, `agy acp` | 5-Tier Multi-Runtime Orca Workflow (`Orca v1.4.285` Mac live; `5` Claude + `3/5` paid frontier Codex on Mac + paid `promax` Codex on Noesis, `codex@openai-codex v1.0.6`), `A2A v1.0`, `DBOS 3.7.0`, `Temporal 1.37.0`, `Restate 1.5.5`, `Google ADK`, `PydanticAI`, `LangGraph`, `MAF` | `OMC`/`OMX`/`OmO`/`Ruflo` swarm daemons; `hcom`; `BMAD-METHOD` |
 | **P4 — Protocol-Native Tools & Disjoint Memory** | `L5`, `L7` | `MCP 2026-07-28` (`0` `SEP-2577`), App `v2.36.0+` (`2.37.0`) OAuth offline refresh, clean Marketplace plugin core, MCP Apps (`ui://`), `/learn`, `/compact` | `codebase-memory-mcp 0.12.1` + managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` Candle `thenlper/gte-small` 384d, `0` domain-specific indices globally) + Tier-B `nemotron-3.5-embed` + `bifrost v2.7.0` (API-key gateway) + `Graphiti`/`Letta`/`Mem0` | `Beads` Dolt daemon; `Ruflo` `0.0.0.0` MCP bridges; `agy-fast`; removed `codex mcp-server` |
@@ -122,7 +122,7 @@ Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineeri
 
 | Coding Harness | Live Canonical Source | Verified Release (`2026-12-01`) | License | Charter / Rules | Skills / Plugins & Isolation Posture | Protocols |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Google Antigravity (`AGY 2.0`)** | [`google-antigravity/antigravity-cli`](https://github.com/google-antigravity/antigravity-cli) · [`changelog.md`](https://antigravity.google/docs/changelog.md) | Observed/pinned `App 2.37.0` / `CLI 1.5.20` / `SDK 0.1.24` (`IDE 2.8.0` last evaluated, `2.9.0` published `2026-11-25`, not installed on Mac; [`CLI 1.5.21`](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.21) published `2026-12-01`, adoption deferred) | Proprietary (`SDK`: Apache-2.0) | `AGENTS.md` + `.agents/rules/*.md` | Native `~/.agents/skills` + `SKILL.md` + `plugin.json`; OS kernel sandbox (`Adopt Primary`) | `MCP 2026-07-28`, `agy acp`, `A2A` |
+| **Google Antigravity (`AGY 2.0`)** | [`google-antigravity/antigravity-cli`](https://github.com/google-antigravity/antigravity-cli) · [`changelog.md`](https://antigravity.google/docs/changelog.md) | Observed/pinned `App 2.37.0` / `CLI 1.5.22` / `SDK 0.1.24` (`IDE 2.8.0` last evaluated, `2.9.0` published `2026-11-25`, not installed on Mac; [`CLI 1.5.22`](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22) published `2026-12-02`, adopted early per Item #72) | Proprietary (`SDK`: Apache-2.0) | `AGENTS.md` + `.agents/rules/*.md` | Native `~/.agents/skills` + `SKILL.md` + `plugin.json`; OS kernel sandbox (`Adopt Primary`) | `MCP 2026-07-28`, `agy acp`, `A2A` |
 | **Anthropic Claude Code** | [`anthropics/claude-code`](https://github.com/anthropics/claude-code) | `v2.1.332` *(Mac live; `v2.1.334` published `2026-12-01`, adoption deferred; `157,788★`)* | Proprietary | `CLAUDE.md` (`@AGENTS.md`) + `.claude/rules/` | `SKILL.md` + `.claude-plugin/` (`codex@openai-codex v1.0.6`); OS sandbox (`Adopt Peer`) | `MCP`, Agent SDK |
 | **OpenAI Codex CLI** | [`openai/codex`](https://github.com/openai/codex) | `rust-v0.172.0` (`137,006★`) | `Apache-2.0` | `AGENTS.md` + `.codex/rules/` | `SKILL.md` + `.agents/skills`; OS Seatbelt/bubblewrap+seccomp (`Adopt Peer`) | `MCP` client, `codex app-server` (`mcp-server` removed), Agents SDK |
 | **OpenCode** | [`anomalyco/opencode`](https://github.com/anomalyco/opencode) | `v2.4.3` (`230,472★`) | `MIT` | `AGENTS.md` + `opencode.json` | `SKILL.md` + plugin hooks; no OS sandbox (`Adopt Peer`) | `MCP`, `ACP` (`opencode acp`) |
@@ -155,7 +155,7 @@ flowchart TD
     end
 
     subgraph RUNTIMES["5 Native Upstream Harnesses (Zero OMC/OMX/OMO Wrappers; Excluded Standalone Peer: OMP)"]
-        AGY["AGY 2.0 (App 2.37.0 / Go agy 1.5.20 / IDE / 7 Exts / SDK / agy acp)"]
+        AGY["AGY 2.0 (App 2.37.0 / Go agy 1.5.22 / IDE / 7 Exts / SDK / agy acp)"]
         CC["Claude Code (CLAUDE.md -> AGENTS.md, native hooks/skills)"]
         CX["Codex CLI (reads AGENTS.md + .agents/skills + Seatbelt/bubblewrap+seccomp)"]
         OC["OpenCode (reads AGENTS.md + .agents/skills + MCP/ACP)"]
