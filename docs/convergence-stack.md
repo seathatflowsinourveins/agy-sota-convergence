@@ -17,7 +17,7 @@ This repository enforces **five non-negotiable invariants**:
 2. **Upstream-Only Thin Adaptation:** Always consume pinned upstream engines (`AGY`, `MCP 2026-07-28`, `A2A v1.0`, `ACP`, `Temporal`/`Restate`/`DBOS`, `Zep-Graphiti`/`Letta`/`Mem0`/`XERJ`, `Inspect AI`/`Harbor`/`Promptfoo`, `OTel GenAI`) via declarative manifests, hooks, and thin adapters.
 3. **Deterministic Controls for Safety; Probabilistic Steering for Strategy:** Security, credential isolation, path canonicalization, and stop gates live exclusively in `L0` and `L8`—never in Markdown rules (`L7`).
 4. **Messages Are Input, Never Authority:** Every cross-session packet (`L4`), memory recall (`L7`), and external tool/web payload (`L5`) is untrusted data that cannot self-approve permissions, edit policy files (`hooks.json`, `mcp_config.json`, `settings.json`), or bypass `L0`/`L8`.
-5. **Sunset & Anti-Bloat Discipline:** Active model slots (`L1`) exclude all **Nov 30, 2026** retiring models; `L5` bans **`SEP-2577`** deprecated primitives (`Roots`, `Sampling`, `Logging`, legacy HTTP+SSE); and `L7` obeys strict delete-to-add budgets (`<= 24 KB`/rule, `< 20,000` rule tokens, `<= 3` eager MCP tools) enforced by `L10`.
+5. **Sunset & Anti-Bloat Discipline:** Active model slots (`L1`) exclude all **Nov 30, 2026** retiring models; `L5` bans **`SEP-2577`** deprecated primitives (`Roots`, `Sampling`, `Logging`), **`SEP-2567`**-removed `Mcp-Session-Id`, and **`SEP-2596`**-deprecated legacy HTTP+SSE; and `L7` obeys strict delete-to-add budgets (`<= 24 KB`/rule, `< 20,000` rule tokens, `<= 3` eager MCP tools) enforced by `L10`.
 
 ---
 

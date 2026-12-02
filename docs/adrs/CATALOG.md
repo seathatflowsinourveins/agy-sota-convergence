@@ -1,6 +1,6 @@
 # Architecture Decision Record Catalog (Bounded 12-ADR MADR 4.0.0 Set)
 
-**Catalog Baseline:** 2026-12-02 *(`ADR-0001`, `ADR-0003`, `ADR-0004`, `ADR-0006`–`ADR-0009`, `ADR-0012` updated `2026-12-02` for App `2.37.0`, effective `2026-11-30` sunset, Orca `1.4.285` primitives & host MCP plane, DBOS/LangGraph `importlib.metadata` checks + `@langchain/langgraph@1.7.5`, XERJ licensing/feedback disclosures, cooled skill/spec citations & Manifest `v3.4.3`; `e2b`, `daytona`, `a2a-sdk`, and `openai-agents` pin deltas updated `2026-11-30` / re-verified `2026-12-01`)*
+**Catalog Baseline:** 2026-12-02 *(`ADR-0001`, `ADR-0003`, `ADR-0004`, `ADR-0006`–`ADR-0009`, `ADR-0012` updated `2026-12-02` for App `2.37.0`, effective `2026-11-30` sunset, Orca `1.4.285` primitives & host MCP plane, DBOS/LangGraph `importlib.metadata` checks + `@langchain/langgraph@1.7.5`, XERJ licensing/feedback disclosures, skill/spec provenance (`6/8` cooled + `2/8` Mac-live Orca `v1.4.285`) & Manifest `v3.4.3`; `e2b`, `daytona`, `a2a-sdk`, and `openai-agents` pin deltas updated `2026-11-30` / re-verified `2026-12-01`)*
 
 **Governance Invariant:** Strictly **12** accepted MADR 4.0.0 records — `ADR-0001` (`META`) plus a 1:1 bijection between `ADR-0002`..`ADR-0012` and architectural layers `L0`–`L10`. Revise or supersede in place; never spawn `ADR-0013` or duplicate layer decisions.
 

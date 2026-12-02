@@ -5351,6 +5351,34 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         self.assertIn("`bb0b3c70`) | Noesis (`active`, Windows)", flywheel_text)
 
+        # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, 6/8 cooled + 2/8 Mac-live Orca,
+        # CBM launcher shim clarity, zero Message Batches in ADR-0008, approve & PR #1767 notes
+        adr7_text = adr_paths["ADR-0007"].read_text(encoding="utf-8")
+        self.assertIn("SEP-2567-removed Mcp-Session-Id header", adr7_text)
+        self.assertNotIn("Roots/Sampling/Logging/Mcp-Session-Id", adr7_text)
+        self.assertIn("`SEP-2567`", manifest_text)
+        conv_text = (REPO_ROOT / "docs/convergence-stack.md").read_text(encoding="utf-8")
+        self.assertIn("**`SEP-2567`**-removed `Mcp-Session-Id`", conv_text)
+        self.assertIn("**`SEP-2596`**-deprecated legacy HTTP+SSE", conv_text)
+        self.assertNotIn("`Roots`, `Sampling`, `Logging`, legacy HTTP+SSE", conv_text)
+        self.assertIn("pure-Python launcher shim", registry_text)
+        adr8_text = adr_paths["ADR-0008"].read_text(encoding="utf-8")
+        self.assertNotIn("Message Batches", adr8_text)
+        self.assertIn("orca orchestration approve", adr6_text)
+        self.assertIn("#1767", adr9_text)
+        catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
+        guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
+        for label, text in (
+            ("ADR-0009", adr9_text),
+            ("manifest", manifest_text),
+            ("CATALOG.md", catalog_text),
+            ("manifest-guide.md", guide_text),
+        ):
+            self.assertIn("`6/8` cooled", text, msg=f"{label} missing 6/8 cooled provenance split")
+            self.assertIn(
+                "`2/8` Mac-live Orca", text, msg=f"{label} missing 2/8 Mac-live Orca split"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

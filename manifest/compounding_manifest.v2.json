@@ -393,7 +393,7 @@
         "Custom non-MCP tool wrappers or legacy HTTP+SSE (`McpSseServer`, `mcp.server.sse`, `mcp.client.sse`) endpoints",
         "Eagerly pre-loading entire multi-dozen tool catalogs when lazy loading or Code Mode applies"
       ],
-      "verification_gate": "Run `ast-grep scan && ast-grep scan --no-ignore hidden` (enforces zero legacy Python HTTP+SSE/AutoGen/SK imports via rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml), grep `.agents/ scripts/ workflows/` for zero `SEP-2577` RPC strings, run `agy plugin validate --strict --json`, and verify `<=3` project-wide eager MCP tools (`mcpServers.<server>.tools.<toolName>.eager`) & Streamable HTTP/stdio only (banning `httpUrl`)."
+      "verification_gate": "Run `ast-grep scan && ast-grep scan --no-ignore hidden` (enforces zero legacy Python HTTP+SSE/AutoGen/SK imports via rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml), run fail-closed paths-only `git grep -l` across tracked scripts/hooks/workflows for zero `SEP-2577` RPC strings (Roots/Sampling/Logging) and `SEP-2567`-removed `Mcp-Session-Id`, run `agy plugin validate --strict --json`, and verify `<=3` project-wide eager MCP tools (`mcpServers.<server>.tools.<toolName>.eager`) & Streamable HTTP/stdio only (banning `httpUrl`)."
     },
     {
       "id": "L6",
@@ -435,7 +435,7 @@
         "semantic_and_bitemporal_knowledge_graphs"
       ],
       "canonical_upstream_local": [
-        "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, `agentskills/agentskills` spec (`docs/specification.mdx` @ `83021e2be457a9b6679148719c1f6074f0ad975e`, `2026-11-04`, Apache-2.0/CC-BY-4.0), native `~/.agents/skills` (introduced App `v2.36.0`; live App `2.37.0` + `agy 1.5.20`, `8/8` symlinked byte-identical across Claude/Codex/OpenCode/Pi with exact already-cooled provenance and zero new unvetted installs: `cloudflare/security-audit-skill` @ `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` [MIT, `security-audit`], `obra/superpowers` `v7.0.2` @ `22f0b463e7a5e579904dd6211a520321035526f7` [MIT, 5 cherry-picked skills: `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`], and `stablyai/orca` `v1.4.285` [`d363d41b6f31`, MIT, 2 bundled skills: `orca-cli`, `orchestration`]; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
+        "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, `agentskills/agentskills` spec (`docs/specification.mdx` @ `83021e2be457a9b6679148719c1f6074f0ad975e`, `2026-11-04`, Apache-2.0/CC-BY-4.0), native `~/.agents/skills` (introduced App `v2.36.0`; live App `2.37.0` + `agy 1.5.20`, `8/8` symlinked byte-identical across Claude/Codex/OpenCode/Pi with exact upstream provenance (`6/8` cooled upstream + `2/8` Mac-live Orca `v1.4.285` bundled skills published `2026-12-01`, clearing 7-day cooldown `2026-12-08T11:43Z`; zero new unvetted installs): `cloudflare/security-audit-skill` @ `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` [MIT, `security-audit`], `obra/superpowers` `v7.0.2` @ `22f0b463e7a5e579904dd6211a520321035526f7` [MIT, 5 cherry-picked skills: `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`], and `stablyai/orca` `v1.4.285` [`d363d41b6f31`, MIT, 2 bundled skills: `orca-cli`, `orchestration`]; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
         "Episodic & Multi-Runtime Native Memory: AGY `2.37.0/1.5.20` (`transcript.jsonl`, `handoff_packet` JSON), Codex `0.172.0` (`[agents]`, read-only `reviewer`/`explorer`, `memories`, `multi_agent_v2`), Claude `2.1.332` (`Agent Teams`, `autoMemory`; `ty` is sole Python type checker, zero `pyright-lsp`), Gemini CLI `0.71.1` (`trustedFolders`), OpenCode `2.4.3` (v2 schema + Rule 5 denies), Pi `1.7.0`",
         "Dual-Host Local Semantic & Structural Plane: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200` — public source Apache-2.0 [format 3], prebuilt release binary since rc.101 bundles Proprietary crates `xerj-infer`/`xerj-serve`/`xerj-exec` [format 4/5, not interchangeable; host adoption gated on owner decision]; pin `xerj mcp --disable-feedback` / `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports; `xerj mcp` echoes client version over stdio and defaults to `2025-06-18` over `--http`) running Candle neural host override `thenlper/gte-small` (384-dim mutable HF Hub ID matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` (`mise` GitHub backend on macOS; PyPI wheel is a 16 KB shim; `17` MCP tools incl. `search_graph`, `trace_path`, `manage_adr` [one index doc/project]; open upstream issue `#2530`: 19-38 s macOS stdio `initialize` reported on `0.11.0`, not measured on `0.12.1`) + local custom GGUF Ollama `v0.40.19` `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096-dim, not an official `/library/` tag) paired with Apple Silicon MLX `embeddinggemma-2:740m-mxfp8` & remote CUDA `embeddinggemma-2:740m-q8_0` (768-dim Apache-2.0 multimodal) (strict Layer-A global/project separation: 0 domain-specific indices/MCPs globally; 0 community Ollama rerankers)"
       ],
@@ -1150,13 +1150,13 @@
       },
       {
         "id": "sunset_2027_07_28_mcp_sep_2577",
-        "item": "MCP `2026-07-28` `SEP-2577` & `PR #2858` deprecations (Roots, Sampling, Logging, Dynamic Client Registration)",
+        "item": "MCP `2026-07-28` `SEP-2577` (Roots, Sampling, Logging), `PR #2858` (DCR), and `SEP-2567` (`Mcp-Session-Id` removal)",
         "category": "protocol",
         "effective_date": "2027-07-28",
         "status": "scheduled_window",
         "replacement": "MCP `2026-07-28` stateless core, MRTR stateless Elicitation, `io.modelcontextprotocol/tasks`, direct server LLM calls, and OAuth 2.0 PKCE CIMD",
         "detection_pattern": "(sampling/createMessage|roots/list|notifications/message|Mcp-Session-Id)",
-        "migration_action": "Adopt zero new Roots/Sampling/Logging/DCR features; migrate stateful MCP servers to stateless Streamable HTTP + CIMD before earliest removal eligibility on the first revision on or after 2027-07-28.",
+        "migration_action": "Adopt zero new `SEP-2577` deprecated Roots/Sampling/Logging or `PR #2858` DCR features (earliest removal eligibility on the first revision on or after 2027-07-28) and zero `SEP-2567`-removed `Mcp-Session-Id` headers (distinct from `SEP-2596` legacy HTTP+SSE, removal-eligible since 2026-09-03); migrate stateful MCP servers to stateless Streamable HTTP + CIMD.",
         "source_url": "https://modelcontextprotocol.io/specification/2026-07-28/deprecated"
       },
       {
@@ -1365,7 +1365,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "03b3c495eb431a957b878899e15e9a0daee91071f03ea70e701a6989ab763bfd"
+        "sha256": "5b0fb004b349b4c3c4c6fb437ce60e1132162d464c61b256a9e4a651307dabc3"
       },
       {
         "id": "ADR-0007",
@@ -1375,7 +1375,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "474e2b427d6ddd95ccd5ff33b105b9b19b3df2c4fe765c8faec346919c66e775"
+        "sha256": "7e9bd75c5a49ece6c861cbe765ce9fdabd988a86f7e7b54e702546df85bc827c"
       },
       {
         "id": "ADR-0008",
@@ -1385,7 +1385,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "b5b79e3b7bf57e18d62f9f63b960a3331d94fe2f81fd7c9f461826e3a483a73a"
+        "sha256": "40d20246a19308add668fc95c64645ac9f7340958617f44e5f8222804a169cc0"
       },
       {
         "id": "ADR-0009",
@@ -1395,7 +1395,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "e2a99c2e679f1f010d2b4d30afbc318f6bc4718f9a03f96bfa086af1bff0ea29"
+        "sha256": "1a7139a581bcfbe4f95edf4543640947983d1fbee6c8588355d6135758b280fd"
       },
       {
         "id": "ADR-0010",
@@ -2676,6 +2676,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "97e506c37e9cc2ce29b0ec30d08765d97cec523019aa581cd9a59936d68cdbe6"
+    "sha256": "0ac678e5b333c91019cec636f0fdd83c872131add10f7d2613f7cb14920af304"
   }
 }
