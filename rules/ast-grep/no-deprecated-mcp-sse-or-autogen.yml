@@ -2,9 +2,11 @@ id: no-deprecated-mcp-sse-or-autogen
 language: python
 severity: error
 message: >-
-  Deprecated legacy import detected (McpSseServer, autogen, pyautogen, or
-  semantic_kernel). Use MCP 2026-07-28 Streamable HTTP (`mcp==2.3.0`) per
-  ADR-0007 and `agent-framework` / `pydantic-ai` / `google-adk` per ADR-0008.
+  Deprecated legacy import detected (McpSseServer, mcp.server.sse,
+  mcp.client.sse, autogen, autogen_agentchat, autogen_core, autogen_ext,
+  autogen_studio, autogenstudio, pyautogen, or semantic_kernel). Use MCP
+  2026-07-28 Streamable HTTP (`mcp==2.3.0`) per ADR-0007 and `agent-framework`
+  / `pydantic-ai` / `google-adk` per ADR-0008.
 ignores:
   - tests/**
   - site/**
@@ -13,7 +15,49 @@ ignores:
   - .ruff_cache/**
 rule:
   any:
-    - kind: import_statement
-      regex: '\b(McpSseServer|autogen|pyautogen|semantic_kernel)\b'
-    - kind: import_from_statement
-      regex: '\b(McpSseServer|autogen|pyautogen|semantic_kernel)\b'
+    - all:
+        - kind: import_statement
+        - has:
+            stopBy: neighbor
+            any:
+              - kind: dotted_name
+                regex: '^(?:McpSseServer|autogen(?:_(?:agentchat|core|ext|studio)|studio)?|pyautogen|semantic_kernel|mcp\s*\.\s*(?:server|client)\s*\.\s*sse)(?:\s*\.|$)'
+              - kind: aliased_import
+                has:
+                  field: name
+                  kind: dotted_name
+                  regex: '^(?:McpSseServer|autogen(?:_(?:agentchat|core|ext|studio)|studio)?|pyautogen|semantic_kernel|mcp\s*\.\s*(?:server|client)\s*\.\s*sse)(?:\s*\.|$)'
+    - all:
+        - kind: import_from_statement
+        - has:
+            field: module_name
+            kind: dotted_name
+            regex: '^(?:autogen(?:_(?:agentchat|core|ext|studio)|studio)?|pyautogen|semantic_kernel|mcp\s*\.\s*(?:server|client)\s*\.\s*sse)(?:\s*\.|$)'
+    - all:
+        - kind: import_from_statement
+        - has:
+            stopBy: neighbor
+            any:
+              - kind: dotted_name
+                regex: '^McpSseServer$'
+              - kind: aliased_import
+                has:
+                  field: name
+                  kind: dotted_name
+                  regex: '^McpSseServer$'
+    - all:
+        - kind: import_from_statement
+        - has:
+            field: module_name
+            kind: dotted_name
+            regex: '^mcp\s*\.\s*(?:server|client)$'
+        - has:
+            stopBy: neighbor
+            any:
+              - kind: dotted_name
+                regex: '^sse$'
+              - kind: aliased_import
+                has:
+                  field: name
+                  kind: dotted_name
+                  regex: '^sse$'
