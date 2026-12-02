@@ -2184,7 +2184,12 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
-MISE_CMD_KEYS = set("run run_windows skip_if shell file script cmd command postinstall".split())
+MISE_TABLES: dict[str, tuple[frozenset[str], bool]] = {
+    "tasks": (frozenset("run run_windows skip_if shell file".split()), True),
+    "hooks": (frozenset("script scripts shell run run_windows".split()), True),
+    "shell_alias": (frozenset(), True),
+    "tools": (frozenset(("postinstall",)), False),
+}
 
 
 def _match_omp_cmd(toks: list[str]) -> str | None:
@@ -2208,23 +2213,21 @@ def _match_shell_omp(cmd: str) -> str | None:
     return next((h for seg in SHELL_SEG_RE.split(cmd) if (h := _match_omp_cmd(seg.split()))), None)
 
 
-def _walk_mise_toml(node: Any, in_cmd: bool = False) -> str | None:
-    if isinstance(node, dict):
-        for k, v in node.items():
-            if (kl := k.casefold()) == "omp":
-                return k
-            if kl in {"tasks", "hooks", "shell_alias"} and isinstance(v, dict):
-                for tk, tv in v.items():
-                    if tk.casefold() == "omp":
-                        return tk
-                    if hit := _walk_mise_toml(tv, not isinstance(tv, dict)):
-                        return hit
-            elif hit := _walk_mise_toml(v, kl in MISE_CMD_KEYS):
-                return hit
-    elif isinstance(node, list):
-        return next((h for x in node if (h := _walk_mise_toml(x, in_cmd))), None)
-    elif in_cmd and isinstance(node, str):
-        return _match_shell_omp(node)
+def _scan_mise(val: Any, keys: frozenset[str], as_cmd: bool = True) -> str | None:
+    if as_cmd and isinstance(val, str):
+        return _match_shell_omp(val)
+    if keys and isinstance(val, list):
+        return next((h for x in val if (h := _scan_mise(x, keys, as_cmd))), None)
+    if keys and isinstance(val, dict):
+        return next((h for k, v in val.items() if k in keys and (h := _scan_mise(v, keys))), None)
+    return None
+
+
+def _walk_mise_toml(data: dict[str, Any]) -> str | None:
+    for tbl, (keys, as_cmd) in MISE_TABLES.items():
+        for k, v in sec.items() if isinstance(sec := data.get(tbl), dict) else ():
+            if h := k if tbl != "hooks" and k.casefold() == "omp" else _scan_mise(v, keys, as_cmd):
+                return h
     return None
 
 

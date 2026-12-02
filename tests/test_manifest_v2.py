@@ -4083,6 +4083,36 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 True,
             ),
             (
+                "mise_hooks_enter_plural_scripts_omp",
+                '\n[hooks.enter]\nshell = "bash"\nscripts = ["omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_hooks_enter_plural_scripts_benign_build_omp",
+                '\n[hooks.enter]\nshell = "bash"\nscripts = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_hooks_enter_inline_table_script_omp",
+                '\n[hooks]\nenter = [{ script = "omp --version" }]\n',
+                True,
+            ),
+            (
+                "mise_vars_script_data_only_benign_build_omp",
+                '\n[vars]\nscript = "build/omp"\n\n[tasks.prep]\nrun = "mkdir -p {{vars.script}}"\n',
+                False,
+            ),
+            (
+                "mise_env_script_data_only_benign_build_omp",
+                '\n[env]\nscript = "build/omp"\n\n[tasks.prep]\nrun = "mkdir -p $script"\n',
+                False,
+            ),
+            (
+                "mise_tools_postinstall_omp",
+                '\n[tools.demo]\nversion = "1.0.0"\npostinstall = "omp --version"\n',
+                True,
+            ),
+            (
                 "mise_task_run_windows_omp",
                 '\n[tasks.win_omp]\nrun_windows = "omp --version"\n',
                 True,
