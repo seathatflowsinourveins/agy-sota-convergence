@@ -63,7 +63,7 @@
 | `ADR-0001` | `META` | `sota-ecosystem` | [`docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md`](adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md) | `11,329` | `7f41e2b05bf6bbcfef4839dba7eaae7a4dbbbbd352012b521865b2980b11e469` |
 | `ADR-0002` | `L0` | `cross-session` | [`docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md`](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md) | `9,596` | `99f66feacf642d5691f6d4cfbf74b00386702df293d9875ea8850c38bd16c391` |
 | `ADR-0003` | `L1` | `changelogs` | [`docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md`](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md) | `17,009` | `67753d86c33e79b359cf4d96a508d5860f3113131b9df3b9fb2949455aaeee25` |
-| `ADR-0004` | `L2` | `changelogs` | [`docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md`](adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md) | `21,745` | `5f3d57074b5fdf19d74da7017b43202f19e47f6c77855b9fafd2f76b41e9f8b9` |
+| `ADR-0004` | `L2` | `changelogs` | [`docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md`](adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md) | `23,096` | `6384fd457cbfa6d1bb578e4e6b36b39873de7672f64ad933201bb63a56daa556` |
 | `ADR-0005` | `L3` | `cross-session` | [`docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md`](adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md) | `10,604` | `cdadb053c09bd30bf14c657f18bfd1bfcd3049e6ea65ab9eb17ae5b23b5107b1` |
 | `ADR-0006` | `L4` | `cross-session` | [`docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md`](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md) | `15,649` | `85eaa3904fd6d5d412dd60528cc91d0b2c61020e8dfaa1cb381f7c23e237cc3b` |
 | `ADR-0007` | `L5` | `cross-session` | [`docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md`](adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md) | `13,111` | `88a2185c39dd05c6347b08d1b7d288babc596c7b9a0cccf48c344b23fb67fe8d` |
@@ -93,7 +93,7 @@ Repo Root : <repo-root>
 [07][PASS] compounding_7_stages_and_ratchets: 7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add), multi_hour_cadence (6 cycles, cross-vendor/cron/allowlist/host-scope verified)
 [08][PASS] security_and_sandbox_invariants: OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets
 [09][PASS] agy_5_surfaces_7_extensions: 5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false
-[10][PASS] sha256_integrity_seal: verified (151838 canonical bytes) sha256=816a5b3972f87e4399a9a4d7c47db1b552ffbee2eb5aef633ed3d3a0c1bcd53a
+[10][PASS] sha256_integrity_seal: verified (153357 canonical bytes) sha256=5d6f2dbfc1f3d10f68a7cf1fa63ee1a3bbec9d3339473e92daf357ca0f1036a9
 [11][PASS] adr_12_bounded_bijection_and_madr4: 12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified
 [12][PASS] adr_files_sha256_parity: 12/12 ADR markdown files verified byte-for-byte SHA-256 parity
 [13][PASS] clean_install_registry_coverage: 11/11 layers (L0-L10) covered across 65 pinned clean-install upstream entries (0 unpinned/latest)

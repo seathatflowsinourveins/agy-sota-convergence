@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-12-01",
         "owner_agent": "changelogs",
-        "sha256": "5f3d57074b5fdf19d74da7017b43202f19e47f6c77855b9fafd2f76b41e9f8b9"
+        "sha256": "6384fd457cbfa6d1bb578e4e6b36b39873de7672f64ad933201bb63a56daa556"
       },
       {
         "id": "ADR-0005",
@@ -2423,27 +2423,27 @@
         "decision": "adopt_conditional",
         "sota_strengths": [
           "Zero dotenv autoload, zero detached background daemon, and zero cross-harness prompt-history harvesting",
-          "Startup offline control (`PI_OFFLINE=1` / `--offline`) suppressing automatic startup network requests such as update checks and startup downloads (`docs/environment-variables.md#L84`); true air-gapped execution requires external egress isolation / containerization (`docs/containerization.md`)",
-          "Fail-closed headless project-extension trust (`core/project-trust.ts:189-200`), QuickJS-sandboxed `codemode`, BM25 `tool_search`, and native MCP with OAuth CIMD/DCR",
-          "Strict npm supply-chain hardening (`save-exact=true`, `min-release-age=2`, `--ignore-scripts`, `install-lock/`, SLSA v1 provenance) and calm semver v1.x cadence with 4 patched GHSAs"
+          "Startup offline control (`PI_OFFLINE=1` / `--offline`) suppressing automatic startup network requests to `pi.dev` (`docs/environment-variables.md#L84`, `src/cli/args.ts:394`); not a network firewall (`cacheWarming` defaults to `\"idle\"` at `src/core/settings-defaults.ts:65` without a `PI_OFFLINE` guard in `src/core/cache-warmer.ts`, and MCP/inference/bash still make network calls), so air-gapped execution requires external egress isolation plus `cacheWarming: \"off\"` (`docs/containerization.md`)",
+          "Fail-closed headless project-extension trust (`core/project-trust.ts:79-90`), QuickJS-sandboxed `codemode`, BM25 `tool_search`, and native MCP with OAuth CIMD/DCR",
+          "Repo-level npm supply-chain hardening (`save-exact=true`, `min-release-age=2`, `--ignore-scripts` [does not cover `pi install` of third-party packages, `package-manager.ts:2076`], `install-lock/`, SLSA v1 provenance) and 4 patched pre-1.0 GHSAs (all published 2026-06-08)"
         ],
         "verified_gaps_or_risks": [
-          "No built-in OS sandbox (`SECURITY.md:50` explicitly out of scope; delegates containment to Gondolin micro-VM, Docker, or OpenShell)",
-          "No per-tool approval prompt in interactive or headless `--mode rpc` execution (`docs/security.md:3`)",
-          "Incomplete pre-trust boundary: reads project `sessionDir` pre-trust and loads `AGENTS.md`/`CLAUDE.md` regardless of trust (`docs/security.md:31, 57`)",
-          "No native ACP server (requires external `pi-acp` bridge over RPC), no built-in sub-agents/plan mode/LSP (`README.md:19`), no supported-versions SLA table in `SECURITY.md`, and 67.5% top-1 commit concentration"
+          "No built-in OS sandbox (`SECURITY.md:50` explicitly out of scope; full container/VM containment requires Docker or OpenShell, whereas Gondolin runs `pi` on the host with only built-in tools and `!` commands inside the micro-VM, leaving extensions, MCP, and credentials on the host per `docs/containerization.md:14`)",
+          "No per-tool approval prompt in interactive or headless `--mode rpc` execution (`docs/security.md:3`), and `pi install` of third-party packages is not covered by repo-level `--ignore-scripts` (`package-manager.ts:2076`)",
+          "Incomplete pre-trust boundary: reads project `sessionDir` pre-trust and loads `AGENTS.md`/`CLAUDE.md` regardless of trust (`docs/security.md:31, 57`); breaking changes land in minor/patch releases (`.pi/skills/release.md:10` defines minor as breaking; patches `1.0.3`/`1.5.1`/`1.6.1` included breaking changes)",
+          "No native ACP server (requires external `pi-acp` bridge over RPC), no built-in sub-agents or plan mode (`README.md:19`), no supported-versions SLA table in `SECURITY.md`, and 67.5% top-1 share among top-10 contributors (~60% all-time)"
         ],
-        "convergence_rationale": "Retained strictly as a conditional, secondary minimal extensible peer under Orca because it is quiet, suppresses automatic startup network requests via `PI_OFFLINE=1`, is supply-chain hardened, and stays orthogonal to L3/L4/L7—never as a substitute for OS-sandboxed primary harnesses (AGY, Claude Code, Codex) or external egress isolation in air-gapped runs.",
+        "convergence_rationale": "Retained strictly as a conditional, secondary minimal extensible peer under Orca because it is quiet, suppresses automatic startup `pi.dev` requests via `PI_OFFLINE=1`, is repo-hardened on npm, and stays orthogonal to L3/L4/L7—never as a substitute for OS-sandboxed primary harnesses (AGY, Claude Code, Codex) or full container containment plus `cacheWarming: \"off\"` in air-gapped runs.",
         "operational_guardrails": [
-          "Run `pi` exclusively in trusted repositories or inside an external container/micro-VM (Gondolin, Docker, OpenShell)",
-          "Set `PI_OFFLINE=1` / `--offline` to suppress automatic startup network requests, pair with external egress isolation/containerization for true air-gapped CI, and preserve `defaultProjectTrust: \"ask\"` so headless RPC skips untrusted `.pi/` extensions and `.pi/mcp.json`"
+          "Run `pi` exclusively in trusted repositories or inside full container/VM containment (Docker or OpenShell; note Gondolin isolates only built-in tools and `!` commands while extensions, MCP, and credentials remain on the host)",
+          "Set `PI_OFFLINE=1` / `--offline` plus `cacheWarming: \"off\"` alongside external egress isolation/containerization for air-gapped CI, avoid unvetted `pi install` packages, and preserve `defaultProjectTrust: \"ask\"` so headless RPC skips untrusted `.pi/` extensions and `.pi/mcp.json`"
         ],
         "primary_evidence_urls": [
-          "https://github.com/earendil-works/pi/blob/main/SECURITY.md",
-          "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/security.md",
-          "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/project-trust.ts",
+          "https://github.com/earendil-works/pi/blob/v1.7.0/SECURITY.md",
+          "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/security.md",
+          "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/project-trust.ts#L79-L90",
           "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/environment-variables.md#L84",
-          "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/containerization.md"
+          "https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/containerization.md#L14"
         ]
       },
       {
@@ -2489,28 +2489,30 @@
           "Native ACP stdio JSON-RPC server (`omp acp`) with stdout-to-stderr frame isolation (`modes/acp/acp-mode.ts:43-97`)",
           "Line-hash-anchored structural editing, built-in LSP/DAP/AST-grep, Python/JS eval cells, browser/computer use, and parallel worktree subagents",
           "Configurable tool approval tiers (`always-ask`, `always-ask-cached`, `write`, `yolo`) and HMAC-backed secret token obfuscation (`docs/secrets.md`)",
-          "MIT license, npm SLSA v1 provenance attestations, Unix socket/named-pipe daemon with mode-0600 token (loopback TCP opt-in only via `OMP_DAEMON_TCP`), and native `stablyai/orca` support"
+          "MIT license, npm SLSA v1 provenance attestations, Unix socket/named-pipe daemon with mode-0600 token (opt-in TCP via `OMP_DAEMON_TCP`, which permits any host per `crates/natives/src/ipc/mod.rs:242-247`, not strictly loopback), and native `stablyai/orca` support"
         ],
         "verified_gaps_or_risks": [
           "Un-disableable module-load dotenv autoload from `$HOME` and launch `<cwd>` into host `Bun.env` before CLI parsing or trust checks (`packages/utils/src/env.ts:289-293, 383-392`)",
-          "Un-disableable headless daemon persistence forcing `launch.persist=true` and `bash.reapBackground=false` in print/JSON/RPC/ACP modes (`main.ts:1861-1865`, `daemon/client.ts:187-205`)",
-          "Default-on cross-harness foreign history seeding under `spelling.autocomplete: \"auto\"` ingesting peer histories (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`) with zero consent prompt and no dedicated CLI/env disable flag (suppressible only via explicit config or per-run `--config` overlay setting `spelling.autocomplete: \"off\"`; `predict/foreign-history.ts:17-38`, `word-completion.ts:162-169`, `docs/cli-reference.md#L78`)",
-          "No OS kernel sandbox (`docs/bash-tool-runtime.md:52`), `yolo` default approval (`tools/settings.ts:455`), and non-air-gappable third-party cloud coupling (`catalog.stencil.so`/`build.stencil.so`/`qa.omp.sh`, cross-profile `~/.omp/install-id`, and non-firewall `--offline`, `openai-compat.ts:85`, `docs/cli-reference.md:117`)",
+          "Headless mode overrides `launch.persist=true` and `bash.reapBackground=false` in print/JSON/RPC/ACP modes (`main.ts:1862-1865`, `daemon/client.ts:187-205`), although `launch.enabled: false` (`packages/coding-agent/src/launch/services.ts:350`) prevents persistent services",
+          "Default-on cross-harness foreign history seeding under `spelling.autocomplete: \"auto\"` ingesting peer histories (`~/.claude/history.jsonl`, `~/.codex/history.jsonl`) from interactive composer, RPC `predict_word`, or `omp predict` (not print/JSON/ACP) with zero consent prompt; stopped via `spelling.autocomplete: \"off\"` in settings, `--config <file>`, or `PI_CONFIG_FILES` (`predict/foreign-history.ts:17-38`, `word-completion.ts:162-168`, `docs/cli-reference.md#L78`)",
+          "No OS kernel sandbox (`docs/bash-tool-runtime.md:52`), `yolo` default approval (`tools/settings.ts:455`), and third-party cloud coupling (`catalog.stencil.so`, `qa.omp.sh`, `build.stencil.so` [overridable via `PI_BUILD_URL`], cross-profile `~/.omp/install-id`, and non-firewall `--offline`, `openai-compat.ts:85`, `docs/cli-reference.md:117`)",
           "Extreme release churn (30 releases in 29 days at v19.4.1 across 12,002 repo files) and minimal 18-line best-effort `.github/SECURITY.md`"
         ],
-        "convergence_rationale": "Strong standalone interactive terminal IDE-agent (explicitly NOT a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder), but excluded from the governed multi-harness convergence stack because v19.4.1 ships 3 un-disableable upstream defaults (module-load `.env` autoload, headless background daemon persistence, and non-air-gappable third-party cloud coupling) plus default-on cross-harness foreign history seeding under `spelling.autocomplete: \"auto\"` (suppressible only via an explicit config or per-run `--config` overlay setting `spelling.autocomplete: \"off\"`, with zero consent prompt), while its monolithic footprint duplicates L2/L3/L5/L7/L8 primitives already owned cleanly by OS-sandboxed frontier harnesses, Orca, codebase-memory-mcp, and xerj.",
+        "convergence_rationale": "Strong standalone interactive terminal IDE-agent (explicitly NOT a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder), but excluded from the governed multi-harness convergence stack because v19.4.1 ships un-disableable module-load `.env` autoload, headless `launch.persist=true`/`bash.reapBackground=false` overrides (`main.ts:1862-1865`; persistent services disabled only via `launch.enabled: false`), third-party cloud coupling (`catalog.stencil.so`/`qa.omp.sh`/`build.stencil.so` [overridable via `PI_BUILD_URL`]), and default-on cross-harness foreign history seeding in interactive/RPC `predict_word`/`omp predict` modes (`spelling.autocomplete: \"off\"` via settings, `--config <file>`, or `PI_CONFIG_FILES`), while its monolithic footprint duplicates L2/L3/L5/L7/L8 primitives already owned cleanly by OS-sandboxed frontier harnesses, Orca, codebase-memory-mcp, and xerj.",
         "operational_guardrails": [
           "Do not install `omp` globally on governed workstations or invoke it inside unattended headless Orca automations; flag global `omp` binaries via `EXCLUDED_HARNESS_GLOBAL_BIN` (not `RETIRED_GLOBAL_SHIM`)",
           "Cherry-pick engineering patterns (hash-anchored edits, ACP stdout isolation, HMAC secret redaction) independently rather than layering the binary"
         ],
         "primary_evidence_urls": [
-          "https://github.com/can1357/oh-my-pi/blob/main/packages/utils/src/env.ts",
-          "https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/main.ts",
-          "https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/predict/foreign-history.ts",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/utils/src/env.ts",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/coding-agent/src/main.ts#L1862-L1865",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/coding-agent/src/launch/services.ts#L350",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/coding-agent/src/predict/foreign-history.ts",
           "https://github.com/can1357/oh-my-pi/blob/v19.4.1/docs/cli-reference.md#L78",
-          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/coding-agent/src/modes/view-model/prompt/word-completion.ts#L162-L169",
-          "https://github.com/can1357/oh-my-pi/blob/main/packages/catalog/src/provider-models/openai-compat.ts",
-          "https://github.com/can1357/oh-my-pi/blob/main/docs/bash-tool-runtime.md"
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/coding-agent/src/modes/view-model/prompt/word-completion.ts#L162-L168",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/crates/natives/src/ipc/mod.rs#L242-L247",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/catalog/src/provider-models/openai-compat.ts",
+          "https://github.com/can1357/oh-my-pi/blob/v19.4.1/docs/bash-tool-runtime.md"
         ]
       },
       {
@@ -2663,6 +2665,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "816a5b3972f87e4399a9a4d7c47db1b552ffbee2eb5aef633ed3d3a0c1bcd53a"
+    "sha256": "5d6f2dbfc1f3d10f68a7cf1fa63ee1a3bbec9d3339473e92daf357ca0f1036a9"
   }
 }
