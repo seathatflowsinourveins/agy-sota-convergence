@@ -163,10 +163,10 @@ BANNED_WRAPPER_RE = re.compile(
     r"(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|"
     r"oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
 )
-EXCLUDED_HARNESS_RE = re.compile(
-    r"(?im)(?:\boh-my-pi\b|"
-    r"(?:^|(?<=[\s\"'=/\\;|&(\[{`]))omp(?:\.(?:cmd|exe|ps1|bat|sh))?(?=$|[\s\"';|&)\]},`]))"
-)
+EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
+OMP_CMD_RE = re.compile(r"(?i)^(?:.+[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
+SHELL_SEG_RE = re.compile(r"\$\(|&&|\|\||[;|`]")
+CFG_PREFIX_RE = re.compile(r"""^\s*(?:-\s*)?(?:["']?(?P<k>[A-Za-z0-9_.-]+)["']?\s*[:=]\s*)?""")
 REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
     "antigravity claude_code codex opencode pi orca oh_my_pi "
     "goose cline cursor hermes_agent omc_omx_omo_ruflo".split()
@@ -931,10 +931,11 @@ def validate_against_schema(
             errors.append(
                 f"{path}: string length {len(instance)} < minLength {schema['minLength']}"
             )
-        if "pattern" in schema and not re.search(schema["pattern"], instance):
-            errors.append(
-                f"{path}: string {instance!r} does not match pattern {schema['pattern']!r}"
-            )
+        if "pattern" in schema:
+            pat = schema["pattern"]
+            py_pat = f"{pat[:-1]}\\Z" if pat.endswith("$") and not pat.endswith("\\$") else pat
+            if not re.search(py_pat, instance):
+                errors.append(f"{path}: string {instance!r} does not match pattern {pat!r}")
 
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
         if "minimum" in schema and instance < schema["minimum"]:
@@ -2165,10 +2166,10 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 f"{wp.relative_to(repo_root)}: banned meta-harness wrapper reference "
                 f"{wmatch.group(0)!r}"
             )
-        if ematch := EXCLUDED_HARNESS_RE.search(wtext):
+        if eref := _find_excluded_harness_ref(wtext):
             errors.append(
                 f"{wp.relative_to(repo_root)}: excluded standalone peer harness reference "
-                f"{ematch.group(0)!r} (see runtime_convergence_rationale)"
+                f"{eref!r} (see runtime_convergence_rationale)"
             )
 
     owned_plugin_rels = (
@@ -2216,8 +2217,49 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
+def _match_omp_cmd(toks: list[str]) -> str | None:
+    i = 0
+    while i < len(toks):
+        t = toks[i].strip("\"'()[]{},")
+        if not t or re.match(r"[A-Za-z_]\w*=", t) or (i > 0 and t.startswith("-")):
+            i += 1
+        elif t in {"env", "exec", "command", "nohup", "nice", "sudo", "xargs"}:
+            i += 1
+        elif t == "mise" and toks[i + 1 : i + 2] in (["x"], ["exec"]) and "--" in toks[i + 2 :]:
+            i = toks.index("--", i + 2) + 1
+        else:
+            return t if OMP_CMD_RE.match(t) else None
+    return None
+
+
+def _find_excluded_harness_ref(text: str) -> str | None:
+    if m := EXCLUDED_HARNESS_RE.search(text):
+        return m.group(0)
+    for raw in text.splitlines():
+        if not (s := raw.strip()) or s.startswith("#"):
+            continue
+        if (km := CFG_PREFIX_RE.match(s)) and (k := km.group("k")) and k.casefold() == "omp":
+            return k
+        val = (s[km.end() :] if km else s).rstrip(",").strip()
+        try:
+            obj: Any = json.loads(val) if val[:1] in {'"', "["} else val
+        except json.JSONDecodeError:
+            obj = val
+        if isinstance(obj, str) and obj[:1] == "'" == obj[-1:] and "'" not in obj[1:-1]:
+            obj = obj[1:-1]
+        if isinstance(obj, list):
+            groups = [[str(x) for x in obj]]
+        elif isinstance(obj, str):
+            groups = [seg.split() for seg in SHELL_SEG_RE.split(obj)]
+        else:
+            continue
+        if hit := next((h for toks in groups if (h := _match_omp_cmd(toks))), None):
+            return hit
+    return None
+
+
 def _is_valid_https_url(val: Any) -> bool:
-    if not isinstance(val, str) or not HTTPS_RE.match(val):
+    if not isinstance(val, str) or not HTTPS_RE.fullmatch(val):
         return False
     try:
         p = urlparse(val)
@@ -2228,13 +2270,13 @@ def _is_valid_https_url(val: Any) -> bool:
 
 def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[str]:
     """Validate symmetric upstream runtime_convergence_rationale (required for v3.4.0+)."""
-    ver_str = str(manifest.get("metadata", {}).get("manifest_version", ""))
-    ver_tuple = _parse_semver_tuple(ver_str)
-    block = manifest.get("runtime_convergence_rationale")
-    if block is None:
-        if ver_tuple is not None and ver_tuple >= (3, 4, 0):
-            return [f"manifest_version {ver_str!r} >= 3.4.0 requires runtime_convergence_rationale"]
-        return []
+    ver = _parse_semver_tuple(str(manifest.get("metadata", {}).get("manifest_version", "")))
+    if (block := manifest.get("runtime_convergence_rationale")) is None:
+        return (
+            ["manifest_version >= 3.4.0 requires runtime_convergence_rationale"]
+            if ver is not None and ver >= (3, 4, 0)
+            else []
+        )
     if not isinstance(block, dict):
         return ["runtime_convergence_rationale must be an object"]
     decisions = block.get("decisions")
@@ -2250,9 +2292,10 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
         if not isinstance(item, dict):
             errors.append(f"runtime_convergence_rationale.decisions[{idx}] must be an object")
             continue
-        rid = str(item.get("id", "")).strip()
+        raw_id = item.get("id")
+        rid = raw_id if isinstance(raw_id, str) and re.fullmatch(r"[a-z][a-z0-9_]*", raw_id) else ""
         if not rid or rid in seen_ids:
-            errors.append(f"decisions[{idx}]: missing or duplicate id {rid!r}")
+            errors.append(f"decisions[{idx}]: invalid or duplicate id {raw_id!r}")
         else:
             seen_ids.add(rid)
         if rid == "oh_my_pi" and (

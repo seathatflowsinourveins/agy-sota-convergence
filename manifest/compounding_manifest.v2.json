@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-12-01",
         "owner_agent": "changelogs",
-        "sha256": "ff049ca17835fc5da4bc8a6efa6ea2057d51a07a9705b466c300a3b5868d17d6"
+        "sha256": "5f3d57074b5fdf19d74da7017b43202f19e47f6c77855b9fafd2f76b41e9f8b9"
       },
       {
         "id": "ADR-0005",
@@ -2291,7 +2291,7 @@
         "id": "antigravity",
         "name": "Google Antigravity (AGY 2.0)",
         "upstream_url": "https://antigravity.google/llms.txt",
-        "verified_version": "Local evaluated/pinned: App 2.36.0 / CLI 1.5.20 / IDE 2.8.0 / SDK 0.1.24 (published 2026-12-01: App 2.37.0 / CLI 1.5.21 / IDE 2.9.0)",
+        "verified_version": "Local evaluated/pinned: App 2.36.0 / CLI 1.5.20 / IDE 2.8.0 / SDK 0.1.24 (published as of 2026-12-01: App 2.37.0 / CLI 1.5.21 / IDE 2.9.0)",
         "verified_date": "2026-12-01",
         "license": "Proprietary (SDK: Apache-2.0)",
         "taxonomy": "primary_harness",
@@ -2305,7 +2305,7 @@
         "verified_gaps_or_risks": [
           "App, CLI, and IDE surfaces are proprietary binaries (only google-antigravity SDK is Apache-2.0)",
           "Rich UI features (MCP Apps ui:// iframes, Sidecars, Voice Mode, built-in isolated browser) remain App-only and require plain-text fallbacks in CLI/IDE",
-          "Standalone Antigravity IDE (local evaluated pin v2.8.0; published 2026-12-01 v2.9.0) does not support Gemini Enterprise sign-in; upstream changelog.md can lag GitHub CLI releases by 1-3 patches",
+          "Standalone Antigravity IDE (local evaluated pin v2.8.0; published as of 2026-12-01: v2.9.0) does not support Gemini Enterprise sign-in; upstream changelog.md can lag GitHub CLI releases by 1-3 patches",
           "PreToolUse hooks fail open on non-zero exit codes unless wrapped fail-closed (exit 0 + deny JSON)"
         ],
         "convergence_rationale": "Anchors layers L0-L10 because it uniquely combines cross-platform OS kernel confinement, native ACP editor interoperability, unified progressive customization discovery, enterprise IAM/VPC-SC compliance, and full MCP 2026-07-28 + OTel standards without requiring wrapper daemons.",
@@ -2450,7 +2450,7 @@
         "id": "orca",
         "name": "Orca (stablyai/orca)",
         "upstream_url": "https://github.com/stablyai/orca",
-        "verified_version": "v1.4.285 (Mac live; v1.4.286 published 2026-12-01)",
+        "verified_version": "v1.4.285 (Mac live; v1.4.286 published as of 2026-12-01)",
         "verified_date": "2026-12-01",
         "license": "MIT",
         "taxonomy": "fleet_orchestrator",
@@ -2627,7 +2627,7 @@
         "id": "omc_omx_omo_ruflo",
         "name": "Meta-Harness Wrapper Daemons (OMC / OMX / OmO / Ruflo / BMAD)",
         "upstream_url": "https://github.com/ruvnet/ruflo",
-        "verified_version": "Published 2026-12-01: OMC v5.8.10 / OMX v0.22.35 / OmO v5.1.90 / Ruflo v3.81.0 / BMAD v7.1.0 (prior evaluated snapshots: OMC v5.8.9 / OMX v0.22.29 / OmO v5.1.84 / Ruflo v3.80.9 / BMAD v6.12.4)",
+        "verified_version": "Published as of 2026-12-01: OMC v5.8.10 / OMX v0.22.35 / OmO v5.1.90 / Ruflo v3.81.0 / BMAD v7.1.0 (prior evaluated snapshots: OMC v5.8.9 / OMX v0.22.29 / OmO v5.1.84 / Ruflo v3.80.9 / BMAD v6.12.4)",
         "verified_date": "2026-12-01",
         "license": "Mixed (MIT; OmO is non-OSI SUL-1.0)",
         "taxonomy": "meta_harness_wrapper",
@@ -2663,6 +2663,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "758dfc8869ebb7d177886601d733342e4b19dcc28d70fb9fd68588c90d7bceca"
+    "sha256": "816a5b3972f87e4399a9a4d7c47db1b552ffbee2eb5aef633ed3d3a0c1bcd53a"
   }
 }

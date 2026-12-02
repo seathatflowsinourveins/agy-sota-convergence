@@ -3244,6 +3244,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (lbin / "xerj").write_text("", encoding="utf-8")
             (npm_bin / "omp.md").write_text("# benign doc\n", encoding="utf-8")
             (npm_bin / "omp").mkdir()
+            benign_dir = fake_home / "benign_dir"
+            benign_dir.mkdir()
+            (lbin / "omp").symlink_to(benign_dir)
             (shims / "qmd.md").write_text("# benign doc\n", encoding="utf-8")
             (shims / "qmd").mkdir()
             for ok_plist in (
@@ -3277,6 +3280,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (npm_bin / "omc").write_text("", encoding="utf-8")
             (lbin / "omp.cmd").write_text("", encoding="utf-8")
             (lbin / "omp.sh").symlink_to(fake_home / "dangling_omp_target")
+            (shims / "omp").symlink_to(shims / "omp")
             (launch_agents / "com.mac-sota.omniroute-local.plist").write_text("", encoding="utf-8")
             (launch_agents / "local.qmd.plist").write_text("", encoding="utf-8")
             p_bad = subprocess.run(
@@ -3292,9 +3296,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("EXCLUDED_HARNESS_GLOBAL_BIN", high_codes)
             self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
-            self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 3)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 4)
             self.assertIn(
                 str(npm_bin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
+            self.assertIn(
+                str(shims / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
+            self.assertNotIn(
+                str(lbin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
             )
             self.assertNotIn(
                 str(npm_bin / "omp.md"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
@@ -3876,6 +3886,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 if item["id"] == "goose":
                     item["id"] = "dummy_peer_12"
 
+        def _trailing_newline_goose(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "goose":
+                    item["id"] = "goose\n"
+
         def _dup_id(d: dict[str, Any]) -> None:
             decs = d["runtime_convergence_rationale"]["decisions"]
             decs.append(dict(decs[0]))
@@ -3921,6 +3936,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         mutations = [
             ("missing_block_on_3_4_0", _drop_block, False),
             ("missing_required_goose_with_12_items", _swap_goose_for_dummy, True),
+            ("trailing_newline_goose_id", _trailing_newline_goose, False),
             ("duplicate_decision_id", _dup_id, False),
             ("omp_misclassified_as_meta_wrapper", _misclassify_omp_wrapper, True),
             ("omp_valid_enum_primary_adopt_primary", _misclassify_omp_adopt_primary, True),
@@ -3949,6 +3965,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                             "[02][PASS] schema_validation: 0 errors", out, msg=f"{label}:\n{out}"
                         )
                     elif label in {
+                        "trailing_newline_goose_id",
                         "whitespace_only_convergence_rationale",
                         "whitespace_only_operational_guardrail",
                         "empty_host_https_evidence_url",
@@ -3976,10 +3993,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
             finally:
                 td.cleanup()
 
-        # 2. orca.yaml invoking bare or path-qualified omp executable fails Gate [18]
+        # 2. orca.yaml invoking bare, path-qualified, chained, quoted, or wrapper omp fails Gate [18]
         for case_name, setup_cmd in (
             ("orca_yaml_bare_omp_invocation", "omp --version"),
             ("orca_yaml_path_qualified_omp_invocation", "/usr/local/bin/omp --help"),
+            ("orca_yaml_dot_slash_omp", "./omp"),
+            ("orca_yaml_chained_omp_invocation", "echo hi && /usr/local/bin/omp --version"),
+            ("orca_yaml_quoted_omp_invocation", '"omp --version"'),
+            ("orca_yaml_mise_wrapper_omp", "mise x -- omp --version"),
         ):
             with self.subTest(case=case_name):
                 td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
@@ -3998,23 +4019,36 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 finally:
                     td.cleanup()
 
-        # 3. Benign substring control (compounding, component, prompt, compare, openmp, omp_id, foo-omp.md) passes Gate [18]
-        with self.subTest(case="benign_omp_substrings_pass_gate_18"):
-            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
-            try:
-                orca_yml = troot / "orca.yaml"
-                orca_yml.write_text(
-                    orca_yml.read_text(encoding="utf-8").replace(
-                        "mise install",
-                        "echo compounding component prompt compare openmp omp_id foo-omp.md",
-                    ),
-                    encoding="utf-8",
-                )
-                rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
-                self.assertEqual(rc, 0, msg=out)
-                self.assertIn("[18][PASS] agy_practice_plugin_and_zero_wrapper_contract", out)
-            finally:
-                td.cleanup()
+        # 2b. Array-form command-position helper coverage
+        self.assertEqual(
+            vm._find_excluded_harness_ref('setup: ["/usr/local/bin/omp", "--version"]'),
+            "/usr/local/bin/omp",
+        )
+        self.assertIsNone(vm._find_excluded_harness_ref('setup: ["mkdir", "-p", "build/omp"]'))
+
+        # 3. Benign directory operands (mkdir -p build/omp, cd build/omp) and substrings PASS Gate [18]
+        for case_name, setup_cmd in (
+            ("benign_dir_operand_mkdir_build_omp", "mkdir -p build/omp"),
+            ("benign_dir_operand_cd_build_omp", "cd build/omp"),
+            (
+                "benign_omp_substrings_pass_gate_18",
+                "echo compounding component prompt compare openmp omp_id foo-omp.md",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    orca_yml = troot / "orca.yaml"
+                    orca_yml.write_text(
+                        orca_yml.read_text(encoding="utf-8").replace("mise install", setup_cmd),
+                        encoding="utf-8",
+                    )
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 0, msg=out)
+                    self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out)
+                    self.assertIn("[18][PASS] agy_practice_plugin_and_zero_wrapper_contract", out)
+                finally:
+                    td.cleanup()
 
         # 4. oh-my-claudecode still emits banned meta-harness wrapper diagnostic
         with self.subTest(case="oh_my_claudecode_banned_wrapper_diagnostic"):

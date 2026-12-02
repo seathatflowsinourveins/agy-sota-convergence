@@ -434,7 +434,7 @@
         "primary_evidence_urls"
       ],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "$ref": "#/$defs/nonEmptyString" },
         "upstream_url": { "$ref": "#/$defs/httpsUrl" },
         "verified_version": { "$ref": "#/$defs/nonEmptyString" },

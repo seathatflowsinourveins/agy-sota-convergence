@@ -770,8 +770,11 @@ def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], li
         if not _safe_isdir(sdir, "retired_shim_dir", unreadable, findings, True):
             continue
         for ent in _safe_iterdir(sdir, "retired_shim_dir", unreadable, findings) or ():
-            if not ent.is_symlink() and ent.is_dir():
-                continue
+            try:
+                if ent.is_dir():
+                    continue
+            except OSError:
+                pass
             cand = ent.stem.casefold() if ent.suffix.casefold() in SHIM_EXEC_SUFFIXES else ""
             if cand in RETIRED_SHIM_NAMES:
                 retired_shims.append(str(ent))
