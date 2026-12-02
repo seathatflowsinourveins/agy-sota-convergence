@@ -72,8 +72,8 @@ ast.parse(p.read_text(encoding="utf-8"), feature_version=(3, 8))
 print("L3_WORKFLOW_SCRIPT_OK")
 '
 
-# 3. Ensure no custom polling loops target read_board or subagent status in .agents/ or workflows/ (safe under set -e)
-! grep -rnE "while\s+True.*(read_board|manage_subagents)" .agents/ workflows/
+# 3. Ensure no custom polling loops target read_board or subagent status in tracked .agents/ or workflows/ sources (paths-only, fail-closed under set -e: only exit 1 = no matches passes; excludes untracked/secret configs)
+test -d .agents || exit 1; test -d workflows || exit 1; [ -n "$(git ls-files -- .agents/)" ] || exit 1; [ -n "$(git ls-files -- workflows/)" ] || exit 1; rc=0; git grep -l -E "while[[:space:]]+True.*(read_board|manage_subagents)" -- .agents/ workflows/ || rc=$?; [ "$rc" -eq 1 ] || exit 1
 
 # 4. Verify manifest seal & L3 disjointness gate pass cleanly
 python3 scripts/verify_manifest.py --verify

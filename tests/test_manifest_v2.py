@@ -5680,7 +5680,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertEqual(corpus, tracked)
 
     def test_75_wave5_adr0002_0005_0010_residuals_and_explicit_l0_checks(self) -> None:
-        """Wave 5 removes test $? -eq 1 under set -e, labels ADR-0005 #2 parse-only, and hardens L0/ADR-0010."""
+        """Wave 5 hardens ADR-0002/0005 fail-closed grep checks under set -e, labels ADR-0005 #2 parse-only, and splits Cloudflare npm smoke."""
+        bash_bin = shutil.which("bash")
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(bash_bin)
+        self.assertIsNotNone(git_bin)
+        assert bash_bin is not None and git_bin is not None
+
         adr2 = (REPO_ROOT / "docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md").read_text(
             encoding="utf-8"
         )
@@ -5691,9 +5697,178 @@ class TestCompoundingManifestV2(unittest.TestCase):
             REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
         ).read_text(encoding="utf-8")
 
+        extracted_cmds: dict[str, str] = {}
         for label, text in (("ADR-0002", adr2), ("ADR-0005", adr5)):
             self.assertNotIn("test $? -eq 1", text, msg=label)
-            self.assertIn("! grep -rnE", text, msg=label)
+            self.assertNotIn("! grep -rnE", text, msg=label)
+            self.assertNotIn("! grep", text, msg=label)
+            m = re.search(
+                r'^test -d \.agents [^\n]+git grep -l -E [^\n]+\|\| rc=\$\?; \[ "\$rc" -eq 1 \] \|\| exit 1$',
+                text,
+                flags=re.MULTILINE,
+            )
+            self.assertIsNotNone(
+                m, msg=f"{label} missing fail-closed tracked git grep -l -E command"
+            )
+            assert m is not None
+            extracted_cmds[label] = m.group(0)
+
+        # Empirically verify ADR-0002 & ADR-0005 shell checks under bash -euo pipefail with a
+        # trailing `true` command to prove errexit aborts on match, missing dir, empty tracked
+        # set, and non-git / grep errors (rc >= 2).
+        marker = "REACHED_TRAILING_TRUE"
+        with tempfile.TemporaryDirectory(prefix="wave5_p1_grep_") as td:
+            repo = Path(td) / "repo"
+            (repo / ".agents/scripts").mkdir(parents=True)
+            (repo / "workflows").mkdir(parents=True)
+            (repo / ".agents/scripts/hook.py").write_text("print('clean')\n", encoding="utf-8")
+            (repo / "workflows/wf.py").write_text("x = 1\n", encoding="utf-8")
+
+            subprocess.run([git_bin, "init", "-q"], cwd=repo, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"], cwd=repo, check=True
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run([git_bin, "add", "."], cwd=repo, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Untracked local notes with forbidden patterns must NEVER be read or fail the check
+            (repo / ".agents/untracked_notes.txt").write_text(
+                "UNTRACKED='chroot --dangerously-skip-permissions while True: read_board()'\n",
+                encoding="utf-8",
+            )
+
+            # (a) Clean case -> exits 0 and reaches trailing `true`
+            for label, cmd in extracted_cmds.items():
+                with self.subTest(case="clean", adr=label):
+                    proc = subprocess.run(
+                        [bash_bin, "-euo", "pipefail", "-c", f"{cmd}\necho {marker}\ntrue"],
+                        cwd=repo,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        proc.returncode,
+                        0,
+                        msg=f"{label} failed on clean repo: {proc.stdout}{proc.stderr}",
+                    )
+                    self.assertEqual(proc.stdout, f"{marker}\n")
+
+            # (b) Match case -> aborts non-zero BEFORE trailing `true`, printing path only
+            (repo / ".agents/scripts/hook.py").write_text(
+                "CMD = '--dangerously-skip-permissions secret-body'\n", encoding="utf-8"
+            )
+            (repo / "workflows/wf.py").write_text(
+                "while True: read_board()  # secret-body\n", encoding="utf-8"
+            )
+            for label, expected_path in (
+                ("ADR-0002", ".agents/scripts/hook.py"),
+                ("ADR-0005", "workflows/wf.py"),
+            ):
+                with self.subTest(case="match", adr=label):
+                    proc = subprocess.run(
+                        [
+                            bash_bin,
+                            "-euo",
+                            "pipefail",
+                            "-c",
+                            f"{extracted_cmds[label]}\necho {marker}\ntrue",
+                        ],
+                        cwd=repo,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0, msg=f"{label} failed open on match")
+                    self.assertEqual(proc.stdout.strip(), expected_path)
+                    self.assertNotIn("secret-body", proc.stdout)
+                    self.assertNotIn(marker, proc.stdout)
+
+            # Restore clean tracked files before error cases
+            (repo / ".agents/scripts/hook.py").write_text("print('clean')\n", encoding="utf-8")
+            (repo / "workflows/wf.py").write_text("x = 1\n", encoding="utf-8")
+
+            # (c1) Missing required directory -> aborts non-zero BEFORE trailing `true`
+            shutil.rmtree(repo / "workflows")
+            with self.subTest(case="missing_dir", adr="ADR-0005"):
+                proc = subprocess.run(
+                    [
+                        bash_bin,
+                        "-euo",
+                        "pipefail",
+                        "-c",
+                        f"{extracted_cmds['ADR-0005']}\necho {marker}\ntrue",
+                    ],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn(marker, proc.stdout)
+
+            shutil.rmtree(repo / ".agents")
+            with self.subTest(case="missing_dir", adr="ADR-0002"):
+                proc = subprocess.run(
+                    [
+                        bash_bin,
+                        "-euo",
+                        "pipefail",
+                        "-c",
+                        f"{extracted_cmds['ADR-0002']}\necho {marker}\ntrue",
+                    ],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn(marker, proc.stdout)
+
+            # (c2) Empty tracked set (dirs exist on disk, 0 tracked files) -> aborts non-zero
+            empty_tracked = Path(td) / "empty_tracked"
+            (empty_tracked / ".agents").mkdir(parents=True)
+            (empty_tracked / "workflows").mkdir(parents=True)
+            (empty_tracked / "README.md").write_text("hi\n", encoding="utf-8")
+            subprocess.run([git_bin, "init", "-q"], cwd=empty_tracked, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"],
+                cwd=empty_tracked,
+                check=True,
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=empty_tracked, check=True)
+            subprocess.run([git_bin, "add", "README.md"], cwd=empty_tracked, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=empty_tracked, check=True)
+            for label, cmd in extracted_cmds.items():
+                with self.subTest(case="empty_tracked", adr=label):
+                    proc = subprocess.run(
+                        [bash_bin, "-euo", "pipefail", "-c", f"{cmd}\necho {marker}\ntrue"],
+                        cwd=empty_tracked,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertNotIn(marker, proc.stdout)
+
+            # (c3) Non-git dir (git exits >= 2) -> aborts non-zero BEFORE trailing `true`
+            nongit = Path(td) / "nongit"
+            (nongit / ".agents").mkdir(parents=True)
+            (nongit / "workflows").mkdir(parents=True)
+            (nongit / ".agents/ok.txt").write_text("clean\n", encoding="utf-8")
+            (nongit / "workflows/ok.py").write_text("x = 1\n", encoding="utf-8")
+            for label, cmd in extracted_cmds.items():
+                with self.subTest(case="nongit_error", adr=label):
+                    proc = subprocess.run(
+                        [bash_bin, "-euo", "pipefail", "-c", f"{cmd}\necho {marker}\ntrue"],
+                        cwd=nongit,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertNotIn(marker, proc.stdout)
 
         self.assertIn("Parse-only", adr5)
         self.assertIn("__name__='builtins'", adr5)
@@ -5716,19 +5891,31 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn(
             "@e2b/code-interpreter@2.9.1", entries["l0_e2b_code_interpreter_ts"]["verify_command"]
         )
-        self.assertIn("4.169.1", entries["l0_cloudflare_sandbox"]["verify_command"])
+        expected_cf_smoke = (
+            "npm ls --depth=0 @cloudflare/sandbox@1.0.3 && "
+            "npm ls --depth=0 wrangler@4.169.1 && "
+            "npx wrangler --version | grep -Fq '4.169.1'"
+        )
+        expected_cf_smoke_md = expected_cf_smoke.replace(" | ", r" \| ")
+        self.assertEqual(entries["l0_cloudflare_sandbox"]["verify_command"], expected_cf_smoke)
 
         manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
             encoding="utf-8"
         )
         registry_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
-        for label, text in (
-            ("ADR-0002", adr2),
-            ("manifest", manifest_text),
-            ("clean-install-registry.md", registry_text),
+        for label, text, expected_smoke in (
+            ("ADR-0002", adr2, expected_cf_smoke_md),
+            ("manifest", manifest_text, expected_cf_smoke),
+            ("clean-install-registry.md", registry_text, expected_cf_smoke_md),
         ):
             self.assertNotIn("0.234.0", text, msg=label)
             self.assertNotIn("0.232.0", text, msg=label)
+            self.assertNotIn(
+                "npm ls --depth=0 @cloudflare/sandbox@1.0.3 wrangler@4.169.1",
+                text,
+                msg=f"{label} still combines both Cloudflare npm pins into one npm ls call",
+            )
+            self.assertIn(expected_smoke, text, msg=f"{label} missing split Cloudflare npm smoke")
 
         self.assertIn("NESTED_SKILL_SKIPPED", adr10)
         self.assertIn("orca-status", adr10)

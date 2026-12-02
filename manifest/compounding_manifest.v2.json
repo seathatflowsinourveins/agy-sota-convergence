@@ -1327,7 +1327,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "9c8da061fdb137139897e452b22d88d50d082c317edd865a43708cc2405c1c14"
+        "sha256": "b5ef3c84a06d0cd783b2ad18b2647a90bc2ce646f394925003d90f65d1b946d0"
       },
       {
         "id": "ADR-0003",
@@ -1357,7 +1357,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "7e7581f2062b6d1ef03b68e31d9cf4d5c7ccbfac933d5814e661fad4cf7ee2d6"
+        "sha256": "40ba9373b437546790ac6eccdbbbdf5b790edc88a2fd7c46e1c213030c48d235"
       },
       {
         "id": "ADR-0006",
@@ -1526,7 +1526,7 @@
         "registry_or_channel": "npm",
         "pinned_version": "@cloudflare/sandbox 1.0.3 / wrangler 4.169.1",
         "install_command": "npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.169.1",
-        "verify_command": "npm ls --depth=0 @cloudflare/sandbox@1.0.3 wrangler@4.169.1 && npx wrangler --version | grep -Fq '4.169.1'",
+        "verify_command": "npm ls --depth=0 @cloudflare/sandbox@1.0.3 && npm ls --depth=0 wrangler@4.169.1 && npx wrangler --version | grep -Fq '4.169.1'",
         "adapter_boundary": "Edge Cloudflare Containers + Durable Objects + Dynamic Workers host-side credential isolation",
         "official_url": "https://blog.cloudflare.com/faster-agent-sandboxes"
       },
@@ -2683,6 +2683,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "edc54ecb7dd5ce2e67b3899973619cd6031489a185f678375f5d613715120667"
+    "sha256": "d7f25efb50e6dd956c219d12ac4430c7bba59604d988f4361d030de76315772f"
   }
 }

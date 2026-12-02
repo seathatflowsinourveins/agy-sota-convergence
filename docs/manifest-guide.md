@@ -61,10 +61,10 @@
 | ID | Layer | Owner | Repository File | Bytes | Verified File SHA-256 |
 | :--- | :--- | :--- | :--- | ---: | :--- |
 | `ADR-0001` | `META` | `sota-ecosystem` | [`docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md`](adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md) | `11,686` | `f8d863602c07e3346a17dd187c9012e94b811e01d7c18afac1084ebd61336203` |
-| `ADR-0002` | `L0` | `cross-session` | [`docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md`](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md) | `10,224` | `9c8da061fdb137139897e452b22d88d50d082c317edd865a43708cc2405c1c14` |
+| `ADR-0002` | `L0` | `cross-session` | [`docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md`](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md) | `10,470` | `b5ef3c84a06d0cd783b2ad18b2647a90bc2ce646f394925003d90f65d1b946d0` |
 | `ADR-0003` | `L1` | `changelogs` | [`docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md`](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md) | `17,880` | `c1dc3d3df0b2c5d5ad011bb9926ab13cbe914911c6b1b82321c3ea61cbc7330c` |
 | `ADR-0004` | `L2` | `changelogs` | [`docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md`](adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md) | `25,680` | `78cef86bc9ae99f4a4171f969d6d97458e2b8daa5053e82d1b7f5734d7fc2268` |
-| `ADR-0005` | `L3` | `cross-session` | [`docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md`](adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md) | `11,778` | `7e7581f2062b6d1ef03b68e31d9cf4d5c7ccbfac933d5814e661fad4cf7ee2d6` |
+| `ADR-0005` | `L3` | `cross-session` | [`docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md`](adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md) | `12,092` | `40ba9373b437546790ac6eccdbbbdf5b790edc88a2fd7c46e1c213030c48d235` |
 | `ADR-0006` | `L4` | `cross-session` | [`docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md`](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md) | `17,661` | `5b0fb004b349b4c3c4c6fb437ce60e1132162d464c61b256a9e4a651307dabc3` |
 | `ADR-0007` | `L5` | `cross-session` | [`docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md`](adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md) | `14,922` | `7e9bd75c5a49ece6c861cbe765ce9fdabd988a86f7e7b54e702546df85bc827c` |
 | `ADR-0008` | `L6` | `cross-session` | [`docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md`](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md) | `14,854` | `40d20246a19308add668fc95c64645ac9f7340958617f44e5f8222804a169cc0` |
@@ -93,7 +93,7 @@ Repo Root : <repo-root>
 [07][PASS] compounding_7_stages_and_ratchets: 7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add), multi_hour_cadence (6 cycles, cross-vendor/cron/allowlist/host-scope verified)
 [08][PASS] security_and_sandbox_invariants: OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets
 [09][PASS] agy_5_surfaces_7_extensions: 5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false
-[10][PASS] sha256_integrity_seal: verified (171661 canonical bytes) sha256=edc54ecb7dd5ce2e67b3899973619cd6031489a185f678375f5d613715120667
+[10][PASS] sha256_integrity_seal: verified (171681 canonical bytes) sha256=d7f25efb50e6dd956c219d12ac4430c7bba59604d988f4361d030de76315772f
 [11][PASS] adr_12_bounded_bijection_and_madr4: 12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified
 [12][PASS] adr_files_sha256_parity: 12/12 ADR markdown files verified byte-for-byte SHA-256 parity
 [13][PASS] clean_install_registry_coverage: 11/11 layers (L0-L10) covered across 65 pinned clean-install upstream entries (0 unpinned/latest)
