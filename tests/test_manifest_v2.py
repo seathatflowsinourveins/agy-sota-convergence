@@ -4874,6 +4874,119 @@ class TestCompoundingManifestV2(unittest.TestCase):
             msg="Makefile seal target must run double verify_manifest.py --verify",
         )
 
+    def test_63_nov30_sunset_effective_and_independent_roster_checks(self) -> None:
+        """Nov 30 sunset is effective, active-slot bans catch all 5 families, and ADR-0003 roster checks fail independently."""
+        manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        sunsets = {s["id"]: s for s in manifest["deprecations_and_sunsets"]["sunsets"]}
+        nov30 = sunsets["sunset_2026_11_30_models"]
+        self.assertEqual(nov30["status"], "effective")
+        self.assertIn("Enterprise", nov30["item"])
+        self.assertIn("absent from AGY", nov30["item"])
+
+        # Every sunset model family is caught independently by Gate [04] if introduced in an active slot
+        for slug in (
+            "gemini-4-argon",
+            "gemini-3.8-flash",
+            "gpt-oss-120b",
+            "claude-sonnet-4-6",
+            "claude-opus-4-6",
+        ):
+            with self.subTest(sunset_slug=slug):
+                self.assertIsNotNone(vm.RETIRING_NOV30_RE.search(slug), msg=slug)
+
+        # Extract ADR-0003 Confirmation #1 roster snippet and prove every single missing slug fails independently
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Enterprise-only legacy", adr3)
+        self.assertIn("absent from AGY", adr3)
+        m = re.search(
+            r"```bash\n(# 1\. Confirm live AGY CLI.*?\ndone)\n",
+            adr3,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, msg="ADR-0003 Confirmation #1 bash block not found")
+        assert m is not None
+        roster_script = m.group(1)
+        all_slugs = (
+            "gemini-4-hydrogen",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-pro-orchestrator",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+        )
+        bash_bin = shutil.which("bash") or "/bin/bash"
+        full_output = "\n".join(all_slugs)
+        ok_proc = subprocess.run(
+            [bash_bin, "-c", f"agy() {{ printf '%s\\n' \"$FAKE_MODELS\"; }}\n{roster_script}"],
+            env={**os.environ, "FAKE_MODELS": full_output},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
+        for missing in all_slugs:
+            with self.subTest(missing_slug=missing):
+                partial = "\n".join(s for s in all_slugs if s != missing)
+                fail_proc = subprocess.run(
+                    [
+                        bash_bin,
+                        "-c",
+                        f"agy() {{ printf '%s\\n' \"$FAKE_MODELS\"; }}\n{roster_script}",
+                    ],
+                    env={**os.environ, "FAKE_MODELS": partial},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(
+                    fail_proc.returncode,
+                    0,
+                    msg=f"ADR-0003 Confirmation #1 failed to reject missing slug {missing!r}",
+                )
+
+    def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
+        """Manifest v3.4.2 records App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
+        manifest_text = manifest_path.read_text(encoding="utf-8")
+        manifest = json.loads(manifest_text)
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.2")
+        self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
+        self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
+        self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
+        self.assertNotIn("Landlock", manifest_text)
+
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.332"))
+        self.assertIn("2.1.334", decisions["claude_code"]["verified_version"])
+        self.assertIn("bubblewrap + seccomp", " ".join(decisions["codex"]["sota_strengths"]))
+        self.assertIn("2.8.0 last evaluated", decisions["antigravity"]["verified_version"])
+        self.assertIn("2.9.0", decisions["antigravity"]["verified_version"])
+
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("../agy-surfaces-and-changelogs.md", adr4)
+        self.assertIn('grep -Fxq "2.37.0"', adr4)
+
+        # All 5 already-cooled upstream citations present in sealed manifest
+        for citation in (
+            "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+            "22f0b463e7a5e579904dd6211a520321035526f7",
+            "83021e2be457a9b6679148719c1f6074f0ad975e",
+            "d0e74ba6c48bcc4ded473b1828a8212f06b23753",
+            "v1.4.285",
+        ):
+            self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
+
+        # Plugin pack remains untouched at v3.3.13
+        plugin_meta = json.loads(
+            (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(plugin_meta["version"], "3.3.13")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,7 @@ Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-m
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Layered Upstream Durability (`DBOS` / `Restate` / `Temporal`) Hosting Typed Production Frameworks (`Google ADK`, `PydanticAI v2`, `LangGraph 1.0`, `Mastra 1.0`, `MAF 1.0`)** — with AGY App `v2.35.1+` (`2.36.0`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
+1. **Option 1 (Chosen): Layered Upstream Durability (`DBOS` / `Restate` / `Temporal`) Hosting Typed Production Frameworks (`Google ADK`, `PydanticAI v2`, `LangGraph 1.0`, `Mastra 1.0`, `MAF 1.0`)** — with AGY App `v2.35.1+` (`2.37.0`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
 2. **Option 2 (Rejected): Maintenance-Mode Legacy Frameworks (`AutoGen` / `Semantic Kernel`) or Bare In-Memory Async Loops with Cron/SQL Polling Retries.**
 3. **Option 3 (Rejected): Custom In-House Distributed Workflow / State-Machine Queue Engine Built on Redis/Postgres.**
 
@@ -36,7 +36,7 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
   - **Lightweight / Zero-Cluster (Postgres/SQLite already present):** **`DBOS`** (`dbos==3.7.0`) — checkpoints every LLM/tool/MCP call directly into Postgres or SQLite; pairs natively with PydanticAI (`DBOSDurability`) and LangGraph.
   - **Serverless / Scale-to-Zero Event Services:** **`Restate`** (`restate-sdk==1.5.5`) — replicated execution log + embedded KV state for pausable, steerable agents (OpenAI Agents SDK, PydanticAI `RestateAgent`).
   - **Enterprise Multi-Service / Multi-Week Workflows:** **`Temporal`** (`temporalio==1.37.0`) — gold-standard deterministic event-sourced replay wrapping LLM/tool calls as Activities with native Signals for indefinite HITL pauses (Temporal LangGraph Plugin, PydanticAI `TemporalDurability`, OpenAI Agents SDK).
-  - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.36.0`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
+  - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.37.0`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
 - **Typed Framework Selection (Disjoint by Stack):**
   - **Google Cloud / Polyglot / Native A2A+MCP:** **Google ADK** (`google-adk==2.15.1`).
   - **Python Strict Type Safety + Multi-Durability Adapters:** **PydanticAI v2** (`pydantic-ai==2.77.0`, 9 native durability adapters).
