@@ -1378,11 +1378,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
             for tf in sorted((REPO_ROOT / "tests").glob("test_*.py"))
         )
         self.assertGreaterEqual(
-            test_defs, 91, msg=f"Expected >=91 test definitions, found {test_defs}"
+            test_defs, 103, msg=f"Expected >=103 test definitions, found {test_defs}"
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=91", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=103", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -4948,11 +4948,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.3+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Manifest v3.4.4+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.3")
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.4")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
@@ -4981,11 +4981,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
-        # Plugin pack remains untouched at v3.3.13
+        # Plugin pack bumped to v3.4.0 in Wave 4
         plugin_meta = json.loads(
             (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(plugin_meta["version"], "3.3.13")
+        self.assertEqual(plugin_meta["version"], "3.4.0")
 
     def test_65_wave3_adr0006_0007_orca_mcp_and_ci_claim_accuracy(self) -> None:
         """ADR-0006/0007 record Orca 1.4.285 primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
@@ -5378,6 +5378,52 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn(
                 "`2/8` Mac-live Orca", text, msg=f"{label} missing 2/8 Mac-live Orca split"
             )
+
+    def test_70_wave4_adr0010_accuracy_layer_a_neutrality_and_rtk_hygiene_parity(self) -> None:
+        """Wave 4 enforces rtk retired-shim hygiene parity, ADR-0010 accuracy, and Layer-A neutrality."""
+        audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
+        spec = importlib.util.spec_from_file_location("audit_ecosystem_hygiene_w4", audit_path)
+        assert spec is not None and spec.loader is not None
+        hygiene: Any = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hygiene)
+        self.assertIn("rtk", hygiene.RETIRED_SHIM_NAMES)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp)
+            bin_dir = fake_home / ".local" / "bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "rtk").write_text("#!/bin/sh\n", encoding="utf-8")
+            res, findings = hygiene.audit_retired_shims_and_launchagents(fake_home)
+            self.assertTrue(
+                any(Path(p).name == "rtk" for p in res["retired_shims"]),
+                msg=f"Expected rtk in retired_shims, got {res}",
+            )
+            self.assertTrue(
+                any(f["code"] == "RETIRED_GLOBAL_SHIM" and "rtk" in f["detail"] for f in findings),
+                msg=f"Expected RETIRED_GLOBAL_SHIM finding for rtk, got {findings}",
+            )
+
+        adr10_text = (
+            REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("date: 2026-12-02", adr10_text)
+        self.assertIn("App v2.37.0", adr10_text)
+        self.assertIn("2.8.0", adr10_text)
+        self.assertIn("2.9.0", adr10_text)
+        self.assertIn("App `v2.36.0` offline refresh tokens", adr10_text)
+        self.assertIn("audit_hooks()", adr10_text)
+        self.assertNotIn("across all `14` macOS harness configs", adr10_text)
+        self.assertNotIn("trading/broker", adr10_text)
+        self.assertNotIn("CVE-2026-124039", adr10_text)
+        self.assertIn("uv.lock` is git-ignored", adr10_text)
+        self.assertIn('"name":"read_file","args":{"Path":', adr10_text)
+        self.assertIn("sys.exit(0 if", adr10_text)
+        self.assertIn("zizmor --strict-collection --offline .github/workflows/", adr10_text)
+
+        broker_rule = (REPO_ROOT / "rules/ast-grep/no-live-broker-ports.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Charter Rule 4", broker_rule)
+        self.assertNotIn("ADR-0010", broker_rule)
 
 
 if __name__ == "__main__":

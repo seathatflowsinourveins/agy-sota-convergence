@@ -3,7 +3,7 @@ name: cross-session-handoff
 description: Use when creating or verifying tamper-evident handoff JSON packets or choosing swarm, sidecar, Orca mail, or A2A v1.0 continuity transports. Do not use for single-turn edits or secrets.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
-  tags: [antigravity, handoff, continuity, multi-agent, sha256]
+  tags: "antigravity, handoff, continuity, multi-agent, sha256"
 ---
 
 # Cross-Session Handoff & Continuity Runbook

@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -101,7 +102,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.3.13")
+        self.assertEqual(meta["version"], "3.4.0")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
 
         auditor_text = (PLUGIN_ROOT / "agents" / "sota-auditor.md").read_text(encoding="utf-8")
@@ -246,6 +247,89 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             for case in cases:
                 for req in ("id", "prompt", "expected_output", "assertions"):
                     self.assertIn(req, case, msg=f"Missing {req} in {evals_path}:{case.get('id')}")
+
+    def test_plugin_agent_tools_subset_of_allowlist_and_no_view_file(self) -> None:
+        vm = _load_verifier()
+        agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.md"))
+        self.assertGreaterEqual(len(agent_files), 2)
+        for agent_file in agent_files:
+            fm, err = vm.parse_yaml_frontmatter(agent_file.read_text(encoding="utf-8"))
+            self.assertEqual(err, "", msg=f"{agent_file}: {err}")
+            assert isinstance(fm, dict)
+            tools = fm.get("tools")
+            self.assertIsInstance(tools, list, msg=f"{agent_file}: tools must be a list")
+            assert isinstance(tools, list)
+            tool_set = set(tools)
+            self.assertNotIn("view_file", tool_set, msg=f"{agent_file}: retired view_file found")
+            self.assertIn("read_file", tool_set, msg=f"{agent_file}: read_file expected")
+            self.assertTrue(
+                tool_set.issubset(vm.PLUGIN_ALLOWED_AGENT_TOOLS),
+                msg=f"{agent_file}: {tool_set} not subset of {vm.PLUGIN_ALLOWED_AGENT_TOOLS}",
+            )
+
+    def test_skill_md_metadata_values_are_scalars_not_lists(self) -> None:
+        skill_mds = (
+            REPO_ROOT / ".agents" / "skills" / "sota-convergence-audit" / "SKILL.md",
+            PLUGIN_ROOT / "skills" / "adr-madr4-review" / "SKILL.md",
+            PLUGIN_ROOT / "skills" / "cross-session-handoff" / "SKILL.md",
+            PLUGIN_ROOT / "skills" / "sota-practice-audit" / "SKILL.md",
+        )
+        for skill_md in skill_mds:
+            lines = skill_md.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(lines[0].strip(), "---", msg=str(skill_md))
+            end_idx = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+            in_meta = False
+            meta_indent = 0
+            meta_keys = 0
+            for raw in lines[1:end_idx]:
+                if not raw.strip() or raw.lstrip().startswith("#"):
+                    continue
+                indent = len(raw) - len(raw.lstrip(" "))
+                stripped = raw.strip()
+                if indent == 0:
+                    in_meta = stripped == "metadata:"
+                    meta_indent = 0
+                    continue
+                if not in_meta:
+                    continue
+                if meta_indent == 0:
+                    meta_indent = indent
+                self.assertFalse(
+                    stripped.startswith("- "),
+                    msg=f"{skill_md}: block-list item forbidden inside metadata: {raw!r}",
+                )
+                self.assertIn(":", stripped, msg=f"{skill_md}: invalid metadata line {raw!r}")
+                _k, v = stripped.split(":", 1)
+                val = v.strip()
+                self.assertTrue(val, msg=f"{skill_md}: empty/nested metadata value {raw!r}")
+                self.assertFalse(
+                    val.startswith("[") and val.endswith("]"),
+                    msg=f"{skill_md}: inline YAML list forbidden in metadata: {raw!r}",
+                )
+                meta_keys += 1
+            self.assertGreaterEqual(meta_keys, 2, msg=f"{skill_md}: expected metadata scalar keys")
+
+    def test_skills_and_evals_use_strict_zizmor_and_gitleaks_dir(self) -> None:
+        skill_dirs = (
+            REPO_ROOT / ".agents" / "skills" / "sota-convergence-audit",
+            PLUGIN_ROOT / "skills" / "adr-madr4-review",
+            PLUGIN_ROOT / "skills" / "cross-session-handoff",
+            PLUGIN_ROOT / "skills" / "sota-practice-audit",
+        )
+        bare_zizmor_re = re.compile(r"\bzizmor\s+--offline\b")
+        for skill_dir in skill_dirs:
+            for rel in ("SKILL.md", "evals/evals.json"):
+                target = skill_dir / rel
+                text = target.read_text(encoding="utf-8")
+                self.assertNotIn(
+                    "gitleaks detect --no-git",
+                    text,
+                    msg=f"{target}: must use 'gitleaks dir --redact .'",
+                )
+                self.assertIsNone(
+                    bare_zizmor_re.search(text),
+                    msg=f"{target}: must use 'zizmor --strict-collection --offline .github/workflows/'",
+                )
 
 
 if __name__ == "__main__":

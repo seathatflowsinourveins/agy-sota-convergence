@@ -77,7 +77,7 @@
       "assertions": [
         "Runs ruff check and ruff format --check, ty check, and shellcheck scripts/*.sh",
         "Runs ast-grep scan on both default paths and hidden .agents/ paths",
-        "Runs zizmor --offline .github/workflows/ and gitleaks with --redact",
+        "Runs zizmor --strict-collection --offline .github/workflows/ and gitleaks with --redact",
         "Reports exit codes and finding counts for each gate"
       ],
       "should_trigger": true,

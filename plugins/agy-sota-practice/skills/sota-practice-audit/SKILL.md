@@ -3,7 +3,7 @@ name: sota-practice-audit
 description: Use when inspecting an external Git repository for GitHub Actions SHA pinning, zizmor/gitleaks supply-chain controls, and AGENTS.md token budgets. Do not use for manifest sealing or ADRs.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
-  tags: [antigravity, audit, harness, security, supply-chain]
+  tags: "antigravity, audit, harness, security, supply-chain"
 ---
 
 # SOTA Practice Audit Runbook
@@ -39,8 +39,8 @@ Execute a portable, deterministic, zero-secret compliance audit across any repos
    ```
 3. **Run secret scanning, GitHub Actions supply-chain checks, and keyless SkillEvaluator Tier 1:**
    ```bash
-   gitleaks detect --no-git --redact --source .
-   zizmor --offline .github/workflows/
+   gitleaks dir --redact .
+   zizmor --strict-collection --offline .github/workflows/
    skillevaluator tier1 .agents/skills --no-llm --output-dir /tmp/se-audit
    ```
    Remove the temporary `/tmp/se-audit` directory once reviewed.
@@ -56,7 +56,7 @@ Execute a portable, deterministic, zero-secret compliance audit across any repos
 ### Example 1: Auditing GitHub Actions supply-chain hygiene
 
 ```bash
-zizmor --offline .github/workflows/
+zizmor --strict-collection --offline .github/workflows/
 # Expected: No findings to report. Good job!
 ```
 

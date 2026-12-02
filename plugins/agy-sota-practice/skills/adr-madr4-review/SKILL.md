@@ -3,7 +3,7 @@ name: adr-madr4-review
 description: Use when drafting or reviewing MADR 4.0.0 architecture decision records within the 12-record L0-L10 layer bijection and 5-question adoption gate. Do not use for formatting or runtime bugs.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
-  tags: [adr, madr4, architecture, governance, convergence]
+  tags: "adr, madr4, architecture, governance, convergence"
 ---
 
 # Bounded MADR 4.0.0 ADR Review Runbook
