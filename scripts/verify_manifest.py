@@ -142,7 +142,7 @@ PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(
 )
 PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
 PLUGIN_ALLOWED_AGENT_TOOLS = set(
-    "view_file grep_search find_by_name list_dir run_command send_message".split()
+    "read_file grep_search find_by_name list_dir run_command send_message".split()
 )
 PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = tuple(
     (s, f"{PLUGIN_ROOT_REL}/{d}")

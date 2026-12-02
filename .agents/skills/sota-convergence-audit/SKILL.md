@@ -3,7 +3,7 @@ name: sota-convergence-audit
 description: Use when re-sealing compounding_manifest.v2.json, running the 18 convergence gates, or auditing host context hygiene in this repo. Do not use for feature coding or external projects.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
-  tags: [antigravity, adr, manifest, compliance, security]
+  tags: "antigravity, adr, manifest, compliance, security"
 ---
 
 # SOTA Convergence Audit Runbook
@@ -39,8 +39,8 @@ Provide a deterministic, fail-closed verification and cryptographic re-sealing r
    ty check
    shellcheck scripts/*.sh
    ast-grep scan && ast-grep scan .agents/scripts
-   zizmor --offline .github/workflows/
-   gitleaks git --redact . && gitleaks detect --no-git --redact --source .
+   zizmor --strict-collection --offline .github/workflows/
+   gitleaks git --redact . && gitleaks dir --redact .
    ```
 4. **Run keyless SkillEvaluator Tier 1, Syft CycloneDX SBOM -> OSV-Scanner, read-only host context scorecard, and native AGY plugin validation:**
    ```bash

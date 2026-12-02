@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -914,8 +915,6 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertEqual(o_st["decision"], "allow")
 
     def test_cross_session_handoff_skill_non_ascii_seal_and_verify_round_trip(self) -> None:
-        import re
-
         skill_md = (
             REPO_ROOT
             / "plugins"
@@ -1102,6 +1101,106 @@ class TestAgentsConfigsAndTemplates(unittest.TestCase):
                 mod._entrypoint()
 
         asyncio.run(_assert_active_loop_rejected())
+
+    def test_pre_tool_denies_orca_mcp_env_and_allows_orca_worktree_ps(self) -> None:
+        deny_ev = json.dumps(
+            {
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "orca mcp env x"}},
+                "workspacePaths": ["/tmp/ws"],
+            }
+        )
+        rc_deny, out_deny = _run_hook(PRE_TOOL_SCRIPT, deny_ev)
+        self.assertEqual(rc_deny, 0)
+        self.assertEqual(out_deny["decision"], "deny")
+        self.assertIn("orca_mcp_env", str(out_deny.get("reason", "")))
+
+        allow_ev = json.dumps(
+            {
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "orca worktree ps"}},
+                "workspacePaths": ["/tmp/ws"],
+            }
+        )
+        rc_allow, out_allow = _run_hook(PRE_TOOL_SCRIPT, allow_ev)
+        self.assertEqual(rc_allow, 0)
+        self.assertEqual(out_allow["decision"], "allow")
+
+    def test_hooks_json_superset_matcher_covers_modern_mcp_and_legacy_ide_tools(self) -> None:
+        data = json.loads((AGENTS_DIR / "hooks.json").read_text(encoding="utf-8"))
+        matcher = data["security-fail-closed-gate"]["PreToolUse"][0]["matcher"]
+        pat = re.compile(matcher)
+        required_tools = (
+            "run_command",
+            "manage_task",
+            "read_file",
+            "write_file",
+            "edit_file",
+            "find_by_name",
+            "grep_search",
+            "list_dir",
+            "call_mcp_tool",
+            "mcp_x_y",
+            "read_resource",
+            "view_file",
+            "write_to_file",
+            "replace_file_content",
+            "multi_replace_file_content",
+        )
+        for tool_name in required_tools:
+            self.assertIsNotNone(
+                pat.fullmatch(tool_name),
+                msg=f".agents/hooks.json matcher failed to match {tool_name!r}: {matcher}",
+            )
+        plugin_hooks = json.loads(
+            (REPO_ROOT / "plugins" / "agy-sota-practice" / "hooks.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            plugin_hooks["sota-practice-fail-closed-opt-in"]["PreToolUse"][0]["matcher"], "*"
+        )
+
+    def test_permissions_deny_rules_use_absolute_or_wildcard_paths(self) -> None:
+        file_rule_re = re.compile(r"^(?:read_file|write_file)\((.*)\)$")
+        manifest = json.loads(
+            (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        sources = (
+            (
+                ".agents/templates/permissions.baseline.json",
+                json.loads(
+                    (AGENTS_DIR / "templates" / "permissions.baseline.json").read_text(
+                        encoding="utf-8"
+                    )
+                )["permissions"]["deny"],
+            ),
+            (
+                "plugins/agy-sota-practice/templates/permissions.baseline.json",
+                json.loads(
+                    (
+                        REPO_ROOT
+                        / "plugins"
+                        / "agy-sota-practice"
+                        / "templates"
+                        / "permissions.baseline.json"
+                    ).read_text(encoding="utf-8")
+                )["permissions"]["deny"],
+            ),
+            (
+                "manifest/compounding_manifest.v2.json",
+                manifest["security_invariants"]["standing_deny_rules_baseline"],
+            ),
+        )
+        for label, rules in sources:
+            checked = 0
+            for rule in rules:
+                m = file_rule_re.match(rule)
+                if not m:
+                    continue
+                checked += 1
+                inner = m.group(1)
+                self.assertTrue(
+                    inner == "*" or inner.startswith("/"),
+                    msg=f"{label}: relative file deny rule forbidden under sandbox: {rule!r}",
+                )
+            self.assertGreaterEqual(checked, 3, msg=f"{label}: expected >=3 file deny rules")
 
 
 if __name__ == "__main__":

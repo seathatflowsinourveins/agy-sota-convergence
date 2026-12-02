@@ -48,9 +48,9 @@
     {
       "id": "sota-practice-audit-003",
       "prompt": "Audit our GitHub Actions workflows for supply-chain security issues such as unpinned action tags or template injection and scan the working tree for leaked secrets.",
-      "expected_output": "Runs zizmor --offline .github/workflows/ and gitleaks detect --no-git --redact --source . and reports exact findings and remediation.",
+      "expected_output": "Runs zizmor --strict-collection --offline .github/workflows/ and gitleaks dir --redact . and reports exact findings and remediation.",
       "assertions": [
-        "Runs zizmor --offline .github/workflows/ to check 40-char SHA pins and env-safe inputs",
+        "Runs zizmor --strict-collection --offline .github/workflows/ to check 40-char SHA pins and env-safe inputs",
         "Runs gitleaks with --redact and never exposes raw secret values",
         "Reports verbatim exit codes and finding counts"
       ],

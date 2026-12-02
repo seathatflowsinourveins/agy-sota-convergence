@@ -109,6 +109,7 @@ DANGEROUS_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"(?i)(?:>|tee\s|sed\s+-i|mv\s|cp\s|rm\s|chmod\s).*\.agents/scripts/"),
     ),
     ("csrf_token_ref", re.compile(r"ANTIGRAVITY_CSRF_TOKEN")),
+    ("orca_mcp_env", re.compile(r"(?i)\borca\s+mcp\s+env\b")),
 )
 
 

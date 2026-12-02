@@ -25,7 +25,7 @@ FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
 )
 FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .kube .gnupg".split())
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
-RETIRED_SHIM_NAMES: frozenset[str] = frozenset("qmd omc omx muse dsh".split())
+RETIRED_SHIM_NAMES: frozenset[str] = frozenset("qmd omc omx muse dsh rtk".split())
 EXCLUDED_HARNESS_BINS: frozenset[str] = frozenset(("omp",))
 SHIM_EXEC_SUFFIXES: frozenset[str] = frozenset(("", ".cmd", ".ps1", ".exe", ".bat", ".sh"))
 RETIRED_PLIST_RE = re.compile(r"(?:^com\.mac-sota\.|qmd)", re.IGNORECASE)
