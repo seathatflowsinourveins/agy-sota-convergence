@@ -4024,7 +4024,68 @@ class TestCompoundingManifestV2(unittest.TestCase):
             vm._find_excluded_harness_ref('setup: ["/usr/local/bin/omp", "--version"]'),
             "/usr/local/bin/omp",
         )
+        self.assertEqual(vm._find_excluded_harness_ref('setup: ["omp --version"]'), "omp")
+        self.assertEqual(vm._find_excluded_harness_ref('run = ["echo ok", "omp --version"]'), "omp")
         self.assertIsNone(vm._find_excluded_harness_ref('setup: ["mkdir", "-p", "build/omp"]'))
+        self.assertIsNone(vm._find_excluded_harness_ref('run = ["mkdir -p build/omp"]'))
+
+        # 2c. mise.toml task run string & list-of-scripts coverage
+        for case_name, mise_task_block, expect_fail in (
+            ("mise_task_run_str_omp", '\n[tasks.check_omp]\nrun = "omp --version"\n', True),
+            (
+                "mise_task_run_list_single_omp",
+                '\n[tasks.check_omp]\nrun = ["omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_task_run_list_second_omp",
+                '\n[tasks.check_omp]\nrun = ["echo ok", "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_task_run_list_single_quoted_omp",
+                "\n[tasks.check_omp]\nrun = ['echo ok', 'omp --version']\n",
+                True,
+            ),
+            (
+                "mise_task_run_multiline_str_omp",
+                '\n[tasks.check_omp]\nrun = """\necho ok\nomp --version\n"""\n',
+                True,
+            ),
+            (
+                "mise_task_run_list_benign_mkdir_build_omp",
+                '\n[tasks.prep]\nrun = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_dir_and_list_benign_build_omp",
+                '\n[tasks.prep]\ndir = "build/omp"\nrun = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+        ):
+            with self.subTest(case=case_name):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    mise_toml = troot / "mise.toml"
+                    mise_toml.write_text(
+                        mise_toml.read_text(encoding="utf-8") + mise_task_block,
+                        encoding="utf-8",
+                    )
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    if expect_fail:
+                        self.assertEqual(rc, 1, msg=out)
+                        self.assertIn(
+                            "[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out
+                        )
+                        self.assertIn("excluded standalone peer harness reference", out)
+                        self.assertNotIn("banned meta-harness wrapper", out)
+                    else:
+                        self.assertEqual(rc, 0, msg=out)
+                        self.assertIn(
+                            "[18][PASS] agy_practice_plugin_and_zero_wrapper_contract", out
+                        )
+                finally:
+                    td.cleanup()
 
         # 3. Benign directory operands (mkdir -p build/omp, cd build/omp) and substrings PASS Gate [18]
         for case_name, setup_cmd in (
