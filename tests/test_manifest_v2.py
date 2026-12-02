@@ -4087,6 +4087,28 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIsNone(vm._match_shell_omp("echo ok # $(omp --version)"))
         self.assertIsNone(vm._match_shell_omp("echo ok 2>&1 omp"))
         self.assertIsNone(vm._match_shell_omp('echo "hi\nomp"'))
+        self.assertIsNone(
+            vm._match_shell_omp("echo ok \\\n# optional next step: echo ready && omp --version")
+        )
+        self.assertIsNone(
+            vm._match_shell_omp("echo ok \\\r\n# optional next step: echo ready && omp --version")
+        )
+        self.assertIsNone(vm._match_shell_omp("echo ok \\\n\\\n# comment && omp --version"))
+        self.assertIsNone(vm._match_shell_omp("echo ok \\\\\n# comment && omp --version"))
+        self.assertEqual(vm._match_shell_omp("echo ok \\\n&& omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("om\\\np --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("om\\\r\np --version"), "omp")
+        self.assertEqual(vm._match_shell_omp('"om\\\np" --version'), "omp")
+        self.assertEqual(vm._match_shell_omp('"om\\\r\np" --version'), "omp")
+        self.assertEqual(
+            vm._match_shell_omp("echo 'a \\\n# not a comment' && omp --version"), "omp"
+        )
+        self.assertEqual(
+            vm._match_shell_omp('echo "a \\\n# not a comment" && omp --version'), "omp"
+        )
+        self.assertEqual(vm._match_shell_omp("echo a\\\n#tag && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo $(om\\\np --version)"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "$(om\\\np --version)"'), "omp")
 
         # 2c. mise.toml task run string & list-of-scripts coverage
         for case_name, mise_task_block, expect_fail in (
@@ -4530,6 +4552,33 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "mise_task_run_escaped_ampersand_omp_benign",
                 "\n[tasks.escaped_amp_ok]\nrun = 'echo \\& omp'\n",
                 False,
+            ),
+            (
+                "mise_task_run_line_continuation_comment_omp_benign",
+                "\n[tasks.continued_comment]\nrun = '''\necho ok \\\n"
+                "# optional next step: echo ready && omp --version\n'''\n",
+                False,
+            ),
+            (
+                "mise_task_run_line_continuation_and_omp_fail",
+                "\n[tasks.continued_and_bad]\nrun = '''\necho ok \\\n&& omp --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_line_continuation_midword_omp_fail",
+                "\n[tasks.continued_word_bad]\nrun = '''\nom\\\np --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_single_quoted_line_continuation_omp_fail",
+                "\n[tasks.sq_continued_bad]\nrun = '''\necho 'a \\\n"
+                "# not a comment' && omp --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_double_quoted_line_continuation_omp_fail",
+                "\n[tasks.dq_continued_bad]\nrun = '''\n\"om\\\np\" --version\n'''\n",
+                True,
             ),
         ):
             with self.subTest(case=case_name):

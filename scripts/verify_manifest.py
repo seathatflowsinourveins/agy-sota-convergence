@@ -164,9 +164,9 @@ BANNED_WRAPPER_RE = re.compile(
 EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
 OMP_CMD_RE = re.compile(r"(?i)^(?:.*[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
 SHELL_SEG_RE = re.compile(r"\$\(|&&|\|\||[;|`\r\n]")
-_SH_SUB = r"""\\[\s\S]|`((?:\\[\s\S]|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
-_SH_Q = r"""'[^']*'|"(?:\\[\s\S]|\$\((?!\()(?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*\)|[^"\\])*"|\$'(?:\\[\s\S]|[^'\\])*'|\$\(\((?:[^()$`]|\([^()$`]*\))*\)\)|`((?:\\[\s\S]|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
-_SH_T = rf"(?P<op>[;&|()\n]+)|(?P<w>(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\#])(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\])*)|(?P<err>['\"`])|#[^\n]*"
+_SH_SUB = r"""\\(?:\r?\n|[\s\S])|`((?:\\[\s\S]|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*)\)"""
+_SH_Q = r"""'[^']*'|"(?:\\(?:\r?\n|[\s\S])|\$\((?!\()(?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*\)|[^"\\])*"|\$'(?:\\[\s\S]|[^'\\])*'|\$\(\((?:[^()$`]|\([^()$`]*\))*\)\)|`((?:\\[\s\S]|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*)\)"""
+_SH_T = rf"\\\r?\n|(?P<op>[;&|()\n]+)|(?P<w>(?:{_SH_Q}|[<>]&|\\(?:\r?\n|[\s\S])?|[^ \t\r\n;&|()'\"`\\#])(?:{_SH_Q}|[<>]&|\\(?:\r?\n|[\s\S])?|[^ \t\r\n;&|()'\"`\\])*)|(?P<err>['\"`])|#[^\n]*"
 CFG_PREFIX_RE = re.compile(r"""^\s*(?:-\s*)?(?:["']?(?P<k>[A-Za-z0-9_.-]+)["']?\s*[:=]\s*)?""")
 REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
     "antigravity claude_code codex opencode pi orca oh_my_pi "
@@ -2223,7 +2223,7 @@ def _match_shell_omp(cmd: str) -> str | None:
             return "x"
         if s[0] == "\\":
             esc = '"\\$`' if dq else "\"'\\$` \t\r;|&()#"
-            return "" if s == "\\\n" else s[1] if s[1] in esc else s
+            return "" if s in ("\\\n", "\\\r\n") else s[1] if s[1] in esc else s
         if s[0] == '"':
             return re.sub(_SH_SUB, lambda x: _unq(x, True), s[1:-1])
         if s[:3] == "$((":
@@ -2238,7 +2238,7 @@ def _match_shell_omp(cmd: str) -> str | None:
         if m.lastgroup == "op":
             segs.append([])
         elif m.lastgroup == "w":
-            segs[-1].append(re.sub(rf"{_SH_Q}|\\[\s\S]", _unq, m[0]))
+            segs[-1].append(re.sub(rf"{_SH_Q}|\\(?:\r?\n|[\s\S])", _unq, m[0]))
     return next((h for sub in subs if (h := _match_shell_omp(sub))), None) or next(
         (h for seg in segs if seg and (h := _match_omp_cmd(seg))), None
     )
