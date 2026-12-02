@@ -138,7 +138,7 @@ jobs:
           pins = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
           for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
               pins.extend(str(d).strip() for d in deps)
-          pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
+          pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$")
           if not pins:
               sys.exit("[ERROR] pyproject.toml declared 0 Python pins")
           bad = [p for p in pins if not pin_re.match(p)]

@@ -1340,7 +1340,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         pins: list[str] = [str(d).strip() for d in runtime_deps]
         for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
             pins.extend(str(d).strip() for d in deps)
-        pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
+        pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$")
         self.assertGreaterEqual(len(pins), 19, msg=f"Expected >=19 Python pins, got {len(pins)}")
         for spec in pins:
             self.assertRegex(spec, pin_re, msg=f"Unpinned pyproject.toml spec: {spec!r}")
@@ -4700,6 +4700,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "pos_autogen_ext_from.py": "from autogen_ext.models.openai import OpenAIChatCompletionClient\n",
             "pos_autogen_studio_import.py": "import autogen_studio\n",
             "pos_autogen_studio_from.py": "from autogen_studio import TeamManager\n",
+            "pos_autogenstudio_import.py": "import autogenstudio\n",
+            "pos_autogenstudio_from.py": "from autogenstudio.lite import LiteStudio\n",
+            "pos_mcp_client_spaced_import_sse.py": "from mcp . client import sse\n",
+            "pos_mcp_server_sse_spaced_from.py": "from mcp . server . sse import SseServerTransport\n",
+            "pos_multi_import_autogen_core.py": "import os, autogen_core\n",
+            "pos_mcp_client_sse_spaced_alias.py": "import mcp . client . sse as legacy_sse\n",
+            "pos_mcp_sse_server_paren_alias.py": "from mcp import (stdio, McpSseServer as legacy_srv)\n",
         }
         negative_cases = {
             "neg_mcp_server_streamable_http.py": "from mcp.server.streamable_http import StreamableHTTPSessionManager\n",
@@ -4711,6 +4718,10 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "neg_mcp_server_import_stdio_as_sse.py": "from mcp.server import stdio as sse\n",
             "neg_mcp_client_import_streamable.py": "from mcp.client import streamable_http\n",
             "neg_mcp_comment_mentions_sse.py": "from mcp.server import (\n    stdio,  # replaces legacy sse\n)\n",
+            "neg_mcp_comment_mentions_mcp_server_sse.py": "from mcp.server import (\n    stdio,  # replaces mcp.server.sse\n)\n",
+            "neg_import_json_as_autogen_core.py": "import json as autogen_core\n",
+            "neg_from_mcp_stdio_as_autogen_core.py": "from mcp.server import stdio as autogen_core\n",
+            "neg_import_json_comment_autogenstudio.py": "import json  # migrated off autogen and autogenstudio\n",
             "neg_mcp_sse_utils_boundary.py": "from mcp.server.sse_utils import parse_event\n",
             "neg_other_pkg_sse.py": "from other_pkg.server import sse\n",
             "neg_agent_framework.py": "from agent_framework import ChatAgent\n",
@@ -4718,6 +4729,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "neg_google_adk.py": "from google.adk import Agent\n",
             "neg_ag2.py": "import ag2\n",
             "neg_autogen_helper_boundary.py": "from my_pkg import autogen_helper\n",
+            "neg_autogenstudio_helper_boundary.py": "from my_pkg import autogenstudio_helper\n",
             "neg_custom_autogen_adapter.py": "import custom_autogen_adapter\n",
         }
 
@@ -4820,6 +4832,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     (
                         "unpinned_spec",
                         '[project]\ndependencies = []\n\n[dependency-groups]\ndev = ["mcp>=2.3.0"]\n',
+                        1,
+                        "[ERROR]",
+                    ),
+                    (
+                        "wildcard_pin",
+                        '[project]\ndependencies = []\n\n[dependency-groups]\ndev = ["ruff==0.17.*"]\n',
                         1,
                         "[ERROR]",
                     ),
