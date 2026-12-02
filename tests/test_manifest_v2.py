@@ -4062,6 +4062,54 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 '\n[tasks.prep]\ndir = "build/omp"\nrun = ["mkdir -p build/omp"]\n',
                 False,
             ),
+            (
+                "mise_task_skip_if_omp",
+                '\n[tasks.check_skip]\nskip_if = "omp --version"\nrun = "echo ok"\n',
+                True,
+            ),
+            (
+                "mise_task_skip_if_benign_bracket_build_omp",
+                '\n[tasks.check_skip_ok]\nskip_if = "[ -d build/omp ]"\nrun = "mkdir -p build/omp"\n',
+                False,
+            ),
+            (
+                "mise_shell_alias_omp",
+                '\n[shell_alias]\npeer_version = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_hooks_enter_omp",
+                '\n[hooks]\nenter = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_windows_omp",
+                '\n[tasks.win_omp]\nrun_windows = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_shell_omp",
+                '\n[tasks.shell_omp]\nshell = "omp -c"\nrun = "echo ok"\n',
+                True,
+            ),
+            (
+                "mise_structured_task_call_args_list_benign_build_omp",
+                '\n[tasks.prepare_directory]\nrun = "mkdir -p $1"\n'
+                '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = ["build/omp"] }]\n',
+                False,
+            ),
+            (
+                "mise_structured_task_call_args_str_benign_build_omp",
+                '\n[tasks.prepare_directory]\nrun = "mkdir -p $1"\n'
+                '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = "build/omp" }]\n',
+                False,
+            ),
+            (
+                "mise_structured_task_call_mixed_with_omp_script",
+                '\n[tasks.prepare_directory]\nrun = "mkdir -p $1"\n'
+                '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = ["build/omp"] }, "omp --version"]\n',
+                True,
+            ),
         ):
             with self.subTest(case=case_name):
                 td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()

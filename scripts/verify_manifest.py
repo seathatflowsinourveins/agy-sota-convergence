@@ -2184,13 +2184,18 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
+MISE_CMD_KEYS = set("run run_windows skip_if shell file script cmd command postinstall".split())
+
+
 def _match_omp_cmd(toks: list[str]) -> str | None:
     i = 0
     while i < len(toks):
+        if toks[i] in {"[", "[["}:
+            return None
         t = toks[i].strip("\"'()[]{},")
         if not t or re.match(r"[A-Za-z_]\w*=", t) or (i > 0 and t.startswith("-")):
             i += 1
-        elif t in {"env", "exec", "command", "nohup", "nice", "sudo", "xargs"}:
+        elif t in {"!", "env", "exec", "command", "nohup", "nice", "sudo", "xargs"}:
             i += 1
         elif t == "mise" and toks[i + 1 : i + 2] in (["x"], ["exec"]) and "--" in toks[i + 2 :]:
             i = toks.index("--", i + 2) + 1
@@ -2208,13 +2213,13 @@ def _walk_mise_toml(node: Any, in_cmd: bool = False) -> str | None:
         for k, v in node.items():
             if (kl := k.casefold()) == "omp":
                 return k
-            if kl == "tasks" and isinstance(v, dict):
+            if kl in {"tasks", "hooks", "shell_alias"} and isinstance(v, dict):
                 for tk, tv in v.items():
                     if tk.casefold() == "omp":
                         return tk
                     if hit := _walk_mise_toml(tv, not isinstance(tv, dict)):
                         return hit
-            elif hit := _walk_mise_toml(v, in_cmd or kl in {"hooks", "run", "run_windows", "file"}):
+            elif hit := _walk_mise_toml(v, kl in MISE_CMD_KEYS):
                 return hit
     elif isinstance(node, list):
         return next((h for x in node if (h := _walk_mise_toml(x, in_cmd))), None)
