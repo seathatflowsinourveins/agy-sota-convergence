@@ -4093,13 +4093,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIsNone(
             vm._match_shell_omp("echo ok \\\r\n# optional next step: echo ready && omp --version")
         )
+        self.assertEqual(vm._match_shell_omp("echo ok \\\r\nomp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok\\\r\nomp --version"), "omp")
         self.assertIsNone(vm._match_shell_omp("echo ok \\\n\\\n# comment && omp --version"))
         self.assertIsNone(vm._match_shell_omp("echo ok \\\\\n# comment && omp --version"))
         self.assertEqual(vm._match_shell_omp("echo ok \\\n&& omp --version"), "omp")
         self.assertEqual(vm._match_shell_omp("om\\\np --version"), "omp")
-        self.assertEqual(vm._match_shell_omp("om\\\r\np --version"), "omp")
+        self.assertIsNone(vm._match_shell_omp("om\\\r\np --version"))
         self.assertEqual(vm._match_shell_omp('"om\\\np" --version'), "omp")
-        self.assertEqual(vm._match_shell_omp('"om\\\r\np" --version'), "omp")
+        self.assertIsNone(vm._match_shell_omp('"om\\\r\np" --version'))
         self.assertEqual(
             vm._match_shell_omp("echo 'a \\\n# not a comment' && omp --version"), "omp"
         )
@@ -4579,6 +4581,21 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "mise_task_run_double_quoted_line_continuation_omp_fail",
                 "\n[tasks.dq_continued_bad]\nrun = '''\n\"om\\\np\" --version\n'''\n",
                 True,
+            ),
+            (
+                "mise_task_run_explicit_crlf_command_boundary_omp_fail",
+                '\n[tasks.crlf_cmd_boundary_bad]\nrun = "echo ok \\\\\\r\\nomp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_explicit_crlf_split_word_benign",
+                '\n[tasks.crlf_split_word_ok]\nrun = "om\\\\\\r\\np --version"\n',
+                False,
+            ),
+            (
+                "mise_task_run_explicit_crlf_double_quoted_split_word_benign",
+                '\n[tasks.crlf_dq_split_word_ok]\nrun = "\\"om\\\\\\r\\np\\" --version"\n',
+                False,
             ),
         ):
             with self.subTest(case=case_name):
