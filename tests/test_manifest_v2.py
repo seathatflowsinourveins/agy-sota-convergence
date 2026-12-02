@@ -4140,6 +4140,97 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = ["build/omp"] }, "omp --version"]\n',
                 True,
             ),
+            (
+                "mise_watch_files_run_omp",
+                '\n[[watch_files]]\npatterns = ["src/**"]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_watch_files_patterns_benign_build_omp",
+                '\n[[watch_files]]\npatterns = ["build/omp"]\nrun = "echo ok"\n',
+                False,
+            ),
+            (
+                "mise_wrappers_command_omp",
+                '\n[wrappers.demo]\ncommand = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_wrappers_shorthand_omp",
+                '\n[wrappers]\ndemo = "omp"\n',
+                True,
+            ),
+            (
+                "mise_wrappers_args_benign_build_omp",
+                '\n[wrappers.demo]\ncommand = "mkdir"\nargs = ["-p", "build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_templates_run_omp",
+                '\n[task_templates.base]\nrun = "omp --version"\n'
+                '\n[tasks.child]\nextends = "base"\n',
+                True,
+            ),
+            (
+                "mise_task_templates_benign_build_omp",
+                '\n[task_templates.base]\ndir = "build/omp"\nrun = "mkdir -p build/omp"\n'
+                '\n[tasks.child]\nextends = "base"\n',
+                False,
+            ),
+            (
+                "mise_doctor_checks_table_run_omp",
+                '\n[doctor.checks.demo]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_doctor_checks_array_run_omp",
+                '\n[[doctor.checks]]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_doctor_checks_benign_build_omp",
+                '\n[doctor.checks.demo]\ndescription = "build/omp"\nhint = "build/omp"\n'
+                'run = "mkdir -p build/omp"\n',
+                False,
+            ),
+            (
+                "mise_bootstrap_final_hook_table_run_omp",
+                '\n[bootstrap.hooks.final]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_final_hook_str_omp",
+                '\n[bootstrap.hooks]\nfinal = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_final_hook_benign_build_omp",
+                '\n[bootstrap.hooks.final]\ndescription = "build/omp"\n'
+                'run = "mkdir -p build/omp"\n',
+                False,
+            ),
+            (
+                "mise_daemons_run_omp",
+                '\n[settings]\nexperimental = true\n\n[daemons.bg]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_ready_cmd_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.bg]\nrun = "echo ok"\nready_cmd = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_benign_build_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.bg]\nrun = "mkdir -p build/omp"\nready_cmd = "test -d build/omp"\n',
+                False,
+            ),
+            (
+                "mise_tools_script_named_benign_build_omp",
+                '\nscript = "build/omp"\n\n[tools.demo]\nversion = "build/omp"\n',
+                False,
+            ),
         ):
             with self.subTest(case=case_name):
                 td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()

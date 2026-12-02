@@ -2184,12 +2184,13 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
-MISE_TABLES: dict[str, tuple[frozenset[str], bool]] = {
-    "tasks": (frozenset("run run_windows skip_if shell file".split()), True),
-    "hooks": (frozenset("script scripts shell run run_windows".split()), True),
-    "shell_alias": (frozenset(), True),
-    "tools": (frozenset(("postinstall",)), False),
-}
+MISE_SKIP = frozenset(
+    "vars env settings plugins alias tool_alias redactions args patterns pattern sources outputs "
+    "depends depends_post wait_for description dir task usage hint files directories packages repos "
+    "dotfiles".split()
+)
+MISE_CMD = set("run run_windows skip_if shell file command cmd script scripts ready_cmd".split())
+MISE_SECS = frozenset("tasks task_templates hooks shell_alias wrappers tools".split())
 
 
 def _match_omp_cmd(toks: list[str]) -> str | None:
@@ -2213,21 +2214,21 @@ def _match_shell_omp(cmd: str) -> str | None:
     return next((h for seg in SHELL_SEG_RE.split(cmd) if (h := _match_omp_cmd(seg.split()))), None)
 
 
-def _scan_mise(val: Any, keys: frozenset[str], as_cmd: bool = True) -> str | None:
-    if as_cmd and isinstance(val, str):
-        return _match_shell_omp(val)
-    if keys and isinstance(val, list):
-        return next((h for x in val if (h := _scan_mise(x, keys, as_cmd))), None)
-    if keys and isinstance(val, dict):
-        return next((h for k, v in val.items() if k in keys and (h := _scan_mise(v, keys))), None)
-    return None
-
-
-def _walk_mise_toml(data: dict[str, Any]) -> str | None:
-    for tbl, (keys, as_cmd) in MISE_TABLES.items():
-        for k, v in sec.items() if isinstance(sec := data.get(tbl), dict) else ():
-            if h := k if tbl != "hooks" and k.casefold() == "omp" else _scan_mise(v, keys, as_cmd):
-                return h
+def _scan_mise(v: Any, cmd: bool = False, tl: bool = False) -> str | None:
+    if isinstance(v, str):
+        return _match_shell_omp(v) if cmd else None
+    if isinstance(v, list):
+        return next((h for x in v if (h := _scan_mise(x, cmd and type(x) is not dict, tl))), None)
+    for k, x in v.items() if isinstance(v, dict) else ():
+        if (kl := k.casefold()) in MISE_SKIP:
+            continue
+        if not tl and kl in MISE_SECS and isinstance(x, dict):
+            t = kl == "tools"
+            for a, b in x.items():
+                if h := a if kl != "hooks" and a.casefold() == "omp" else _scan_mise(b, not t, t):
+                    return h
+        elif h := _scan_mise(x, kl in ({"postinstall", "preinstall"} if tl else MISE_CMD), tl):
+            return h
     return None
 
 
@@ -2236,14 +2237,13 @@ def _find_excluded_harness_ref(text: str, *, is_mise: bool = False) -> str | Non
         return m.group(0)
     if is_mise:
         try:
-            return _walk_mise_toml(tomllib.loads(text))
+            return _scan_mise(tomllib.loads(text))
         except tomllib.TOMLDecodeError:
             pass
     for raw in text.splitlines():
         if not (s := raw.strip()) or s.startswith("#"):
             continue
-        k = km.group("k") if (km := CFG_PREFIX_RE.match(s)) else None
-        if k and k.casefold() == "omp":
+        if (k := km.group("k") if (km := CFG_PREFIX_RE.match(s)) else None) and k.lower() == "omp":
             return k
         val = (s[km.end() :] if km else s).rstrip(",").strip()
         try:
@@ -2252,17 +2252,14 @@ def _find_excluded_harness_ref(text: str, *, is_mise: bool = False) -> str | Non
             obj = val
         if isinstance(obj, str) and obj[:1] == "'" == obj[-1:] and "'" not in obj[1:-1]:
             obj = obj[1:-1]
-        if isinstance(obj, list):
-            if is_mise or (k and k.casefold() in {"run", "run_windows"}) or len(obj) == 1:
-                hit = next(
-                    (h for x in obj if isinstance(x, str) and (h := _match_shell_omp(x))), None
-                )
-            else:
-                hit = _match_omp_cmd([str(x) for x in obj])
-        elif isinstance(obj, str):
+        if isinstance(obj, str):
             hit = _match_shell_omp(obj)
-        else:
+        elif not isinstance(obj, list):
             continue
+        elif is_mise or (k and k.casefold() in {"run", "run_windows"}) or len(obj) == 1:
+            hit = next((h for x in obj if isinstance(x, str) and (h := _match_shell_omp(x))), None)
+        else:
+            hit = _match_omp_cmd([str(x) for x in obj])
         if hit:
             return hit
     return None
