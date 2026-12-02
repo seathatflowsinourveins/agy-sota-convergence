@@ -2,7 +2,7 @@
 
 **As-of Date:** 2026-11-29
 
-**Manifest Baseline:** `v3.4.4` / Schema `2.3.0` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
+**Manifest Baseline:** `v3.4.5` / Schema `2.3.0` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
 
 This guide defines the fail-closed GitHub Actions, supply-chain hardening, and reusable workflow standard shared across the four converged engineering repositories in our workspace ecosystem.
 
@@ -14,7 +14,7 @@ Every repository in the ecosystem adheres to one non-overlapping ownership bound
 
 | Repository | GitHub Visibility & Status (`2026-11-28`) | Exclusive Role | Primary CI & Docs Workflows | Governance Anchor |
 | :--- | :--- | :--- | :--- | :--- |
-| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 65-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.4.0`), and drop-in `.agents/` pack. | `sota-convergence-gates.yml` (delegating to canonical `native-agent-stack/.github` reusable gate), `sota-docs-pages.yml` | `manifest/compounding_manifest.v2.json` (`v3.4.4`, 18 gates) |
+| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 65-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.4.0`), and drop-in `.agents/` pack. | `sota-convergence-gates.yml` (delegating to canonical `native-agent-stack/.github` reusable gate), `sota-docs-pages.yml` | `manifest/compounding_manifest.v2.json` (`v3.4.5`, 18 gates) |
 | **[`native-agent-stack/.github`](https://github.com/native-agent-stack/.github)** | **Public (Active)** | Organization control plane, shared governance ADRs (`ADR-0045`), `ECOSYSTEM_ORG_MANIFEST.json`, and org-level reusable practice workflow (`reusable-agy-sota-practice.yml`). | `ci.yml`, `reusable-agy-sota-practice.yml` | Organization governance ledger (`45/45` ADRs) |
 | **[`seathatflowsinourveins/noesis`](https://github.com/seathatflowsinourveins/noesis)** | **Public (Active)** | Active Tier-0 quantitative research & execution successor to archived `tier0-quant`, governed under zero-live-broker isolation and AGY SOTA CI standards. | Active Tier-0 quant CI & docs suites | Public Tier-0 quant successor |
 | **`seathatflowsinourveins/tier0-quant`** | **Archived Private** *(retained locally for continuity)* | Historical Tier-0 quant research baseline audited read-only against `v3.1.0` AGY practice & GitHub supply-chain controls. | `tier0-ci.yml`, `tier0-docs-pages.yml`, `tier0-workstation-dispatch.yml` | Archived private continuity snapshot |
@@ -57,7 +57,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, `104/104` `unittest` (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=104`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/`, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, `108/108` `unittest` (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=108`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/`, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push`/`pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---

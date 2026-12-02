@@ -2,7 +2,7 @@
 
 **As-of Date:** 2026-12-02
 
-**Manifest Baseline:** `v3.4.4` / Schema `2.3.0` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
+**Manifest Baseline:** `v3.4.5` / Schema `2.3.0` (`ADR-0001`, `ADR-0004`, `ADR-0005`, `ADR-0010`, `ADR-0012`)
 
 This guide answers the decisive architectural question for late-2026 **Google Antigravity (`AGY 2.0`)** teams: **should you install a third-party meta-harness wrapper daemon (`OMC`, `OMX`, `OmO`, `OmA`, `Ruflo`, `BMAD`) on top of AGY, or build directly on native AGY primitives plus a thin, `agy plugin validate`-verified plugin pack?**
 

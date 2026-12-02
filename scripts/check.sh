@@ -526,7 +526,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=104
+MIN_UNITTESTS=108
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify

@@ -1378,11 +1378,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
             for tf in sorted((REPO_ROOT / "tests").glob("test_*.py"))
         )
         self.assertGreaterEqual(
-            test_defs, 104, msg=f"Expected >=104 test definitions, found {test_defs}"
+            test_defs, 108, msg=f"Expected >=108 test definitions, found {test_defs}"
         )
 
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=104", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=108", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -4948,11 +4948,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.4+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Manifest v3.4.5+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.4")
+        self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.5")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
         self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
@@ -5427,11 +5427,18 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("ADR-0010", broker_rule)
 
     def test_71_d3_xerj_frictionless_quality_only_policy(self) -> None:
-        """Decision D3 removes XERJ license friction, records quality-only policy, and updates upstream-map.toml."""
+        """Decision D3 removes XERJ license friction, records quality-only policy, and enforces dynamic pin/date parity."""
         import tomllib
 
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
         upstream_map = tomllib.loads((REPO_ROOT / "upstream-map.toml").read_text(encoding="utf-8"))
-        self.assertEqual(upstream_map.get("as_of_date"), "2026-12-02")
+        as_of_date = upstream_map.get("as_of_date")
+        self.assertIsInstance(as_of_date, str)
+        assert isinstance(as_of_date, str)
+        self.assertRegex(as_of_date, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(as_of_date, manifest["metadata"]["as_of_date"])
 
         # Zero XERJ_ACCEPT_PROPRIETARY_BINARY friction gate anywhere in repository docs/config/scripts/plugins
         scan_files = [
@@ -5494,17 +5501,41 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("format 3", adr9)
         self.assertIn("not interchangeable", adr9)
 
-        # Real security/supply-chain/ToS controls and cooldown-held tool pins remain intact
-        manifest = json.loads(xerj_policy_files["manifest"].read_text(encoding="utf-8"))
+        # Real security/supply-chain/ToS controls and dynamic pin parity remain intact
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertEqual(entries["l7_xerj"]["pinned_version"], "v1.0.0-rc.105")
-        self.assertEqual(entries["l8_ty"]["pinned_version"], "0.0.113")
-        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.332"))
+
+        pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        dev_deps = pyproject["dependency-groups"]["dev"]
+        ty_pin = entries["l8_ty"]["pinned_version"]
+        self.assertRegex(ty_pin, r"^\d+\.\d+\.\d+$")
+        self.assertIn(f"ty=={ty_pin}", dev_deps)
+
         ci_wf = (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn('version: "2026.11.14"', ci_wf)
+        self.assertIn(f"uvx ty=={ty_pin} check", ci_wf)
+
+        claude_ver_m = re.match(r"^(\d+\.\d+\.\d+)\b", decisions["claude_code"]["verified_version"])
+        self.assertIsNotNone(claude_ver_m)
+        assert claude_ver_m is not None
+        registry_text = xerj_policy_files["clean-install-registry.md"].read_text(encoding="utf-8")
+        self.assertIn(f"| **`claude`** | `{claude_ver_m.group(1)}`", registry_text)
+
+        mise_match = re.search(
+            r'uses:\s+jdx/mise-action@[0-9a-f]{40}.*?version:\s+"(\d{4}\.\d+\.\d+)"',
+            ci_wf,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(mise_match, msg="CI mise-action missing explicit mise version pin")
+        assert mise_match is not None
+        mise_ver = mise_match.group(1)
+        self.assertIn(
+            f"mise ({mise_ver})",
+            " ".join(manifest["clean_install_registry"]["isolation_standards"]),
+        )
+        self.assertIn(f"| **`mise`** | `{mise_ver}", registry_text)
         adr6 = (
             REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
         ).read_text(encoding="utf-8")
@@ -5518,6 +5549,376 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("gitleaks", entries["l8_gitleaks"]["upstream_name"])
         self.assertIn("zizmor", entries["l8_zizmor"]["upstream_name"])
         self.assertIn("trivy", entries["l8_trivy"]["upstream_name"])
+
+    def test_72_wave5_otel_v010_canonical_urls_and_sdk_group_smokes(self) -> None:
+        """Wave 5 locks OTel GenAI v0.1.0 canonical URLs, opentelemetry-python parity, and --group sdk smokes."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        sources = manifest["metadata"]["canonical_sources"]
+        self.assertIn(
+            "https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-spans.md",
+            sources,
+        )
+        self.assertIn(
+            "https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-agent-spans.md",
+            sources,
+        )
+        self.assertNotIn("https://opentelemetry.io/docs/specs/semconv/gen-ai/", sources)
+        self.assertNotIn(
+            "https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-agent-spans/", sources
+        )
+
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(
+            entries["l10_opentelemetry_sdk_otlp"]["official_url"],
+            "https://github.com/open-telemetry/opentelemetry-python",
+        )
+        for rel in ("UPSTREAM.md", "docs/clean-install-registry.md"):
+            self.assertIn(
+                "https://github.com/open-telemetry/opentelemetry-python",
+                (REPO_ROOT / rel).read_text(encoding="utf-8"),
+                msg=rel,
+            )
+
+        for eid in (
+            "l1_sdk_local_openai",
+            "l2_google_antigravity_sdk",
+            "l10_opentelemetry_sdk_otlp",
+            "l10_opentelemetry_semantic_conventions",
+        ):
+            self.assertIn("--group sdk", entries[eid]["install_command"], msg=eid)
+            self.assertIn("--group sdk", entries[eid]["verify_command"], msg=eid)
+
+        adr12 = (
+            REPO_ROOT / "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("gen_ai.invoke_agent.internal", adr12)
+        self.assertIn("gen_ai.operation.name` remains `invoke_workflow", adr12)
+        self.assertIn("deprecates in-package `gen_ai.*` constants", adr12)
+        self.assertIn("uv add --group sdk opentelemetry-sdk==1.45.2", adr12)
+        self.assertIn("uv run --group sdk python -c", adr12)
+        self.assertNotIn("(27 tests)", adr12)
+
+        layers = {layer["id"]: layer for layer in manifest["layers"]}
+        self.assertNotIn("at least 86 tests", layers["L10"]["verification_gate"])
+        self.assertIn(">= MIN_UNITTESTS", layers["L10"]["verification_gate"])
+        stage7_complements = " ".join(
+            manifest["compounding_flywheel"]["stages"][6]["upstream_complements"]
+        )
+        self.assertIn("12 inline steps, including the 18-gate verifier", stage7_complements)
+
+    def test_73_wave5_adr0011_skillevaluator_tier3_harbor_and_reference_pins(self) -> None:
+        """Wave 5 locks skillevaluator[tier2,tier3]==1.2.1, Tier 3 harbor==0.25.0 disclosure, and reference-only pins."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        se = entries["l9_skillevaluator"]
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", se["install_command"])
+        self.assertNotIn("skillevaluator[all]==1.2.1", se["install_command"])
+        self.assertIn("harbor[gke]==0.25.0", se["adapter_boundary"])
+        self.assertIn("mcp<2,>=1.30.0", se["adapter_boundary"])
+
+        for eid in ("l9_inspect_ai_harbor", "l9_harbor", "l9_promptfoo", "l9_dspy", "l9_gepa"):
+            self.assertIn(
+                "pinned, not executed by CI or check.sh",
+                entries[eid]["adapter_boundary"],
+                msg=eid,
+            )
+
+        layers = {layer["id"]: layer for layer in manifest["layers"]}
+        l9_gate = layers["L9"]["verification_gate"]
+        self.assertIn("CI enforces 70", l9_gate)
+        self.assertIn("Local-only", l9_gate)
+        self.assertIn("reference-only", l9_gate)
+
+        adr11 = (
+            REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", adr11)
+        self.assertNotIn("skillevaluator[all]==1.2.1", adr11)
+        self.assertIn("harbor[gke]==0.25.0", adr11)
+        self.assertIn("CI enforces 70", adr11)
+        self.assertIn("pinned, not executed by CI or check.sh", adr11)
+        self.assertNotIn("47 tests", adr11)
+        self.assertIn(">= MIN_UNITTESTS", adr11)
+
+        registry = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        self.assertNotIn("skillevaluator[all]==1.2.1", registry)
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", registry)
+
+    def test_74_wave5_research_corpus_files_reconciled_with_git_tracked(self) -> None:
+        """Wave 5 reconciles saturation_proof.research_corpus_files cleanly with all tracked files."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        corpus = manifest["saturation_proof"]["research_corpus_files"]
+        self.assertEqual(corpus, sorted(set(corpus)))
+        for required in (
+            "prek.toml",
+            ".agents/skills/sota-convergence-audit/evals/evals.json",
+            "plugins/agy-sota-practice/skills/adr-madr4-review/evals/evals.json",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/evals/evals.json",
+            "plugins/agy-sota-practice/skills/sota-practice-audit/evals/evals.json",
+        ):
+            self.assertIn(required, corpus, msg=f"Missing reconciled corpus file: {required}")
+        for rel in corpus:
+            self.assertTrue((REPO_ROOT / rel).is_file(), msg=f"Corpus file missing on disk: {rel}")
+
+        git_bin = shutil.which("git")
+        if git_bin is not None:
+            proc = subprocess.run(
+                [git_bin, "ls-files"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0:
+                tracked = sorted(line for line in proc.stdout.splitlines() if line)
+                self.assertEqual(corpus, tracked)
+
+    def test_75_wave5_adr0002_0005_0010_residuals_and_explicit_l0_checks(self) -> None:
+        """Wave 5 hardens ADR-0002/0005 fail-closed grep checks under set -e, labels ADR-0005 #2 parse-only, and splits Cloudflare npm smoke."""
+        bash_bin = shutil.which("bash")
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(bash_bin)
+        self.assertIsNotNone(git_bin)
+        assert bash_bin is not None and git_bin is not None
+
+        adr2 = (REPO_ROOT / "docs/adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md").read_text(
+            encoding="utf-8"
+        )
+        adr5 = (
+            REPO_ROOT / "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"
+        ).read_text(encoding="utf-8")
+        adr10 = (
+            REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
+        ).read_text(encoding="utf-8")
+
+        extracted_cmds: dict[str, str] = {}
+        for label, text in (("ADR-0002", adr2), ("ADR-0005", adr5)):
+            self.assertNotIn("test $? -eq 1", text, msg=label)
+            self.assertNotIn("! grep -rnE", text, msg=label)
+            self.assertNotIn("! grep", text, msg=label)
+            m = re.search(
+                r'^test -d \.agents [^\n]+git grep -l -E [^\n]+\|\| rc=\$\?; \[ "\$rc" -eq 1 \] \|\| exit 1$',
+                text,
+                flags=re.MULTILINE,
+            )
+            self.assertIsNotNone(
+                m, msg=f"{label} missing fail-closed tracked git grep -l -E command"
+            )
+            assert m is not None
+            extracted_cmds[label] = m.group(0)
+
+        # Empirically verify ADR-0002 & ADR-0005 shell checks under bash -euo pipefail with a
+        # trailing `true` command to prove errexit aborts on match, missing dir, empty tracked
+        # set, and non-git / grep errors (rc >= 2).
+        marker = "REACHED_TRAILING_TRUE"
+        with tempfile.TemporaryDirectory(prefix="wave5_p1_grep_") as td:
+            repo = Path(td) / "repo"
+            (repo / ".agents/scripts").mkdir(parents=True)
+            (repo / "workflows").mkdir(parents=True)
+            (repo / ".agents/scripts/hook.py").write_text("print('clean')\n", encoding="utf-8")
+            (repo / "workflows/wf.py").write_text("x = 1\n", encoding="utf-8")
+
+            subprocess.run([git_bin, "init", "-q"], cwd=repo, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"], cwd=repo, check=True
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run([git_bin, "add", "."], cwd=repo, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Untracked local notes with forbidden patterns must NEVER be read or fail the check
+            (repo / ".agents/untracked_notes.txt").write_text(
+                "UNTRACKED='chroot --dangerously-skip-permissions while True: read_board()'\n",
+                encoding="utf-8",
+            )
+
+            # (a) Clean case -> exits 0 and reaches trailing `true`
+            for label, cmd in extracted_cmds.items():
+                with self.subTest(case="clean", adr=label):
+                    proc = subprocess.run(
+                        [bash_bin, "-euo", "pipefail", "-c", f"{cmd}\necho {marker}\ntrue"],
+                        cwd=repo,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        proc.returncode,
+                        0,
+                        msg=f"{label} failed on clean repo: {proc.stdout}{proc.stderr}",
+                    )
+                    self.assertEqual(proc.stdout, f"{marker}\n")
+
+            # (b) Match case -> aborts non-zero BEFORE trailing `true`, printing path only
+            (repo / ".agents/scripts/hook.py").write_text(
+                "CMD = '--dangerously-skip-permissions secret-body'\n", encoding="utf-8"
+            )
+            (repo / "workflows/wf.py").write_text(
+                "while True: read_board()  # secret-body\n", encoding="utf-8"
+            )
+            for label, expected_path in (
+                ("ADR-0002", ".agents/scripts/hook.py"),
+                ("ADR-0005", "workflows/wf.py"),
+            ):
+                with self.subTest(case="match", adr=label):
+                    proc = subprocess.run(
+                        [
+                            bash_bin,
+                            "-euo",
+                            "pipefail",
+                            "-c",
+                            f"{extracted_cmds[label]}\necho {marker}\ntrue",
+                        ],
+                        cwd=repo,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0, msg=f"{label} failed open on match")
+                    self.assertEqual(proc.stdout.strip(), expected_path)
+                    self.assertNotIn("secret-body", proc.stdout)
+                    self.assertNotIn(marker, proc.stdout)
+
+            # Restore clean tracked files before error cases
+            (repo / ".agents/scripts/hook.py").write_text("print('clean')\n", encoding="utf-8")
+            (repo / "workflows/wf.py").write_text("x = 1\n", encoding="utf-8")
+
+            # (c1) Missing required directory -> aborts non-zero BEFORE trailing `true`
+            shutil.rmtree(repo / "workflows")
+            with self.subTest(case="missing_dir", adr="ADR-0005"):
+                proc = subprocess.run(
+                    [
+                        bash_bin,
+                        "-euo",
+                        "pipefail",
+                        "-c",
+                        f"{extracted_cmds['ADR-0005']}\necho {marker}\ntrue",
+                    ],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn(marker, proc.stdout)
+
+            shutil.rmtree(repo / ".agents")
+            with self.subTest(case="missing_dir", adr="ADR-0002"):
+                proc = subprocess.run(
+                    [
+                        bash_bin,
+                        "-euo",
+                        "pipefail",
+                        "-c",
+                        f"{extracted_cmds['ADR-0002']}\necho {marker}\ntrue",
+                    ],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn(marker, proc.stdout)
+
+            # (c2) Empty tracked set (dirs exist on disk, 0 tracked files) -> aborts non-zero
+            empty_tracked = Path(td) / "empty_tracked"
+            (empty_tracked / ".agents").mkdir(parents=True)
+            (empty_tracked / "workflows").mkdir(parents=True)
+            (empty_tracked / "README.md").write_text("hi\n", encoding="utf-8")
+            subprocess.run([git_bin, "init", "-q"], cwd=empty_tracked, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"],
+                cwd=empty_tracked,
+                check=True,
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=empty_tracked, check=True)
+            subprocess.run([git_bin, "add", "README.md"], cwd=empty_tracked, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=empty_tracked, check=True)
+            for label, cmd in extracted_cmds.items():
+                with self.subTest(case="empty_tracked", adr=label):
+                    proc = subprocess.run(
+                        [bash_bin, "-euo", "pipefail", "-c", f"{cmd}\necho {marker}\ntrue"],
+                        cwd=empty_tracked,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertNotIn(marker, proc.stdout)
+
+            # (c3) Non-git dir (git exits >= 2) -> aborts non-zero BEFORE trailing `true`
+            nongit = Path(td) / "nongit"
+            (nongit / ".agents").mkdir(parents=True)
+            (nongit / "workflows").mkdir(parents=True)
+            (nongit / ".agents/ok.txt").write_text("clean\n", encoding="utf-8")
+            (nongit / "workflows/ok.py").write_text("x = 1\n", encoding="utf-8")
+            for label, cmd in extracted_cmds.items():
+                with self.subTest(case="nongit_error", adr=label):
+                    proc = subprocess.run(
+                        [bash_bin, "-euo", "pipefail", "-c", f"{cmd}\necho {marker}\ntrue"],
+                        cwd=nongit,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertNotIn(marker, proc.stdout)
+
+        self.assertIn("Parse-only", adr5)
+        self.assertIn("__name__='builtins'", adr5)
+        self.assertIn("call_tool", adr5)
+        self.assertIn("main_guard_fired=False", adr5)
+        self.assertIn("starts only when the user types it (CLI v1.5.13", adr5)
+        self.assertIn("uv add --group sdk", adr5)
+
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("uv add --group sdk google-antigravity==0.1.24", adr4)
+
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertIn("1.5.20", entries["l0_agy_os_sandbox"]["verify_command"])
+        self.assertIn("sys.exit(", entries["l0_modal_python"]["verify_command"])
+        self.assertIn(
+            "@e2b/code-interpreter@2.9.1", entries["l0_e2b_code_interpreter_ts"]["verify_command"]
+        )
+        expected_cf_smoke = (
+            "npm ls --depth=0 @cloudflare/sandbox@1.0.3 && "
+            "npm ls --depth=0 wrangler@4.169.1 && "
+            "npx wrangler --version | grep -Fq '4.169.1'"
+        )
+        expected_cf_smoke_md = expected_cf_smoke.replace(" | ", r" \| ")
+        self.assertEqual(entries["l0_cloudflare_sandbox"]["verify_command"], expected_cf_smoke)
+
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        registry_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        for label, text, expected_smoke in (
+            ("ADR-0002", adr2, expected_cf_smoke_md),
+            ("manifest", manifest_text, expected_cf_smoke),
+            ("clean-install-registry.md", registry_text, expected_cf_smoke_md),
+        ):
+            self.assertNotIn("0.234.0", text, msg=label)
+            self.assertNotIn("0.232.0", text, msg=label)
+            self.assertNotIn(
+                "npm ls --depth=0 @cloudflare/sandbox@1.0.3 wrangler@4.169.1",
+                text,
+                msg=f"{label} still combines both Cloudflare npm pins into one npm ls call",
+            )
+            self.assertIn(expected_smoke, text, msg=f"{label} missing split Cloudflare npm smoke")
+
+        self.assertIn("NESTED_SKILL_SKIPPED", adr10)
+        self.assertIn("orca-status", adr10)
 
 
 if __name__ == "__main__":

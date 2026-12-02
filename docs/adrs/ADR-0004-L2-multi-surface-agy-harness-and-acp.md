@@ -123,8 +123,8 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
 - **Peer Multi-Runtime CLIs & Companion Tooling (`2026-12-02` live pins):** `claude 2.1.332` *(Mac live; `2.1.334` published `2026-12-01`, adoption deferred + `codex@openai-codex v1.0.6`)*, `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, conditional `pi 1.7.0` (`PI_OFFLINE=1` suppresses automatic startup `pi.dev` requests; pair with external egress isolation/containerization plus `cacheWarming: "off"` for air-gapped runs), `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.285` (`2026-12-01`), `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
 - **Antigravity Python SDK (`google-antigravity==0.1.24`):**
   ```bash
-  uv add google-antigravity==0.1.24
-  uv run python -c "import google.antigravity; print('ok')"
+  uv add --group sdk google-antigravity==0.1.24
+  uv run --group sdk python -c "import google.antigravity, sys, importlib.metadata as m; v = m.version('google-antigravity'); print(v); sys.exit(v != '0.1.24')"
   ```
 - **7 Official IDE Extensions:**
   - **VS Code (`1.13.0`, VS Code `1.90+`):** `code --install-extension Google.google-antigravity@1.13.0`
