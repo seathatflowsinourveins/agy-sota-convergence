@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -162,8 +163,10 @@ BANNED_WRAPPER_RE = re.compile(
     r"oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
 )
 EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
-OMP_CMD_RE = re.compile(r"(?i)^(?:.+[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
+OMP_CMD_RE = re.compile(r"(?i)^(?:.*[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
 SHELL_SEG_RE = re.compile(r"\$\(|&&|\|\||[;|`\r\n]")
+_SH_SUB = r"""\\.|`((?:\\.|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
+_SH_PRE = r"""'[^']*'|"(?:\\.|\$\((?!\()(?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*\)|[^"\\])*"|(?:^|(?<=[\s;&|()]))#[^\n]*|\\(?![\"'\\$`\s;|&()])|\$\(\([^)]*\)\)|`((?:\\.|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
 CFG_PREFIX_RE = re.compile(r"""^\s*(?:-\s*)?(?:["']?(?P<k>[A-Za-z0-9_.-]+)["']?\s*[:=]\s*)?""")
 REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
     "antigravity claude_code codex opencode pi orca oh_my_pi "
@@ -2162,18 +2165,12 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     )
 
 
-MISE_SPECS = (
-    "tasks:bkt:run,run_windows,skip_if,shell,file task_templates:bkt:run,run_windows,skip_if,shell,file hooks:b:run,run_windows,shell,script,scripts "
-    "shell_alias:bk: wrappers:bk:command tools:k:postinstall,preinstall watch_files::run,shell doctor.checks::run,run_windows,shell "
-    "daemons::run,init,ready_cmd:command bootstrap.hooks:b:run,run_windows bootstrap.services::command bootstrap.remote.hosts::bootstrap_command "
-    "bootstrap.compose:::command,engine_command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: "
-    "task_config:s:shell settings:s::unix_default_inline_shell_args,windows_default_inline_shell_args,unix_default_file_shell_args,windows_default_file_shell_args settings.node:s:make"
-).split()
+MISE_SPECS = "tasks:bkt:run,run_windows,skip_if,shell,file task_templates:bkt:run,run_windows,skip_if,shell,file hooks:b:run,run_windows,shell,script,scripts shell_alias:bk: wrappers:bk:command tools:k:postinstall,preinstall watch_files::run,shell doctor.checks::run,run_windows,shell daemons::run,init,ready_cmd:command bootstrap.hooks:b:run,run_windows bootstrap.services::command bootstrap.remote.hosts::bootstrap_command bootstrap.compose:::command,engine_command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: task_config:s:shell settings:s::unix_default_inline_shell_args,windows_default_inline_shell_args,unix_default_file_shell_args,windows_default_file_shell_args settings.node:s:make".split()
 
 
 def _split_s(s: str) -> list[str]:
     try:
-        return shlex.split(s) if "\\" not in s else s.strip("\"'").split()
+        return shlex.split(re.sub(r"\\(?![\"'\\$`\s;|&()])", r"\\\\", s))
     except ValueError:
         return s.strip("\"'").split()
 
@@ -2194,12 +2191,9 @@ def _match_omp_cmd(toks: list[str]) -> str | None:
                 if o == "--":
                     return _match_omp_cmd(toks[j + 1 :])
                 if b == "env" and (o == "--split-string" or re.fullmatch(r"-[iv0]*S", o)):
-                    if j + 1 >= len(toks):
-                        return None
-                    toks, j = [*_split_s(toks[j + 1]), *toks[j + 2 :]], 0
+                    toks, j = [*_split_s(toks[j + 1]), *toks[j + 2 :]] if toks[j + 1 :] else [], 0
                 elif b == "env" and o.startswith(("--split-string=", "-S")) and len(o) > 2:
-                    s = o[15:] if o.startswith("--") else o[2:]
-                    toks, j = [*_split_s(s), *toks[j + 1 :]], 0
+                    toks, j = [*_split_s(o[15 if o.startswith("--") else 2 :]), *toks[j + 1 :]], 0
                 elif o.startswith("-"):
                     pat = r"-[iv0]+[uC]" if b == "env" else r"-[cl]+a"
                     j += 2 if o in vf or re.fullmatch(pat, o) else 1
@@ -2227,7 +2221,27 @@ def _match_omp_cmd(toks: list[str]) -> str | None:
 
 
 def _match_shell_omp(cmd: str) -> str | None:
-    return next((h for seg in SHELL_SEG_RE.split(cmd) if (h := _match_omp_cmd(seg.split()))), None)
+    subs: list[str] = []
+
+    def _sub(m: re.Match[str]) -> str:
+        s, i = m.group(0), m.lastindex
+        if i:
+            subs.append(re.sub(r"\\([`$\\])", r"\1", m.group(i)) if s[0] == "`" else m.group(i))
+            return "x"
+        if s[0] == '"':
+            return f'"{re.sub(_SH_SUB, _sub, s[1:-1])}"'
+        return "" if s[0] == "#" else "\\\\" if s == "\\" else "x" if s[0] == "$" else s
+
+    cleaned, p = re.sub(_SH_PRE, _sub, cmd), ";&|()\n"
+    if hit := next((h for sub in subs if (h := _match_shell_omp(sub))), None):
+        return hit
+    try:
+        lx = shlex.shlex(cleaned, posix=True, punctuation_chars=p)
+        lx.whitespace_split, lx.whitespace, lx.commenters = True, " \t\r", "#"
+        segs = [list(g) for k, g in groupby(lx, lambda t: bool(t) and set(t) <= set(p)) if not k]
+    except ValueError:
+        segs = [seg.split() for seg in SHELL_SEG_RE.split(cmd)]
+    return next((h for seg in segs if (h := _match_omp_cmd(seg))), None)
 
 
 def _scan_cmd_val(val: Any, argv: bool = False) -> str | None:

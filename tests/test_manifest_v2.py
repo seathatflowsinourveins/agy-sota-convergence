@@ -4045,6 +4045,31 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         self.assertIsNone(vm._match_omp_cmd(["exec", "-ca", "omp", "/bin/echo", "ok"]))
         self.assertEqual(vm._match_omp_cmd(["exec", "--", "omp", "--version"]), "omp")
+        self.assertIsNone(vm._match_shell_omp('env -u FOO LABEL="check omp" /bin/echo ok'))
+        self.assertIsNone(vm._match_shell_omp('LABEL="check omp" /bin/echo ok'))
+        self.assertIsNone(vm._match_shell_omp('echo "hi; omp"'))
+        self.assertIsNone(vm._match_shell_omp("echo 'hi; omp'"))
+        self.assertIsNone(vm._match_shell_omp("echo '$(omp --version)'"))
+        self.assertIsNone(vm._match_shell_omp("echo '`omp --version`'"))
+        self.assertIsNone(vm._match_shell_omp("echo $(date) omp"))
+        self.assertIsNone(vm._match_shell_omp("echo ok # omp --version"))
+        self.assertIsNone(vm._match_shell_omp('env -u FOO LABEL="check \\"omp\\"" /bin/echo ok'))
+        self.assertIsNone(
+            vm._match_shell_omp('echo "$(env -u FOO LABEL="check omp" /bin/echo ok)"')
+        )
+        self.assertIsNone(vm._match_shell_omp('echo "unclosed quote'))
+        self.assertEqual(vm._match_shell_omp('env -u FOO LABEL="check" omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "hi; omp" && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok&&omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo $(omp --version)"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "$(omp --version)"'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "it\'s $(omp --version)"'), "omp")
+        self.assertEqual(vm._match_shell_omp("echo `omp --version`"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "`omp --version`"'), "omp")
+        self.assertEqual(vm._match_shell_omp("FOO=$(date) omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok # omp\nomp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp(r"C:\bin\omp.exe --version"), r"C:\bin\omp.exe")
+        self.assertEqual(vm._match_shell_omp('echo "unclosed && omp --version'), "omp")
 
         # 2c. mise.toml task run string & list-of-scripts coverage
         for case_name, mise_task_block, expect_fail in (
@@ -4427,6 +4452,36 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (
                 "mise_task_run_exec_argv0_other_omp_fail",
                 '\n[tasks.exec_bad]\nrun = "exec -a foo omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_env_quoted_assignment_omp_benign",
+                "\n[tasks.example]\nrun = 'env -u FOO LABEL=\"check omp\" /bin/echo ok'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_assignment_omp_benign",
+                "\n[tasks.assign_ok]\nrun = 'LABEL=\"check omp\" /bin/echo ok'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_semicolon_omp_benign",
+                "\n[tasks.quote_semi_ok]\nrun = 'echo \"hi; omp\"'\n",
+                False,
+            ),
+            (
+                "mise_task_run_env_quoted_assignment_then_omp_fail",
+                "\n[tasks.env_assign_bad]\nrun = 'env -u FOO LABEL=\"check\" omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_chained_and_omp_fail",
+                "\n[tasks.chained_bad]\nrun = 'echo ok && omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_subshell_omp_fail",
+                "\n[tasks.subshell_bad]\nrun = 'echo $(omp --version)'\n",
                 True,
             ),
         ):
