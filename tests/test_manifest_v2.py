@@ -56,7 +56,7 @@ def _run_quiet(fn: Any, *args: Any, **kwargs: Any) -> tuple[int, str]:
 
 
 class TestCompoundingManifestV2(unittest.TestCase):
-    """Verify live 18/18 pass, 17 isolated adversarial mutation rejections, and scorecard."""
+    """Verify live 18/18 pass, isolated adversarial mutation rejections, and CI/AST/hygiene parity."""
 
     def _copy_repo_to_temp(self) -> tuple[tempfile.TemporaryDirectory[str], Path, Path, Path]:
         td = tempfile.TemporaryDirectory()
@@ -1373,8 +1373,16 @@ class TestCompoundingManifestV2(unittest.TestCase):
             msg="duplicated reusable-agy-sota-practice-gate.yml must stay consolidated into canonical org workflow",
         )
 
+        test_defs = sum(
+            len(re.findall(r"(?m)^\s+def test_", tf.read_text(encoding="utf-8")))
+            for tf in sorted((REPO_ROOT / "tests").glob("test_*.py"))
+        )
+        self.assertGreaterEqual(
+            test_defs, 91, msg=f"Expected >=91 test definitions, found {test_defs}"
+        )
+
         for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("MIN_UNITTESTS=86", text, msg=label)
+            self.assertIn("MIN_UNITTESTS=91", text, msg=label)
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
@@ -4661,6 +4669,192 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertIn("banned meta-harness wrapper", out)
             finally:
                 td.cleanup()
+
+    def test_58_ast_grep_mcp_sse_and_modern_autogen_positive_and_negative_fixtures(self) -> None:
+        rule_path = REPO_ROOT / "rules" / "ast-grep" / "no-deprecated-mcp-sse-or-autogen.yml"
+        ast_grep_bin = shutil.which("ast-grep")
+        self.assertIsNotNone(ast_grep_bin, msg="ast-grep binary required for AST parity test")
+        assert ast_grep_bin is not None
+
+        positive_cases = {
+            "pos_mcp_server_sse_import.py": "import mcp.server.sse\n",
+            "pos_mcp_client_sse_import.py": "import mcp.client.sse\n",
+            "pos_mcp_client_sse_alias.py": "import mcp.client.sse as legacy_sse\n",
+            "pos_mcp_server_sse_from.py": "from mcp.server.sse import SseServerTransport\n",
+            "pos_mcp_client_sse_from.py": "from mcp.client.sse import sse_client\n",
+            "pos_mcp_server_import_sse.py": "from mcp.server import sse\n",
+            "pos_mcp_client_import_sse.py": "from mcp.client import sse\n",
+            "pos_mcp_server_import_sse_single_alias.py": "from mcp.server import sse as legacy_sse\n",
+            "pos_mcp_server_import_sse_alias.py": "from mcp.server import (stdio, sse as legacy_sse)\n",
+            "pos_mcp_client_multiline_sse.py": "from mcp.client import (\n    stdio,\n    sse,\n)\n",
+            "pos_mcp_sse_server_cls.py": "from mcp import McpSseServer\n",
+            "pos_autogen_legacy.py": "import autogen\n",
+            "pos_autogen_from.py": "from autogen import AssistantAgent\n",
+            "pos_pyautogen.py": "import pyautogen\n",
+            "pos_semantic_kernel.py": "from semantic_kernel import Kernel\n",
+            "pos_autogen_agentchat_import.py": "import autogen_agentchat\n",
+            "pos_autogen_agentchat_from.py": "from autogen_agentchat.agents import AssistantAgent\n",
+            "pos_autogen_core_import.py": "import autogen_core\n",
+            "pos_autogen_core_from.py": "from autogen_core import SingleThreadedAgentRuntime\n",
+            "pos_autogen_ext_import.py": "import autogen_ext\n",
+            "pos_autogen_ext_from.py": "from autogen_ext.models.openai import OpenAIChatCompletionClient\n",
+            "pos_autogen_studio_import.py": "import autogen_studio\n",
+            "pos_autogen_studio_from.py": "from autogen_studio import TeamManager\n",
+        }
+        negative_cases = {
+            "neg_mcp_server_streamable_http.py": "from mcp.server.streamable_http import StreamableHTTPSessionManager\n",
+            "neg_mcp_client_streamable_http.py": "from mcp.client.streamable_http import streamablehttp_client\n",
+            "neg_mcp_server_stdio.py": "import mcp.server.stdio\n",
+            "neg_mcp_client_stdio.py": "from mcp.client.stdio import stdio_client\n",
+            "neg_mcp_fastmcp.py": "from mcp.server.fastmcp import FastMCP\n",
+            "neg_mcp_server_import_stdio.py": "from mcp.server import stdio\n",
+            "neg_mcp_server_import_stdio_as_sse.py": "from mcp.server import stdio as sse\n",
+            "neg_mcp_client_import_streamable.py": "from mcp.client import streamable_http\n",
+            "neg_mcp_comment_mentions_sse.py": "from mcp.server import (\n    stdio,  # replaces legacy sse\n)\n",
+            "neg_mcp_sse_utils_boundary.py": "from mcp.server.sse_utils import parse_event\n",
+            "neg_other_pkg_sse.py": "from other_pkg.server import sse\n",
+            "neg_agent_framework.py": "from agent_framework import ChatAgent\n",
+            "neg_pydantic_ai.py": "import pydantic_ai\n",
+            "neg_google_adk.py": "from google.adk import Agent\n",
+            "neg_ag2.py": "import ag2\n",
+            "neg_autogen_helper_boundary.py": "from my_pkg import autogen_helper\n",
+            "neg_custom_autogen_adapter.py": "import custom_autogen_adapter\n",
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for fname, src in {**positive_cases, **negative_cases}.items():
+                (tmp / fname).write_text(src, encoding="utf-8")
+            proc = subprocess.run(
+                [ast_grep_bin, "scan", "--rule", str(rule_path), "--json=compact", str(tmp)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            hits = {
+                Path(item["file"]).name: item["ruleId"] for item in json.loads(proc.stdout or "[]")
+            }
+            for fname in positive_cases:
+                self.assertEqual(
+                    hits.get(fname),
+                    "no-deprecated-mcp-sse-or-autogen",
+                    msg=f"Expected ast-grep hit for positive fixture {fname}",
+                )
+            for fname in negative_cases:
+                self.assertNotIn(
+                    fname,
+                    hits,
+                    msg=f"Unexpected ast-grep false positive for negative fixture {fname}",
+                )
+
+    def test_59_ci_mise_pin_osv_explicit_failure_under_python_O_and_charter_parity(self) -> None:
+        ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+
+        # 1. CI mise-action stays at v5.3.0 SHA and explicitly pins mise binary 2026.11.14
+        mise_step = re.search(
+            r"(?ms)uses:\s+jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78\s+#\s+v5\.3\.0\n(.*?)\n\s+- name:",
+            ci_wf,
+        )
+        self.assertIsNotNone(mise_step, msg="CI workflow missing v5.3.0 mise-action step")
+        assert mise_step is not None
+        self.assertIn('version: "2026.11.14"', mise_step.group(1))
+
+        # 2. Zero bare Python assertions in OSV/SBOM extraction across CI, check.sh, and Makefile
+        ci_py_m = re.search(
+            r"(?ms)python3 - \"\$tmp_dir/requirements\.txt\" <<'PY'\n(.*?)\n\s+PY\n",
+            ci_wf,
+        )
+        sh_py_m = re.search(
+            r"(?ms)python3 - \"\$TMP_DIR/requirements\.txt\" <<'PY'\n(.*?)\nPY\n",
+            check_sh,
+        )
+        mk_py_m = re.search(
+            r"python3 -c '([^']+)' \"\$\$tmp_dir/requirements\.txt\"", makefile_text
+        )
+        self.assertIsNotNone(ci_py_m, msg="CI workflow missing OSV requirements extraction snippet")
+        self.assertIsNotNone(
+            sh_py_m, msg="scripts/check.sh missing OSV requirements extraction snippet"
+        )
+        self.assertIsNotNone(mk_py_m, msg="Makefile missing sbom requirements extraction snippet")
+        assert ci_py_m is not None and sh_py_m is not None and mk_py_m is not None
+
+        ci_py = "\n".join(
+            ln[10:] if ln.startswith(" " * 10) else ln for ln in ci_py_m.group(1).splitlines()
+        )
+        sh_py = sh_py_m.group(1)
+        mk_py = mk_py_m.group(1).replace("$$", "$")
+
+        for label, code in (
+            ("CI workflow", ci_py),
+            ("scripts/check.sh", sh_py),
+            ("Makefile sbom", mk_py),
+        ):
+            self.assertNotRegex(
+                code,
+                r"\bassert\b",
+                msg=f"{label} must not use bare assert (bypassed by python3 -O)",
+            )
+
+        # 3. Verify all three extractors fail closed with explicit error under `python3 -O`
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            req_out = tmp / "requirements.txt"
+            for label, code in (
+                ("CI workflow", ci_py),
+                ("scripts/check.sh", sh_py),
+                ("Makefile sbom", mk_py),
+            ):
+                for case, toml_body, want_rc, want_err in (
+                    (
+                        "valid_pin",
+                        '[project]\ndependencies = []\n\n[dependency-groups]\ndev = ["ruff==0.17.6"]\n',
+                        0,
+                        "",
+                    ),
+                    ("empty_pins", "[project]\ndependencies = []\n", 1, "[ERROR]"),
+                    (
+                        "unpinned_spec",
+                        '[project]\ndependencies = []\n\n[dependency-groups]\ndev = ["mcp>=2.3.0"]\n',
+                        1,
+                        "[ERROR]",
+                    ),
+                ):
+                    with self.subTest(extractor=label, case=case):
+                        (tmp / "pyproject.toml").write_text(toml_body, encoding="utf-8")
+                        if req_out.exists():
+                            req_out.unlink()
+                        proc = subprocess.run(
+                            [sys.executable, "-O", "-c", code, str(req_out)],
+                            cwd=str(tmp),
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        self.assertEqual(proc.returncode, want_rc, msg=proc.stdout + proc.stderr)
+                        if want_err:
+                            self.assertIn(want_err, proc.stderr, msg=proc.stdout + proc.stderr)
+                        else:
+                            self.assertEqual(
+                                req_out.read_text(encoding="utf-8").strip(), "ruff==0.17.6"
+                            )
+
+        # 4. Charter & Makefile parity checks
+        self.assertIn("gitleaks dir --redact .", agents_md)
+        self.assertIn("zizmor --strict-collection --offline .github/workflows/", agents_md)
+        self.assertNotIn("gitleaks detect --no-git", agents_md)
+        seal_m = re.search(r"(?ms)^seal:\n((?:\t.*\n)+)", makefile_text)
+        self.assertIsNotNone(seal_m, msg="Makefile missing seal target")
+        assert seal_m is not None
+        self.assertEqual(
+            seal_m.group(1).count("verify_manifest.py --verify"),
+            2,
+            msg="Makefile seal target must run double verify_manifest.py --verify",
+        )
 
 
 if __name__ == "__main__":
