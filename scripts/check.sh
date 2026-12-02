@@ -196,7 +196,7 @@ if action_pins_arg:
 else:
     action_pins = SEALED_ACTION_PINS
 
-pin_re = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[A-Za-z0-9._,-]+\])?==([^\s,;]+)$")
+pin_re = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[A-Za-z0-9._,-]+\])?==([^\s,;*]+)$")
 sha40_re = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
@@ -526,7 +526,7 @@ trap cleanup EXIT
 export RUFF_CACHE_DIR="$TMP_DIR/ruff-cache"
 
 SKIPPED=0
-MIN_UNITTESTS=86
+MIN_UNITTESTS=91
 
 echo "=== [1/15] Manifest Verification (18/18 gates, double determinism run) ==="
 python3 scripts/verify_manifest.py --verify
@@ -636,7 +636,7 @@ data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
 pins: list[str] = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
 for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
     pins.extend(str(d).strip() for d in deps)
-pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
+pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$")
 if not pins:
     sys.exit("[ERROR] pyproject.toml declared 0 Python pins")
 bad = [p for p in pins if not pin_re.match(p)]

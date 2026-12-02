@@ -8,6 +8,7 @@ check:
 seal:
 	python3 scripts/verify_manifest.py --seal
 	python3 scripts/verify_manifest.py --verify
+	python3 scripts/verify_manifest.py --verify
 
 sync-plugin:
 	mkdir -p plugins/agy-sota-practice/scripts plugins/agy-sota-practice/workflows plugins/agy-sota-practice/templates
@@ -34,7 +35,7 @@ sbom:
 	@set -euo pipefail; \
 	tmp_dir=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp_dir"' EXIT; \
-	python3 -c 'import re, sys, tomllib; from pathlib import Path; d = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8")); pins = [str(x).strip() for x in d.get("project", {}).get("dependencies", [])]; [pins.extend(str(x).strip() for x in v) for _, v in sorted(d.get("dependency-groups", {}).items())]; assert pins and all(re.match(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$$", p) for p in pins); Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")' "$$tmp_dir/requirements.txt"; \
+	python3 -c 'import re, sys, tomllib; from pathlib import Path; d = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8")); pins = [str(x).strip() for x in d.get("project", {}).get("dependencies", [])]; [pins.extend(str(x).strip() for x in v) for _, v in sorted(d.get("dependency-groups", {}).items())]; pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$$"); bad = [p for p in pins if not pin_re.match(p)]; (sys.exit("[ERROR] pyproject.toml declared 0 Python pins") if not pins else None); (sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}") if bad else None); Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")' "$$tmp_dir/requirements.txt"; \
 	syft dir:. -o cyclonedx-json="$$tmp_dir/sbom.cdx.json"; \
 	syft "file:$$tmp_dir/requirements.txt" -o cyclonedx-json="$$tmp_dir/python-pins.cdx.json"; \
 	osv-scanner scan source --no-resolve -L "$$tmp_dir/sbom.cdx.json" -L "$$tmp_dir/requirements.txt"

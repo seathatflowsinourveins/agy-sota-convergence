@@ -48,6 +48,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          version: "2026.11.14"
           install: true
 
       - name: Verify sealed manifest (18/18 gates, double determinism run)
@@ -56,10 +57,10 @@ jobs:
           python3 scripts/verify_manifest.py --verify
           python3 scripts/verify_manifest.py --verify
 
-      - name: Run stdlib unittest suite (zero-skip, >=86 tests, Gate 2 parity)
+      - name: Run stdlib unittest suite (zero-skip, >=91 tests, Gate 2 parity)
         run: |
           set -euo pipefail
-          MIN_UNITTESTS=86
+          MIN_UNITTESTS=91
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           log_file="$tmp_dir/unittest.log"
@@ -137,8 +138,12 @@ jobs:
           pins = [str(d).strip() for d in data.get("project", {}).get("dependencies", [])]
           for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
               pins.extend(str(d).strip() for d in deps)
-          pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;]+$")
-          assert pins and all(pin_re.match(p) for p in pins), f"Invalid/empty pins: {pins}"
+          pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$")
+          if not pins:
+              sys.exit("[ERROR] pyproject.toml declared 0 Python pins")
+          bad = [p for p in pins if not pin_re.match(p)]
+          if bad:
+              sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
           Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
           PY
           syft dir:. -o cyclonedx-json="$tmp_dir/sbom.cdx.json" -o syft-json="$tmp_dir/sbom.syft.json"
