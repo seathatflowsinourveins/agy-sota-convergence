@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://antigravity.google/local/schemas/compounding-convergence-manifest.v2.schema.json",
-  "title": "SOTA Convergence & Compounding Manifest v3.3.11 (Multi-Hours Compounding Edition)",
-  "description": "Strict Draft 2020-12 JSON Schema (v2.2.0, backward-compatible across v2.x/v3.x) validating the standalone Google Antigravity (AGY) & SOTA Convergence Compounding Manifest, enforcing disjoint L0-L10 architecture layers, cross-session routing contracts, 7-stage compounding flywheel (with optional multi_hour_cadence required semantically for manifest_version >= 3.3.0), sunset tracker, security invariants, 12 bounded MADR 4.0.0 ADRs under docs/adrs/ with SHA-256 parity, live-verified L0-L10 clean-install registry, saturation proof, and canonical SHA-256 root seal.",
+  "title": "SOTA Convergence & Compounding Manifest v3.4.0 (Independent Runtime Convergence Rationale Edition)",
+  "description": "Strict Draft 2020-12 JSON Schema (v2.3.0, backward-compatible across v2.x/v3.x) validating the standalone Google Antigravity (AGY) & SOTA Convergence Compounding Manifest, enforcing disjoint L0-L10 architecture layers, cross-session routing contracts, 7-stage compounding flywheel (with optional multi_hour_cadence required semantically for manifest_version >= 3.3.0), optional symmetric upstream runtime_convergence_rationale (required semantically for manifest_version >= 3.4.0), sunset tracker, security invariants, 12 bounded MADR 4.0.0 ADRs under docs/adrs/ with SHA-256 parity, live-verified L0-L10 clean-install registry, saturation proof, and canonical SHA-256 root seal.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,7 +21,8 @@
   "$defs": {
     "nonEmptyString": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "\\S"
     },
     "isoDate": {
       "type": "string",
@@ -37,7 +38,7 @@
     },
     "httpsUrl": {
       "type": "string",
-      "pattern": "^https://[^\\s]+$"
+      "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#][^\\s]*)?$"
     },
     "sha256Hex": {
       "type": "string",
@@ -412,6 +413,62 @@
         "verify_command": { "$ref": "#/$defs/nonEmptyString" },
         "adapter_boundary": { "$ref": "#/$defs/nonEmptyString" },
         "official_url": { "$ref": "#/$defs/httpsUrl" }
+      }
+    },
+    "runtimeConvergenceDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "upstream_url",
+        "verified_version",
+        "verified_date",
+        "license",
+        "taxonomy",
+        "decision",
+        "sota_strengths",
+        "verified_gaps_or_risks",
+        "convergence_rationale",
+        "operational_guardrails",
+        "primary_evidence_urls"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "upstream_url": { "$ref": "#/$defs/httpsUrl" },
+        "verified_version": { "$ref": "#/$defs/nonEmptyString" },
+        "verified_date": { "$ref": "#/$defs/isoDate" },
+        "license": { "$ref": "#/$defs/nonEmptyString" },
+        "taxonomy": {
+          "type": "string",
+          "enum": [
+            "primary_harness",
+            "peer_standalone_harness",
+            "fleet_orchestrator",
+            "meta_harness_wrapper"
+          ]
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "adopt_primary",
+            "adopt_peer",
+            "adopt_conditional",
+            "defer_exclude",
+            "quarantine_ban"
+          ]
+        },
+        "sota_strengths": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "verified_gaps_or_risks": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "convergence_rationale": { "$ref": "#/$defs/nonEmptyString" },
+        "operational_guardrails": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "primary_evidence_urls": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/httpsUrl" }
+        }
       }
     }
   },
@@ -941,6 +998,29 @@
         "research_corpus_files": { "$ref": "#/$defs/nonEmptyStringArray" },
         "exit_gate_criteria": { "$ref": "#/$defs/nonEmptyStringArray" },
         "residual_user_delegated_checks": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
+    },
+    "runtime_convergence_rationale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rubric_as_of_date",
+        "epistemic_doctrine",
+        "symmetric_grading_required",
+        "decisions"
+      ],
+      "properties": {
+        "rubric_as_of_date": { "$ref": "#/$defs/isoDate" },
+        "epistemic_doctrine": {
+          "type": "string",
+          "const": "independent_upstream_symmetric_rubric_zero_circularity"
+        },
+        "symmetric_grading_required": { "type": "boolean", "const": true },
+        "decisions": {
+          "type": "array",
+          "minItems": 12,
+          "items": { "$ref": "#/$defs/runtimeConvergenceDecision" }
+        }
       }
     },
     "integrity": {

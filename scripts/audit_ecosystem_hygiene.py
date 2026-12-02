@@ -25,8 +25,10 @@ FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
 )
 FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .kube .gnupg".split())
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
-RETIRED_SHIM_NAMES: frozenset[str] = frozenset("omp qmd omc omx muse dsh".split())
-RETIRED_PLIST_RE = re.compile(r"(?:^com\.mac-sota\.|qmd|(?:^|[._-])omp(?:[._-]|$))", re.IGNORECASE)
+RETIRED_SHIM_NAMES: frozenset[str] = frozenset("qmd omc omx muse dsh".split())
+EXCLUDED_HARNESS_BINS: frozenset[str] = frozenset(("omp",))
+SHIM_EXEC_SUFFIXES: frozenset[str] = frozenset(("", ".cmd", ".ps1", ".exe", ".bat", ".sh"))
+RETIRED_PLIST_RE = re.compile(r"(?:^com\.mac-sota\.|qmd)", re.IGNORECASE)
 
 RETIRING_NOV30_RE = re.compile(
     r"\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
@@ -50,11 +52,8 @@ GLOBAL_CHARTER_MAX_CHARS = 1_600
 SKILL_NAME_MAX_CHARS = 64
 SKILL_DESC_MAX_CHARS = 1_024
 SKILL_DESC_NEAR_CAP_CHARS = 950
-GLOBAL_CHARTER_RELS: tuple[str, ...] = (
-    "GEMINI.md",
-    "AGENTS.md",
-    "config/GEMINI.md",
-    "config/AGENTS.md",
+GLOBAL_CHARTER_RELS: tuple[str, ...] = tuple(
+    "GEMINI.md AGENTS.md config/GEMINI.md config/AGENTS.md".split()
 )
 
 
@@ -490,18 +489,10 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
         msg = f"Skills exceeding 1,024-char description cap: {over_1024_desc}"
         _add(findings, "MEDIUM", "SKILL_DESC_OVER_1024", msg)
     if nested_skips:
-        _add(
-            findings,
-            "MEDIUM",
-            "NESTED_SKILL_SKIPPED",
-            f"Nested >1-level skills silently skipped: {nested_skips}",
-        )
+        _add(findings, "MEDIUM", "NESTED_SKILL_SKIPPED", f"Nested skills skipped: {nested_skips}")
     if frontmatter_errors:
         _add(
-            findings,
-            "MEDIUM",
-            "SKILL_FRONTMATTER_ERROR",
-            f"Skill frontmatter errors: {frontmatter_errors}",
+            findings, "MEDIUM", "SKILL_FRONTMATTER_ERROR", f"Bad frontmatter: {frontmatter_errors}"
         )
     if retiring_model_hits:
         msg = f"{len(retiring_model_hits)} retiring 2026-11-30 model references found."
@@ -741,12 +732,9 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
     unreadable: list[dict[str, str]] = []
     broad: list[str] = []
 
-    def _res(exists: bool) -> tuple[dict[str, Any], list[dict[str, str]]]:
-        return {
-            "exists": exists,
-            "broad_trusted_projects": broad,
-            "unreadable_files": unreadable,
-        }, findings
+    def _res(ex: bool) -> tuple[dict[str, Any], list[dict[str, str]]]:
+        res = {"exists": ex, "broad_trusted_projects": broad, "unreadable_files": unreadable}
+        return res, findings
 
     cfg = home / ".codex" / "config.toml"
     if not (cfg.exists() or cfg.is_symlink()):
@@ -771,18 +759,30 @@ def audit_codex_trust(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]
 
 
 def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    """Filename-only zero-secret check for retired global shims and macOS LaunchAgents."""
+    """Filename-only zero-secret check for retired shims, excluded harnesses & LaunchAgents."""
     findings: list[dict[str, str]] = []
     unreadable: list[dict[str, str]] = []
     retired_shims: list[str] = []
+    excluded_bins: list[str] = []
     retired_plists: list[str] = []
-    for sdir in (home / ".local" / "share" / "mise" / "shims", home / ".local" / "bin"):
+    for rel_dir in (".local/share/mise/shims", ".local/bin", ".local/npm-global/bin"):
+        sdir = home / rel_dir
         if not _safe_isdir(sdir, "retired_shim_dir", unreadable, findings, True):
             continue
         for ent in _safe_iterdir(sdir, "retired_shim_dir", unreadable, findings) or ():
-            if {ent.name.casefold(), ent.stem.casefold()} & RETIRED_SHIM_NAMES:
+            try:
+                if ent.is_dir():
+                    continue
+            except OSError:
+                pass
+            cand = ent.stem.casefold() if ent.suffix.casefold() in SHIM_EXEC_SUFFIXES else ""
+            if cand in RETIRED_SHIM_NAMES:
                 retired_shims.append(str(ent))
                 _add(findings, "HIGH", "RETIRED_GLOBAL_SHIM", f"Retired global shim: {ent}.")
+            elif cand in EXCLUDED_HARNESS_BINS:
+                excluded_bins.append(str(ent))
+                msg = f"Excluded standalone harness binary (ADR-0004): {ent}."
+                _add(findings, "HIGH", "EXCLUDED_HARNESS_GLOBAL_BIN", msg)
     la_dir = home / "Library" / "LaunchAgents"
     if _safe_isdir(la_dir, "launch_agents_dir", unreadable, findings, True):
         for ent in _safe_iterdir(la_dir, "launch_agents_dir", unreadable, findings) or ():
@@ -791,6 +791,7 @@ def audit_retired_shims_and_launchagents(home: Path) -> tuple[dict[str, Any], li
                 _add(findings, "HIGH", "RETIRED_LAUNCH_AGENT", f"Retired LaunchAgent: {ent.name}.")
     return {
         "retired_shims": retired_shims,
+        "excluded_harness_bins": excluded_bins,
         "retired_launch_agents": retired_plists,
         "unreadable_files": unreadable,
     }, findings
@@ -874,9 +875,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Findings ({s['total_findings']}): {s['severity_counts']}")
         for f in report["findings"]:
             print(f"    [{f['severity']}] {f['code']}: {f['detail']}")
-    bad = report["summary"]["severity_counts"]["HIGH"] > 0 or report["summary"].get(
-        "incomplete_coverage"
-    )
+    summ = report["summary"]
+    bad = summ["severity_counts"]["HIGH"] > 0 or summ.get("incomplete_coverage")
     return 1 if args.strict and bad else 0
 
 

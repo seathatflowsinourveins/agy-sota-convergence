@@ -3234,18 +3234,27 @@ class TestCompoundingManifestV2(unittest.TestCase):
             fake_home = Path(td)
             shims = fake_home / ".local" / "share" / "mise" / "shims"
             lbin = fake_home / ".local" / "bin"
+            npm_bin = fake_home / ".local" / "npm-global" / "bin"
             launch_agents = fake_home / "Library" / "LaunchAgents"
-            for d in (shims, lbin, launch_agents):
+            for d in (shims, lbin, npm_bin, launch_agents):
                 d.mkdir(parents=True)
-            # Clean approved shims and LaunchAgents must PASS with 0 findings
+            # Clean approved shims, non-executable docs, directories & LaunchAgents must PASS
             (shims / "agy").write_text("", encoding="utf-8")
             (shims / "omniroute").write_text("", encoding="utf-8")
             (lbin / "xerj").write_text("", encoding="utf-8")
+            (npm_bin / "omp.md").write_text("# benign doc\n", encoding="utf-8")
+            (npm_bin / "omp").mkdir()
+            benign_dir = fake_home / "benign_dir"
+            benign_dir.mkdir()
+            (lbin / "omp").symlink_to(benign_dir)
+            (shims / "qmd.md").write_text("# benign doc\n", encoding="utf-8")
+            (shims / "qmd").mkdir()
             for ok_plist in (
                 "org.xerj.node.plist",
                 "org.omniroute.local.plist",
                 "local.knowledge.ollama.plist",
                 "com.apple.companion.plist",
+                "local.omp.plist",
             ):
                 (launch_agents / ok_plist).write_text("", encoding="utf-8")
             p_ok = subprocess.run(
@@ -3258,12 +3267,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rep_ok = json.loads(p_ok.stdout)
             self.assertEqual(rep_ok["summary"]["total_findings"], 0)
             self.assertIs(rep_ok["security_boundary"]["secrets_accessed"], False)
+            self.assertEqual(rep_ok["retired_host_artifacts"]["excluded_harness_bins"], [])
+            self.assertEqual(rep_ok["retired_host_artifacts"]["retired_shims"], [])
 
-            # Retired shims & LaunchAgents must trigger HIGH findings and exit 1 in --strict
+            # Retired shims, excluded standalone peer binaries (omp + symlink), & LaunchAgents -> HIGH
+            (npm_bin / "omp").rmdir()
+            (shims / "qmd").rmdir()
+            real_omp_target = fake_home / "real_omp_exec"
+            real_omp_target.write_text("#!/bin/sh\n", encoding="utf-8")
+            (npm_bin / "omp").symlink_to(real_omp_target)
             (shims / "qmd").write_text("", encoding="utf-8")
+            (npm_bin / "omc").write_text("", encoding="utf-8")
             (lbin / "omp.cmd").write_text("", encoding="utf-8")
+            (lbin / "omp.sh").symlink_to(fake_home / "dangling_omp_target")
+            (shims / "omp").symlink_to(shims / "omp")
             (launch_agents / "com.mac-sota.omniroute-local.plist").write_text("", encoding="utf-8")
-            (launch_agents / "local.omp.plist").write_text("", encoding="utf-8")
+            (launch_agents / "local.qmd.plist").write_text("", encoding="utf-8")
             p_bad = subprocess.run(
                 [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
                 capture_output=True,
@@ -3274,9 +3293,27 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rep_bad = json.loads(p_bad.stdout)
             high_codes = {f["code"] for f in rep_bad["findings"] if f["severity"] == "HIGH"}
             self.assertIn("RETIRED_GLOBAL_SHIM", high_codes)
+            self.assertIn("EXCLUDED_HARNESS_GLOBAL_BIN", high_codes)
             self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 4)
+            self.assertIn(
+                str(npm_bin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
+            self.assertIn(
+                str(shims / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
+            self.assertNotIn(
+                str(lbin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
+            self.assertNotIn(
+                str(npm_bin / "omp.md"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+            )
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
+            self.assertNotIn(
+                str(launch_agents / "local.omp.plist"),
+                rep_bad["retired_host_artifacts"]["retired_launch_agents"],
+            )
 
     def test_53_manifest_guide_prek_and_zero_runtime_deps_parity(self) -> None:
         # 1. prek.toml <-> mise.toml <-> docs/clean-install-registry.md (Section 1 & Section 3 rows)
@@ -3785,6 +3822,845 @@ class TestCompoundingManifestV2(unittest.TestCase):
             skill_paths = {item["path"] for item in rep_skill["summary"]["unreadable_files"]}
             self.assertIn(str(skill_a), skill_paths)
             self.assertIn(str(skill_b), skill_paths)
+
+    def test_56_runtime_convergence_rationale_v3_4_0_and_backward_compat(self) -> None:
+        # 1. Archived v3.3.13 / schema 2.2.0 manifest without runtime_convergence_rationale passes
+        with self.subTest(case="v3_3_13_without_runtime_convergence_rationale"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                data["metadata"]["manifest_version"] = "3.3.13"
+                data["metadata"]["schema_version"] = "2.2.0"
+                data.pop("runtime_convergence_rationale", None)
+                tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 0, msg=out)
+                self.assertIn("[02][PASS] schema_validation: 0 errors", out)
+                self.assertIn("[14][PASS] saturation_proof_invariants", out)
+            finally:
+                td.cleanup()
+
+        # 2. Dropping EACH of the 12 required runtime IDs individually fails Gate [14] (and schema)
+        required_12_ids = (
+            "antigravity",
+            "claude_code",
+            "codex",
+            "opencode",
+            "pi",
+            "orca",
+            "oh_my_pi",
+            "goose",
+            "cline",
+            "cursor",
+            "hermes_agent",
+            "omc_omx_omo_ruflo",
+        )
+        for dropped_id in required_12_ids:
+            with self.subTest(drop_required_id=dropped_id):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                    data["runtime_convergence_rationale"]["decisions"] = [
+                        item
+                        for item in data["runtime_convergence_rationale"]["decisions"]
+                        if item["id"] != dropped_id
+                    ]
+                    tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"drop {dropped_id}:\n{out}")
+                    self.assertIn(
+                        "[14][FAIL] saturation_proof_invariants",
+                        out,
+                        msg=f"drop {dropped_id}:\n{out}",
+                    )
+                    self.assertIn(dropped_id, out, msg=f"drop {dropped_id}:\n{out}")
+                finally:
+                    td.cleanup()
+
+        # 3. v3.4.0 adversarial semantic & schema mutations fail Gate [14] (and Gate [02] where applicable)
+        def _drop_block(d: dict[str, Any]) -> None:
+            d.pop("runtime_convergence_rationale", None)
+
+        def _swap_goose_for_dummy(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "goose":
+                    item["id"] = "dummy_peer_12"
+
+        def _trailing_newline_goose(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "goose":
+                    item["id"] = "goose\n"
+
+        def _dup_id(d: dict[str, Any]) -> None:
+            decs = d["runtime_convergence_rationale"]["decisions"]
+            decs.append(dict(decs[0]))
+
+        def _misclassify_omp_wrapper(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "oh_my_pi":
+                    item["taxonomy"] = "meta_harness_wrapper"
+
+        def _misclassify_omp_adopt_primary(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "oh_my_pi":
+                    item["taxonomy"] = "primary_harness"
+                    item["decision"] = "adopt_primary"
+
+        def _misclassify_omp_adopt_peer(d: dict[str, Any]) -> None:
+            for item in d["runtime_convergence_rationale"]["decisions"]:
+                if item["id"] == "oh_my_pi":
+                    item["decision"] = "adopt_peer"
+
+        def _empty_gaps(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["verified_gaps_or_risks"] = []
+
+        def _blank_rationale(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["convergence_rationale"] = "   \t\n "
+
+        def _blank_guardrail(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["operational_guardrails"] = ["   "]
+
+        def _non_https_evidence(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["primary_evidence_urls"] = [
+                "http://github.com/can1357/oh-my-pi"
+            ]
+
+        def _empty_host_evidence(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["primary_evidence_urls"] = [
+                "https:///"
+            ]
+
+        def _empty_host_upstream(d: dict[str, Any]) -> None:
+            d["runtime_convergence_rationale"]["decisions"][0]["upstream_url"] = "https:///"
+
+        mutations = [
+            ("missing_block_on_3_4_0", _drop_block, False),
+            ("missing_required_goose_with_12_items", _swap_goose_for_dummy, True),
+            ("trailing_newline_goose_id", _trailing_newline_goose, False),
+            ("duplicate_decision_id", _dup_id, False),
+            ("omp_misclassified_as_meta_wrapper", _misclassify_omp_wrapper, True),
+            ("omp_valid_enum_primary_adopt_primary", _misclassify_omp_adopt_primary, True),
+            ("omp_valid_enum_peer_adopt_peer", _misclassify_omp_adopt_peer, True),
+            ("empty_verified_gaps_or_risks", _empty_gaps, False),
+            ("whitespace_only_convergence_rationale", _blank_rationale, False),
+            ("whitespace_only_operational_guardrail", _blank_guardrail, False),
+            ("non_https_evidence_url", _non_https_evidence, False),
+            ("empty_host_https_evidence_url", _empty_host_evidence, False),
+            ("empty_host_https_upstream_url", _empty_host_upstream, False),
+        ]
+        for label, mutate, expect_schema_pass in mutations:
+            with self.subTest(mutation=label):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+                    mutate(data)
+                    tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
+                    rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=f"{label}:\n{out}")
+                    self.assertIn(
+                        "[14][FAIL] saturation_proof_invariants", out, msg=f"{label}:\n{out}"
+                    )
+                    if expect_schema_pass:
+                        self.assertIn(
+                            "[02][PASS] schema_validation: 0 errors", out, msg=f"{label}:\n{out}"
+                        )
+                    elif label in {
+                        "trailing_newline_goose_id",
+                        "whitespace_only_convergence_rationale",
+                        "whitespace_only_operational_guardrail",
+                        "empty_host_https_evidence_url",
+                        "empty_host_https_upstream_url",
+                    }:
+                        self.assertIn("[02][FAIL] schema_validation", out, msg=f"{label}:\n{out}")
+                finally:
+                    td.cleanup()
+
+    def test_57_gate_18_excluded_harness_diagnostic_separation(self) -> None:
+        # 1. oh-my-pi in repo config emits excluded standalone peer harness diagnostic
+        with self.subTest(case="oh_my_pi_excluded_peer_diagnostic"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                pyproject = troot / "pyproject.toml"
+                pyproject.write_text(
+                    pyproject.read_text(encoding="utf-8") + "\n# accidental oh-my-pi pin\n",
+                    encoding="utf-8",
+                )
+                rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 1, msg=out)
+                self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out)
+                self.assertIn("excluded standalone peer harness reference", out)
+                self.assertNotIn("banned meta-harness wrapper", out)
+            finally:
+                td.cleanup()
+
+        # 2. orca.yaml invoking bare, path-qualified, chained, quoted, or wrapper omp fails Gate [18]
+        for case_name, setup_cmd in (
+            ("orca_yaml_bare_omp_invocation", "omp --version"),
+            ("orca_yaml_path_qualified_omp_invocation", "/usr/local/bin/omp --help"),
+            ("orca_yaml_dot_slash_omp", "./omp"),
+            ("orca_yaml_chained_omp_invocation", "echo hi && /usr/local/bin/omp --version"),
+            ("orca_yaml_quoted_omp_invocation", '"omp --version"'),
+            ("orca_yaml_mise_wrapper_omp", "mise x -- omp --version"),
+        ):
+            with self.subTest(case=case_name):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    orca_yml = troot / "orca.yaml"
+                    orca_yml.write_text(
+                        orca_yml.read_text(encoding="utf-8").replace("mise install", setup_cmd),
+                        encoding="utf-8",
+                    )
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 1, msg=out)
+                    self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out)
+                    self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out)
+                    self.assertIn("excluded standalone peer harness reference", out)
+                    self.assertNotIn("banned meta-harness wrapper", out)
+                finally:
+                    td.cleanup()
+
+        # 2b. Array-form command-position helper coverage
+        self.assertEqual(
+            vm._find_excluded_harness_ref('setup: ["/usr/local/bin/omp", "--version"]'),
+            "/usr/local/bin/omp",
+        )
+        self.assertEqual(vm._find_excluded_harness_ref('setup: ["omp --version"]'), "omp")
+        self.assertEqual(vm._find_excluded_harness_ref('run = ["echo ok", "omp --version"]'), "omp")
+        self.assertIsNone(vm._find_excluded_harness_ref('setup: ["mkdir", "-p", "build/omp"]'))
+        self.assertIsNone(vm._find_excluded_harness_ref('run = ["mkdir -p build/omp"]'))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "--unset", "omp", "/bin/echo", "ok"]))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "--chdir", "omp", "/bin/echo", "ok"]))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "-iu", "omp", "/bin/echo", "ok"]))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "--", "-u", "omp"]))
+        self.assertEqual(
+            vm._match_omp_cmd(["/usr/bin/env", "--split-string=omp --version"]),
+            "omp",
+        )
+        self.assertEqual(
+            vm._match_omp_cmd(["/usr/bin/env", "-S", "sh -c 'echo ok && omp --version'"]),
+            "omp",
+        )
+        self.assertIsNone(
+            vm._match_omp_cmd(["/usr/bin/env", "-S", "-u omp /bin/echo ok"]),
+        )
+        self.assertIsNone(vm._match_omp_cmd(["exec", "-ca", "omp", "/bin/echo", "ok"]))
+        self.assertEqual(vm._match_omp_cmd(["exec", "--", "omp", "--version"]), "omp")
+        self.assertIsNone(vm._match_shell_omp('env -u FOO LABEL="check omp" /bin/echo ok'))
+        self.assertIsNone(vm._match_shell_omp('LABEL="check omp" /bin/echo ok'))
+        self.assertIsNone(vm._match_shell_omp('echo "hi; omp"'))
+        self.assertIsNone(vm._match_shell_omp("echo 'hi; omp'"))
+        self.assertIsNone(vm._match_shell_omp("echo '$(omp --version)'"))
+        self.assertIsNone(vm._match_shell_omp("echo '`omp --version`'"))
+        self.assertIsNone(vm._match_shell_omp("echo $(date) omp"))
+        self.assertIsNone(vm._match_shell_omp("echo ok # omp --version"))
+        self.assertIsNone(vm._match_shell_omp('env -u FOO LABEL="check \\"omp\\"" /bin/echo ok'))
+        self.assertIsNone(
+            vm._match_shell_omp('echo "$(env -u FOO LABEL="check omp" /bin/echo ok)"')
+        )
+        self.assertIsNone(vm._match_shell_omp('echo "unclosed quote'))
+        self.assertEqual(vm._match_shell_omp('env -u FOO LABEL="check" omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "hi; omp" && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok&&omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo $(omp --version)"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "$(omp --version)"'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "it\'s $(omp --version)"'), "omp")
+        self.assertEqual(vm._match_shell_omp("echo `omp --version`"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "`omp --version`"'), "omp")
+        self.assertEqual(vm._match_shell_omp("FOO=$(date) omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok # omp\nomp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp(r"C:\bin\omp.exe --version"), r"C:\bin\omp.exe")
+        self.assertEqual(vm._match_shell_omp('echo "unclosed && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp("echo docs#intro && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "#tag" && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo ""#tag && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp(r"echo a\ #tag && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo 'a\\' && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok 2>&1 && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("if true; then omp --version; fi"), "omp")
+        self.assertIsNone(vm._match_shell_omp('echo "&" omp'))
+        self.assertIsNone(vm._match_shell_omp('echo ";" omp'))
+        self.assertIsNone(vm._match_shell_omp("echo '&&' omp"))
+        self.assertIsNone(vm._match_shell_omp('echo "|" omp'))
+        self.assertIsNone(vm._match_shell_omp(r"echo \& omp"))
+        self.assertIsNone(vm._match_shell_omp(r"echo \; omp"))
+        self.assertIsNone(vm._match_shell_omp(r"echo \| omp"))
+        self.assertIsNone(vm._match_shell_omp("echo ok # $(omp --version)"))
+        self.assertIsNone(vm._match_shell_omp("echo ok 2>&1 omp"))
+        self.assertIsNone(vm._match_shell_omp('echo "hi\nomp"'))
+        self.assertIsNone(
+            vm._match_shell_omp("echo ok \\\n# optional next step: echo ready && omp --version")
+        )
+        self.assertIsNone(
+            vm._match_shell_omp("echo ok \\\r\n# optional next step: echo ready && omp --version")
+        )
+        self.assertEqual(vm._match_shell_omp("echo ok \\\r\nomp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok\\\r\nomp --version"), "omp")
+        self.assertIsNone(vm._match_shell_omp("echo ok \\\n\\\n# comment && omp --version"))
+        self.assertIsNone(vm._match_shell_omp("echo ok \\\\\n# comment && omp --version"))
+        self.assertEqual(vm._match_shell_omp("echo ok \\\n&& omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("om\\\np --version"), "omp")
+        self.assertIsNone(vm._match_shell_omp("om\\\r\np --version"))
+        self.assertEqual(vm._match_shell_omp('"om\\\np" --version'), "omp")
+        self.assertIsNone(vm._match_shell_omp('"om\\\r\np" --version'))
+        self.assertEqual(
+            vm._match_shell_omp("echo 'a \\\n# not a comment' && omp --version"), "omp"
+        )
+        self.assertEqual(
+            vm._match_shell_omp('echo "a \\\n# not a comment" && omp --version'), "omp"
+        )
+        self.assertEqual(vm._match_shell_omp("echo a\\\n#tag && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo $(om\\\np --version)"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "$(om\\\np --version)"'), "omp")
+
+        # 2c. mise.toml task run string & list-of-scripts coverage
+        for case_name, mise_task_block, expect_fail in (
+            ("mise_task_run_str_omp", '\n[tasks.check_omp]\nrun = "omp --version"\n', True),
+            (
+                "mise_task_run_list_single_omp",
+                '\n[tasks.check_omp]\nrun = ["omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_task_run_list_second_omp",
+                '\n[tasks.check_omp]\nrun = ["echo ok", "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_task_run_list_single_quoted_omp",
+                "\n[tasks.check_omp]\nrun = ['echo ok', 'omp --version']\n",
+                True,
+            ),
+            (
+                "mise_task_run_multiline_str_omp",
+                '\n[tasks.check_omp]\nrun = """\necho ok\nomp --version\n"""\n',
+                True,
+            ),
+            (
+                "mise_task_run_list_benign_mkdir_build_omp",
+                '\n[tasks.prep]\nrun = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_dir_and_list_benign_build_omp",
+                '\n[tasks.prep]\ndir = "build/omp"\nrun = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_skip_if_omp",
+                '\n[tasks.check_skip]\nskip_if = "omp --version"\nrun = "echo ok"\n',
+                True,
+            ),
+            (
+                "mise_task_skip_if_benign_bracket_build_omp",
+                '\n[tasks.check_skip_ok]\nskip_if = "[ -d build/omp ]"\nrun = "mkdir -p build/omp"\n',
+                False,
+            ),
+            (
+                "mise_shell_alias_omp",
+                '\n[shell_alias]\npeer_version = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_hooks_enter_omp",
+                '\n[hooks]\nenter = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_hooks_enter_plural_scripts_omp",
+                '\n[hooks.enter]\nshell = "bash"\nscripts = ["omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_hooks_enter_plural_scripts_benign_build_omp",
+                '\n[hooks.enter]\nshell = "bash"\nscripts = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_hooks_enter_inline_table_script_omp",
+                '\n[hooks]\nenter = [{ script = "omp --version" }]\n',
+                True,
+            ),
+            (
+                "mise_vars_script_data_only_benign_build_omp",
+                '\n[vars]\nscript = "build/omp"\n\n[tasks.prep]\nrun = "mkdir -p {{vars.script}}"\n',
+                False,
+            ),
+            (
+                "mise_env_script_data_only_benign_build_omp",
+                '\n[env]\nscript = "build/omp"\n\n[tasks.prep]\nrun = "mkdir -p $script"\n',
+                False,
+            ),
+            (
+                "mise_tools_postinstall_omp",
+                '\n[tools.demo]\nversion = "1.0.0"\npostinstall = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_windows_omp",
+                '\n[tasks.win_omp]\nrun_windows = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_shell_omp",
+                '\n[tasks.shell_omp]\nshell = "omp -c"\nrun = "echo ok"\n',
+                True,
+            ),
+            (
+                "mise_structured_task_call_args_list_benign_build_omp",
+                '\n[tasks.prepare_directory]\nrun = "mkdir -p $1"\n'
+                '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = ["build/omp"] }]\n',
+                False,
+            ),
+            (
+                "mise_structured_task_call_args_str_benign_build_omp",
+                '\n[tasks.prepare_directory]\nrun = "mkdir -p $1"\n'
+                '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = "build/omp" }]\n',
+                False,
+            ),
+            (
+                "mise_structured_task_call_mixed_with_omp_script",
+                '\n[tasks.prepare_directory]\nrun = "mkdir -p $1"\n'
+                '\n[tasks.caller]\nrun = [{ task = "prepare_directory", args = ["build/omp"] }, "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_watch_files_run_omp",
+                '\n[[watch_files]]\npatterns = ["src/**"]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_watch_files_patterns_benign_build_omp",
+                '\n[[watch_files]]\npatterns = ["build/omp"]\nrun = "echo ok"\n',
+                False,
+            ),
+            (
+                "mise_wrappers_command_omp",
+                '\n[wrappers.demo]\ncommand = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_wrappers_shorthand_omp",
+                '\n[wrappers]\ndemo = "omp"\n',
+                True,
+            ),
+            (
+                "mise_wrappers_args_benign_build_omp",
+                '\n[wrappers.demo]\ncommand = "mkdir"\nargs = ["-p", "build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_templates_run_omp",
+                '\n[task_templates.base]\nrun = "omp --version"\n'
+                '\n[tasks.child]\nextends = "base"\n',
+                True,
+            ),
+            (
+                "mise_task_templates_benign_build_omp",
+                '\n[task_templates.base]\ndir = "build/omp"\nrun = "mkdir -p build/omp"\n'
+                '\n[tasks.child]\nextends = "base"\n',
+                False,
+            ),
+            (
+                "mise_doctor_checks_table_run_omp",
+                '\n[doctor.checks.demo]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_doctor_checks_array_run_omp",
+                '\n[[doctor.checks]]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_doctor_checks_benign_build_omp",
+                '\n[doctor.checks.demo]\ndescription = "build/omp"\nhint = "build/omp"\n'
+                'run = "mkdir -p build/omp"\n',
+                False,
+            ),
+            (
+                "mise_bootstrap_final_hook_table_run_omp",
+                '\n[bootstrap.hooks.final]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_final_hook_str_omp",
+                '\n[bootstrap.hooks]\nfinal = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_final_hook_benign_build_omp",
+                '\n[bootstrap.hooks.final]\ndescription = "build/omp"\n'
+                'run = "mkdir -p build/omp"\n',
+                False,
+            ),
+            (
+                "mise_daemons_run_omp",
+                '\n[settings]\nexperimental = true\n\n[daemons.bg]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_ready_cmd_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.bg]\nrun = "echo ok"\nready_cmd = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_benign_build_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.bg]\nrun = "mkdir -p build/omp"\nready_cmd = "test -d build/omp"\n',
+                False,
+            ),
+            (
+                "mise_tools_script_named_benign_build_omp",
+                '\nscript = "build/omp"\n\n[tools.demo]\nversion = "build/omp"\n',
+                False,
+            ),
+            (
+                "mise_doctor_checks_named_env_run_omp",
+                '\n[doctor.checks.env]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_named_files_run_omp",
+                '\n[settings]\nexperimental = true\n\n[daemons.files]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_doctor_checks_named_tasks_hint_benign_build_omp",
+                '\n[doctor.checks.tasks]\nrun = "echo ok"\nhint = "build/omp"\n',
+                False,
+            ),
+            (
+                "mise_daemons_init_str_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.app]\nrun = "echo ok"\ninit = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_init_list_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.app]\nrun = "echo ok"\ninit = ["echo setup", "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_daemons_init_list_benign_build_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.app]\nrun = "echo ok"\ninit = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_tasks_named_env_run_omp",
+                '\n[tasks.env]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_wrappers_named_vars_command_omp",
+                '\n[wrappers.vars]\ncommand = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_shell_alias_named_vars_omp",
+                '\n[shell_alias]\nvars = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_tools_postinstall_table_run_omp",
+                '\n[tools.demo]\nversion = "1.0.0"\n'
+                'postinstall = { run = "omp --version", when = "always" }\n',
+                True,
+            ),
+            (
+                "mise_deps_named_env_run_omp",
+                '\n[deps.env]\nrun = "omp --version"\n',
+                True,
+            ),
+            (
+                "mise_daemons_command_argv_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.container]\nimage = "alpine"\ncommand = ["omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_daemons_command_argv_benign_build_omp",
+                "\n[settings]\nexperimental = true\n"
+                '\n[daemons.container]\nimage = "alpine"\ncommand = ["mkdir", "-p", "build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_bootstrap_compose_engine_command_list_omp",
+                '\n[bootstrap.compose.app]\nproject_dir = "."\nengine_command = ["omp"]\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_compose_engine_command_path_omp",
+                '\n[bootstrap.compose.app]\nproject_dir = "."\nengine_command = ["/usr/local/bin/omp", "compose"]\n',
+                True,
+            ),
+            (
+                "mise_bootstrap_compose_engine_command_benign_docker",
+                '\n[bootstrap.compose.app]\nproject_dir = "."\nengine_command = ["docker", "compose"]\n',
+                False,
+            ),
+            (
+                "mise_settings_unix_default_file_shell_args_omp",
+                '\n[settings]\nunix_default_file_shell_args = "omp -c"\n',
+                True,
+            ),
+            (
+                "mise_settings_windows_default_file_shell_args_omp",
+                '\n[settings]\nwindows_default_file_shell_args = "omp /c"\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_echo_cmd_build_omp_benign",
+                '\n[oci]\nentrypoint = ["/bin/echo"]\ncmd = ["build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_oci_cmd_only_omp",
+                '\n[oci]\ncmd = ["omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_cmd_only_benign_build_omp",
+                '\n[oci]\ncmd = ["mkdir", "-p", "build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_oci_entrypoint_sh_c_cmd_omp",
+                '\n[oci]\nentrypoint = ["/bin/sh", "-c"]\ncmd = ["omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_sh_c_cmd_benign_build_omp",
+                '\n[oci]\nentrypoint = ["/bin/sh", "-c"]\ncmd = ["mkdir -p build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_oci_entrypoint_env_unset_omp_benign",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-u", "omp", "/bin/echo", "ok"]\n',
+                False,
+            ),
+            (
+                "mise_oci_entrypoint_env_unset_other_omp_fail",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-u", "FOO", "omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_env_double_dash_omp_fail",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["--", "omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_env_split_string_omp_fail",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-S", "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_env_split_string_benign",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-S", "echo build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_run_env_unset_omp_benign",
+                '\n[tasks.env_ok]\nrun = "env -u omp /bin/echo ok"\n',
+                False,
+            ),
+            (
+                "mise_task_run_env_unset_other_omp_fail",
+                '\n[tasks.env_bad]\nrun = "env -u FOO omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_env_chdir_omp_benign",
+                '\n[tasks.env_chdir_ok]\nrun = "env -C omp /bin/echo ok"\n',
+                False,
+            ),
+            (
+                "mise_task_run_env_split_string_omp_fail",
+                "\n[tasks.env_s_bad]\nrun = 'env -S \"omp --version\"'\n",
+                True,
+            ),
+            (
+                "mise_task_run_env_split_string_benign",
+                "\n[tasks.env_s_ok]\nrun = 'env -S \"echo build/omp\"'\n",
+                False,
+            ),
+            (
+                "mise_task_run_exec_argv0_omp_benign",
+                '\n[tasks.exec_ok]\nrun = "exec -a omp /bin/echo ok"\n',
+                False,
+            ),
+            (
+                "mise_task_run_exec_argv0_other_omp_fail",
+                '\n[tasks.exec_bad]\nrun = "exec -a foo omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_env_quoted_assignment_omp_benign",
+                "\n[tasks.example]\nrun = 'env -u FOO LABEL=\"check omp\" /bin/echo ok'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_assignment_omp_benign",
+                "\n[tasks.assign_ok]\nrun = 'LABEL=\"check omp\" /bin/echo ok'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_semicolon_omp_benign",
+                "\n[tasks.quote_semi_ok]\nrun = 'echo \"hi; omp\"'\n",
+                False,
+            ),
+            (
+                "mise_task_run_env_quoted_assignment_then_omp_fail",
+                "\n[tasks.env_assign_bad]\nrun = 'env -u FOO LABEL=\"check\" omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_chained_and_omp_fail",
+                "\n[tasks.chained_bad]\nrun = 'echo ok && omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_subshell_omp_fail",
+                "\n[tasks.subshell_bad]\nrun = 'echo $(omp --version)'\n",
+                True,
+            ),
+            (
+                "mise_task_run_midword_hash_then_omp_fail",
+                "\n[tasks.midword_hash_bad]\nrun = 'echo docs#intro && omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_quoted_ampersand_omp_benign",
+                "\n[tasks.quoted_amp_ok]\nrun = 'echo \"&\" omp'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_semi_arg_omp_benign",
+                "\n[tasks.quoted_semi_arg_ok]\nrun = 'echo \";\" omp'\n",
+                False,
+            ),
+            (
+                "mise_task_run_start_of_word_hash_comment_omp_benign",
+                "\n[tasks.hash_comment_ok]\nrun = 'echo ok # omp --version'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_hash_then_omp_fail",
+                "\n[tasks.quoted_hash_bad]\nrun = 'echo \"#tag\" && omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_escaped_ampersand_omp_benign",
+                "\n[tasks.escaped_amp_ok]\nrun = 'echo \\& omp'\n",
+                False,
+            ),
+            (
+                "mise_task_run_line_continuation_comment_omp_benign",
+                "\n[tasks.continued_comment]\nrun = '''\necho ok \\\n"
+                "# optional next step: echo ready && omp --version\n'''\n",
+                False,
+            ),
+            (
+                "mise_task_run_line_continuation_and_omp_fail",
+                "\n[tasks.continued_and_bad]\nrun = '''\necho ok \\\n&& omp --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_line_continuation_midword_omp_fail",
+                "\n[tasks.continued_word_bad]\nrun = '''\nom\\\np --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_single_quoted_line_continuation_omp_fail",
+                "\n[tasks.sq_continued_bad]\nrun = '''\necho 'a \\\n"
+                "# not a comment' && omp --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_double_quoted_line_continuation_omp_fail",
+                "\n[tasks.dq_continued_bad]\nrun = '''\n\"om\\\np\" --version\n'''\n",
+                True,
+            ),
+            (
+                "mise_task_run_explicit_crlf_command_boundary_omp_fail",
+                '\n[tasks.crlf_cmd_boundary_bad]\nrun = "echo ok \\\\\\r\\nomp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_explicit_crlf_split_word_benign",
+                '\n[tasks.crlf_split_word_ok]\nrun = "om\\\\\\r\\np --version"\n',
+                False,
+            ),
+            (
+                "mise_task_run_explicit_crlf_double_quoted_split_word_benign",
+                '\n[tasks.crlf_dq_split_word_ok]\nrun = "\\"om\\\\\\r\\np\\" --version"\n',
+                False,
+            ),
+        ):
+            with self.subTest(case=case_name):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    mise_toml = troot / "mise.toml"
+                    mise_toml.write_text(
+                        mise_toml.read_text(encoding="utf-8") + mise_task_block,
+                        encoding="utf-8",
+                    )
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    if expect_fail:
+                        self.assertEqual(rc, 1, msg=out)
+                        self.assertIn(
+                            "[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out
+                        )
+                        self.assertIn("excluded standalone peer harness reference", out)
+                        self.assertNotIn("banned meta-harness wrapper", out)
+                    else:
+                        self.assertEqual(rc, 0, msg=out)
+                        self.assertIn(
+                            "[18][PASS] agy_practice_plugin_and_zero_wrapper_contract", out
+                        )
+                finally:
+                    td.cleanup()
+
+        # 3. Benign directory operands (mkdir -p build/omp, cd build/omp) and substrings PASS Gate [18]
+        for case_name, setup_cmd in (
+            ("benign_dir_operand_mkdir_build_omp", "mkdir -p build/omp"),
+            ("benign_dir_operand_cd_build_omp", "cd build/omp"),
+            (
+                "benign_omp_substrings_pass_gate_18",
+                "echo compounding component prompt compare openmp omp_id foo-omp.md",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+                try:
+                    orca_yml = troot / "orca.yaml"
+                    orca_yml.write_text(
+                        orca_yml.read_text(encoding="utf-8").replace("mise install", setup_cmd),
+                        encoding="utf-8",
+                    )
+                    rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                    self.assertEqual(rc, 0, msg=out)
+                    self.assertIn("[17][PASS] repo_scaffolding_and_portal_integrity", out)
+                    self.assertIn("[18][PASS] agy_practice_plugin_and_zero_wrapper_contract", out)
+                finally:
+                    td.cleanup()
+
+        # 4. oh-my-claudecode still emits banned meta-harness wrapper diagnostic
+        with self.subTest(case="oh_my_claudecode_banned_wrapper_diagnostic"):
+            td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+            try:
+                pyproject = troot / "pyproject.toml"
+                pyproject.write_text(
+                    pyproject.read_text(encoding="utf-8") + "\n# accidental oh-my-claudecode pin\n",
+                    encoding="utf-8",
+                )
+                rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 1, msg=out)
+                self.assertIn("[18][FAIL] agy_practice_plugin_and_zero_wrapper_contract", out)
+                self.assertIn("banned meta-harness wrapper", out)
+            finally:
+                td.cleanup()
 
 
 if __name__ == "__main__":
