@@ -4028,6 +4028,23 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(vm._find_excluded_harness_ref('run = ["echo ok", "omp --version"]'), "omp")
         self.assertIsNone(vm._find_excluded_harness_ref('setup: ["mkdir", "-p", "build/omp"]'))
         self.assertIsNone(vm._find_excluded_harness_ref('run = ["mkdir -p build/omp"]'))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "--unset", "omp", "/bin/echo", "ok"]))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "--chdir", "omp", "/bin/echo", "ok"]))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "-iu", "omp", "/bin/echo", "ok"]))
+        self.assertIsNone(vm._match_omp_cmd(["/usr/bin/env", "--", "-u", "omp"]))
+        self.assertEqual(
+            vm._match_omp_cmd(["/usr/bin/env", "--split-string=omp --version"]),
+            "omp",
+        )
+        self.assertEqual(
+            vm._match_omp_cmd(["/usr/bin/env", "-S", "sh -c 'echo ok && omp --version'"]),
+            "omp",
+        )
+        self.assertIsNone(
+            vm._match_omp_cmd(["/usr/bin/env", "-S", "-u omp /bin/echo ok"]),
+        )
+        self.assertIsNone(vm._match_omp_cmd(["exec", "-ca", "omp", "/bin/echo", "ok"]))
+        self.assertEqual(vm._match_omp_cmd(["exec", "--", "omp", "--version"]), "omp")
 
         # 2c. mise.toml task run string & list-of-scripts coverage
         for case_name, mise_task_block, expect_fail in (
@@ -4304,22 +4321,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
             ),
             (
                 "mise_bootstrap_compose_engine_command_list_omp",
-                '\n[bootstrap.compose.app]\nengine_command = ["omp"]\n',
+                '\n[bootstrap.compose.app]\nproject_dir = "."\nengine_command = ["omp"]\n',
                 True,
             ),
             (
-                "mise_bootstrap_compose_engine_command_str_omp",
-                '\n[bootstrap.compose.app]\nengine_command = "omp"\n',
+                "mise_bootstrap_compose_engine_command_path_omp",
+                '\n[bootstrap.compose.app]\nproject_dir = "."\nengine_command = ["/usr/local/bin/omp", "compose"]\n',
                 True,
             ),
             (
                 "mise_bootstrap_compose_engine_command_benign_docker",
-                '\n[bootstrap.compose.app]\nengine_command = ["docker", "compose"]\n',
+                '\n[bootstrap.compose.app]\nproject_dir = "."\nengine_command = ["docker", "compose"]\n',
                 False,
             ),
             (
                 "mise_settings_unix_default_file_shell_args_omp",
-                '\n[settings]\nunix_default_file_shell_args = ["omp", "-e"]\n',
+                '\n[settings]\nunix_default_file_shell_args = "omp -c"\n',
                 True,
             ),
             (
@@ -4351,6 +4368,66 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "mise_oci_entrypoint_sh_c_cmd_benign_build_omp",
                 '\n[oci]\nentrypoint = ["/bin/sh", "-c"]\ncmd = ["mkdir -p build/omp"]\n',
                 False,
+            ),
+            (
+                "mise_oci_entrypoint_env_unset_omp_benign",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-u", "omp", "/bin/echo", "ok"]\n',
+                False,
+            ),
+            (
+                "mise_oci_entrypoint_env_unset_other_omp_fail",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-u", "FOO", "omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_env_double_dash_omp_fail",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["--", "omp", "--version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_env_split_string_omp_fail",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-S", "omp --version"]\n',
+                True,
+            ),
+            (
+                "mise_oci_entrypoint_env_split_string_benign",
+                '\n[oci]\nentrypoint = ["/usr/bin/env"]\ncmd = ["-S", "echo build/omp"]\n',
+                False,
+            ),
+            (
+                "mise_task_run_env_unset_omp_benign",
+                '\n[tasks.env_ok]\nrun = "env -u omp /bin/echo ok"\n',
+                False,
+            ),
+            (
+                "mise_task_run_env_unset_other_omp_fail",
+                '\n[tasks.env_bad]\nrun = "env -u FOO omp --version"\n',
+                True,
+            ),
+            (
+                "mise_task_run_env_chdir_omp_benign",
+                '\n[tasks.env_chdir_ok]\nrun = "env -C omp /bin/echo ok"\n',
+                False,
+            ),
+            (
+                "mise_task_run_env_split_string_omp_fail",
+                "\n[tasks.env_s_bad]\nrun = 'env -S \"omp --version\"'\n",
+                True,
+            ),
+            (
+                "mise_task_run_env_split_string_benign",
+                "\n[tasks.env_s_ok]\nrun = 'env -S \"echo build/omp\"'\n",
+                False,
+            ),
+            (
+                "mise_task_run_exec_argv0_omp_benign",
+                '\n[tasks.exec_ok]\nrun = "exec -a omp /bin/echo ok"\n',
+                False,
+            ),
+            (
+                "mise_task_run_exec_argv0_other_omp_fail",
+                '\n[tasks.exec_bad]\nrun = "exec -a foo omp --version"\n',
+                True,
             ),
         ):
             with self.subTest(case=case_name):

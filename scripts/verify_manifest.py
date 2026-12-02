@@ -2171,6 +2171,13 @@ MISE_SPECS = (
 ).split()
 
 
+def _split_s(s: str) -> list[str]:
+    try:
+        return shlex.split(s) if "\\" not in s else s.strip("\"'").split()
+    except ValueError:
+        return s.strip("\"'").split()
+
+
 def _match_omp_cmd(toks: list[str]) -> str | None:
     i = 0
     while i < len(toks):
@@ -2180,7 +2187,26 @@ def _match_omp_cmd(toks: list[str]) -> str | None:
         b = re.split(r"[/\\]", t)[-1].lower()
         if not t or re.match(r"[A-Za-z_]\w*=", t) or (i > 0 and t.startswith("-")):
             i += 1
-        elif b in {"!", "env", "exec", "command", "nohup", "nice", "sudo", "xargs"}:
+        elif b in {"env", "exec"}:
+            vf = {"-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0"} if b == "env" else {"-a"}
+            j = i + 1
+            while j < len(toks) and (o := toks[j].strip("\"'")):
+                if o == "--":
+                    return _match_omp_cmd(toks[j + 1 :])
+                if b == "env" and (o == "--split-string" or re.fullmatch(r"-[iv0]*S", o)):
+                    if j + 1 >= len(toks):
+                        return None
+                    toks, j = [*_split_s(toks[j + 1]), *toks[j + 2 :]], 0
+                elif b == "env" and o.startswith(("--split-string=", "-S")) and len(o) > 2:
+                    s = o[15:] if o.startswith("--") else o[2:]
+                    toks, j = [*_split_s(s), *toks[j + 1 :]], 0
+                elif o.startswith("-"):
+                    pat = r"-[iv0]+[uC]" if b == "env" else r"-[cl]+a"
+                    j += 2 if o in vf or re.fullmatch(pat, o) else 1
+                else:
+                    return _match_omp_cmd(toks[j:])
+            return None
+        elif b in {"!", "command", "nohup", "nice", "sudo", "xargs"}:
             i += 1
         elif b == "mise" and toks[i + 1 : i + 2] in (["x"], ["exec"]) and "--" in toks[i + 2 :]:
             i = toks.index("--", i + 2) + 1
@@ -2292,20 +2318,15 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
     """Validate symmetric upstream runtime_convergence_rationale (required for v3.4.0+)."""
     ver = _parse_semver_tuple(str(manifest.get("metadata", {}).get("manifest_version", "")))
     if (block := manifest.get("runtime_convergence_rationale")) is None:
-        return (
-            ["manifest_version >= 3.4.0 requires runtime_convergence_rationale"]
-            if ver is not None and ver >= (3, 4, 0)
-            else []
-        )
+        need = ver is not None and ver >= (3, 4, 0)
+        return ["manifest_version >= 3.4.0 requires runtime_convergence_rationale"] if need else []
     if not isinstance(block, dict):
         return ["runtime_convergence_rationale must be an object"]
-    decisions = block.get("decisions")
-    if not isinstance(decisions, list) or not decisions:
+    if not isinstance(decisions := block.get("decisions"), list) or not decisions:
         return ["runtime_convergence_rationale.decisions must be a non-empty list"]
-    errors: list[str] = []
-    seen_ids: set[str] = set()
-    scalar_keys = "name verified_version verified_date license convergence_rationale".split()
-    list_keys = (
+    errors, seen_ids = [], set()
+    skeys = "name verified_version verified_date license convergence_rationale".split()
+    lkeys = (
         "sota_strengths verified_gaps_or_risks operational_guardrails primary_evidence_urls".split()
     )
     for idx, item in enumerate(decisions):
@@ -2325,12 +2346,12 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
             errors.append(
                 "oh_my_pi must use taxonomy='peer_standalone_harness' and decision='defer_exclude'"
             )
-        for sk in scalar_keys:
+        for sk in skeys:
             if not (isinstance(item.get(sk), str) and item[sk].strip()):
                 errors.append(f"{rid or idx}: {sk} must be a non-whitespace string")
         if not _is_valid_https_url(item.get("upstream_url")):
             errors.append(f"{rid or idx}: upstream_url must be a valid HTTPS URL with hostname")
-        for ak in list_keys:
+        for ak in lkeys:
             arr = item.get(ak)
             if not (
                 isinstance(arr, list) and arr and all(isinstance(x, str) and x.strip() for x in arr)
@@ -2344,8 +2365,7 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
 
 
 def check_semantic_and_saturation_invariants(
-    manifest: dict[str, Any],
-    repo_root: Path,
+    manifest: dict[str, Any], repo_root: Path
 ) -> list[tuple[str, bool, str]]:
     """Run all semantic, cryptographic ADR, clean-install, saturation, and repo hygiene checks."""
     checks: list[tuple[str, bool, str]] = []
@@ -2370,15 +2390,9 @@ def check_semantic_and_saturation_invariants(
         and len(set(layer_names)) == len(EXPECTED_LAYERS)
         and not overlaps
     )
-    checks.append(
-        (
-            "disjoint_L0_L10_layers",
-            layers_ok,
-            f"11 unique layers L0-L10, {len(ownership_map)} exclusive domains, 0 overlaps"
-            if layers_ok
-            else f"ids={layer_ids}, overlaps={overlaps}",
-        )
-    )
+    ok_l = f"11 unique layers L0-L10, {len(ownership_map)} exclusive domains, 0 overlaps"
+    lmsg = ok_l if layers_ok else f"ids={layer_ids}, overlaps={overlaps}"
+    checks.append(("disjoint_L0_L10_layers", layers_ok, lmsg))
 
     # [4] Zero retiring Nov 30, 2026 models in active slots (all roots except deprecations_and_sunsets)
     retiring_hits = [
@@ -2388,15 +2402,9 @@ def check_semantic_and_saturation_invariants(
         for p, txt in _walk_strings(sec, f"$.{rk}")
         if (m := RETIRING_NOV30_RE.search(txt))
     ]
-    checks.append(
-        (
-            "zero_retiring_nov30_models_active",
-            not retiring_hits,
-            "0 retiring Nov 30, 2026 models in active slots (dot/hyphen/underscore normalized)"
-            if not retiring_hits
-            else "; ".join(retiring_hits),
-        )
-    )
+    ok_r = "0 retiring Nov 30, 2026 models in active slots (dot/hyphen/underscore normalized)"
+    rmsg = "; ".join(retiring_hits) if retiring_hits else ok_r
+    checks.append(("zero_retiring_nov30_models_active", not retiring_hits, rmsg))
 
     # [5] Zero unpinned placeholders (TBD/TODO/FIXME/XXX/PLACEHOLDER/latest) anywhere
     placeholder_hits = [
@@ -2404,32 +2412,17 @@ def check_semantic_and_saturation_invariants(
         for p, txt in _walk_strings(manifest, "$")
         if (m := PLACEHOLDER_RE.search(txt))
     ]
-    checks.append(
-        (
-            "zero_unpinned_placeholders",
-            not placeholder_hits,
-            "0 TBD/TODO/FIXME/XXX/PLACEHOLDER/latest tokens across entire manifest"
-            if not placeholder_hits
-            else "; ".join(placeholder_hits),
-        )
-    )
+    ok_p = "0 TBD/TODO/FIXME/XXX/PLACEHOLDER/latest tokens across entire manifest"
+    pmsg = "; ".join(placeholder_hits) if placeholder_hits else ok_p
+    checks.append(("zero_unpinned_placeholders", not placeholder_hits, pmsg))
 
     # [6] All 9 cross-session routing mechanisms present uniquely
-    route_ids = [
-        r.get("id")
-        for r in manifest.get("cross_session_routing", {}).get("routes", [])
-        if isinstance(r, dict)
-    ]
+    routes = manifest.get("cross_session_routing", {}).get("routes", [])
+    route_ids = [r.get("id") for r in routes if isinstance(r, dict)]
     routes_ok = sorted(route_ids) == sorted(EXPECTED_ROUTE_IDS)
-    checks.append(
-        (
-            "cross_session_9_routes_complete",
-            routes_ok,
-            f"All {len(EXPECTED_ROUTE_IDS)} canonical cross-session routes present uniquely"
-            if routes_ok
-            else f"Found route_ids={route_ids}",
-        )
-    )
+    ok_rt = f"All {len(EXPECTED_ROUTE_IDS)} canonical cross-session routes present uniquely"
+    rtmsg = ok_rt if routes_ok else f"Found route_ids={route_ids}"
+    checks.append(("cross_session_9_routes_complete", routes_ok, rtmsg))
 
     # [7] Exact 7 compounding flywheel stages in order 1..7 + hard anti-bloat ratchets
     flywheel = manifest.get("compounding_flywheel", {})
