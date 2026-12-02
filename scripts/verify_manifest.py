@@ -28,7 +28,6 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from itertools import groupby
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -165,8 +164,9 @@ BANNED_WRAPPER_RE = re.compile(
 EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
 OMP_CMD_RE = re.compile(r"(?i)^(?:.*[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
 SHELL_SEG_RE = re.compile(r"\$\(|&&|\|\||[;|`\r\n]")
-_SH_SUB = r"""\\.|`((?:\\.|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
-_SH_PRE = r"""'[^']*'|"(?:\\.|\$\((?!\()(?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*\)|[^"\\])*"|(?:^|(?<=[\s;&|()]))#[^\n]*|\\(?![\"'\\$`\s;|&()])|\$\(\([^)]*\)\)|`((?:\\.|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
+_SH_SUB = r"""\\[\s\S]|`((?:\\[\s\S]|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
+_SH_Q = r"""'[^']*'|"(?:\\[\s\S]|\$\((?!\()(?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*\)|[^"\\])*"|\$'(?:\\[\s\S]|[^'\\])*'|\$\(\((?:[^()$`]|\([^()$`]*\))*\)\)|`((?:\\[\s\S]|[^`])*)`|\$\((?!\()((?:[^()"'\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*)\)"""
+_SH_T = rf"(?P<op>[;&|()\n]+)|(?P<w>(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\#])(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\])*)|(?P<err>['\"`])|#[^\n]*"
 CFG_PREFIX_RE = re.compile(r"""^\s*(?:-\s*)?(?:["']?(?P<k>[A-Za-z0-9_.-]+)["']?\s*[:=]\s*)?""")
 REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
     "antigravity claude_code codex opencode pi orca oh_my_pi "
@@ -2104,11 +2104,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             parity_ok_count += 1
 
     # 18.6 Zero-wrapper daemon invariant & explicit non-secret owned plugin file scan
-    plugin_cfg_rels = (
-        "plugin.json hooks.json templates/handoff_packet.schema.json "
-        "templates/permissions.baseline.json templates/sidecar.scheduled.json "
-        "templates/sidecar.relay.json workflows/workflow.json"
-    ).split()
+    plugin_cfg_rels = "plugin.json hooks.json templates/handoff_packet.schema.json templates/permissions.baseline.json templates/sidecar.scheduled.json templates/sidecar.relay.json workflows/workflow.json".split()
     for rel_cfg in (
         *"pyproject.toml mise.toml orca.yaml".split(),
         *OWNED_AGENTS_JSON_FILES,
@@ -2127,16 +2123,12 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 "(see runtime_convergence_rationale)"
             )
 
-    owned_plugin_rels = (
-        *plugin_cfg_rels,
-        *"README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split(),
-    )
+    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
     owned_plugin_files = [
         p
-        for r in owned_plugin_rels
+        for r in (*plugin_cfg_rels, *extra_plugin_rels)
         if (p := resolve_safe_repo_path(plugin_root, r)) is not None and p.is_file()
-    ]
-    owned_plugin_files.extend((*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents))
+    ] + [*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents]
     for pf in owned_plugin_files:
         if not _is_secret_path(pf) and WORKSTATION_PATH_RE.search(pf.read_text("utf-8", "ignore")):
             errors.append(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")
@@ -2200,7 +2192,7 @@ def _match_omp_cmd(toks: list[str]) -> str | None:
                 else:
                     return _match_omp_cmd(toks[j:])
             return None
-        elif b in {"!", "command", "nohup", "nice", "sudo", "xargs"}:
+        elif b in "! command nohup nice sudo xargs if then elif else do while until time".split():
             i += 1
         elif b == "mise" and toks[i + 1 : i + 2] in (["x"], ["exec"]) and "--" in toks[i + 2 :]:
             i = toks.index("--", i + 2) + 1
@@ -2223,25 +2215,33 @@ def _match_omp_cmd(toks: list[str]) -> str | None:
 def _match_shell_omp(cmd: str) -> str | None:
     subs: list[str] = []
 
-    def _sub(m: re.Match[str]) -> str:
-        s, i = m.group(0), m.lastindex
+    def _unq(m: re.Match[str], dq: bool = False) -> str:
+        s, i = m[0], m.lastindex
         if i:
-            subs.append(re.sub(r"\\([`$\\])", r"\1", m.group(i)) if s[0] == "`" else m.group(i))
+            pat = r'\\([`$"\\])' if dq else r"\\([`$\\])"
+            subs.append(re.sub(pat, r"\1", m[i]) if s[0] == "`" else m[i])
             return "x"
+        if s[0] == "\\":
+            esc = '"\\$`' if dq else "\"'\\$` \t\r;|&()#"
+            return "" if s == "\\\n" else s[1] if s[1] in esc else s
         if s[0] == '"':
-            return f'"{re.sub(_SH_SUB, _sub, s[1:-1])}"'
-        return "" if s[0] == "#" else "\\\\" if s == "\\" else "x" if s[0] == "$" else s
+            return re.sub(_SH_SUB, lambda x: _unq(x, True), s[1:-1])
+        if s[:3] == "$((":
+            return "x"
+        return s[1:-1] if s[0] == "'" else re.sub(r"\\([\s\S])", r"\1", s[2:-1])
 
-    cleaned, p = re.sub(_SH_PRE, _sub, cmd), ";&|()\n"
-    if hit := next((h for sub in subs if (h := _match_shell_omp(sub))), None):
-        return hit
-    try:
-        lx = shlex.shlex(cleaned, posix=True, punctuation_chars=p)
-        lx.whitespace_split, lx.whitespace, lx.commenters = True, " \t\r", "#"
-        segs = [list(g) for k, g in groupby(lx, lambda t: bool(t) and set(t) <= set(p)) if not k]
-    except ValueError:
-        segs = [seg.split() for seg in SHELL_SEG_RE.split(cmd)]
-    return next((h for seg in segs if (h := _match_omp_cmd(seg))), None)
+    segs: list[list[str]] = [[]]
+    for m in re.finditer(_SH_T, cmd):
+        if m.lastgroup == "err":
+            segs = [seg.split() for seg in SHELL_SEG_RE.split(cmd)]
+            break
+        if m.lastgroup == "op":
+            segs.append([])
+        elif m.lastgroup == "w":
+            segs[-1].append(re.sub(rf"{_SH_Q}|\\[\s\S]", _unq, m[0]))
+    return next((h for sub in subs if (h := _match_shell_omp(sub))), None) or next(
+        (h for seg in segs if seg and (h := _match_omp_cmd(seg))), None
+    )
 
 
 def _scan_cmd_val(val: Any, argv: bool = False) -> str | None:

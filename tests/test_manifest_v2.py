@@ -4070,6 +4070,23 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(vm._match_shell_omp("echo ok # omp\nomp --version"), "omp")
         self.assertEqual(vm._match_shell_omp(r"C:\bin\omp.exe --version"), r"C:\bin\omp.exe")
         self.assertEqual(vm._match_shell_omp('echo "unclosed && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp("echo docs#intro && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "#tag" && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo ""#tag && omp --version'), "omp")
+        self.assertEqual(vm._match_shell_omp(r"echo a\ #tag && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo 'a\\' && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("echo ok 2>&1 && omp --version"), "omp")
+        self.assertEqual(vm._match_shell_omp("if true; then omp --version; fi"), "omp")
+        self.assertIsNone(vm._match_shell_omp('echo "&" omp'))
+        self.assertIsNone(vm._match_shell_omp('echo ";" omp'))
+        self.assertIsNone(vm._match_shell_omp("echo '&&' omp"))
+        self.assertIsNone(vm._match_shell_omp('echo "|" omp'))
+        self.assertIsNone(vm._match_shell_omp(r"echo \& omp"))
+        self.assertIsNone(vm._match_shell_omp(r"echo \; omp"))
+        self.assertIsNone(vm._match_shell_omp(r"echo \| omp"))
+        self.assertIsNone(vm._match_shell_omp("echo ok # $(omp --version)"))
+        self.assertIsNone(vm._match_shell_omp("echo ok 2>&1 omp"))
+        self.assertIsNone(vm._match_shell_omp('echo "hi\nomp"'))
 
         # 2c. mise.toml task run string & list-of-scripts coverage
         for case_name, mise_task_block, expect_fail in (
@@ -4483,6 +4500,36 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "mise_task_run_subshell_omp_fail",
                 "\n[tasks.subshell_bad]\nrun = 'echo $(omp --version)'\n",
                 True,
+            ),
+            (
+                "mise_task_run_midword_hash_then_omp_fail",
+                "\n[tasks.midword_hash_bad]\nrun = 'echo docs#intro && omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_quoted_ampersand_omp_benign",
+                "\n[tasks.quoted_amp_ok]\nrun = 'echo \"&\" omp'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_semi_arg_omp_benign",
+                "\n[tasks.quoted_semi_arg_ok]\nrun = 'echo \";\" omp'\n",
+                False,
+            ),
+            (
+                "mise_task_run_start_of_word_hash_comment_omp_benign",
+                "\n[tasks.hash_comment_ok]\nrun = 'echo ok # omp --version'\n",
+                False,
+            ),
+            (
+                "mise_task_run_quoted_hash_then_omp_fail",
+                "\n[tasks.quoted_hash_bad]\nrun = 'echo \"#tag\" && omp --version'\n",
+                True,
+            ),
+            (
+                "mise_task_run_escaped_ampersand_omp_benign",
+                "\n[tasks.escaped_amp_ok]\nrun = 'echo \\& omp'\n",
+                False,
             ),
         ):
             with self.subTest(case=case_name):
