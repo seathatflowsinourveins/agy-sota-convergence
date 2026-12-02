@@ -2,8 +2,8 @@
 id: ADR-0001
 layer: META
 status: accepted
-date: 2026-11-28
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
+date: 2026-12-02
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -24,14 +24,14 @@ AI-native software engineering platforms (such as Google Antigravity spanning Ap
 
 ## Considered Options
 
-* **Option 1 (Chosen): Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.3.13`) + Zensical / `codebase-memory-mcp` / `XERJ` Indexing.**
+* **Option 1 (Chosen): Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.4.2`, Schema `2.3.0`) + Zensical / `codebase-memory-mcp` / `XERJ` Indexing.**
 * **Option 2: Unbounded Per-Feature Nygard ADRs in Git without Manifest Sealing or Automated Fitness Gates.**
 * **Option 3: Informal Wiki / Technical Design Docs / Chat Transcripts Only (No Formal ADR Log).**
 * **Option 4: Custom Proprietary Governance Service / Database Portal Built In-House.**
 
 ## Decision Outcome
 
-Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.3.13`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate drift-detection verification (`scripts/verify_manifest.py`, scanning explicit non-secret file allowlists only), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, enforced by disk-set equality in Gate `[11]`), and enforces programmatic SLOC caps in Gate `[15]` (thin-adapter hook scripts `<= 220` SLOC and `/run-workflow` scripts `<= 300` SLOC, explicitly distinct from scoped stdlib governance verifiers `scripts/audit_ecosystem_hygiene.py <= 800` SLOC and `scripts/verify_manifest.py <= 2500` SLOC), zero-sunset pins, and zero-wrapper drift automatically in CI.
+Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.4.2`, Schema `2.3.0`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate drift-detection verification (`scripts/verify_manifest.py`, scanning explicit non-secret file allowlists only), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, enforced by disk-set equality in Gate `[11]`), and enforces programmatic SLOC caps in Gate `[15]` (thin-adapter hook scripts `<= 220` SLOC and `/run-workflow` scripts `<= 300` SLOC, explicitly distinct from scoped stdlib governance verifiers `scripts/audit_ecosystem_hygiene.py <= 800` SLOC and `scripts/verify_manifest.py <= 2500` SLOC), zero-sunset pins, and zero-wrapper drift automatically in CI.
 
 ### Consequences
 
@@ -39,7 +39,7 @@ Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`
 * Good, because the **5-Question Zero-Self-Invention Falsification Gate** (Upstream Existence, Thin-Adapter SLOC Ratchet vs. Scoped Governance Verifiers, Pin/Provenance, Clean-Install-Without-Fork, Delete-to-Add & Fitness Proof) eliminates subjective debates over custom glue vs. upstream adoption.
 * Good, because Git-checked Markdown files (`docs/adrs/ADR-0001..0012.md`) remain the single source of truth (`SSOT`) rendered directly by `Zensical` (`0.1.4`) and indexed directly by `XERJ` (`v1.0.0-rc.105` Candle neural `thenlper/gte-small`), while `codebase-memory-mcp` (`0.12.1` `manage_adr`) maintains an optional index-stored ADR mirror inside CBM's graph database (separate from Git Markdown).
 * Bad, because every legitimate architectural update requires updating the corresponding ADR, syncing pinned versions/hashes, and running `--seal` + double `--verify` before merge.
-* Neutral, because historical superseded rationale lives in Git commit history and prior manifest tags rather than multiplying active ADR files past `N = 12`.
+* Neutral, because historical superseded rationale lives in Git commit history rather than multiplying active ADR files past `N = 12`.
 
 ### Confirmation
 
@@ -65,7 +65,7 @@ zensical --version && zensical build --strict
 
 ## Pros and Cons of the Options
 
-### Option 1: Bounded 12-ADR MADR 4.0.0 Set + Zero-Self-Invention Gate + SHA-256 Sealed Manifest (`v3.3.13`)
+### Option 1: Bounded 12-ADR MADR 4.0.0 Set + Zero-Self-Invention Gate + SHA-256 Sealed Manifest (`v3.4.2`, Schema `2.3.0`)
 
 * Good, because MADR 4.0.0 ([Sep 17, 2024](https://github.com/adr/madr/releases/tag/4.0.0)) natively supports machine-parseable YAML frontmatter (`status`, `date`, `decision-makers`, `consulted`, `informed`) and executable confirmation sections.
 * Good, because capping the core convergence log at `12` records enforces a strict 1:1 bijection with `L0`–`L10`, eliminating multi-ADR ambiguity and context rot.

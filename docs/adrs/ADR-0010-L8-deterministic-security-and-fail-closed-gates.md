@@ -48,7 +48,7 @@ Specifically, Layer `L8` mandates:
 - **Good:** Eliminates prompt-injection bypass of security controls; closes AGY's fail-open hook trap deterministically; keeps credentials out of LLM context and Git history; maintains strict separation from `L0` OS sandboxing (Linux native kernel namespaces, macOS `sandbox-exec` Seatbelt SBPL, Windows 11 24H2+ AppContainer Process Security Environments).
 - **Good:** Every rule graduated from Markdown prose into a `PreToolUse` hook or static scanner triggers **delete-to-add** removal of the redundant prose from `AGENTS.md`, shrinking token overhead.
 - **Bad:** Adds minor per-tool-call latency (typically `<50 ms` for a local stdlib Python `PreToolUse` hook) and requires engineers to substitute explicit absolute home paths (no `~/`) in standing `Deny` rules.
-- **Neutral:** Enterprise MDM (`admin_settings.json`) and VPC-SC apply to App, CLI, Extensions, and SDK, while standalone Antigravity IDE (`v2.8.0`) remains non-Enterprise (`enterprise_supported: false`).
+- **Neutral:** Enterprise MDM (`admin_settings.json`) and VPC-SC apply to App, CLI, Extensions, and SDK, while standalone Antigravity IDE (`2.8.0` last evaluated; `2.9.0` published `2026-11-25`) remains non-Enterprise (`enterprise_supported: false`).
 
 ### Confirmation
 
@@ -100,7 +100,7 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 
 | Component | Channel | Verified Pin (`2026-11-28`) | Clean Pinned Install Command | Post-Install Verify Command |
 | :--- | :--- | :--- | :--- | :--- |
-| AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.36.0` / CLI `1.5.20` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
+| AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.37.0` / CLI `1.5.20` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
 | `ruff` | PyPI (`uv tool`) | `0.17.6` | `uv tool install ruff==0.17.6` | `ruff --version` |
 | `ty` | PyPI (`uv tool`) | `0.0.113` | `uv tool install ty==0.0.113` | `ty --version` |
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
