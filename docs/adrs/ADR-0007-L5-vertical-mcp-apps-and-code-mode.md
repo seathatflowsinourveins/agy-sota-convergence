@@ -87,8 +87,8 @@ print("L5_MCP_CONFIG_CONTRACT_SELF_TEST_OK")
 #    (rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml; note ast-grep gates Python legacy SSE/AutoGen/SK imports only, not SEP-2577 RPC strings)
 ast-grep scan && ast-grep scan --no-ignore hidden
 
-# 3. Verify zero SEP-2577 deprecated RPC strings (Roots/Sampling/Logging/Mcp-Session-Id) in active repo scripts, hooks & workflows
-! grep -rnE "(sampling/createMessage|roots/list|notifications/message|Mcp-Session-Id)" .agents/ scripts/ workflows/
+# 3. Verify zero SEP-2577 deprecated RPC strings (Roots/Sampling/Logging/Mcp-Session-Id) in tracked scripts, hooks & workflows (paths-only, fail-closed: only exit 1 = no matches passes; excludes untracked/secret configs)
+rc=0; git grep -l -E "(sampling/createMessage|roots/list|notifications/message|Mcp-Session-Id)" -- .agents/scripts/ scripts/ workflows/ plugins/agy-sota-practice/scripts/ plugins/agy-sota-practice/workflows/ .github/workflows/ || rc=$?; [ "$rc" -eq 1 ] || exit 1
 
 # 4. Verify manifest seal & L5 clean-install / deprecation ledger invariants
 python3 scripts/verify_manifest.py --verify

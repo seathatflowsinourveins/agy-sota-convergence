@@ -58,8 +58,8 @@ Chosen option: **Option 1 — Layered Upstream Durability (`DBOS` / `Restate` / 
 Run the following executable fitness gates from the repository root:
 
 ```bash
-# 1. Verify zero archived AutoGen, maintenance-mode Semantic Kernel, or unadopted community-fork ag2 dependencies in pyproject.toml (set -e safe; exit 0 = no matches; note ag2ai/ag2 is an active fork, excluded only to avoid L6 sprawl)
-! grep -nEi "(pyautogen|autogen(-(agentchat|core|ext|studio)|studio)?|ag2|semantic[-_]kernel)" pyproject.toml
+# 1. Verify zero archived AutoGen, maintenance-mode Semantic Kernel, or unadopted community-fork ag2 dependencies in tracked pyproject.toml (paths-only, fail-closed: only exit 1 = no matches passes; note ag2ai/ag2 is an active fork, excluded only to avoid L6 sprawl)
+rc=0; git grep -l -Ei "(pyautogen|autogen(-(agentchat|core|ext|studio)|studio)?|ag2|semantic[-_]kernel)" -- pyproject.toml || rc=$?; [ "$rc" -eq 1 ] || exit 1
 
 # 2. Verify manifest schema's sdk_conversation_id_pattern enforces >=32-char alphanumeric+hyphen rule (rejecting underscores)
 python3 -c '

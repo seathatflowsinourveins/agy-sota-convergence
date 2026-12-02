@@ -5177,6 +5177,180 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("XERJ v1.0.0-rc.105 binary licensing", residuals)
         self.assertIn("owner-gated", residuals)
 
+    def test_67_wave3_p1_fail_closed_grep_and_factual_accuracy(self) -> None:
+        """PR #18 P1: ADR-0006/0007/0008 use secret-safe fail-closed git grep -l + 4 factual fixes."""
+        bash_bin = shutil.which("bash")
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(bash_bin)
+        self.assertIsNotNone(git_bin)
+        assert bash_bin is not None and git_bin is not None
+
+        adr_paths = {
+            "ADR-0006": REPO_ROOT
+            / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "ADR-0007": REPO_ROOT / "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md",
+            "ADR-0008": REPO_ROOT
+            / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
+        }
+        extracted: dict[str, str] = {}
+        for label, path in adr_paths.items():
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("! grep", text, msg=f"{label} still uses fail-open '! grep'")
+            m = re.search(
+                r'^rc=0; git grep -l [^\n]+\|\| rc=\$\?; \[ "\$rc" -eq 1 \] \|\| exit 1$',
+                text,
+                flags=re.MULTILINE,
+            )
+            self.assertIsNotNone(m, msg=f"{label} missing fail-closed git grep -l command")
+            assert m is not None
+            cmd = m.group(0)
+            self.assertNotIn(" .agents/ ", cmd, msg=f"{label} must not recurse bare .agents/")
+            extracted[label] = cmd
+
+        # Empirically test extracted commands in an isolated temp git repo (safe inside sandboxes)
+        with tempfile.TemporaryDirectory(prefix="wave3_p1_grep_") as td:
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            for d in (
+                ".agents/scripts",
+                "scripts",
+                "workflows",
+                "plugins/agy-sota-practice/scripts",
+                "plugins/agy-sota-practice/workflows",
+                ".github/workflows",
+            ):
+                (repo / d).mkdir(parents=True, exist_ok=True)
+            (repo / ".agents/scripts/hook.py").write_text("print('clean')\n", encoding="utf-8")
+            (repo / "scripts/run.sh").write_text("#!/usr/bin/env bash\necho ok\n", encoding="utf-8")
+            (repo / "workflows/wf.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "plugins/agy-sota-practice/scripts/hook.py").write_text(
+                "print('clean')\n", encoding="utf-8"
+            )
+            (repo / "plugins/agy-sota-practice/workflows/wf.py").write_text(
+                "x = 1\n", encoding="utf-8"
+            )
+            (repo / ".github/workflows/ci.yml").write_text("name: ci\n", encoding="utf-8")
+            (repo / "pyproject.toml").write_text(
+                '[project]\nname = "demo"\ndependencies = ["dbos==3.7.0"]\n', encoding="utf-8"
+            )
+
+            subprocess.run([git_bin, "init", "-q"], cwd=repo, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"], cwd=repo, check=True
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run([git_bin, "add", "."], cwd=repo, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Untracked .agents/mcp_config.json containing banned tokens must NEVER be read or fail
+            (repo / ".agents/mcp_config.json").write_text(
+                '{"headers": {"Mcp-Session-Id": "sensitive-val", "note": "sampling/createMessage terminal send"}}\n',
+                encoding="utf-8",
+            )
+            for label, cmd in extracted.items():
+                p = subprocess.run(
+                    [bash_bin, "-euo", "pipefail", "-c", cmd],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    p.returncode, 0, msg=f"{label} failed on clean repo: {p.stdout}{p.stderr}"
+                )
+                self.assertEqual(
+                    p.stdout, "", msg=f"{label} leaked stdout on clean repo: {p.stdout!r}"
+                )
+
+            # Tracked match must fail closed (exit 1) and print ONLY the file path (never line contents)
+            (repo / ".agents/scripts/hook.py").write_text(
+                "HEADER = 'Mcp-Session-Id: secret-body'\nCMD = 'terminal send secret-body'\n",
+                encoding="utf-8",
+            )
+            (repo / "pyproject.toml").write_text(
+                '[project]\ndependencies = ["pyautogen==0.2.0"]\n', encoding="utf-8"
+            )
+            for label, expected_path in (
+                ("ADR-0006", ".agents/scripts/hook.py"),
+                ("ADR-0007", ".agents/scripts/hook.py"),
+                ("ADR-0008", "pyproject.toml"),
+            ):
+                p = subprocess.run(
+                    [bash_bin, "-euo", "pipefail", "-c", extracted[label]],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(p.returncode, 1, msg=f"{label} must fail closed on tracked match")
+                self.assertEqual(p.stdout.strip(), expected_path)
+                self.assertNotIn("secret-body", p.stdout)
+
+            # Non-git dir (git grep exit >= 2) must fail closed (exit 1), never mask errors as pass
+            nongit = Path(td) / "nongit"
+            nongit.mkdir()
+            for label, cmd in extracted.items():
+                p = subprocess.run(
+                    [bash_bin, "-euo", "pipefail", "-c", cmd],
+                    cwd=nongit,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(p.returncode, 1, msg=f"{label} masked git grep error status >=2")
+
+        # Factual fix 1: Orca 1.4.285 deny works even while approval setting is off; only allow requires opt-in
+        manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        adr6_text = adr_paths["ADR-0006"].read_text(encoding="utf-8")
+        practice_text = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
+            encoding="utf-8"
+        )
+        for label, text in (
+            ("manifest", manifest_text),
+            ("ADR-0006", adr6_text),
+            ("practice", practice_text),
+        ):
+            self.assertIn("`deny`", text, msg=label)
+            self.assertIn("`allow`", text, msg=label)
+            self.assertIn("is off", text, msg=f"{label} missing deny-while-off clarification")
+
+        # Factual fix 2: XERJ Nix source-build caveat in clean-install-registry.md & ADR-0009
+        registry_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        adr9_text = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        for tok in (
+            "nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version",
+            "nix run github:xerj-org/xerj/v1.0.0-rc.105 -- mcp --disable-feedback",
+            "result/bin/xerj",
+        ):
+            self.assertIn(tok, registry_text, msg=f"clean-install-registry.md missing {tok!r}")
+            self.assertIn(tok, adr9_text, msg=f"ADR-0009 missing {tok!r}")
+        self.assertIn("subsequent bare `xerj`", registry_text)
+
+        # Factual fix 3: CBM #2530 19-38 s macOS initialize attributed to 0.11.0 (not measured on 0.12.1)
+        upstream_text = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
+        for label, text in (
+            ("ADR-0009", adr9_text),
+            ("clean-install-registry.md", registry_text),
+            ("UPSTREAM.md", upstream_text),
+            ("manifest", manifest_text),
+        ):
+            self.assertIn("0.11.0", text, msg=f"{label} missing 0.11.0 attribution for #2530")
+            self.assertIn(
+                "not measured on", text, msg=f"{label} missing 'not measured on 0.12.1' caveat"
+            )
+
+        # Factual fix 4: docs/compounding-flywheel.md Cycle #5 deployed-dormant & Cycle #6 active
+        flywheel_text = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "`c43a6700`) | Noesis (`deployed-dormant`, blocked at Docker Desktop precheck",
+            flywheel_text,
+        )
+        self.assertIn("`bb0b3c70`) | Noesis (`active`, Windows)", flywheel_text)
+
 
 if __name__ == "__main__":
     unittest.main()
