@@ -623,7 +623,14 @@ try:
             state = "missing"
         elif rc == 0 and isinstance(checks, list) and checks:
             statuses = {check["status"] for check in checks}
-            if statuses <= {"pass", "warn"} and status == ("warn" if "warn" in statuses else "pass"):
+            complete = all(
+                check.keys() == missing.keys()
+                and all(isinstance(value, str) for value in check.values())
+                and check["check"]
+                for check in checks
+            )
+            worst = "warn" if "warn" in statuses else "pass"
+            if complete and statuses <= {"pass", "warn"} and status == worst:
                 state = "ready"
 except (IndexError, KeyError, TypeError, ValueError):
     pass

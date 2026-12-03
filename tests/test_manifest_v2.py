@@ -6115,6 +6115,7 @@ SKIPPED=2
             ("1", absent, 1, "unexpected error", 0, 1, probe + strict, None),
             ("1", "invalid JSON", 1, "", 0, 1, probe + strict, None),
             ("1", "invalid JSON", 0, "", 0, 1, probe + strict, None),
+            ("1", report("pass", {"status": "pass"}), 0, "", 0, 1, probe + strict, None),
             ("1", extra_error, 1, "", 0, 1, probe + strict, None),
             ("1", duplicate_status, 1, "", 0, 1, probe + strict, None),
             ("1", absent, 0, "", 0, 1, probe + strict, None),
