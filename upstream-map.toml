@@ -85,5 +85,5 @@ runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l3_agy_native_orchestration", "l8_ast_grep_cli", "l10_zensical", "l10_manifest_v2_verifier_stdlib"]
 upstream_contract = "https://antigravity.google/docs/dynamic-workflows.md"
 adapter_boundary = "Declarative AGY /run-workflow Python orchestration script invoking verify_manifest.py, audit_ecosystem_hygiene.py, ast-grep scan, unittest, and optional zensical build via native phase()/parallel()/call_tool() primitives."
-non_duplication_proof = "Runs directly on AGY native /run-workflow runtime with typed args contract (workflows/workflow.json); zero custom workflow scheduler or subprocess orchestration framework."
+non_duplication_proof = "Uses AGY workflow primitives and the workflows/workflow.json argument contract. Package checks establish byte parity and Python syntax. Two agy 1.5.20 ACP probes lacked call_tool and did not enter the main guard. Live workflow execution on agy 1.5.22 awaits a re-probe (ADR-0005 D8). Run bash scripts/check.sh from the repository root for the audit."
 verification_command = "ruff check workflows/sota_convergence_audit.py && ty check workflows/sota_convergence_audit.py"
