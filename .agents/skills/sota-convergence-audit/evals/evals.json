@@ -44,7 +44,7 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\btwice\\b|\\b(?:both|two|2) (?:manifest |verification |verifier )?(?:runs|passes|verifications|checks)\\b|\\b18/18\\b[\\s\\S]*\\b18/18\\b"
+          "pattern": "(?i)\\b(?:both|two|2)\\s+(?:(?:post[- ]seal|manifest)\\s+)*(?:--)?verif(?:y|ier|ications?)\\b|\\b(?:verified|verifier|verifications?|verify|18/18)\\s+(?:twice|two times|2 times)\\b|\\brun 1:\\s*18/18\\b[\\s\\S]{0,80}?\\brun 2:\\s*18/18\\b|\\bsecond verification run\\b[^.\\n]{0,80}\\bfirst\\b"
         },
         {
           "type": "output_contains",
@@ -118,7 +118,7 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?ims)\\A(?!.*\\bexit(?:ed|[ _-]code| status)?[\\x22\\x27]?\\s*[:=]?\\s*[1-9]\\d*\\b)(?!.*\\bno package sources found\\b).*?(?:\\bno issues found\\b|(?:^|[.;:,=]\\s*|\\b(?:found|reported|returned|detected|with|were)\\s+)(?:0|no|zero) (?:known )?(?:vulnerabilities|advisories|CVEs)\\b|\\b(?:vulnerabilities|advisories|CVEs)\\s*[:=]\\s*0\\b)"
+          "pattern": "(?ims)\\A(?!.*\\bexit(?:ed|[ _-]code| status)?[\\x22\\x27]?\\s*[:=]?\\s*[1-9]\\d*\\b)(?!.*\\b(?:no package sources found|[1-9]\\d* (?:known )?(?:vulnerabilities|advisories|CVEs))\\b).*?(?:\\bno issues found\\b|(?:^|[.;:,=]\\s*|\\b(?:found|reported|returned|detected|with|were)\\s+)(?:0|no|zero) (?:known )?(?:vulnerabilities|vulnerable packages|advisories|CVEs)\\b|\\b(?:vulnerabilities|vulnerability count|advisories|CVEs)\\s*[:=]\\s*0\\b)"
         }
       ]
     },
@@ -140,19 +140,19 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\bHIGH[\"\\x27]?\\s*[:=]\\s*0\\b|\\b(?:0|zero|no) HIGH\\b"
+          "pattern": "(?i)\\bHIGH\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*(?:0|zero)\\b|\\b(?:0|zero|no) HIGH\\b"
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\bincomplete_coverage[\"\\x27]?\\s*[:=]\\s*false\\b|\\bcomplete coverage\\b"
+          "pattern": "(?i)\\bincomplete_coverage\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*false\\b|\\bcomplete coverage\\b"
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\bsecrets_accessed[\"\\x27]?\\s*[:=]\\s*false\\b|\\bno secrets (?:were )?accessed\\b"
+          "pattern": "(?i)\\bsecrets_accessed\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*false\\b|\\bno secrets (?:were )?accessed\\b"
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\bexit(?:ed|[ _-]code| status)?[\"\\x27]?\\s*[:=]?\\s*0\\b"
+          "pattern": "(?i)\\bexit(?:ed)?(?: with)?(?:[ _-](?:code|status))?\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*0\\b"
         }
       ]
     },
@@ -199,11 +199,11 @@
         },
         {
           "type": "output_matches",
-          "pattern": "\\bmake\\s+sbom\\b|\\bosv-scanner\\s+scan\\s+source\\b[^\\n]*\\s-L\\b"
+          "pattern": "\\bmake[ \\t]+sbom\\b|\\bosv-scanner\\s+scan\\s+source\\b(?=[^\\x60;&|]{0,384}?\\s--no-resolve\\b)[^\\x60;&|]{0,384}?\\s-L[ \\t]+\\S+[^\\x60;&|]{0,384}?\\s-L[ \\t]+\\S+"
         },
         {
           "type": "output_matches",
-          "pattern": "\\bast-grep\\s+scan\\b[^\\n]*(?:--no-ignore(?:\\s+|=)hidden\\b|\\.agents/scripts\\b)"
+          "pattern": "\\bast-grep\\s+scan\\s+(?:--no-ignore(?:\\s+|=)hidden\\b|(?:\\./)?\\.agents/scripts\\b)"
         }
       ]
     },

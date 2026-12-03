@@ -128,7 +128,7 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\btwice\\b|\\b(?:both|two|2) (?:manifest |verification |verifier )?(?:runs|passes|verifications|checks)\\b|\\b18/18\\b[\\s\\S]*\\b18/18\\b"
+          "pattern": "(?i)\\b(?:both|two|2)\\s+(?:(?:post[- ]seal|manifest)\\s+)*(?:--)?verif(?:y|ier|ications?)\\b|\\b(?:verified|verifier|verifications?|verify|18/18)\\s+(?:twice|two times|2 times)\\b|\\brun 1:\\s*18/18\\b[\\s\\S]{0,80}?\\brun 2:\\s*18/18\\b|\\bsecond verification run\\b[^.\\n]{0,80}\\bfirst\\b"
         },
         {
           "type": "output_contains",
@@ -136,17 +136,17 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\b(?:no issues found|(?:0|zero|no) (?:broken (?:documentation )?links|(?:build )?(?:warnings|errors|diagnostics)))\\b"
+          "pattern": "(?is)\\A(?!.*\\b[1-9]\\d* (?:issues?|broken (?:documentation )?links?|warnings?|errors?)\\b).*?\\b(?:no issues found|built cleanly|(?:0|zero|no) (?:issues|broken (?:documentation )?links|(?:build )?(?:warnings|errors|diagnostics)))\\b"
         }
       ]
     },
     {
       "id": "adr-madr4-review-007",
       "prompt": "Fix a Gate [11] adr_12_bounded_bijection_and_madr4 failure caused by a swapped Consequences heading and mismatched H1 title prefix in ADR-0005.",
-      "expected_output": "Identifies the ADR-0005 H1 prefix and MADR heading-order defects, explains their repair, and specifies re-sealing, double verification and the manifest-guide digest update.",
+      "expected_output": "Identifies the ADR-0005 H1 prefix and MADR heading-order defects, explains their repair, and specifies re-sealing, double verification and checking whether the manifest guide digest needs updating.",
       "assertions": [
         "Diagnoses both the # ADR-0005: H1 prefix requirement and the nine-heading MADR 4.0.0 order, including the correct position of Consequences.",
-        "After restoring the ADR, prescribes make seal or a direct --seal followed by two --verify runs, with 12/12 ADR hash parity, and updates docs/manifest-guide.md."
+        "After restoring the ADR, prescribes make seal or a direct --seal followed by two --verify runs, confirms 12/12 ADR hash parity, and updates docs/manifest-guide.md if the sealed root differs from the guide."
       ],
       "should_trigger": true,
       "expected_skill": "adr-madr4-review",
@@ -160,8 +160,8 @@
           "text": "MADR 4.0.0"
         },
         {
-          "type": "output_contains",
-          "text": "manifest-guide.md"
+          "type": "output_matches",
+          "pattern": "(?i)\\bmanifest-guide\\.md\\b|\\b(?:digest|sealed root) (?:is |was |remains? )?(?:unchanged|identical)\\b"
         },
         {
           "type": "output_matches",
