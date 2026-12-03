@@ -4966,7 +4966,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 )
 
     def test_64_wave2_accuracy_and_cooled_upstream_citations(self) -> None:
-        """Manifest v3.4.6+ preserves App 2.37.0, Claude 2.1.332 local, Codex bubblewrap+seccomp, ACP link, and 5 cooled citations."""
+        """Preserve the adopted app and peer pins and their upstream provenance."""
         manifest_path = REPO_ROOT / "manifest/compounding_manifest.v2.json"
         manifest_text = manifest_path.read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
@@ -4989,13 +4989,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("../agy-surfaces-and-changelogs.md", adr4)
         self.assertIn('grep -Fxq "2.37.0"', adr4)
 
-        # All 5 already-cooled upstream citations present in sealed manifest
+        # Cooled upstream citations and both host-specific Orca releases.
         for citation in (
             "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
             "22f0b463e7a5e579904dd6211a520321035526f7",
             "83021e2be457a9b6679148719c1f6074f0ad975e",
             "d0e74ba6c48bcc4ded473b1828a8212f06b23753",
-            "v1.4.285",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.285",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.287",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5006,13 +5007,16 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(plugin_meta["version"], "3.4.0")
 
     def test_65_wave3_adr0006_0007_orca_mcp_and_ci_claim_accuracy(self) -> None:
-        """ADR-0006/0007 record Orca 1.4.285 primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
+        """ADR-0006/0007 record the pinned Orca primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
         manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
             encoding="utf-8"
         )
         manifest = json.loads(manifest_text)
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
-        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.285 (Mac live)")
+        self.assertEqual(
+            entries["l4_orca_cli"]["pinned_version"],
+            "v1.4.287 (Mac)",
+        )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
         for rel in (
@@ -5053,7 +5057,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             encoding="utf-8"
         )
         for tok in (
-            "Orca `1.4.285` Host-Wide MCP Registry",
+            "Orca `1.4.287` Host-Wide MCP Registry",
             "domain-neutral servers",
             "orca mcp env",
             "SEP-2640",
@@ -5072,8 +5076,10 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
-        self.assertIn("open item as of 2026-12-02", residuals)
-        self.assertIn("Orca 1.4.285 host-wide MCP registry audit", residuals)
+        self.assertIn("win32 CLI/app 1.4.287", residuals)
+        self.assertIn("linux CLI/app 1.4.285", residuals)
+        self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
+        self.assertIn("Orca 1.4.287 host-wide MCP registry audit", residuals)
 
         # Practice manual synced to App 2.37.0 / CLI 1.5.22
         practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(

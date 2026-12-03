@@ -16,7 +16,9 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
-ORCA_VERSION = "1.4.285"
+MAC_ORCA_VERSION = "1.4.287"
+# Conditional compatibility for a Windows-managed distro. The observed Windows app is 1.4.287.
+WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
@@ -77,9 +79,8 @@ def local_result(envelope: Any, runtime_id: str) -> dict:
 def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_list: dict) -> bool:
     """Require release-proven PTY exit and native --retry-of Task claim eligibility.
 
-    Shipped Orca 1.4.285 omits terminal.verdict, maps disconnected connected:false panes
-    to observation.status == 'exited', and returns Tasks to ready on pre-breaker exits
-    while --retry-of only claims failed or blocked Tasks.
+    Both builds can report a disconnected pane as exited. AGY requires a failed
+    or blocked Task even where the Mac runtime also permits a ready Task claim.
     """
     dispatch = detail.get("dispatch")
     worker = detail.get("worker")
@@ -254,18 +255,24 @@ def read_selection(args: argparse.Namespace) -> dict:
         ).stdout
 
     try:
-        if read("--version").strip() != ORCA_VERSION:
+        platform, version = (
+            ("darwin", MAC_ORCA_VERSION)
+            if args.distro is None
+            else ("win32", WINDOWS_DISTRO_COMPAT_VERSION)
+        )
+        if read("--version").strip() != version:
             return HOLD
         response = json.loads(read("status", "--environment", "local", "--json"))
-        if not isinstance(response, dict) or response.get("ok") is not True:
-            return HOLD
-        status = response.get("result")
-        if not isinstance(status, dict) or status.get("target") != {"kind": "local"}:
+        status = local_result(response, args.runtime_id)
+        if status.get("target") != {"kind": "local"}:
             return HOLD
         runtime = status.get("runtime")
         if not isinstance(runtime, dict) or runtime.get("reachable") is not True:
             return HOLD
-        if runtime.get("runtimeId") != args.runtime_id or runtime.get("appVersion") != ORCA_VERSION:
+        if runtime.get("runtimeId") != args.runtime_id or runtime.get("appVersion") != version:
+            return HOLD
+        host = json.loads(read("host", "name", "--environment", "local", "--json"))
+        if local_result(host, args.runtime_id).get("platform") != platform:
             return HOLD
         if args.retry_of:
             prior = json.loads(

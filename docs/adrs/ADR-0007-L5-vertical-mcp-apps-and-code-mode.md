@@ -2,8 +2,8 @@
 id: ADR-0007
 layer: L5
 status: accepted
-date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
+date: 2026-12-03
+decision-makers: SOTA Convergence Swarm (Orca pin verified 2026-12-03)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -35,7 +35,7 @@ Chosen option: **Option 1 — MCP `2026-07-28` Stateless Core + Formal Extension
 Canonical global `L5` plugin, host-registry & gateway posture (live-verified `2026-12-02`):
 
 1. **Clean Global AGY Marketplace Plugin Core (`<= 3` Eager Cap Preserved via Lazy `call_mcp_tool`):** Standardize global workstation capabilities on verified official/partner Marketplace plugins: universal core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel` [`parallel_parallel-search`], `google-antigravity-sdk`, `google-developer-knowledge`) plus optional official Marketplace productivity/science plugins (`gdocs`, `scientific-literature`; `0` custom hooks/wrappers), alongside `L7` `codebase-memory-mcp` + `xerj`, keeping domain-specific servers strictly scoped to project workspaces.
-2. **Orca `1.4.285` Host-Wide MCP Registry (`L5` Plane — Domain-Neutral Only):** Orca `1.4.285` maintains a host-wide MCP server registry (`orca mcp connect` / `exec` / `env`, injected into new agent sessions on that host) alongside `mcp_config.json` and Marketplace plugins. Restrict the host-wide registry strictly to **domain-neutral servers** (`0` domain-specific MCPs globally), never emit saved environment secrets via `orca mcp env <id>`, and track periodic host-registry inspection as a dated user-delegated residual in the manifest because `orca mcp` exposes no `list` subcommand.
+2. **Orca `1.4.287` Host-Wide MCP Registry (`L5` Plane — Domain-Neutral Only):** Orca `1.4.287` maintains a host-wide MCP server registry (`orca mcp connect` / `exec` / `env`, injected into new agent sessions on that host) alongside `mcp_config.json` and Marketplace plugins. Restrict the host-wide registry strictly to **domain-neutral servers** (`0` domain-specific MCPs globally), never emit saved environment secrets via `orca mcp env <id>`, and track periodic host-registry inspection as a dated user-delegated residual in the manifest because `orca mcp` exposes no `list` subcommand.
 3. **Clean API-Key & MCP Gateway Boundary (`maximhq/bifrost` `v2.7.0` Go Apache-2.0):** When programmatic SDK/eval pipelines require unified multi-provider API-key failover, semantic caching, OTel telemetry, or an MCP Gateway + Code Mode proxy, adopt **`maximhq/bifrost` `transports/v2.7.0`** strictly for pay-as-you-go API keys and local Ollama/vLLM backends. **Hard-ban consumer-OAuth proxying** (e.g., `CLIProxyAPI` or OAuth/stealth-mode `OmniRoute`) to eliminate account-ban and credential-spoofing risks.
 4. **Cross-Harness Protocol Boundary (`codex 0.172.0`):** `codex mcp-server` is **absent in `0.172.0`** and banned in `L5` `mcp_config.json`. `codex app-server` JSON-RPC and **`codex@openai-codex` `v1.0.6`** are Codex-specific **`L2`/`L4` harness protocols**—not drop-in `L5` MCP servers—so never register either in `mcp_config.json`.
 5. **L5 Watchlist (Deferred, Zero Adoption Today):** Track **MCP Skills Extension (`SEP-2640`)** (Python SDK support unreleased) and **`@modelcontextprotocol/ext-apps@2.1.0`** (npm default dist-tag stays `2.0.4`; `2.1.0` enables a WebMCP bridge by default; held pending maintainer review).
