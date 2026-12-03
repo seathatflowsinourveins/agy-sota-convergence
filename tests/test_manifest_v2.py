@@ -6084,6 +6084,33 @@ SKIPPED=2
             "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
         }
         other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
+        # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
+        package = {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"}
+        provider = {
+            "check": "Public LLM provider",
+            "status": "fail",
+            "detail": (
+                "No provider is configured.\n\nFor NVIDIA Build, set:\n"
+                "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
+                "  Get a key: https://build.nvidia.com\n\n"
+                "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
+                "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
+                "More providers and setup options:\n"
+                "  https://docs.nvidia.com/skills/skillevaluator/configuration"
+            ),
+        }
+        agents = {
+            "check": "Harbor agents",
+            "status": "warn",
+            "detail": "automatic selection requires a configured provider",
+        }
+        docker_missing = other | {
+            "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"
+        }
+        docker_stopped = other | {
+            "detail": "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."
+        }
+        docker_ready = other | {"status": "pass", "detail": "ready"}
 
         def report(status: str, *checks: dict[str, str]) -> str:
             return json.dumps(
@@ -6096,6 +6123,21 @@ SKIPPED=2
             )
 
         absent = report("fail", missing)
+        keyless = report("fail", package, provider, agents, docker_missing)
+        keyless_reports = (
+            keyless,
+            report("fail", package, provider, agents, docker_ready),
+            report("fail", package, provider, agents, docker_stopped),
+        )
+        unexpected_reports = (
+            keyless.replace("No provider is configured.", "Invalid provider."),
+            report("fail", package, provider, agents, other),
+            report("fail", package, provider, agents, docker_missing, other),
+            report(
+                "fail", package, provider, agents, docker_missing, other | {"check": "unexpected"}
+            ),
+            report("fail", provider, agents, docker_missing),
+        )
         extra_error = absent.replace('{"schema_version"', '{"error":"fault","schema_version"')
         duplicate_status = absent.replace('{"schema_version"', '{"status":"pass","schema_version"')
         healthy = report("pass", {"check": "CLI package", "status": "pass", "detail": "1.2.1"})
@@ -6108,6 +6150,11 @@ SKIPPED=2
             ("1", healthy, 0, "", 0, 0, probe + strict, 2),
             ("1", healthy, 0, "", 7, 7, probe + strict[:1], None),
             ("1", warning, 0, "", 0, 0, probe + strict, 2),
+            *(("1", output, 1, "", 0, 0, probe + strict, 2) for output in keyless_reports),
+            ("1", keyless, 1, "", 7, 7, probe + strict[:1], None),
+            ("1", keyless, 2, "", 0, 2, probe + strict, None),
+            ("1", keyless, 1, "unexpected error", 0, 1, probe + strict, None),
+            *(("1", output, 1, "", 0, 1, probe + strict, None) for output in unexpected_reports),
             ("1", report("fail", other), 1, "", 0, 1, probe + strict, None),
             ("1", report("fail", other), 1, "", 7, 7, probe + strict[:1], None),
             ("1", report("fail", missing, other), 1, "", 0, 1, probe + strict, None),
@@ -6146,6 +6193,8 @@ SKIPPED=2
                         text=True,
                     )
                     self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+                    if stdout in unexpected_reports:
+                        self.assertIn("unexpected report (exit 1)", proc.stderr)
                     self.assertEqual((Path(temp) / "calls").read_text().splitlines(), calls)
                     if skips is not None:
                         self.assertIn(f"skips={skips}", proc.stdout.splitlines())

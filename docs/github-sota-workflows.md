@@ -90,9 +90,15 @@ jobs:
 
 ### Local Parity Verification
 
-The convergence workflow runs explicit steps and invokes only the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
+The hosted convergence workflow runs the stdlib suite, including Gate 11 regression cases with a fixture CLI. It runs the real SkillEvaluator Tier 1 checks and invokes the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
 
-Run the full shell harness locally for all 15 stages. With `CI` set, its counter can print `12/15 executed, 3/15 skipped (CI)` only if stages 11, 12 and 15 all take their skip branches and the other stages pass. Unreachable local Ollama and a missing `agy` executable trigger the latter two skips. On pinned SkillEvaluator 1.2.1, a missing Tier 3 extra makes the health check emit the expected diagnostic **and exit 1**. With Bash `pipefail`, stage 11 therefore attempts strict validation and fails on the missing dependency before printing a summary.
+Run `bash scripts/check.sh` locally for all 15 stages. With `CI` unset, Gate 11 runs `skillevaluator tier3 validate "$skill_dir" --strict` for each of the four skills. With `CI` set, it also checks the exit status and JSON from SkillEvaluator 1.2.1's `health-check --tier 3 --json`.
+
+- With the Tier 3 extra installed, a healthy probe proceeds to strict validation. The pinned CLI can also exit 1 because no live LLM provider is configured. Gate 11 recognizes the four-row report for this case when Docker is ready, its executable is absent, or its daemon is stopped. It runs all four static validators and stops on the first validator failure.
+- When the sole reported failure is the pinned missing-extra diagnostic, with exit 1 and empty stderr, Gate 11 counts exactly one skip.
+- An unrelated probe failure, an unexplained additional error, or a malformed report fails the gate even when the static validators pass.
+
+The full harness reports `12/15 executed, 3/15 skipped (CI)` when Gate 11 skips the missing extra, Gate 12 cannot reach local Ollama, Gate 15 cannot find `agy`, and all other stages pass. At the earlier `9b895a8` baseline, the missing-extra probe exited 1, the text matcher exited 0, and Bash `pipefail` made their pipeline exit 1. That version attempted strict validation and failed on the missing Harbor import.
 
 ```bash
 # Run the repository's 15-stage shell harness

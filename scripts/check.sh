@@ -610,6 +610,33 @@ def unique_fields(pairs):
         raise ValueError("duplicate health-check field")
     return result
 
+def keyless_readiness(checks):
+    # SkillEvaluator 1.2.1 emits these four rows when no LLM provider is configured.
+    # Match the complete diagnostics: the same labels also report configuration and import errors.
+    rows = {row["check"]: (row["status"], row["detail"]) for row in checks}
+    docker = rows.pop("docker prerequisite", None)
+    return len(checks) == 4 and rows == {
+        "CLI package": ("pass", "skillevaluator 1.2.1"),
+        "Public LLM provider": ("fail", """No provider is configured.
+
+For NVIDIA Build, set:
+  export SKILL_EVAL_LLM_PROVIDER=nv_build
+  export NVIDIA_API_KEY='your-api-key'
+  Get a key: https://build.nvidia.com
+
+Other SKILL_EVAL_LLM_PROVIDER values and their keys:
+  openai     -> OPENAI_API_KEY
+  anthropic  -> ANTHROPIC_API_KEY
+
+More providers and setup options:
+  https://docs.nvidia.com/skills/skillevaluator/configuration"""),
+        "Harbor agents": ("warn", "automatic selection requires a configured provider"),
+    } and docker in {
+        ("pass", "ready"),
+        ("fail", "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"),
+        ("fail", "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."),
+    }
+
 state = "failed"
 try:
     data = json.loads((root / "tier3.json").read_bytes(), object_pairs_hook=unique_fields)
@@ -619,9 +646,10 @@ try:
         "tiers": [{"tier": "3", "status": status, "checks": checks}],
     }
     if type(data["schema_version"]) is int and data == expected:
-        if rc == 1 and status == "fail" and checks == [missing] and not (root / "tier3.err").stat().st_size:
+        clean_failure = rc == 1 and status == "fail" and (root / "tier3.err").stat().st_size == 0
+        if clean_failure and checks == [missing]:
             state = "missing"
-        elif rc == 0 and isinstance(checks, list) and checks:
+        elif isinstance(checks, list) and checks:
             statuses = {check["status"] for check in checks}
             complete = all(
                 check.keys() == missing.keys()
@@ -630,8 +658,10 @@ try:
                 for check in checks
             )
             worst = "warn" if "warn" in statuses else "pass"
-            if complete and statuses <= {"pass", "warn"} and status == worst:
+            if complete and rc == 0 and statuses <= {"pass", "warn"} and status == worst:
                 state = "ready"
+            elif complete and clean_failure and keyless_readiness(checks):
+                state = "keyless"
 except (IndexError, KeyError, TypeError, ValueError):
     pass
 print(state)
@@ -640,13 +670,17 @@ PY
 fi
 if [[ "$tier3_probe" == missing ]]; then
   SKIPPED=$((SKIPPED + 1))
-  echo "CI runner without skillevaluator[tier3] extra: skipped live tier3 validate (Gate [18] & unittest evals.json contract passed)"
+  echo "CI runner without skillevaluator[tier3] extra: skipped strict Tier 3 dataset validation (health-check exit 1, Gate [18] & unittest evals.json contract passed)"
 else
+  if [[ "$tier3_probe" == keyless ]]; then
+    echo "CI runner with Tier 3 installed and no live provider: running strict static validation (health-check exit 1)"
+  elif [[ "$tier3_probe" != ready ]]; then
+    echo "[ERROR] Tier 3 health-check failed or returned an unexpected report (exit $tier3_rc)" >&2
+  fi
   for skill_dir in "${SKILL_DIRS[@]}"; do
     skillevaluator tier3 validate "$skill_dir" --strict
   done
-  if [[ "$tier3_probe" != ready ]]; then
-    echo "[ERROR] Tier 3 health-check failed or returned an unexpected report (exit $tier3_rc)" >&2
+  if [[ "$tier3_probe" != ready && "$tier3_probe" != keyless ]]; then
     exit "$((tier3_rc == 0 ? 1 : tier3_rc))"
   fi
   echo "skillevaluator tier3 validate --strict: PASS (4/4 skills)"
