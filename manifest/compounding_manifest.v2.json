@@ -311,7 +311,7 @@
       "canonical_upstream_local": [
         "AGY Subagents (`invoke_subagent`, `define_subagent`, `send_message`, `manage_subagents`; max depth 10)",
         "AGY Native Swarms (`/swarm`: `post_message`, `read_board`, `swarm_wait`, `@mentions`, channels, `@verifier`, `@monitor`)",
-        "AGY Dynamic Workflows (`/run-workflow` and SDK `beta.workflows`): `phase`, `agent`, `parallel`, `pipeline`, `trajectory` and JSON-Schema `finish`. The SDK exposes `beta.workflows.call_tool`. The 1.5.22 CLI binds `call_tool` only when enabled by session initialization.",
+        "AGY Dynamic Workflows (`/run-workflow` and SDK `beta.workflows`): `phase`, `agent`, `parallel`, `pipeline`, `trajectory` and JSON-Schema `finish`. The SDK exposes `beta.workflows.call_tool`. The 1.5.22 CLI tests `init.get(\"call_tool\")` for each run. The host policy supplying the field and its default are unknown.",
         "AGY `/boost` (DeepCoder/DeepInvestigator adversarial challenge-fix-verify pipeline)",
         "AGY `/teamwork` (Sentinel + Project Orchestrator + Critic/Challenger/Auditor/Success Auditor with `development`/`demo`/`benchmark` integrity modes)"
       ],
@@ -598,14 +598,14 @@
         "id": "dynamic_workflows",
         "mechanism": "AGY Dynamic Workflows (`/run-workflow` & SDK `beta.workflows`)",
         "scope": "in_session",
-        "transport": "Python 3.8+ workflow runner with `agent()`, `parallel()`, `pipeline()` and `trajectory()`. The SDK exposes `beta.workflows.call_tool`. The 1.5.22 CLI injects `call_tool` only when session initialization enables it.",
+        "transport": "Python 3.8+ workflow runner with `agent()`, `parallel()`, `pipeline()` and `trajectory()`. The SDK exposes `beta.workflows.call_tool`. The 1.5.22 CLI binds `call_tool` when `init.get(\"call_tool\")` is truthy for that run. The host policy and default are unknown.",
         "supports_followup_delivery": true,
         "best_for": "Deterministic code-driven fan-out/aggregate, staged pipelines, persistent multi-turn reviewer-fixer loops, and JSON-Schema-validated outputs that keep main context clean.",
         "forbidden_use": "Organic peer-to-peer negotiation mid-flight or tool steps needing mid-script interactive user approval (`call_tool` cannot prompt).",
         "key_constraints": [
           "Workflow agents cannot see the script or each other; every `agent()` must return via schema-checked `finish` tool",
           "`parallel()` is fail-fast (cancels siblings on first failure)",
-          "On 2026-12-03 the Apple Silicon agy 1.5.22 ACP session acknowledged the packaged audit entry without emitting gate results. Counts remain unmeasured. Run bash scripts/check.sh from the repository root for audit results.",
+          "On 2026-12-03 the Apple Silicon agy 1.5.22 ACP run acknowledged the temporary workspace plugin entry without reporting gate results. Its branch and gate counts remain unmeasured. In a separate runner replay the main guard stayed false with either tool-binding setting. Run bash scripts/check.sh from the repository root for audit results.",
           "Evicted `trajectory()` steps return `status == \"CLEARED\"`, requiring fallback to `transcript.jsonl` / `transcript_full.jsonl`"
         ]
       },
@@ -1360,7 +1360,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "7e19d15cd984e832468739c16c27f1a1f89b5bccc6c9683875f1202c2e414fd3"
+        "sha256": "b247ccedb44f1bb9d71ad5231f5579319022d72f82a67b24a5ccec9cfce0431e"
       },
       {
         "id": "ADR-0006",
@@ -2691,6 +2691,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "66530f7a502f97017f09118416976527772ca5987856a8516d0aa0a1395cbf68"
+    "sha256": "82144a74bd8183c015bff287c61d8f5b34438a866bf7e824468d6a5c5541a6e3"
   }
 }

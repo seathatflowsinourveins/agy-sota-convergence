@@ -76,7 +76,7 @@ agy-sota-convergence/
 
 ## Quickstart Verification (One-Command 15-Step Suite)
 
-On December 3, 2026, native `run_workflow` on Apple Silicon `agy 1.5.22` acknowledged the packaged entry without emitting a phase, gate result, audit summary or child exit code. Gate counts remain unmeasured. Run the repository audit from the root with the command below. [Packaged ACP measurement and earlier D8 probes](docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md#consequences)
+On December 3, 2026, native `run_workflow` on Apple Silicon `agy 1.5.22` acknowledged the entry in a temporary workspace plugin without emitting a phase, gate result, audit summary or child exit code. Gate counts remain unmeasured. Run the repository audit from the root with the command below. [Packaged ACP measurement and earlier D8 probes](docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md#consequences)
 
 ```bash
 # Run all 15 empirical verification steps in one command (or `make check`)

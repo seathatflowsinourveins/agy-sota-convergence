@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "sota-convergence-audit",
-  "description": "AGY audit workflow for manifest, structural, host hygiene, unit test and portal checks. The measured Apple Silicon agy 1.5.22 ACP run completed without reporting audit results. Run bash scripts/check.sh from the repository root for the audit.",
+  "description": "AGY audit workflow for manifest, structural, host hygiene, unit test and portal checks. The measured Apple Silicon agy 1.5.22 ACP run acknowledged this entry in a temporary workspace plugin without reporting audit results. Run bash scripts/check.sh from the repository root for the audit.",
   "entry": "sota_convergence_audit.py",
   "args": {
     "type": "object",
