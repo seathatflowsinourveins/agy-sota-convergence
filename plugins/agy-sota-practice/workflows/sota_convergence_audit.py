@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Reusable Google Antigravity `/run-workflow` SOTA convergence audit pipeline.
+"""Google Antigravity audit workflow for repository and workstation checks.
 
-Orchestrates deterministic repository and workstation audit gates inside an
-isolated `/run-workflow` script process using Antigravity's native primitives
-(`phase`, `log`, `parallel`, `call_tool`, `args`, and `ToolError`) so verbose
-tool output stays out of the main conversation context and only a structured
-JSON summary is returned.
+The workflow expects native runtime primitives including `parallel` and
+`call_tool`. Two agy 1.5.20 ACP probes lacked `call_tool` and did not enter
+the main guard. Live ACP execution on agy 1.5.22 awaits a re-probe (ADR-0005
+D8). For the repository audit, run `bash scripts/check.sh` from its root.
 
 Syntax-compatible with Python 3.8+ (matching AGY `/run-workflow` runner contract).
 

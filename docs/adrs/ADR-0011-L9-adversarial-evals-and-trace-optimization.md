@@ -57,7 +57,9 @@ Execute repository unit/negative-guard tests, keyless SkillEvaluator Tier 1 gate
 # 1. Verify repository adversarial hook, plugin evals.json contract & 40+ manifest mutation suites (>= MIN_UNITTESTS, 0 skipped) pass with 0 failures
 python3 -m unittest discover -s tests -v
 
-# 2. Check four repository skills locally: Tier 1 keyless, Tier 3 strict dataset validation,
+# 2. Report the local executable version (expected 1.2.1). CI invokes the exact pin via uvx.
+skillevaluator --version
+# Check four repository skills locally: Tier 1 keyless, Tier 3 strict dataset validation,
 # and both calibrated Tier 2 similarity passes with fail-closed JSON and coverage checks.
 make skill-eval
 # Note: Promotion PRs with Docker/Apple-Container Harbor + LLM key must gate live Tier 3 via:

@@ -37,10 +37,10 @@ Every ADR linked in this catalog is mechanically verified by `scripts/verify_man
 
 ## 3. Executable Confirmation & Re-Seal Quick Reference
 
-Run the unified fail-closed local gate runner from the repository root to verify all 12 ADRs, hooks, static bans, security scanners, SkillEvaluator Tiers 1–3 (`4/4` Tier 1 + `4/4` strict `evals/evals.json` + local Ollama Tier 2 `similarity-check`), SBOM/OSV, and the strict Zensical portal in one pass (`15/15` local; reports `12/15 executed, 3/15 skipped (CI)` in keyless CI when `skillevaluator[tier3]`, Ollama `:11434`, and `agy` CLI are absent):
+Run the unified fail-closed local gate runner from the repository root to verify all 12 ADRs, hooks, static bans, security scanners, SkillEvaluator Tiers 1–3 (`4/4` Tier 1 + `4/4` strict `evals/evals.json` + local Ollama Tier 2 `similarity-check`), SBOM/OSV, and the strict Zensical portal in one pass. The complete local run executes all 15 stages. GitHub runs explicit jobs. See the [workflow inventory and shell-run conditions](../github-sota-workflows.md#local-parity-verification).
 
 ```bash
-# Unified full verification suite (15/15 local; 12/15 executed + 3/15 skipped in keyless CI)
+# Run the full local suite
 bash scripts/check.sh
 
 # Or via Makefile
@@ -58,7 +58,7 @@ make check
 | **Multi-Surface Harness & ACP Availability (`ADR-0004`)** | `agy --version && agy acp --help >/dev/null` |
 | **Read-Only Host Ecosystem & Context Scorecard (`ADR-0009`, `ADR-0010`)** | `python3 scripts/audit_ecosystem_hygiene.py --json --strict` |
 | **Static Lint, Type, Shell, Actions, Secret & SBOM/OSV Gates (`ADR-0010`)** | `ruff check . && ruff format --check . && ty check && shellcheck scripts/*.sh && zizmor --strict-collection --offline .github/workflows/ && gitleaks dir --redact . && syft dir:. -o cyclonedx-json=sbom.json && osv-scanner scan source -L sbom.json && rm -f sbom.json` |
-| **SkillEvaluator Tier-1, Strict Tier-3 `evals.json` & Local Ollama Tier-2 Gate (`ADR-0011`)** | `make skill-eval` *(runs `tier1 --no-llm` + `tier3 validate --strict` across all `4/4` skills plus local Ollama `nemotron-3.5-embed:8b-q8_0` `similarity-check . --type skill -r cli`)* |
+| **SkillEvaluator Tier-1, Strict Tier-3 `evals.json` & Local Ollama Tier-2 Gate (`ADR-0011`)** | `make skill-eval` runs keyless Tier 1 and strict Tier 3 dataset validation on the four repository skills. Two local Tier 2 passes scan those same four skills with `nemotron-3.5-embed:8b-q8_0` at `0.75` and `embeddinggemma-2:740m-mxfp8` at `0.88`. Each JSON report must show four selected, four indexed, zero skipped, complete successful validation, and zero medium, high or critical findings. |
 | **Strict MADR 4.0.0 Documentation Portal (`ADR-0001`, `ADR-0012`)** | `zensical build --clean --strict` |
 
 ---

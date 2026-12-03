@@ -58,13 +58,13 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
 | `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/`, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
-| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push`/`pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
+| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
 
 ## 4. Adopting the Canonical Org Reusable Practice Gate in Sibling Repositories
 
-To eliminate duplicated workflow regex parsers, all active repositories invoke the **single canonical 40-char SHA-pinned** [`native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml`](https://github.com/native-agent-stack/.github/blob/main/.github/workflows/reusable-agy-sota-practice.yml):
+To eliminate duplicated workflow regex parsers, all active repositories invoke the **single canonical 40-char SHA-pinned** [`native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml`](https://github.com/native-agent-stack/.github/blob/ab9cf32a1081102b7b3c17c1c2801b690f06ba6a/.github/workflows/reusable-agy-sota-practice.yml):
 
 ```yaml
 name: AGY SOTA Practice Compliance
@@ -90,10 +90,12 @@ jobs:
 
 ### Local Parity Verification
 
-Run the exact same workflow and repository supply-chain checks locally before opening a pull request:
+The convergence workflow runs explicit steps and invokes only the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
+
+Run the full shell harness locally for all 15 stages. With `CI` set, its counter can print `12/15 executed, 3/15 skipped (CI)` only if stages 11, 12 and 15 all take their skip branches and the other stages pass. Unreachable local Ollama and a missing `agy` executable trigger the latter two skips. On pinned SkillEvaluator 1.2.1, a missing Tier 3 extra makes the health check emit the expected diagnostic **and exit 1**. With Bash `pipefail`, stage 11 therefore attempts strict validation and fails on the missing dependency before printing a summary.
 
 ```bash
-# Run full 15-step local verification suite (12/15 executed + 3/15 skipped in keyless CI)
+# Run the repository's 15-stage shell harness
 bash scripts/check.sh
 
 # Or inspect GitHub Actions supply-chain hygiene standalone

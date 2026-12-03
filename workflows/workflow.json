@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "sota-convergence-audit",
-  "description": "Reusable Google Antigravity /run-workflow programmatic audit pipeline for sealed manifest verification, ast-grep structural ban scans, host ecosystem hygiene, unit tests, and strict Zensical portal builds.",
+  "description": "AGY audit workflow for manifest, structural, host hygiene, unit test and portal checks. Package parity and Python syntax are verified. Live ACP execution on agy 1.5.22 awaits a re-probe. Run bash scripts/check.sh from the repository root for the audit.",
   "entry": "sota_convergence_audit.py",
   "args": {
     "type": "object",
