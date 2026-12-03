@@ -1,5 +1,5 @@
 schema_version = "1.0.0"
-as_of_date = "2026-12-02"
+as_of_date = "2026-12-03"
 doctrine = "upstream_only_native_first_thin_layer"
 upstream_registry = "UPSTREAM.md"
 manifest_path = "manifest/compounding_manifest.v2.json"
@@ -11,8 +11,8 @@ adr = "ADR-0006"
 kind = "skill_dispatch_preflight"
 runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l4_orca_cli", "l5_bifrost_gateway"]
-upstream_contract = "https://github.com/stablyai/orca/blob/d363d41b6f31840b566b9d810ef327acf83331e0/src/cli/accounts/account-selection.ts"
-adapter_boundary = "Filter the executing host's provider-scoped account list or assemble permitted gateway request fields from the workload owner's binding."
+upstream_contract = "https://github.com/stablyai/orca/blob/2b532cbb78828706c43415fb5052adddca152c19/src/cli/accounts/account-selection.ts"
+adapter_boundary = "Verify the runtime ID, platform and release for native account selection. For a gateway, assemble permitted request fields from the workload owner's binding."
 non_duplication_proof = "Orca owns authentication, account selection, continuation and Dispatch receipts. The gateway owns model resolution and inference. OmniRoute v3.8.54 direct request fields describe a host-owned SDK binding (https://github.com/cheaper-inference/OmniRoute/blob/1c880c5c95b3f0240d5e4c6c8f0947ec46b5d25e/docs/OMNIROUTE_PROVIDER_FAILOVER.md). This filter reads metadata and cannot change either runtime."
 verification_command = "python3 -m unittest discover -s tests -p test_dispatch_route.py -v"
 
