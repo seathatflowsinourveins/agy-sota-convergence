@@ -2,7 +2,7 @@
 
 A clean, self-contained, tamper-evident SHA-256 sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-12-02`).
 
-Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **65 live-verified upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **4/4 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **reusable `/run-workflow` audit pipeline**, a **full 3-workflow GitHub SOTA supply-chain suite** (`40`-char SHA-pinned + `harden-runner v2.23.0` + `workflow_call`), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` local; `12/15` executed + `3/15` skipped in keyless CI)**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
+Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **65 live-verified upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **4/4 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **statically checked AGY audit workflow**, **two tracked GitHub Actions workflows** (the convergence workflow calls one SHA-pinned organization workflow, and the docs workflow builds the portal), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` locally, or `12/15` with three skips when the shell harness runs under CI without the local tools)**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
 
 ---
 
@@ -34,7 +34,7 @@ agy-sota-convergence/
 ├── plugins/
 │   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (v3.4.0, 25 files, 0 findings)
 ├── rules/ast-grep/                   # 5 structural AST ban rules (models/brokers/MCP/hooks/0.0.0.0)
-├── workflows/                        # Reusable AGY /run-workflow programmatic audit pipeline
+├── workflows/                        # AGY workflow descriptor and statically checked Python entry point
 ├── docs/
 │   ├── index.md                      # Zensical portal landing page
 │   ├── adr-and-convergence-practice.md
@@ -76,7 +76,7 @@ agy-sota-convergence/
 
 ## Quickstart Verification (One-Command 15-Step Suite)
 
-Run the complete fail-closed verification harness directly from the repository root:
+The packaged workflow matches the repository descriptor and Python source byte for byte, and the entry point passes a Python 3.8 syntax check. The live ACP probes on `agy 1.5.20` never entered its main guard and lacked `call_tool`. Live execution on the pinned `agy 1.5.22` still awaits a re-probe. Run the repository audit from the root with the command below. [ADR-0005, decision D8](docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md#consequences)
 
 ```bash
 # Run all 15 empirical verification steps in one command (or `make check`)

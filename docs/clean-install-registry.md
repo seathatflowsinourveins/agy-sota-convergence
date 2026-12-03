@@ -1,6 +1,6 @@
 # Clean Upstream Installation & Framework Provisioning Registry (`L0`–`L10`)
 
-**Verified Date:** 2026-12-03 (Mac Orca release and paired runtime observations)
+**Latest verification:** 2026-12-03 for the Mac Orca release and paired runtime observations. For other entries, use the verification date on the row or its table.
 
 **Delta Re-Verification:** 2026-11-30 (re-confirmed live against PyPI/npm `2026-12-01`) — a delta pass against PyPI, npm, and the ACP Registry re-verified and advanced only the `e2b`, `e2b-code-interpreter`, `daytona`, `@daytona/sdk`, `a2a-sdk`, `openai-agents` / `@openai/agents`, and `@anthropic-ai/claude-agent-sdk` rows; `ty` `0.0.115`, `@modelcontextprotocol/ext-apps` `2.1.0` and the ACP Registry agent `antigravity-acp` `1.5.2` were observed with adoption deferred, and Claude Code `2.1.333` (and upstream `2.1.334` on `2026-12-01`) with workstation adoption deferred (the workstation Claude Code CLI stays `2.1.332`; the adopted npm `@anthropic-ai/claude-agent-sdk` `0.3.333` ships its own bundled Claude Code `2.1.333` binary and is independent of that workstation hold, while the Python `claude-agent-sdk` `0.2.189` still bundles Claude Code `2.1.332`); no other row's pin moved, and the held rows gain only dated availability and deferral notes.
 
