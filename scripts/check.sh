@@ -588,13 +588,60 @@ for skill_dir in "${SKILL_DIRS[@]}"; do
 done
 
 echo "=== [11/15] SkillEvaluator Tier 3 Strict evals/evals.json Gate (4/4 skills) ==="
-if [[ -n "${CI:-}" ]] && skillevaluator health-check --tier 3 --json 2>/dev/null | grep -Fq '"Tier 3 extra"'; then
+tier3_probe=ready
+tier3_rc=0
+if [[ -n "${CI:-}" ]]; then
+  skillevaluator health-check --tier 3 --json >"$TMP_DIR/tier3.json" 2>"$TMP_DIR/tier3.err" || tier3_rc=$?
+  tier3_probe="$(python3 - "$TMP_DIR" "$tier3_rc" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root, rc = Path(sys.argv[1]), int(sys.argv[2])
+missing = {
+    "check": "Tier 3 extra",
+    "status": "fail",
+    "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
+}
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate health-check field")
+    return result
+
+state = "failed"
+try:
+    data = json.loads((root / "tier3.json").read_bytes(), object_pairs_hook=unique_fields)
+    checks, status = data["tiers"][0]["checks"], data["status"]
+    expected = {
+        "schema_version": 1, "command": "health-check", "status": status,
+        "tiers": [{"tier": "3", "status": status, "checks": checks}],
+    }
+    if type(data["schema_version"]) is int and data == expected:
+        if rc == 1 and status == "fail" and checks == [missing] and not (root / "tier3.err").stat().st_size:
+            state = "missing"
+        elif rc == 0 and isinstance(checks, list) and checks:
+            statuses = {check["status"] for check in checks}
+            if statuses <= {"pass", "warn"} and status == ("warn" if "warn" in statuses else "pass"):
+                state = "ready"
+except (IndexError, KeyError, TypeError, ValueError):
+    pass
+print(state)
+PY
+)"
+fi
+if [[ "$tier3_probe" == missing ]]; then
   SKIPPED=$((SKIPPED + 1))
   echo "CI runner without skillevaluator[tier3] extra: skipped live tier3 validate (Gate [18] & unittest evals.json contract passed)"
 else
   for skill_dir in "${SKILL_DIRS[@]}"; do
     skillevaluator tier3 validate "$skill_dir" --strict
   done
+  if [[ "$tier3_probe" != ready ]]; then
+    echo "[ERROR] Tier 3 health-check failed or returned an unexpected report (exit $tier3_rc)" >&2
+    exit "$((tier3_rc == 0 ? 1 : tier3_rc))"
+  fi
   echo "skillevaluator tier3 validate --strict: PASS (4/4 skills)"
 fi
 
