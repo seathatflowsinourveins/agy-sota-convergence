@@ -29,6 +29,7 @@ Author, review, and verify Architecture Decision Records strictly under the **MA
    print(f"ADR_COUNT_OK: {len(adrs)} bounded records")
    '
    ```
+   The convergence repository requires all 12 records. Run `python3 scripts/verify_manifest.py --verify` there to check the exact layer mapping and frontmatter.
 2. **Confirm all 9 ordered MADR 4.0.0 headings exist verbatim in every ADR:**
    - `## Context and Problem Statement`
    - `## Decision Drivers`
@@ -47,8 +48,7 @@ Author, review, and verify Architecture Decision Records strictly under the **MA
    - Q5 Delete-to-Add & Fitness Proof (bounded byte/token budgets plus executable CI check).
 4. **Re-seal the repository manifest and validate the strict Zensical portal after authorized edits:**
    ```bash
-   python3 scripts/verify_manifest.py --seal
-   python3 scripts/verify_manifest.py --verify
+   make seal  # Re-seal and verify twice.
    zensical build --clean --strict
    ```
 
@@ -57,7 +57,7 @@ Author, review, and verify Architecture Decision Records strictly under the **MA
 ### Example 1: Re-sealing after revising an existing layer ADR in place
 
 ```bash
-python3 scripts/verify_manifest.py --seal && python3 scripts/verify_manifest.py --verify
+make seal
 # Expected: 12/12 ADR SHA-256 parity PASS and VERIFIED PASS
 ```
 
@@ -79,6 +79,6 @@ zensical build --clean --strict
 | Symptom / Error | Root Cause | Resolution |
 | :--- | :--- | :--- |
 | `[11][FAIL] adr_12_bounded_bijection_and_madr4` | Missing frontmatter key, wrong heading order, or mismatched H1 prefix `# ADR-00XX:`. | Restore all 7 frontmatter keys and all 9 MADR 4.0.0 headings in exact order. |
-| `[12][FAIL] adr_files_sha256_parity` | An ADR file changed without re-sealing the manifest. | Run `python3 scripts/verify_manifest.py --seal` and sync updated hashes in `docs/manifest-guide.md`. |
+| `[12][FAIL] adr_files_sha256_parity` | An ADR file changed without re-sealing the manifest. | Run `make seal` and sync updated hashes in `docs/manifest-guide.md`. |
 | `zensical build --strict` warns on a broken link | Relative link inside `docs/adrs/` points to a moved file. | Fix the relative path from `docs/adrs/` (`../guide.md`) and re-run `zensical build --clean --strict`. |
 | Duplicate capability claimed across two ADRs | Layer boundary overlap between adjacent `L0`–`L10` layers. | Assign exclusive ownership to one layer and document only the wire contract in the neighbor ADR. |

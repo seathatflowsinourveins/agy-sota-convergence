@@ -34,6 +34,8 @@ Every star count, license, release tag, and URL below was verified live (`2026-1
 | **`oh-my-openagent` (`OmO`, fka `oh-my-opencode`)** | [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent) | `71,146` | **SUL-1.0** *(non-OSI)* | [`v5.1.90`](https://github.com/code-yeongyu/oh-my-openagent/releases/tag/v5.1.90) (published as of `2026-12-01`; prior snapshot `v5.1.84`, `2026-11-26`) | Rust + Node multi-model graph wrapper | **Non-OSI Sustainable Use License 1.0**; multi-model MCP prompt-injection surface; superseded by AGY `Orchestrator` + `/boost` + `codebase-memory-mcp` | **Quarantine / Ban Wrapper** |
 | **`Ruflo` (fka `claude-flow`)** | [`ruvnet/ruflo`](https://github.com/ruvnet/ruflo) | `82,511` | `MIT` | [`v3.81.0`](https://github.com/ruvnet/ruflo/releases/tag/v3.81.0) (published as of `2026-12-01`; prior snapshot `v3.80.9`, `2026-11-26`) | Rust + Node swarm/MCP/Docker meta-harness | **CVSS `10.0` `CVE-2026-59726` / `GHSA-c4hm-4h84-2cf3`** (`< v3.16.3` unauthenticated `0.0.0.0:3001` RCE + key theft + `AgentDB` poisoning); massive daemon surface | **Quarantine / Ban Wrapper** |
 
+Under Decision D3, the license column records provenance. The `oh-my-openagent` quarantine rests on its overlapping orchestration and MCP prompt-injection exposure. [ADR-0001](adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)
+
 ### 2.1b Group A2 — Standalone Peer Harnesses (Symmetric Evaluation: `omp` vs. `pi` & Deferred Peers)
 
 | Project | Repository | Stars | License & Provenance | Verified Release (`2026-12-01`) | Verified SOTA Strengths | Verified Upstream Gaps & Structural Risks | Convergence Verdict |
@@ -79,6 +81,8 @@ Every star count, license, release tag, and URL below was verified live (`2026-1
 | **`OpenRouter` (BYOK)** | [`openrouter.ai`](https://openrouter.ai) | SaaS | Managed (`2026`) | `0%` BYOK fee up to `$25k/mo` list-price volume for zero-ops cloud evals (`promptfoo`/`inspect-ai`) | **CONDITIONAL (Cloud Evals)** |
 | **`OmniRoute`** | [`cheaper-inference/OmniRoute`](https://github.com/cheaper-inference/OmniRoute) | `MIT` | `v3.8.54` (`2026-11-17`) · Node | Ships consumer-OAuth pooling, TLS stealth & MITM modes; **NEVER connect Claude/Codex/AGY consumer OAuth** | **HARD BAN OAuth Mode** *(API-key lab only)* |
 | **`CLIProxyAPI`** | [`router-for-me/CLIProxyAPI`](https://github.com/router-for-me/CLIProxyAPI) | `MIT` | `v8.1.8` (`2026-11-27`) · Go | Pure consumer-OAuth-to-API wrapper; high account-ban hazard and 100% obsolete under Orca native multi-account dispatch (`5` Claude + `3/5` paid frontier Codex on Mac & paid `promax` Codex on Noesis) | **HARD SKIP / BAN** |
+
+For an SDK job, the executing host may admit an `omniroute-direct` binding at `omniroute@3.8.54`. Verify the effective model and all reachable credentials against the workload allowlist, require a direct target, and disable emergency fallback. The binding accepts approved API keys or local models. Consumer OAuth pooling and stealth modes stay prohibited. For Bifrost, the npm launcher is `@maximhq/bifrost@1.6.3` and its `--transport-version v2.7.0` selects the `transports/v2.7.0` release. [Account and gateway dispatch](https://github.com/seathatflowsinourveins/agy-sota-convergence/blob/main/plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md)
 
 ---
 
@@ -188,7 +192,7 @@ flowchart TD
 This repository ships a self-contained, `agy plugin validate --strict --json`-clean native AGY plugin pack (`plugins/agy-sota-practice/`) governed mechanically by `scripts/verify_manifest.py` **Gate `[18]`** (`agy_practice_plugin_and_zero_wrapper_contract`):
 
 - **Zero Idle Token Tax:** Ships two progressive-disclosure rules (`rules/sota-harness-guardrails.md` [`model_decision`] and `rules/governance-files-guard.md` [`glob`]) and intentionally omits `rules/AGENTS.md` (`0` tokens on unrelated turns).
-- **Three Orthogonal Grade-A Skills (`skillevaluator tier1 --no-llm >= 95/100`, `0` HIGH/CRIT):** `skills/sota-practice-audit/SKILL.md`, `skills/adr-madr4-review/SKILL.md`, and `skills/cross-session-handoff/SKILL.md`.
+- **Three packaged skills (Tier 1 requires at least 70/100 and zero HIGH/CRIT findings):** `skills/sota-practice-audit/SKILL.md`, `skills/adr-madr4-review/SKILL.md`, and `skills/cross-session-handoff/SKILL.md`.
 - **Two Least-Privilege Scoped Subagents:** `agents/sota-auditor.md` (sandboxed verifier: `commandExecutionPolicy: sandbox`, `inheritMcp: false`) and `agents/adr-steward.md` (pure read-only: `commandExecutionPolicy: off`, `inheritMcp: false`).
 - **Zero Global Hook Collision:** Root `hooks.json` ships both `sota-practice-fail-closed-opt-in` and `sota-practice-continuity-opt-in` with `"enabled": false` and relative `./scripts/*.py` (`0755`) commands.
 - **Mathematically Guaranteed Zero Drift:** All `8` packaged scripts, workflow pipelines, schemas, and templates are synced via `make sync-plugin` and verified byte-for-byte via SHA-256 in Gate `[18]`.
@@ -197,10 +201,12 @@ This repository ships a self-contained, `agy plugin validate --strict --json`-cl
 # Validate the packaged plugin strictly with AGY CLI (must exit 0 with findings: [])
 agy plugin validate --strict --json plugins/agy-sota-practice
 
-# Install reproducibly from a local pinned checkout (or replace <40-char-commit-sha> with an immutable tagged SHA — never floating main)
+# Install from a clean local checkout of the reviewed commit.
 agy plugin install ./plugins/agy-sota-practice
-# Or remote pinned SHA:
-# agy plugin install https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/<40-char-commit-sha>/plugins/agy-sota-practice
+
+# For a remote preview, AGY 1.5.22 accepts the branch name in this URL.
+# main moves as changes merge. Use the local checkout for an immutable revision.
+agy plugin validate https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/main/plugins/agy-sota-practice --strict --json
 
 # Sync canonical .agents/ and workflows/ into the plugin pack after any authorized edit
 make sync-plugin && bash scripts/check.sh
