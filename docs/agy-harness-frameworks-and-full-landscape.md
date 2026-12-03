@@ -201,10 +201,12 @@ This repository ships a self-contained, `agy plugin validate --strict --json`-cl
 # Validate the packaged plugin strictly with AGY CLI (must exit 0 with findings: [])
 agy plugin validate --strict --json plugins/agy-sota-practice
 
-# Install reproducibly from a local pinned checkout (or replace <40-char-commit-sha> with an immutable tagged SHA — never floating main)
+# Install from a clean local checkout of the reviewed commit.
 agy plugin install ./plugins/agy-sota-practice
-# Or remote pinned SHA:
-# agy plugin install https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/<40-char-commit-sha>/plugins/agy-sota-practice
+
+# For a remote preview, AGY 1.5.22 accepts the branch name in this URL.
+# main moves as changes merge. Use the local checkout for an immutable revision.
+agy plugin validate https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/main/plugins/agy-sota-practice --strict --json
 
 # Sync canonical .agents/ and workflows/ into the plugin pack after any authorized edit
 make sync-plugin && bash scripts/check.sh
