@@ -1,6 +1,6 @@
 ---
 name: cross-session-handoff
-description: Use when creating or verifying tamper-evident handoff JSON packets or choosing swarm, sidecar, Orca mail, or A2A v1.0 continuity transports. Do not use for single-turn edits or secrets.
+description: Use at bot or worker dispatch and explicit provider failure to checkpoint and continue account-scoped jobs, or when sealing handoffs and choosing swarm, sidecar, Orca mail, or A2A continuity transports.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
   tags: "antigravity, handoff, continuity, multi-agent, sha256"
@@ -24,7 +24,7 @@ Create, cryptographically seal, and verify typed cross-session handoff packets c
    - **Same-session parallel peer work:** Native `/swarm` (`post_message`, `read_board`, zero-token `swarm_wait`) or `/run-workflow` for deterministic fan-out DAGs.
    - **Sibling AGY session creation/grouping:** `ConversationService` (`Create`/`List`/`Get`/`UpdateConversation` — note: intentionally omits a `SendMessage` RPC).
    - **Scheduled or daemon follow-up turns:** App Sidecars (`builtin: "schedule"` with `CRON_TZ=` and `agentapi send-message`).
-   - **Heterogeneous multi-vendor worktrees (AGY + Claude Code + Codex):** `Orca` typed mail and isolated worktrees (`orca.yaml` without `defaultTabs`).
+   - **Heterogeneous multi-vendor worktrees (AGY + Claude Code + Codex):** `Orca` typed mail and isolated worktrees (`orca.yaml` without `defaultTabs`). Before dispatching an account-scoped job and whenever its provider fails, apply [Account and gateway dispatch](references/dispatch.md). Use the same checks for a gateway-backed SDK worker.
    - **Cross-organization federated delegation:** Linux Foundation AAIF `A2A v1.0`.
 2. **Generate a 15-field `handoff_packet.json` and compute its canonical `payload_sha256`:**
    ```bash

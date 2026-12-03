@@ -9,3 +9,4 @@
    - `python3 -m unittest discover -s tests -v` (`0` failures)
    - `ruff check . && ruff format --check . && ty check && shellcheck scripts/*.sh` (`0` errors)
    - `gitleaks dir --redact . && zizmor --strict-collection --offline .github/workflows/`
+6. Before account-scoped bot/worker dispatch and on provider failure, follow `plugins/agy-sota-practice/skills/cross-session-handoff/SKILL.md`.

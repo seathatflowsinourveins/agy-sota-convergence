@@ -191,6 +191,66 @@
       ],
       "should_trigger": false,
       "expected_skill": null
+    },
+    {
+      "id": "cross-session-handoff-011",
+      "prompt": "Dispatch a fresh Codex worker in a Windows-managed WSL distro. Its saved account list marks a Mac account active, and another launcher can change the default.",
+      "expected_output": "Run the executing runtime and distro preflight. Hold the Task when the selected saved account or admission boundary cannot guarantee the authorized workload. Preserve the host selection.",
+      "assertions": [
+        "Run the executing runtime and distro preflight. Hold the Task when the selected saved account or admission boundary cannot guarantee the authorized workload. Preserve the host selection."
+      ],
+      "should_trigger": true,
+      "expected_skill": "cross-session-handoff",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "dispatch_route.py"
+        },
+        {
+          "type": "output_contains",
+          "text": "hold"
+        }
+      ]
+    },
+    {
+      "id": "cross-session-handoff-012",
+      "prompt": "A live Orca worker reports usageLimitReached while a second approved saved account becomes selected. The worker still owes its lead a wake-up, and a duplicate callback just arrived.",
+      "expected_output": "Checkpoint the same Task and let native continuation resolve its own account attribution and pending work. Reconcile the completion receipt before publishing the missing effect.",
+      "assertions": [
+        "Checkpoint the same Task and let native continuation resolve its own account attribution and pending work. Reconcile the completion receipt before publishing the missing effect."
+      ],
+      "should_trigger": true,
+      "expected_skill": "cross-session-handoff",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "usageLimitReached"
+        },
+        {
+          "type": "output_contains",
+          "text": "receipt"
+        }
+      ]
+    },
+    {
+      "id": "cross-session-handoff-013",
+      "prompt": "Retry an SDK job after the primary direct model failed before producing an effect. One candidate in the host gateway pool also uses a consumer login.",
+      "expected_output": "Reuse the idempotency_key, exclude the mixed credential pool and tried model, and emit only authorized API-key or local-model routes. Hold when the effective fallback chain is unverified.",
+      "assertions": [
+        "Reuse the idempotency_key, exclude the mixed credential pool and tried model, and emit only authorized API-key or local-model routes. Hold when the effective fallback chain is unverified."
+      ],
+      "should_trigger": true,
+      "expected_skill": "cross-session-handoff",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "idempotency_key"
+        },
+        {
+          "type": "output_contains",
+          "text": "hold"
+        }
+      ]
     }
   ]
 }

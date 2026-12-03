@@ -88,7 +88,7 @@ VALID_SPDX_LICENSES: frozenset[str] = frozenset(
     "MIT Apache-2.0 PSF-2.0 GPL-3.0-or-later BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Proprietary".split()
 )
 VALID_ADR_IDS = {aid for aid, _ in EXPECTED_ADR_BIJECTION}
-RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts")
+RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts", "plugins/agy-sota-practice/skills")
 OWNED_AGENTS_JSON_FILES: tuple[str, ...] = (
     ".agents/hooks.json",
     ".agents/schemas/handoff_packet.schema.json",

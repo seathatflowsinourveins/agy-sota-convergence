@@ -5,6 +5,18 @@ upstream_registry = "UPSTREAM.md"
 manifest_path = "manifest/compounding_manifest.v2.json"
 
 [[adapters]]
+path = "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py"
+layer = "L4"
+adr = "ADR-0006"
+kind = "skill_dispatch_preflight"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l4_orca_cli", "l5_bifrost_gateway"]
+upstream_contract = "https://github.com/stablyai/orca/blob/v1.4.285/src/cli/accounts/account-selection.ts"
+adapter_boundary = "Filter the executing host's provider-scoped account list or assemble permitted gateway request fields from the workload owner's binding."
+non_duplication_proof = "Orca owns authentication, account selection, continuation and Dispatch receipts. The gateway owns inference. This filter reads metadata and cannot change either runtime."
+verification_command = "python3 -m unittest discover -s tests -p test_dispatch_route.py -v"
+
+[[adapters]]
 path = ".agents/scripts/cross_session_hooks.py"
 layer = "L4"
 adr = "ADR-0006"
