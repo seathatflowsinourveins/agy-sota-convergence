@@ -6062,7 +6062,7 @@ skillevaluator() {
   echo "$*" >> "$TMP_DIR/calls"
   case "$1" in
     health-check) printf '%s\\n' "$REPORT"; printf '%s' "$DIAGNOSTIC" >&2; return "$PROBE_RC" ;;
-    tier3) return "$VALIDATE_RC" ;;
+    tier3) if [[ "$*" == "$FAIL_CALL" ]]; then return "$VALIDATE_RC"; fi ;;
     *) return 99 ;;
   esac
 }
@@ -6129,47 +6129,102 @@ SKIPPED=2
             report("fail", package, provider, agents, docker_ready),
             report("fail", package, provider, agents, docker_stopped),
         )
-        unexpected_reports = (
-            keyless.replace("No provider is configured.", "Invalid provider."),
-            report("fail", package, provider, agents, other),
-            report("fail", package, provider, agents, docker_missing, other),
-            report(
-                "fail", package, provider, agents, docker_missing, other | {"check": "unexpected"}
-            ),
-            report("fail", provider, agents, docker_missing),
-        )
-        extra_error = absent.replace('{"schema_version"', '{"error":"fault","schema_version"')
-        duplicate_status = absent.replace('{"schema_version"', '{"status":"pass","schema_version"')
-        healthy = report("pass", {"check": "CLI package", "status": "pass", "detail": "1.2.1"})
+        canary = "marigold-probe-canary"
+        healthy = report("pass", package)
         warning = report(
             "warn", {"check": "provider model", "status": "warn", "detail": "unchecked"}
         )
-        cases = (
-            # CI, stdout, probe exit, stderr, strict exit, expected gate exit, calls, final skips
-            ("1", absent, 1, "", 7, 0, probe, 3),
-            ("1", healthy, 0, "", 0, 0, probe + strict, 2),
-            ("1", healthy, 0, "", 7, 7, probe + strict[:1], None),
-            ("1", warning, 0, "", 0, 0, probe + strict, 2),
-            *(("1", output, 1, "", 0, 0, probe + strict, 2) for output in keyless_reports),
-            ("1", keyless, 1, "", 7, 7, probe + strict[:1], None),
-            ("1", keyless, 2, "", 0, 2, probe + strict, None),
-            ("1", keyless, 1, "unexpected error", 0, 1, probe + strict, None),
-            *(("1", output, 1, "", 0, 1, probe + strict, None) for output in unexpected_reports),
-            ("1", report("fail", other), 1, "", 0, 1, probe + strict, None),
-            ("1", report("fail", other), 1, "", 7, 7, probe + strict[:1], None),
-            ("1", report("fail", missing, other), 1, "", 0, 1, probe + strict, None),
-            ("1", absent, 2, "", 0, 2, probe + strict, None),
-            ("1", absent, 1, "unexpected error", 0, 1, probe + strict, None),
-            ("1", "invalid JSON", 1, "", 0, 1, probe + strict, None),
-            ("1", "invalid JSON", 0, "", 0, 1, probe + strict, None),
-            ("1", report("pass", {"status": "pass"}), 0, "", 0, 1, probe + strict, None),
-            ("1", extra_error, 1, "", 0, 1, probe + strict, None),
-            ("1", duplicate_status, 1, "", 0, 1, probe + strict, None),
-            ("1", absent, 0, "", 0, 1, probe + strict, None),
-            ("", absent, 1, "", 0, 0, strict, 2),
-            ("", absent, 1, "", 7, 7, strict[:1], None),
+        # Only complete, coherent failure reports can identify individual checks.
+        provider_docker = "failed checks: Public LLM provider, docker prerequisite"
+        failed_reports = (
+            (keyless.replace("No provider is configured.", canary + "-detail"), provider_docker),
+            (report("fail", package, provider, agents, other), provider_docker),
+            (report("fail", package, provider, agents, docker_missing, other), provider_docker),
+            (report("fail", provider, agents, docker_missing), provider_docker),
+            (
+                report("fail", other | {"check": canary + "-name"}),
+                "failed checks: unrecognized check",
+            ),
+            (
+                report(
+                    "fail", package, provider, agents, docker_missing, other | {"check": canary}
+                ),
+                provider_docker + ", unrecognized check",
+            ),
+            (report("fail", missing, other), "failed checks: Tier 3 extra, docker prerequisite"),
+            (report("fail", missing, package), "failed checks: Tier 3 extra"),
+            (report("fail", missing, missing), "failed checks: Tier 3 extra"),
+            (report("fail", missing | {"detail": canary}), "failed checks: Tier 3 extra"),
         )
-        for ci, stdout, rc, err, validate, expected, calls, skips in cases:
+        bad_keyless_rows = (
+            {key: value for key, value in provider.items() if key != "detail"},
+            {key: value for key, value in provider.items() if key != "check"},
+            provider | {canary + "-key": "extra"},
+        )
+        malformed = (
+            "invalid JSON " + canary,
+            absent.replace('{"schema_version"', '{"' + canary + '":"fault","schema_version"'),
+            absent.replace('{"schema_version"', '{"status":"pass","schema_version"'),
+            absent.replace('"schema_version": 1', '"schema_version": true'),
+            keyless.replace('"tier": "3"', '"tier": "2"'),
+            keyless.replace('"status": "fail"', '"status": "warn"', 1),
+            report("fail", package),
+            *(report("fail", package, row, agents, docker_missing) for row in bad_keyless_rows),
+        )
+        malformed_ready = (
+            report("pass", {"status": "pass", "detail": "no check name"}),
+            report("pass", {"check": "CLI package", "status": "pass"}),
+            healthy.replace('"detail": "skillevaluator 1.2.1"', '"detail": null'),
+            report("pass", package | {"check": ""}),
+            report("pass", package | {"status": canary + "-status"}),
+            report("pass", package | {canary + "-key": ""}),
+            report("pass", package | {"status": "warn"}),
+        )
+        cases = (
+            # CI, report, probe exit, stderr, strict exit, gate exit, calls, final skips, diagnostic
+            ("1", absent, 1, "", 7, 0, probe, 3, ""),
+            ("1", healthy, 0, "", 0, 0, probe + strict, 2, ""),
+            ("1", healthy, 0, "", 7, 7, probe + strict[:1], None, ""),
+            ("1", warning, 0, canary, 0, 0, probe + strict, 2, ""),
+            *(("1", out, 1, "", 0, 0, probe + strict, 2, "") for out in keyless_reports),
+            ("1", keyless, 1, "", 7, 7, probe + strict[:1], None, ""),
+            *(("1", out, 1, "", 0, 1, probe + strict, None, msg) for out, msg in failed_reports),
+            (
+                "1",
+                report("fail", other),
+                1,
+                "",
+                23,
+                23,
+                probe + strict[:3],
+                None,
+                "failed checks: docker prerequisite",
+            ),
+            *(
+                ("1", out, 1, "", 0, 1, probe + strict, None, "malformed report")
+                for out in malformed
+            ),
+            *(
+                ("1", out, 0, "", 0, 1, probe + strict, None, "malformed report")
+                for out in malformed_ready
+            ),
+            ("1", "invalid JSON", 0, "", 0, 1, probe + strict, None, "malformed report"),
+            *(
+                ("1", out, rc, err, 0, rc or 1, probe + strict, None, "process failure")
+                for out, rc, err in (
+                    (keyless, 2, ""),
+                    (keyless, 1, canary + "-stderr"),
+                    (absent, 2, ""),
+                    (absent, 1, canary),
+                    (absent, 0, ""),
+                    (healthy, 1, ""),
+                    (warning, 2, ""),
+                )
+            ),
+            ("", absent, 1, "", 0, 0, strict, 2, ""),
+            ("", absent, 1, "", 7, 7, strict[:1], None, ""),
+        )
+        for ci, stdout, rc, err, validate, expected, calls, skips, reason in cases:
             with self.subTest(ci=ci, stdout=stdout, rc=rc, err=err, validate=validate):
                 with tempfile.TemporaryDirectory() as temp:
                     proc = subprocess.run(
@@ -6188,18 +6243,21 @@ SKIPPED=2
                             "DIAGNOSTIC": err,
                             "PROBE_RC": str(rc),
                             "VALIDATE_RC": str(validate),
+                            # Inject a strict failure at the last expected validator call.
+                            "FAIL_CALL": calls[-1] if calls != probe else strict[0],
                         },
                         capture_output=True,
                         text=True,
                     )
                     self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
-                    if stdout in unexpected_reports:
-                        self.assertIn("unexpected report (exit 1)", proc.stderr)
                     self.assertEqual((Path(temp) / "calls").read_text().splitlines(), calls)
                     if skips is not None:
                         self.assertIn(f"skips={skips}", proc.stdout.splitlines())
                     else:
                         self.assertNotIn("skips=", proc.stdout)
+                    self.assertNotIn(canary, proc.stdout + proc.stderr)
+                    diagnostic = f"[ERROR] Tier 3 health-check (exit {rc}): {reason}\n"
+                    self.assertEqual(proc.stderr, diagnostic if reason else "")
 
 
 if __name__ == "__main__":

@@ -637,33 +637,52 @@ More providers and setup options:
         ("fail", "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."),
     }
 
-state = "failed"
-try:
-    data = json.loads((root / "tier3.json").read_bytes(), object_pairs_hook=unique_fields)
+def classify(data):
     checks, status = data["tiers"][0]["checks"], data["status"]
     expected = {
         "schema_version": 1, "command": "health-check", "status": status,
         "tiers": [{"tier": "3", "status": status, "checks": checks}],
     }
-    if type(data["schema_version"]) is int and data == expected:
-        clean_failure = rc == 1 and status == "fail" and (root / "tier3.err").stat().st_size == 0
-        if clean_failure and checks == [missing]:
-            state = "missing"
-        elif isinstance(checks, list) and checks:
-            statuses = {check["status"] for check in checks}
-            complete = all(
-                check.keys() == missing.keys()
-                and all(isinstance(value, str) for value in check.values())
-                and check["check"]
-                for check in checks
-            )
-            worst = "warn" if "warn" in statuses else "pass"
-            if complete and rc == 0 and statuses <= {"pass", "warn"} and status == worst:
-                state = "ready"
-            elif complete and clean_failure and keyless_readiness(checks):
-                state = "keyless"
-except (IndexError, KeyError, TypeError, ValueError):
-    pass
+    if type(data["schema_version"]) is not int or data != expected:
+        return "malformed report"
+    if not isinstance(checks, list) or not checks or not all(
+        isinstance(row, dict) and row.keys() == missing.keys()
+        and all(isinstance(value, str) for value in row.values()) and row["check"]
+        for row in checks
+    ):
+        return "malformed report"
+    # The pinned CLI reports the worst row status and exits 1 exactly when a row fails.
+    rank = ("pass", "warn", "fail")
+    if status != max((row["status"] for row in checks), key=rank.index):
+        return "malformed report"
+    if rc != int(status == "fail"):
+        return "process failure"
+    if rc == 0:
+        return "ready"
+    if checks == [missing]:
+        return "missing"
+    if keyless_readiness(checks):
+        return "keyless"
+
+    # Render only local labels, once each, even for repeated or unrecognized upstream names.
+    known = (
+        "Tier 3 extra", "CLI package", "Public LLM provider", "Agent model plan",
+        "Agent runtime credential", "Codex runtime credential", "Claude Code runtime credential",
+        "OpenCode runtime credential", "Harbor agents", "docker prerequisite",
+    )
+    failed = {row["check"] for row in checks if row["status"] == "fail"}
+    labels = [name for name in known if name in failed]
+    if failed.difference(known):
+        labels.append("unrecognized check")
+    return "failed checks: " + ", ".join(labels)
+
+if rc not in (0, 1) or (rc == 1 and (root / "tier3.err").stat().st_size):
+    state = "process failure"
+else:
+    try:
+        state = classify(json.loads((root / "tier3.json").read_bytes(), object_pairs_hook=unique_fields))
+    except (IndexError, KeyError, RecursionError, TypeError, ValueError):
+        state = "malformed report"
 print(state)
 PY
 )"
@@ -675,7 +694,7 @@ else
   if [[ "$tier3_probe" == keyless ]]; then
     echo "CI runner with Tier 3 installed and no live provider: running strict static validation (health-check exit 1)"
   elif [[ "$tier3_probe" != ready ]]; then
-    echo "[ERROR] Tier 3 health-check failed or returned an unexpected report (exit $tier3_rc)" >&2
+    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): $tier3_probe" >&2
   fi
   for skill_dir in "${SKILL_DIRS[@]}"; do
     skillevaluator tier3 validate "$skill_dir" --strict
