@@ -68,7 +68,7 @@ make seal
 
 ```bash
 python3 scripts/audit_ecosystem_hygiene.py --json --strict
-# Expected: "status": "PASS", "secrets_accessed": false, "total_findings": 0
+# Check summary.status, summary.severity_counts and security_boundary.secrets_accessed.
 ```
 
 ## Limitations
