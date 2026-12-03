@@ -23,7 +23,7 @@ Create, cryptographically seal, and verify typed cross-session handoff packets c
 
 1. **Select the exact native transport for the continuity scope (never use raw PTY text injection or polling loops):**
    - **Same-session parallel peer work:** Native `/swarm` (`post_message`, `read_board`, zero-token `swarm_wait`) or `/run-workflow` for deterministic fan-out DAGs.
-   - **Sibling AGY session creation/grouping:** `ConversationService` (`Create`/`List`/`Get`/`UpdateConversation` — note: intentionally omits a `SendMessage` RPC).
+   - **Sibling AGY session creation/grouping:** Conversation Management API (Connect service `product.v1.ConversationService`) (`Create`/`List`/`Get`/`UpdateConversation` — note: intentionally omits a `SendMessage` RPC).
    - **Scheduled or daemon follow-up turns:** App Sidecars (`builtin: "schedule"` with `CRON_TZ=` and `agentapi send-message`).
    - **Heterogeneous multi-vendor worktrees (AGY + Claude Code + Codex):** `Orca` typed mail and isolated worktrees (`orca.yaml` without `defaultTabs`). Before dispatching an account-scoped job and whenever its provider fails, apply [Account and gateway dispatch](references/dispatch.md). Use the same checks for a gateway-backed SDK worker.
    - **Cross-organization federated delegation:** Linux Foundation AAIF `A2A v1.0`.

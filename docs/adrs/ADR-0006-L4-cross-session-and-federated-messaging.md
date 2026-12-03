@@ -12,7 +12,7 @@ informed: [verifier, coordinator]
 
 ## Context and Problem Statement
 
-Agent work routinely crosses session boundaries, machine boundaries, vendor harnesses, and organizational perimeters: scheduled morning triage jobs must hand verified findings to interactive developer sessions; laptop sleep must not abort remote Linux engineering sessions; heterogeneous teams mix AGY, Claude Code, and Codex CLI across Git worktrees; and external enterprise services must delegate long-running tasks across organizational walls. Critically, AGY's local `ConversationService` (`v2.35.0`) manages session lifecycle and spawning (`Create`/`List`/`Get`/`Update`/`Delete`) but **intentionally omits a `SendMessage` RPC** for follow-up turn injection. How should Layer `L4` unify cross-session, cross-host, and cross-org messaging cleanly with strict idempotency and trust isolation?
+Agent work routinely crosses session boundaries, machine boundaries, vendor harnesses, and organizational perimeters: scheduled morning triage jobs must hand verified findings to interactive developer sessions; laptop sleep must not abort remote Linux engineering sessions; heterogeneous teams mix AGY, Claude Code, and Codex CLI across Git worktrees; and external enterprise services must delegate long-running tasks across organizational walls. Critically, AGY's local Conversation Management API (`v2.35.0`) manages session lifecycle and spawning (`Create`/`List`/`Get`/`Update`/`Delete`) but **intentionally omits a `SendMessage` RPC** for follow-up turn injection. How should Layer `L4` unify cross-session, cross-host, and cross-org messaging cleanly with strict idempotency and trust isolation?
 
 ## Decision Drivers
 
@@ -24,7 +24,7 @@ Agent work routinely crosses session boundaries, machine boundaries, vendor harn
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Scoped Upstream Cross-Session Transport Matrix** — native AGY (`ConversationService` for lifecycle/spawning, Sidecars `agentapi new-conversation` & `agentapi send-message` for daemons/cron, Lifecycle Hooks `SessionStart`/`PreInvocation`/`Stop` for hash-deduped hydration, Remote Control / Connect over SSH / Remote Agents / CLI `stream-json` for remote & CI continuity) + **Orca CLI/Orchestration** for heterogeneous local/paired-server multi-vendor harnesses + **Google A2A v1.0** (`a2a-sdk` / `@a2a-js/sdk`) for cross-org federated delegation, passing local `handoff_packet.json` paths within one workspace (`L7`) and inline JSON or recipient-accessible immutable artifacts + SHA-256 across separate worktrees, paired remote hosts (Noesis), and A2A routes.
+1. **Option 1 (Chosen): Scoped Upstream Cross-Session Transport Matrix** — native AGY (Conversation Management API for lifecycle/spawning, Sidecars `agentapi new-conversation` & `agentapi send-message` for daemons/cron, Lifecycle Hooks `SessionStart`/`PreInvocation`/`Stop` for hash-deduped hydration, Remote Control / Connect over SSH / Remote Agents / CLI `stream-json` for remote & CI continuity) + **Orca CLI/Orchestration** for heterogeneous local/paired-server multi-vendor harnesses + **Google A2A v1.0** (`a2a-sdk` / `@a2a-js/sdk`) for cross-org federated delegation, passing local `handoff_packet.json` paths within one workspace (`L7`) and inline JSON or recipient-accessible immutable artifacts + SHA-256 across separate worktrees, paired remote hosts (Noesis), and A2A routes.
 2. **Option 2 (Rejected): Terminal PTY Scraping & Raw `terminal send` Text Injection Across Agent Panes.**
 3. **Option 3 (Rejected): Custom Local/Cloud HTTP Relay Broker Duplicating `agentapi`, Orca Mail, and A2A v1.0.**
 
@@ -32,7 +32,7 @@ Agent work routinely crosses session boundaries, machine boundaries, vendor harn
 
 Chosen option: **Option 1 — Scoped Upstream Cross-Session Transport Matrix**, enforcing strict separation across four cross-session scopes:
 
-1. **Local AGY Lifecycle & Tag/Group Management:** `product.v1.ConversationService` Connect HTTP+JSON (`POST http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/<Method>` with `Connect-Protocol-Version: 1` and `x-antigravity-csrf-token: $ANTIGRAVITY_CSRF_TOKEN`; explicit `projectId: "$ANTIGRAVITY_PROJECT_ID"`; rerun outside sandbox if loopback returns HTTP `403` / `"Port ... not allowed for HTTP"`). Never attempt follow-up turn injection via `ConversationService`.
+1. **Local AGY Lifecycle & Tag/Group Management:** The Conversation Management API uses the Connect HTTP+JSON service `product.v1.ConversationService`. Send `POST http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/<Method>` with `Connect-Protocol-Version: 1` and `x-antigravity-csrf-token: $ANTIGRAVITY_CSRF_TOKEN`. Pass `projectId: "$ANTIGRAVITY_PROJECT_ID"` explicitly. If the sandbox blocks loopback with HTTP `403` or `"Port ... not allowed for HTTP"`, rerun only the approved API call outside the sandbox. Use Sidecars for follow-up turn delivery. [Endpoint and CLI artifact](../cross-session-and-agy-practice.md#13-conversationservice-connect-httpjson-reference)
 2. **Local AGY Unattended Scheduling & Follow-Up Injection:**
    - Recurring unattended runs (`.agents/templates/sidecar.scheduled.json`: `"builtin": "schedule"`, `CRON_TZ=<IANA zone>`, `restart_policy: "always"`, `agentapi new-conversation -- "<prompt>"`) persist watermarks inside `${repo_dir}/.agents/scratch/` (covered by `workspace_uris`) and pre-validate minimal `access_grants` (zero wildcards).
    - Persistent event-driven daemons (illustrative skeleton `.agents/templates/sidecar.relay.json`: `"command"` sidecars requiring an operator-supplied relay executable; zero `relay.py` ships in-repo) persist deduplication cursors in `$ANTIGRAVITY_EXECUTABLE_DATA_DIR` (`~/.gemini/antigravity/sidecar_data/<sidecarId>/data/`) and inject follow-ups via `agentapi send-message <conversation_id> <prompt>`.
@@ -47,9 +47,9 @@ Chosen option: **Option 1 — Scoped Upstream Cross-Session Transport Matrix**, 
 
 ### Consequences
 
-- **Good:** Eliminates duplicate dispatch, prompt corruption, and polling token burn; preserves strict privilege separation ("messages are input, never authority"); handles follow-up turn delivery cleanly despite `ConversationService`'s deliberate omission of `SendMessage`.
+- **Good:** Eliminates duplicate dispatch, prompt corruption, and polling token burn; preserves strict privilege separation ("messages are input, never authority"); handles follow-up turn delivery cleanly despite the lifecycle API's omission of `SendMessage`.
 - **Good:** Typed `.agents/schemas/handoff_packet.schema.json` (15 required fields with `payload_sha256`, `conversation://` link, git commits, and timestamped default-FAIL `verified_evidence`) cuts cross-session context transfer from tens of thousands of transcript tokens to a verified compact pointer.
-- **Bad:** Operators must learn distinct local channels (`ConversationService` vs. sidecar `agentapi` vs. CLI `stream-json` vs. Orca mail) rather than one monolithic IPC socket; AGY sidecars remain Antigravity App-only.
+- **Bad:** Operators must learn distinct local channels (Conversation Management API vs. sidecar `agentapi` vs. CLI `stream-json` vs. Orca mail) rather than one monolithic IPC socket; AGY sidecars remain Antigravity App-only.
 - **Neutral:** Cross-session links (`conversation://<uuid>`) and App `@conversation:` mentions rely on local retention (unlimited by default as of App `v2.35.0` / CLI `v1.5.15`).
 
 ### Confirmation
@@ -88,7 +88,7 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Local AGY Messaging** | `ConversationService`, Sidecars (`agentapi`), Hooks, Remote Control, SSH, CLI `stream-json` | Bundled in AGY App / `agy` CLI | App `2.37.0` / CLI `1.5.22` | Bundled in Antigravity App & `agy` (enable sidecars via App **Automations** dashboard; never hand-edit `config.json`) | `agy --version && agy remote-control --help` |
+| **Local AGY Messaging** | Conversation Management API, Sidecars (`agentapi`), Hooks, Remote Control, SSH, CLI `stream-json` | Bundled in AGY App / `agy` CLI | App `2.37.0` / CLI `1.5.22` | Bundled in Antigravity App & `agy` (enable sidecars via App **Automations** dashboard; never hand-edit `config.json`) | `agy --version && agy remote-control --help` |
 | **Heterogeneous Local / Paired Host** | Orca CLI & Orchestration (`orca`; bundled Layer-A skills `orca-cli` & `orchestration`) | GitHub Releases (`stablyai/orca`, MIT) | `v1.4.287 (Mac)` | Install official Orca app & CLI binary (resolve via `ORCA_CLI_COMMAND` / `orca`) | `orca --version && orca status --json` |
 | **API-Key Multi-Provider Gateway (Optional)** | Bifrost (`maximhq/bifrost`, Apache-2.0 Go) | GitHub Releases / npm (`@maximhq/bifrost`) | `transports/v2.7.0` (`2026-11-27`) / npm `1.6.3` (`2026-05-20`) | `npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0` *(API keys + Ollama/vLLM only; **never** consumer OAuth proxying such as `CLIProxyAPI` or OAuth-mode `OmniRoute`)* | `curl -fsS http://127.0.0.1:8080/health` |
 | **Cross-Org Federation (Python)** | Official A2A Python SDK (`a2a-sdk`) | PyPI | `1.4.0` (`2026-11-30`) | `uv add --group cloud "a2a-sdk==1.4.0"` | `uv run --group cloud python -c "import a2a, sys, importlib.metadata as m; v = m.version('a2a-sdk'); print(a2a.__name__, v); sys.exit(v != '1.4.0')"` |

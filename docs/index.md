@@ -35,7 +35,7 @@ Browse the full indexed summary in the [ADR Catalog (`docs/adrs/CATALOG.md`)](ad
 | [ADR-0003](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md) | `L1` | Frontier Gemini 4 (`Neon`/`Carbon`/`Hydrogen`), Orchestrator routing, Claude 5.5, local LiteRT & Nov-30 sunset gate |
 | [ADR-0004](adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md) | `L2` | Unified 5 AGY surfaces (App 2.0, Go `agy` CLI, IDE, 7 IDE extensions, Python SDK) & native `agy acp` |
 | [ADR-0005](adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md) | `L3` | Tiered intra-session orchestration: subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` |
-| [ADR-0006](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md) | `L4` | `ConversationService`, Sidecars `agentapi`, Hooks, Remote/SSH, Orca mail/worktrees & A2A v1.0 |
+| [ADR-0006](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md) | `L4` | Conversation Management API, Sidecars `agentapi`, Hooks, Remote/SSH, Orca mail/worktrees & A2A v1.0 |
 | [ADR-0007](adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md) | `L5` | MCP `2026-07-28` stateless core, Tasks extension, MCP Apps (`SEP-1865`), Code Mode/PTC & `SEP-2577` ban |
 | [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md) | `L6` | Production frameworks (ADK, PydanticAI v2, LangGraph 1.0, MAF 1.0, Mastra 1.0) + DBOS/Restate/Temporal durability |
 | [ADR-0009](adrs/ADR-0009-L7-tri-layer-compounding-memory.md) | `L7` | Tri-layer memory: procedural (`AGENTS.md`/`SKILL.md`/`/learn`), episodic (transcripts/MemFS), semantic MCP (`graphiti-core`/`mem0ai`/`xerj`/`codebase-memory-mcp`) |

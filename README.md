@@ -76,7 +76,7 @@ agy-sota-convergence/
 
 ## Quickstart Verification (One-Command 15-Step Suite)
 
-The packaged workflow matches the repository descriptor and Python source byte for byte, and the entry point passes a Python 3.8 syntax check. The live ACP probes on `agy 1.5.20` never entered its main guard and lacked `call_tool`. Live execution on the pinned `agy 1.5.22` still awaits a re-probe. Run the repository audit from the root with the command below. [ADR-0005, decision D8](docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md#consequences)
+On December 3, 2026, native `run_workflow` on Apple Silicon `agy 1.5.22` acknowledged the packaged entry without emitting a phase, gate result, audit summary or child exit code. Gate counts remain unmeasured. Run the repository audit from the root with the command below. [Packaged ACP measurement and earlier D8 probes](docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md#consequences)
 
 ```bash
 # Run all 15 empirical verification steps in one command (or `make check`)
@@ -89,7 +89,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 128 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
+# 2. Run all 129 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly
