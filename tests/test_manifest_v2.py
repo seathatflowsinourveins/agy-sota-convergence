@@ -5015,7 +5015,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.287 (Mac) / v1.4.285 (Windows-managed WSL)",
+            "v1.4.287 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -5076,7 +5076,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
-        self.assertIn("Windows-managed WSL binding requires Orca 1.4.285", residuals)
+        self.assertIn("win32 CLI/app 1.4.287", residuals)
+        self.assertIn("linux CLI/app 1.4.285", residuals)
+        self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
         self.assertIn("Orca 1.4.287 host-wide MCP registry audit", residuals)
 
         # Practice manual synced to App 2.37.0 / CLI 1.5.22

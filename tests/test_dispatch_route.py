@@ -19,6 +19,7 @@ from unittest.mock import patch
 
 from test_hooks_and_handoff import (
     HANDOFF_SKILL,
+    REPO_ROOT,
     _build_handoff_packet,
     _handoff_recipe,
     _run_hook,
@@ -32,9 +33,11 @@ class TestDispatchRoute(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
+        self.reads = Path(tmp.name) / "fixture-reads"
         self.set_runtime("darwin", "1.4.287")
-        self.caller_distro = None
+        self.caller_env = {}
         self.status_override: dict | None = None
+        self.status_exit = 0
         self.worker_show: dict | None = None
         self.dispatch_show: dict | None = None
         self.task_list: dict | None = None
@@ -61,13 +64,17 @@ class TestDispatchRoute(unittest.TestCase):
             },
         }
         # The fixture host accepts exactly the read-only native CLI operations.
+        self.reads.write_text("")
         self.orca.write_text(
             f"#!{sys.executable}\nimport os, sys\n"
             "if os.getenv('AGY_FIXTURE_ORCA_FAILURE'): sys.exit(41)\n"
             "if os.getenv('ORCA_REMOTE_PAIRING'): sys.exit(42)\n"
             f"argv = sys.argv[1:]\n"
+            f"with open({str(self.reads)!r}, 'a') as log: print(argv[0], file=log)\n"
             f"if argv == ['--version']: print({self.version!r})\n"
-            f"elif argv == ['status','--environment','local','--json']: print({json.dumps(self.status_override if self.status_override is not None else status)!r})\n"
+            "elif argv == ['status','--environment','local','--json']:\n"
+            f"    print({json.dumps(self.status_override if self.status_override is not None else status)!r})\n"
+            f"    sys.exit({self.status_exit})\n"
             f"elif argv == ['host','name','--environment','local','--json']: print({json.dumps(self.host)!r})\n"
             f"elif argv == ['account','list','--agent',{provider!r},'--json']: "
             f"print({json.dumps(data)!r})\n"
@@ -88,10 +95,9 @@ class TestDispatchRoute(unittest.TestCase):
             self.write_orca_fixture(provider, data)
             args = (*args, "--orca", str(self.orca))
         env = os.environ.copy()
-        for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO"):
+        for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
             env.pop(k, None)
-        if self.caller_distro:
-            env["WSL_DISTRO_NAME"] = self.caller_distro
+        env.update(self.caller_env)
         proc = subprocess.run(
             [sys.executable, "-IB", str(CHECK), *args],
             text=True,
@@ -143,6 +149,13 @@ class TestDispatchRoute(unittest.TestCase):
         )["decision"]
 
     def test_documented_dispatch_commands(self):
+        manifest = json.loads((REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text())
+        (pin,) = [
+            row["pinned_version"]
+            for row in manifest["clean_install_registry"]["entries"]
+            if row["id"] == "l4_orca_cli"
+        ]
+        self.assertEqual(pin, f"v{self.version} (Mac)")
         document = (HANDOFF_SKILL / "references/dispatch.md").read_text(encoding="utf-8")
         recipes = re.findall(r"^```sh\n(.*?)^```$", document, flags=re.MULTILINE | re.DOTALL)
         fixture = self.orca.parent
@@ -196,7 +209,7 @@ class TestDispatchRoute(unittest.TestCase):
 
     def test_selected_account_on_exact_host_and_distro(self):
         self.set_runtime("win32", "1.4.285")
-        self.caller_distro = "Ubuntu"
+        self.caller_env = {"WSL_DISTRO_NAME": "Ubuntu"}
         for provider in ("claude", "codex"):
             state = self.accounts(provider, "second", distro="Ubuntu")
             self.assertEqual(self.native(state, provider, "--distro", "Ubuntu"), "selected")
@@ -207,9 +220,6 @@ class TestDispatchRoute(unittest.TestCase):
             self.assertEqual(self.native(state, provider, "--distro", "Ubuntu"), "hold")
 
     def test_native_requires_matching_platform_cli_and_app_for_each_binding(self):
-        self.caller_distro = "Debian"
-        state = self.accounts("codex", "first", distro="Ubuntu")
-        self.assertEqual(self.native(state, "codex", "--distro", "Ubuntu"), "hold")
         for distro, platform, cli, app, decision in (
             (None, "darwin", "1.4.287", "1.4.287", "selected"),
             (None, "darwin", "1.4.285", "1.4.285", "hold"),
@@ -217,7 +227,10 @@ class TestDispatchRoute(unittest.TestCase):
             (None, "darwin", "1.4.287", "1.4.285", "hold"),
             (None, "win32", "1.4.287", "1.4.287", "hold"),
             (None, "linux", "1.4.287", "1.4.287", "hold"),
+            (None, "linux", "1.4.285", "1.4.285", "hold"),
+            # Synthetic win32 1.4.285 compatibility and the observed Windows 1.4.287 hold.
             ("Ubuntu", "win32", "1.4.285", "1.4.285", "selected"),
+            ("Ubuntu", "win32", "", "1.4.287", "hold"),
             ("Ubuntu", "win32", "1.4.287", "1.4.287", "hold"),
             ("Ubuntu", "win32", "1.4.285", "1.4.287", "hold"),
             ("Ubuntu", "win32", "1.4.287", "1.4.285", "hold"),
@@ -225,12 +238,37 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "darwin", "1.4.285", "1.4.285", "hold"),
         ):
             with self.subTest(distro=distro, platform=platform, cli=cli, app=app):
-                self.caller_distro = distro
+                self.caller_env = {"WSL_DISTRO_NAME": distro} if distro else {}
                 self.set_runtime(platform, cli)
                 self.runtime_version = app
                 args = ("--distro", distro) if distro else ()
                 state = self.accounts("codex", "first", distro=distro)
                 self.assertEqual(self.native(state, "codex", *args), decision)
+                reads = self.reads.read_text().splitlines()
+                if decision == "selected":
+                    self.assertEqual(reads, ["--version", "status", "host", "account"])
+                else:
+                    self.assertNotIn("account", reads)
+                    retry = (
+                        "--failed",
+                        "second",
+                        "--task",
+                        "task_fixture",
+                        "--retry-of",
+                        "ctx_old",
+                    )
+                    self.assertEqual(self.native(state, "codex", *args, *retry), "hold")
+                    self.assertEqual(self.reads.read_text().splitlines(), reads)
+
+        # Even a qualifying fixture CLI cannot admit an unavailable saved route.
+        self.set_runtime("win32", "1.4.285")
+        self.caller_env = {"WSL_DISTRO_NAME": "Ubuntu"}
+        state = self.accounts("codex", "first", distro="Ubuntu")
+        self.assertEqual(self.native(state, "codex", "--distro", "Ubuntu"), "selected")
+        self.status_override = {"ok": False, "error": {"code": "remote_runtime_unavailable"}}
+        self.status_exit = 1
+        self.assertEqual(self.native(state, "codex", "--distro", "Ubuntu"), "hold")
+        self.assertEqual(self.reads.read_text().splitlines(), ["--version", "status"])
 
     def test_native_holds_when_working_directory_is_unavailable(self):
         main = runpy.run_path(str(CHECK))["main"]
@@ -324,33 +362,41 @@ class TestDispatchRoute(unittest.TestCase):
             with self.subTest(fields=fields), patch.dict(record, fields):
                 self.assertEqual(self.native(state, "claude"), "hold")
 
-    def test_native_scopes_unc_launcher_to_its_distro(self):
-        self.set_runtime("win32", "1.4.285")
-        for cwd in (r"\\wsl.localhost\Ubuntu\work", "//WSL$/Ubuntu/work"):
-            with self.subTest(cwd=cwd), patch.dict(os.environ, {"ORCA_CLI_CWD": cwd}):
-                self.assertEqual(self.native(self.accounts("codex", "second")), "hold")
-                self.assertEqual(
-                    self.native(
-                        self.accounts("codex", "second", distro="Ubuntu"),
-                        "codex",
-                        "--distro",
-                        "Ubuntu",
-                    ),
-                    "selected",
-                )
-                self.caller_distro = "Debian"
-                try:
-                    self.assertEqual(
-                        self.native(
-                            self.accounts("codex", "second", distro="Debian"),
-                            "codex",
-                            "--distro",
-                            "Debian",
-                        ),
-                        "hold",
-                    )
-                finally:
-                    self.caller_distro = None
+    def test_native_requires_exact_caller_scope_before_reading_orca(self):
+        host = self.accounts("codex", "second")
+        distro = self.accounts("codex", "second", distro="Ubuntu")
+        args = ("codex", "--distro", "Ubuntu")
+        for key, value in (
+            ("WSL_DISTRO_NAME", "Ubuntu"),
+            ("ORCA_CLI_WSL_DISTRO", "Ubuntu"),
+            ("ORCA_CLI_CWD", r"\\wsl.localhost\Ubuntu\work"),
+            ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
+        ):
+            with self.subTest(key=key, value=value):
+                self.set_runtime("darwin", "1.4.287")
+                self.caller_env = {}
+                self.assertEqual(self.native(host), "selected")
+                self.caller_env = {key: value}
+                self.assertEqual(self.native(host), "hold")
+                self.assertEqual(self.reads.read_text(), "")
+
+                self.set_runtime("win32", "1.4.285")
+                self.assertEqual(self.native(distro, *args), "selected")
+                self.caller_env = {key: value.replace("Ubuntu", "Debian")}
+                self.assertEqual(self.native(distro, *args), "hold")
+                self.assertEqual(self.reads.read_text(), "")
+
+        # The same qualifying distro slot must hold if caller signals conflict or are absent.
+        for caller in (
+            {"WSL_DISTRO_NAME": "Ubuntu", "ORCA_CLI_CWD": "//WSL$/Debian/work"},
+            {"WSL_DISTRO_NAME": "Debian", "ORCA_CLI_CWD": "//WSL$/Ubuntu/work"},
+            {"WSL_DISTRO_NAME": "Ubuntu", "ORCA_CLI_WSL_DISTRO": "Debian"},
+            {},
+        ):
+            with self.subTest(caller=caller):
+                self.caller_env = caller
+                self.assertEqual(self.native(distro, *args), "hold")
+                self.assertEqual(self.reads.read_text(), "")
 
     def test_gateway_requires_exact_direct_resolution_and_well_formed_model(self):
         for binding in ("bifrost", "omniroute-direct"):
@@ -1004,7 +1050,7 @@ class TestDispatchRoute(unittest.TestCase):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
             # A WSL-scoped stopped terminal worker requires matching caller and host distro.
             self.set_runtime("win32", "1.4.285")
-            self.caller_distro = "Ubuntu"
+            self.caller_env = {"WSL_DISTRO_NAME": "Ubuntu"}
             wsl_accounts = self.accounts("codex", "second", distro="Ubuntu")
             with patch.dict(
                 dispatch, {"hostScope": {"kind": "wsl", "hostId": "local", "distro": "Ubuntu"}}
@@ -1012,7 +1058,7 @@ class TestDispatchRoute(unittest.TestCase):
                 self.assertEqual(
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
-            self.caller_distro = None
+            self.caller_env = {}
             self.set_runtime("darwin", "1.4.287")
 
         # Positive path 3: failed worker report + confirmed worker-release (released + failed Task).

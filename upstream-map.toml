@@ -12,7 +12,7 @@ kind = "skill_dispatch_preflight"
 runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l4_orca_cli", "l5_bifrost_gateway"]
 upstream_contract = "https://github.com/stablyai/orca/blob/2b532cbb78828706c43415fb5052adddca152c19/src/cli/accounts/account-selection.ts"
-adapter_boundary = "Verify the runtime ID, platform and release for native account selection. For a gateway, assemble permitted request fields from the workload owner's binding."
+adapter_boundary = "Check the runtime ID, platform and release before reading the native account slot. Mac CLI/app 1.4.287 is accepted. Windows-managed distro compatibility at win32 CLI/app 1.4.285 has fixture coverage only. The observed win32 1.4.287 and linux 1.4.285 installations stay held. For a gateway, assemble permitted request fields from the workload owner's binding."
 non_duplication_proof = "Orca owns authentication, account selection, continuation and Dispatch receipts. The gateway owns model resolution and inference. OmniRoute v3.8.54 direct request fields describe a host-owned SDK binding (https://github.com/cheaper-inference/OmniRoute/blob/1c880c5c95b3f0240d5e4c6c8f0947ec46b5d25e/docs/OMNIROUTE_PROVIDER_FAILOVER.md). This filter reads metadata and cannot change either runtime."
 verification_command = "python3 -m unittest discover -s tests -p test_dispatch_route.py -v"
 

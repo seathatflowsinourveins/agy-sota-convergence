@@ -17,7 +17,8 @@ from typing import Any
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
 MAC_ORCA_VERSION = "1.4.287"
-WINDOWS_ORCA_VERSION = "1.4.285"
+# Conditional compatibility for a Windows-managed distro. The observed Windows app is 1.4.287.
+WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
@@ -255,7 +256,9 @@ def read_selection(args: argparse.Namespace) -> dict:
 
     try:
         platform, version = (
-            ("darwin", MAC_ORCA_VERSION) if args.distro is None else ("win32", WINDOWS_ORCA_VERSION)
+            ("darwin", MAC_ORCA_VERSION)
+            if args.distro is None
+            else ("win32", WINDOWS_DISTRO_COMPAT_VERSION)
         )
         if read("--version").strip() != version:
             return HOLD

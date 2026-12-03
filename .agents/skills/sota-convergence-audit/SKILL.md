@@ -25,11 +25,11 @@ Provide a deterministic, fail-closed verification and cryptographic re-sealing r
    python3 scripts/verify_manifest.py --verify
    python3 scripts/verify_manifest.py --verify
    ```
-   After any authorized edit to `docs/adrs/ADR-*.md` or `manifest/compounding_manifest.v2.json`, re-embed all 12 ADR SHA-256 hashes and re-seal the canonical root digest, then sync `docs/manifest-guide.md`:
+   After any authorized edit to `docs/adrs/ADR-*.md` or `manifest/compounding_manifest.v2.json`, run both verification passes after resealing the ADR hashes and root digest, then sync `docs/manifest-guide.md`:
    ```bash
-   python3 scripts/verify_manifest.py --seal
+   make seal
    ```
-2. **Run the complete stdlib `unittest` suite (hooks, handoff, host-shim contract, plugin pack contract, live manifest, 17 adversarial mutations, and scorecard):**
+2. **Run the complete stdlib `unittest` suite (hooks, handoff, host-shim contract, plugin pack contract, live manifest, adversarial mutations, and scorecard):**
    ```bash
    python3 -m unittest discover -s tests -v
    ```
@@ -38,21 +38,21 @@ Provide a deterministic, fail-closed verification and cryptographic re-sealing r
    ruff check . && ruff format --check .
    ty check
    shellcheck scripts/*.sh
-   ast-grep scan && ast-grep scan .agents/scripts
+   ast-grep scan && ast-grep scan --no-ignore hidden
    zizmor --strict-collection --offline .github/workflows/
    gitleaks git --redact . && gitleaks dir --redact .
    ```
 4. **Run keyless SkillEvaluator Tier 1, Syft CycloneDX SBOM -> OSV-Scanner, read-only host context scorecard, and native AGY plugin validation:**
    ```bash
    skillevaluator tier1 .agents/skills/sota-convergence-audit --no-llm --output-dir /tmp/se-tier1
-   syft dir:. -o cyclonedx-json=/tmp/sbom.cdx.json && osv-scanner scan source -L /tmp/sbom.cdx.json
+   make sbom
    python3 scripts/audit_ecosystem_hygiene.py --json --strict
    agy plugin validate --strict --json plugins/agy-sota-practice
    ```
-   Remove the temporary `/tmp/sbom.cdx.json` and `/tmp/se-tier1` artifacts once reviewed.
+   `make sbom` scans the repository SBOM and the exact Python dependency pins, then removes its temporary files. Remove the Tier 1 report once reviewed.
 5. **Validate and strictly build the Zensical MADR 4.0.0 documentation portal:**
    ```bash
-   zensical build --strict
+   make docs
    ```
 
 ## Examples
@@ -60,8 +60,7 @@ Provide a deterministic, fail-closed verification and cryptographic re-sealing r
 ### Example 1: Verifying after an ADR update
 
 ```bash
-python3 scripts/verify_manifest.py --seal
-python3 scripts/verify_manifest.py --verify
+make seal
 # Expected: CHECKS : 18/18 passed | RESULT : VERIFIED PASS
 ```
 
@@ -69,7 +68,7 @@ python3 scripts/verify_manifest.py --verify
 
 ```bash
 python3 scripts/audit_ecosystem_hygiene.py --json --strict
-# Expected: "status": "PASS", "secrets_accessed": false, "total_findings": 0
+# Check summary.status, summary.severity_counts and security_boundary.secrets_accessed.
 ```
 
 ## Limitations
@@ -83,6 +82,6 @@ python3 scripts/audit_ecosystem_hygiene.py --json --strict
 | Symptom / Error | Root Cause | Resolution |
 | :--- | :--- | :--- |
 | `[10][FAIL] sha256_integrity_seal` or `[12][FAIL] adr_files_sha256_parity` | An ADR or manifest file was edited without re-sealing. | Run `python3 scripts/verify_manifest.py --seal`, update `docs/manifest-guide.md`, and re-run `--verify`. |
-| `osv-scanner scan source -r .` exits `128` | Stdlib-only repository contains no lockfile (`uv.lock`/`package-lock.json`). | Pipe a Syft CycloneDX SBOM via `syft dir:. -o cyclonedx-json=/tmp/sbom.cdx.json && osv-scanner scan source -L /tmp/sbom.cdx.json`. |
-| `ast-grep scan` skips `.agents/` hooks | `ast-grep` skips dot-directories unless explicitly targeted. | Always pair `ast-grep scan` with an explicit path target `ast-grep scan .agents/scripts`. |
+| `osv-scanner scan source -r .` exits `128` | Stdlib-only repository contains no lockfile (`uv.lock`/`package-lock.json`). | Run `make sbom` for the CycloneDX and Python-pin scan. `bash scripts/check.sh` also reconciles package and workflow coverage. |
+| `ast-grep scan` skips `.agents/` hooks | `ast-grep` skips dot-directories unless explicitly targeted. | Use `ast-grep scan --no-ignore hidden` for the second pass, as in `scripts/check.sh`. |
 | `skillevaluator` creates a local `reports/` directory | Default `--output-dir` points to `./reports`. | Pass `--output-dir /tmp/se-tier1` and remove temporary reports after checking. |
