@@ -311,7 +311,7 @@
       "canonical_upstream_local": [
         "AGY Subagents (`invoke_subagent`, `define_subagent`, `send_message`, `manage_subagents`; max depth 10)",
         "AGY Native Swarms (`/swarm`: `post_message`, `read_board`, `swarm_wait`, `@mentions`, channels, `@verifier`, `@monitor`)",
-        "AGY Dynamic Workflows (`/run-workflow` & SDK `beta.workflows`: `phase`, `agent`, `parallel`, `pipeline`, `call_tool`, `trajectory`, JSON-Schema `finish`)",
+        "AGY Dynamic Workflows (`/run-workflow` and SDK `beta.workflows`): `phase`, `agent`, `parallel`, `pipeline`, `trajectory` and JSON-Schema `finish`. The SDK exposes `beta.workflows.call_tool`. The 1.5.22 CLI binds `call_tool` only when enabled by session initialization.",
         "AGY `/boost` (DeepCoder/DeepInvestigator adversarial challenge-fix-verify pipeline)",
         "AGY `/teamwork` (Sentinel + Project Orchestrator + Critic/Challenger/Auditor/Success Auditor with `development`/`demo`/`benchmark` integrity modes)"
       ],
@@ -326,7 +326,7 @@
       ],
       "forbidden_self_invention": [
         "Custom Python multiprocessing/subprocess LLM swarm loops duplicating `/swarm` or `run_workflow`",
-        "Using `ConversationService` to spawn or message in-turn subagents",
+        "Using the Conversation Management API to spawn or message in-turn subagents",
         "Polling loops in shell `sleep` commands instead of reactive wakeups (`swarm_wait`, `schedule`)"
       ],
       "verification_gate": "Verify zero overlapping file edits across parallel workers, zero unlanded worktrees before `kill`, and `@verifier` sign-off on diffs."
@@ -342,7 +342,7 @@
         "federated_agent_to_agent_protocol"
       ],
       "canonical_upstream_local": [
-        "AGY `product.v1.ConversationService` (Connect HTTP+JSON: `Create`/`List`/`Get`/`Update`/`DeleteConversation`, App `v2.35.0+`)",
+        "AGY Conversation Management API (Connect HTTP+JSON service `product.v1.ConversationService`: `Create`/`List`/`Get`/`Update`/`DeleteConversation`, App `v2.35.0+`)",
         "AGY Sidecars & Automations (`sidecar.json` + `CRON_TZ` + `agentapi new-conversation` / `agentapi send-message`)",
         "AGY Lifecycle Hooks (`SessionStart`/`PreInvocation`/`Stop` external state hydration)",
         "AGY CLI `--conversation`/`-r`/`--input-format stream-json` and App `@conversation:` / CLI `/resume` (Other tab)",
@@ -362,7 +362,7 @@
         "Custom HTTP/WebSocket cross-org agent RPC protocols duplicating A2A v1.0",
         "Tight polling loops stealing reactive mailbox wakes or treating silence as confirmed process exit"
       ],
-      "verification_gate": "Confirm zero `SendMessage` assumptions on `ConversationService`, validated `handoff_packet` schema, and `messages_are_input_never_authority` enforcement."
+      "verification_gate": "Confirm zero `SendMessage` assumptions on the Conversation Management API, validated `handoff_packet` schema, and `messages_are_input_never_authority` enforcement."
     },
     {
       "id": "L5",
@@ -554,7 +554,7 @@
     "routes": [
       {
         "id": "conversation_service",
-        "mechanism": "AGY `product.v1.ConversationService` (Connect HTTP+JSON)",
+        "mechanism": "AGY Conversation Management API (Connect HTTP+JSON service `product.v1.ConversationService`)",
         "scope": "local_cross_session",
         "transport": "POST http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/<Method> with Connect-Protocol-Version: 1 and x-antigravity-csrf-token",
         "supports_followup_delivery": false,
@@ -598,13 +598,14 @@
         "id": "dynamic_workflows",
         "mechanism": "AGY Dynamic Workflows (`/run-workflow` & SDK `beta.workflows`)",
         "scope": "in_session",
-        "transport": "Isolated Python 3.8+ orchestrator process calling `agent()`, `parallel()`, `pipeline()`, `call_tool()`, and `trajectory()`",
+        "transport": "Python 3.8+ workflow runner with `agent()`, `parallel()`, `pipeline()` and `trajectory()`. The SDK exposes `beta.workflows.call_tool`. The 1.5.22 CLI injects `call_tool` only when session initialization enables it.",
         "supports_followup_delivery": true,
         "best_for": "Deterministic code-driven fan-out/aggregate, staged pipelines, persistent multi-turn reviewer-fixer loops, and JSON-Schema-validated outputs that keep main context clean.",
         "forbidden_use": "Organic peer-to-peer negotiation mid-flight or tool steps needing mid-script interactive user approval (`call_tool` cannot prompt).",
         "key_constraints": [
           "Workflow agents cannot see the script or each other; every `agent()` must return via schema-checked `finish` tool",
           "`parallel()` is fail-fast (cancels siblings on first failure)",
+          "On 2026-12-03 the Apple Silicon agy 1.5.22 ACP session acknowledged the packaged audit entry without emitting gate results. Counts remain unmeasured. Run bash scripts/check.sh from the repository root for audit results.",
           "Evicted `trajectory()` steps return `status == \"CLEARED\"`, requiring fallback to `transcript.jsonl` / `transcript_full.jsonl`"
         ]
       },
@@ -1359,7 +1360,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "3bac4c27bc72ccf9efcc168c4d4544ce560878d5b6599eee91995d4655244e64"
+        "sha256": "7e19d15cd984e832468739c16c27f1a1f89b5bccc6c9683875f1202c2e414fd3"
       },
       {
         "id": "ADR-0006",
@@ -1369,7 +1370,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "474014167aad2dbd72e556844a6d84c049ec57a09920ec2f3975217f58eb7406"
+        "sha256": "989370f1f4965c665d21c182aeef74d6c5c32389ba0a1c81610b062a896c4b64"
       },
       {
         "id": "ADR-0007",
@@ -1667,7 +1668,7 @@
       {
         "id": "l4_agy_cross_session_native",
         "layer": "L4",
-        "upstream_name": "AGY ConversationService, Sidecars (agentapi), Hooks & Remote SSH/Control",
+        "upstream_name": "AGY Conversation Management API, Sidecars (agentapi), Hooks & Remote SSH/Control",
         "registry_or_channel": "bundled_agy",
         "pinned_version": "App 2.37.0 / CLI 1.5.22",
         "install_command": "Bundled natively in AGY App and CLI; configure declaratively via sidecar.json, hooks.json, and SSH settings",
@@ -2286,7 +2287,7 @@
     ],
     "exit_gate_criteria": [
       "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 65 package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/NuGet/GitHub registries",
-      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 97 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.4.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub SOTA workflow suite (delegating to canonical 40-char SHA-pinned native-agent-stack/.github reusable practice gate), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
+      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 97 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.4.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
       "C3 Zero Unverified Claims or Unpinned Tokens: unverified_claims == 0 and zero unpinned stub or floating-tag version strings across active manifest, UPSTREAM.md, GitHub Actions workflows, plugin pack, registry, and ADRs",
       "C4 Strictly Disjoint Layer Bijection: exact 11 layers (L0-L10) with 0 domain overlaps and 1:1 bijection to 12 bounded ADRs (ADR-0001 META + ADR-0002..0012 under docs/adrs/, enforced by Gate [11] disk-set equality)",
       "C5 Exhaustive Option Elimination: >=3 concrete options per ADR with falsification evidence and 5-question Zero-Self-Invention proof",
@@ -2690,6 +2691,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "ad2870d93dd03e590e00a95ce34ac6a4182967afa7005087e7e62dbf01184592"
+    "sha256": "66530f7a502f97017f09118416976527772ca5987856a8516d0aa0a1395cbf68"
   }
 }
