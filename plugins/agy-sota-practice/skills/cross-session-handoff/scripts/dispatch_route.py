@@ -227,7 +227,11 @@ def read_selection(args: argparse.Namespace) -> dict:
         return HOLD
     # Never consult the host slot from a distro or another distro's slot.
     caller_distros = {d for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO") if (d := os.getenv(k))}
-    for cwd in (os.getcwd(), os.getenv("ORCA_CLI_CWD", "")):
+    try:
+        caller_cwd = os.getcwd()
+    except OSError:
+        return HOLD
+    for cwd in (caller_cwd, os.getenv("ORCA_CLI_CWD", "")):
         unc = re.match(r"^//(?:wsl\.localhost|wsl\$)/([^/]+)(?:/|$)", cwd.replace("\\", "/"), re.I)
         if unc:
             caller_distros.add(unc[1])

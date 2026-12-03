@@ -32,6 +32,8 @@ Create, cryptographically seal, and verify typed cross-session handoff packets c
    ```bash
    python3 -IB "${skill_dir:?}/scripts/seal_checkpoint.py"
    ```
+
+   On POSIX, a directory sync error after replacement exits 1 and reports the published digest on stderr. The new checkpoint is visible, but its survival across a crash is uncertain. Keep dispatch held, verify the checkpoint against the draft, and retry publication from the same draft after restoring directory sync.
 3. **Verify the handoff packet integrity and test deduplicated `SessionStart`/`PreInvocation` hydration before ending the session:**
    ```bash
    python3 -m unittest tests/test_hooks_and_handoff.py -v

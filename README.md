@@ -88,7 +88,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 124 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
+# 2. Run all 127 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly
