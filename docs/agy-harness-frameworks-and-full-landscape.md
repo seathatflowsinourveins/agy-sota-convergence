@@ -34,6 +34,8 @@ Every star count, license, release tag, and URL below was verified live (`2026-1
 | **`oh-my-openagent` (`OmO`, fka `oh-my-opencode`)** | [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent) | `71,146` | **SUL-1.0** *(non-OSI)* | [`v5.1.90`](https://github.com/code-yeongyu/oh-my-openagent/releases/tag/v5.1.90) (published as of `2026-12-01`; prior snapshot `v5.1.84`, `2026-11-26`) | Rust + Node multi-model graph wrapper | **Non-OSI Sustainable Use License 1.0**; multi-model MCP prompt-injection surface; superseded by AGY `Orchestrator` + `/boost` + `codebase-memory-mcp` | **Quarantine / Ban Wrapper** |
 | **`Ruflo` (fka `claude-flow`)** | [`ruvnet/ruflo`](https://github.com/ruvnet/ruflo) | `82,511` | `MIT` | [`v3.81.0`](https://github.com/ruvnet/ruflo/releases/tag/v3.81.0) (published as of `2026-12-01`; prior snapshot `v3.80.9`, `2026-11-26`) | Rust + Node swarm/MCP/Docker meta-harness | **CVSS `10.0` `CVE-2026-59726` / `GHSA-c4hm-4h84-2cf3`** (`< v3.16.3` unauthenticated `0.0.0.0:3001` RCE + key theft + `AgentDB` poisoning); massive daemon surface | **Quarantine / Ban Wrapper** |
 
+Under Decision D3, the license column records provenance. The `oh-my-openagent` quarantine rests on its overlapping orchestration and MCP prompt-injection exposure. [ADR-0001](adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)
+
 ### 2.1b Group A2 — Standalone Peer Harnesses (Symmetric Evaluation: `omp` vs. `pi` & Deferred Peers)
 
 | Project | Repository | Stars | License & Provenance | Verified Release (`2026-12-01`) | Verified SOTA Strengths | Verified Upstream Gaps & Structural Risks | Convergence Verdict |
@@ -79,6 +81,8 @@ Every star count, license, release tag, and URL below was verified live (`2026-1
 | **`OpenRouter` (BYOK)** | [`openrouter.ai`](https://openrouter.ai) | SaaS | Managed (`2026`) | `0%` BYOK fee up to `$25k/mo` list-price volume for zero-ops cloud evals (`promptfoo`/`inspect-ai`) | **CONDITIONAL (Cloud Evals)** |
 | **`OmniRoute`** | [`cheaper-inference/OmniRoute`](https://github.com/cheaper-inference/OmniRoute) | `MIT` | `v3.8.54` (`2026-11-17`) · Node | Ships consumer-OAuth pooling, TLS stealth & MITM modes; **NEVER connect Claude/Codex/AGY consumer OAuth** | **HARD BAN OAuth Mode** *(API-key lab only)* |
 | **`CLIProxyAPI`** | [`router-for-me/CLIProxyAPI`](https://github.com/router-for-me/CLIProxyAPI) | `MIT` | `v8.1.8` (`2026-11-27`) · Go | Pure consumer-OAuth-to-API wrapper; high account-ban hazard and 100% obsolete under Orca native multi-account dispatch (`5` Claude + `3/5` paid frontier Codex on Mac & paid `promax` Codex on Noesis) | **HARD SKIP / BAN** |
+
+For an SDK job, the executing host may admit an `omniroute-direct` binding at `omniroute@3.8.54`. Verify the effective model and all reachable credentials against the workload allowlist, require a direct target, and disable emergency fallback. The binding accepts approved API keys or local models. Consumer OAuth pooling and stealth modes stay prohibited. For Bifrost, the npm launcher is `@maximhq/bifrost@1.6.3` and its `--transport-version v2.7.0` selects the `transports/v2.7.0` release. [Account and gateway dispatch](https://github.com/seathatflowsinourveins/agy-sota-convergence/blob/main/plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md)
 
 ---
 

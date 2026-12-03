@@ -83,6 +83,8 @@ Eliminate CLI-vs-App shadow drift and hard-copied skill duplication across **AGY
 
 ## 6. Explicitly Rejected, Superseded & Hold Alternatives (`2026-11-26`)
 
+The table records the November 26 assessment. After the November 30 cutoff, Gemini 4 Argon and Gemini 3.8 Flash remain available only as Gemini Enterprise legacy models. GPT-OSS-120b and Claude Sonnet/Opus 4.6 are absent from the AGY hosted roster. All four families remain excluded from active slots. [ADR-0003](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md)
+
 | Rejected / Hold Technology | Empirical Falsification / Sunset Basis | Canonical Replacement in This Stack |
 | :--- | :--- | :--- |
 | **Retiring `2026-11-30` AGY Models** (`Gemini 4 Argon`, `3.8 Flash`, `GPT-OSS-120b`, `Claude 4.6`) | Hard upstream removal date `2026-11-30` ([AGY models](https://antigravity.google/docs/models.md)). | `Gemini 4 Neon` / `Carbon` / `Hydrogen`, Orchestrator, `Claude 5.5` (`L1`, `ADR-0003`). |
