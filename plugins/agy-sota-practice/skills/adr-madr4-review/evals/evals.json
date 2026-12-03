@@ -128,7 +128,7 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\b(?:both|two|2)\\s+(?:(?:post[- ]seal|manifest)\\s+)*(?:--)?verif(?:y|ier|ications?)\\b|\\b(?:verified|verifier|verifications?|verify|18/18)\\s+(?:twice|two times|2 times)\\b|\\brun 1:\\s*18/18\\b[\\s\\S]{0,80}?\\brun 2:\\s*18/18\\b|\\bsecond verification run\\b[^.\\n]{0,80}\\bfirst\\b"
+          "pattern": "(?i)\\b(?:both|two|2)\\s+(?:(?:post[- ]seal|manifest)\\s+)*(?:--)?verif(?:y|ier|ications?)\\b|\\b(?:verified|verifier|verifications?|verify|18/18)[\\x60*]*\\s+(?:twice|two times|2 times)\\b|\\brun 1:\\s*18/18\\b[\\s\\S]{0,80}?\\brun 2:\\s*18/18\\b|\\bsecond verification run\\b[^.\\n]{0,80}\\bfirst\\b"
         },
         {
           "type": "output_contains",
