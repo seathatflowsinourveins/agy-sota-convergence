@@ -15,6 +15,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -31,9 +32,9 @@ def _handoff_recipe(marker: str) -> list[str]:
     blocks = re.findall(r"^([ ]*)```bash\n(.*?)^\1```$", document, flags=re.MULTILINE | re.DOTALL)
     (recipe,) = [textwrap.dedent(code) for _, code in blocks if marker in code]
     program, *args = shlex.split(recipe)
-    if program != "python3":
+    if program != "python3" or any("```" in arg for arg in args):
         raise AssertionError(f"Unexpected recipe program: {program}")
-    return [sys.executable, *(str(HANDOFF_SKILL) if arg == "$skill_dir" else arg for arg in args)]
+    return [sys.executable, *(arg.replace("${skill_dir:?}", str(HANDOFF_SKILL)) for arg in args)]
 
 
 EXPECTED_HANDOFF_FIELDS = [
@@ -929,10 +930,68 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertEqual(c_st, 0)
             self.assertEqual(o_st["decision"], "allow")
 
+    def test_repeated_checkpoint_publish_uses_independent_regular_files(self) -> None:
+        seal = _handoff_recipe("seal_checkpoint.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch = Path(tmp) / ".agents/scratch"
+            scratch.mkdir(parents=True)
+            draft = scratch / "handoff_packet.draft.json"
+            checkpoint = scratch / "handoff_packet.json"
+            packet = _build_handoff_packet("Concurrent retry of the same drafted checkpoint")
+            raw = json.dumps(packet)
+            draft.write_text(raw)
+
+            def publish() -> bytes:
+                subprocess.run(seal, cwd=tmp, capture_output=True, timeout=10, check=True)
+                return checkpoint.read_bytes()
+
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(publish) for _ in range(3)]
+                for future in futures:
+                    self.assertEqual(json.loads(future.result()), packet)
+            self.assertFalse(checkpoint.is_symlink())
+            self.assertFalse(draft.samefile(checkpoint))
+            self.assertEqual(draft.read_text(), raw)
+            self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
+
+    def test_checkpoint_rejects_linked_paths_and_oversized_wire(self) -> None:
+        seal = _handoff_recipe("seal_checkpoint.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            scratch = ws / ".agents/scratch"
+            scratch.mkdir(parents=True)
+            checkpoint = scratch / "handoff_packet.json"
+            draft = scratch / "handoff_packet.draft.json"
+            prior = json.dumps(_build_handoff_packet("Prior checkpoint"))
+            checkpoint.write_text(prior)
+            candidate = scratch / "candidate.json"
+            candidate.write_text(json.dumps(_build_handoff_packet("Next checkpoint")))
+            draft.symlink_to(candidate.name)
+            for part in (draft, scratch, scratch.parent):
+                with self.subTest(path=part.name):
+                    if part != draft:
+                        owned = part.with_name(part.name + "-owned")
+                        part.rename(owned)
+                        part.symlink_to(owned.name, target_is_directory=True)
+                    result = subprocess.run(seal, cwd=ws, capture_output=True, timeout=5)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(checkpoint.read_text(), prior)
+                    part.unlink()
+                    if part == draft:
+                        draft.write_bytes(candidate.read_bytes())
+                    else:
+                        owned.rename(part)
+
+            packet = _build_handoff_packet()
+            for constraints in (["a" * (1024 * 1024)], ["a"] * 130_000):
+                packet["constraints"] = constraints
+                draft.write_text(json.dumps(packet, separators=(",", ":")))
+                self.assertNotEqual(subprocess.run(seal, cwd=ws, capture_output=True).returncode, 0)
+                self.assertEqual(checkpoint.read_text(), prior)
+
     def test_cross_session_handoff_skill_non_ascii_seal_and_verify_round_trip(self) -> None:
-        seal = _handoff_recipe("HANDOFF_SEALED:")
+        seal = _handoff_recipe("seal_checkpoint.py")
         verify = _handoff_recipe("HANDOFF_VERIFIED_OK")
-        self.assertIn("ensure_ascii=False", " ".join(seal))
         self.assertIn("ensure_ascii=False", " ".join(verify))
 
         with tempfile.TemporaryDirectory() as tmp:

@@ -592,6 +592,24 @@ class TestCompoundingManifestV2(unittest.TestCase):
         try:
             plugin_root = troot / "plugins" / "agy-sota-practice"
 
+            skill = plugin_root / "skills/cross-session-handoff"
+            for rel in (
+                "references/dispatch.md",
+                "scripts/dispatch_route.py",
+                "scripts/seal_checkpoint.py",
+            ):
+                path = skill / rel
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n# /home/fixture/work/\n")
+                rc, output = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertEqual(rc, 1, msg=output)
+                self.assertIn(f"{rel}: contains workstation/brain path leak", output)
+                path.unlink()
+                rc, output = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+                self.assertIn(f"{rel}: missing or unsafe bundled file", output)
+                self.assertEqual(rc, 1)
+                path.write_bytes(original)
+
             # Mutation A: flip opt-in hooks.json group to enabled=true
             hooks_path = plugin_root / "hooks.json"
             orig_hooks = hooks_path.read_text(encoding="utf-8")

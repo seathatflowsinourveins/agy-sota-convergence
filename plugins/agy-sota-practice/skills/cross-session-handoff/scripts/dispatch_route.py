@@ -9,12 +9,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
+ORCA_VERSION = "1.4.285"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
@@ -25,7 +27,11 @@ def _is_non_bool_int(value: Any) -> bool:
 
 
 def _certified_exit_cause(cause: Any, expected_kind: Any) -> bool:
-    if not isinstance(cause, dict) or expected_kind not in CERTIFIED_EXIT_KINDS:
+    if (
+        not isinstance(cause, dict)
+        or not isinstance(expected_kind, str)
+        or expected_kind not in CERTIFIED_EXIT_KINDS
+    ):
         return False
     if cause.get("kind") != expected_kind:
         return False
@@ -131,12 +137,16 @@ def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_l
         and latest_dispatch.get("run_id") == run_id
         and latest_dispatch.get("status") == "failed"
         and task_list.get("runId") == run_id
-        and task_list.get("legacyReadOnly") is not True
+        and task_list.get("legacyReadOnly") is False
         and isinstance(tasks, list)
     ):
         return False
     matched_tasks = [t for t in tasks if isinstance(t, dict) and t.get("id") == args.task]
-    if len(matched_tasks) != 1 or matched_tasks[0].get("status") not in ("failed", "blocked"):
+    if (
+        len(matched_tasks) != 1
+        or matched_tasks[0].get("run_id") != run_id
+        or matched_tasks[0].get("status") not in ("failed", "blocked")
+    ):
         return False
 
     state = worker.get("state")
@@ -150,11 +160,7 @@ def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_l
         and (state != "stopped" or stage == "process_stopped")
         and resource.get("ownershipState") == "released"
         and resource.get("releaseState") == "released"
-        and (
-            source in ("resource_release", "worker_stop")
-            if state == "stopped"
-            else source == "resource_release"
-        )
+        and source == "resource_release"
     ):
         if terminal is None and obs_status == "missing":
             return True
@@ -169,7 +175,6 @@ def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_l
         state == "failed"
         and stage == "process_exited"
         and isinstance(reason, str)
-        and reason in CERTIFIED_EXIT_KINDS
         and source == "execution_host"
         and resource.get("ownershipState") in ("owned", "released")
         and obs_status == "exited"
@@ -222,11 +227,15 @@ def read_selection(args: argparse.Namespace) -> dict:
         return HOLD
     # Never consult the host slot from a distro or another distro's slot.
     caller_distros = {d for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO") if (d := os.getenv(k))}
+    for cwd in (os.getcwd(), os.getenv("ORCA_CLI_CWD", "")):
+        unc = re.match(r"^//(?:wsl\.localhost|wsl\$)/([^/]+)(?:/|$)", cwd.replace("\\", "/"), re.I)
+        if unc:
+            caller_distros.add(unc[1])
     if caller_distros != ({args.distro} if args.distro is not None else set()):
         return HOLD
     # Account APIs reject explicit remote targeting. Also exclude inherited pairing defaults.
     env = os.environ.copy()
-    for key in ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE"):
+    for key in ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING"):
         env.pop(key, None)
 
     def read(*argv: str) -> str:
@@ -241,7 +250,7 @@ def read_selection(args: argparse.Namespace) -> dict:
         ).stdout
 
     try:
-        if read("--version").strip() != "1.4.285":
+        if read("--version").strip() != ORCA_VERSION:
             return HOLD
         response = json.loads(read("status", "--environment", "local", "--json"))
         if not isinstance(response, dict) or response.get("ok") is not True:
@@ -252,7 +261,7 @@ def read_selection(args: argparse.Namespace) -> dict:
         runtime = status.get("runtime")
         if not isinstance(runtime, dict) or runtime.get("reachable") is not True:
             return HOLD
-        if runtime.get("runtimeId") != args.runtime_id or runtime.get("appVersion") != "1.4.285":
+        if runtime.get("runtimeId") != args.runtime_id or runtime.get("appVersion") != ORCA_VERSION:
             return HOLD
         if args.retry_of:
             prior = json.loads(
@@ -316,11 +325,18 @@ def gateway(args: argparse.Namespace) -> dict:
     routes = list(dict.fromkeys(route for _, route in args.candidate if route in eligible))
     if args.binding not in {"bifrost", "omniroute-direct"} or not routes:
         return HOLD
+    resolved = {tuple(pair) for pair in args.resolved}
     for route in routes:
         provider, _, model = route.partition("/")
-        if not provider or not model or any(c.isspace() for c in route):
+        if (
+            not model
+            or (provider, model) not in resolved
+            or not all(route.split("/"))
+            or not route.isprintable()
+            or any(c.isspace() for c in route)
+        ):
             return HOLD
-        if args.binding == "omniroute-direct" and provider in {"auto", "combo"}:
+        if args.binding == "omniroute-direct" and provider.casefold() in {"auto", "combo"}:
             return HOLD
     if args.binding == "omniroute-direct":
         return {"model": routes[0]}
@@ -342,6 +358,14 @@ def main() -> int:
     api.add_argument("--binding", required=True)
     api.add_argument(
         "--candidate", nargs=2, metavar=("CREDENTIAL_KIND", "MODEL"), action="append", default=[]
+    )
+    api.add_argument(
+        "--resolved",
+        nargs=2,
+        metavar=("PROVIDER", "MODEL"),
+        action="append",
+        default=[],
+        help="direct target resolved by the executing gateway owner",
     )
     api.add_argument("--tried", action="append", default=[], help="previously attempted route")
     for mode in (accounts, api):

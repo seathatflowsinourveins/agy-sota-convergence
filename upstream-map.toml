@@ -13,8 +13,20 @@ runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l4_orca_cli", "l5_bifrost_gateway"]
 upstream_contract = "https://github.com/stablyai/orca/blob/v1.4.285/src/cli/accounts/account-selection.ts"
 adapter_boundary = "Filter the executing host's provider-scoped account list or assemble permitted gateway request fields from the workload owner's binding."
-non_duplication_proof = "Orca owns authentication, account selection, continuation and Dispatch receipts. The gateway owns inference. This filter reads metadata and cannot change either runtime."
+non_duplication_proof = "Orca owns authentication, account selection, continuation and Dispatch receipts. The gateway owns model resolution and inference. OmniRoute v3.8.54 direct request fields describe a host-owned SDK binding (https://github.com/cheaper-inference/OmniRoute/blob/v3.8.54/docs/OMNIROUTE_PROVIDER_FAILOVER.md). This filter reads metadata and cannot change either runtime."
 verification_command = "python3 -m unittest discover -s tests -p test_dispatch_route.py -v"
+
+[[adapters]]
+path = "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py"
+layer = "L4"
+adr = "ADR-0006"
+kind = "skill_checkpoint_publisher"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l4_agy_cross_session_native"]
+upstream_contract = "https://docs.python.org/3/library/os.html#os.replace"
+adapter_boundary = "Publish a bounded, validated handoff packet inside its single-writer task worktree."
+non_duplication_proof = "Reuses the packaged hook's packet validator and the filesystem’s exclusive create and atomic replace operations."
+verification_command = "python3 -m unittest discover -s tests -p test_hooks_and_handoff.py -v"
 
 [[adapters]]
 path = ".agents/scripts/cross_session_hooks.py"
