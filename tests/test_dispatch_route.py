@@ -1,13 +1,16 @@
 """Run the handoff skill's admission commands against credential-free host fixtures."""
 
+import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -83,7 +86,7 @@ class TestDispatchRoute(unittest.TestCase):
         if self.caller_distro:
             env["WSL_DISTRO_NAME"] = self.caller_distro
         proc = subprocess.run(
-            [sys.executable, str(CHECK), *args],
+            [sys.executable, "-IB", str(CHECK), *args],
             text=True,
             capture_output=True,
             env=env,
@@ -150,6 +153,29 @@ class TestDispatchRoute(unittest.TestCase):
         self.caller_distro = None
         self.runtime_version = "1.4.284"
         self.assertEqual(self.native(self.accounts("codex", "first")), "hold")
+
+    def test_native_holds_when_working_directory_disappears(self):
+        main = runpy.run_path(str(CHECK))["main"]
+        argv = [
+            str(CHECK),
+            "native",
+            "--provider",
+            "codex",
+            "--runtime-id",
+            "fixture-runtime",
+            "--allowed",
+            "first",
+            "--orca",
+            str(self.orca),
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch("os.getcwd", side_effect=FileNotFoundError),
+            patch("subprocess.run", side_effect=AssertionError("Unexpected Orca call")),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(main(), 3)
+        self.assertEqual(json.loads(output.getvalue()), {"decision": "hold"})
 
     def test_empty_unknown_or_ineligible_pool_and_host(self):
         state = self.accounts("codex", "first")
@@ -249,14 +275,14 @@ class TestDispatchRoute(unittest.TestCase):
                         ),
                         {"decision": "hold"},
                     )
-            nested = "openai/org/model"
+            nested = "openai/org/Model"
             approved = (*args, "--allowed", nested, "--candidate", "api-key", nested)
             self.assertEqual(
-                self.check_route(*approved, "--resolved", "openai/org", "model"),
+                self.check_route(*approved, "--resolved", "openai/org", "Model"),
                 {"decision": "hold"},
             )
             self.assertEqual(
-                self.check_route(*approved, "--resolved", "openai", "org/model")["model"], nested
+                self.check_route(*approved, "--resolved", "openai", "org/Model")["model"], nested
             )
             for model in ("", "bare", "/a", "a/", "a//", "a/b/", "a/b c", "a/b\u200b"):
                 provider, _, name = model.partition("/")
@@ -366,12 +392,14 @@ class TestDispatchRoute(unittest.TestCase):
             self.check_route(*args, "--tried", "provider/a", "--allowed", "provider/b"),
             {"model": "provider/b"},
         )
-        self.assertEqual(
-            self.check_route(*args, "--allowed", "auto/best", "--resolved", "auto", "best")[
-                "decision"
-            ],
-            "hold",
-        )
+        for provider in ("auto", "Auto", "cOmBo"):
+            with self.subTest(provider=provider):
+                route = f"{provider}/best"
+                candidate = ("--allowed", route, "--candidate", "api-key", route)
+                self.assertEqual(
+                    self.check_route(*args, *candidate, "--resolved", provider, "best"),
+                    {"decision": "hold"},
+                )
 
     def test_resumable_write_once_fixture(self):
         # The entire external effect is publishing one Git ref. Git owns the atomic

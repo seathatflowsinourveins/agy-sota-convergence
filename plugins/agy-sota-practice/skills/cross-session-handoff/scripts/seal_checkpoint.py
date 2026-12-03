@@ -62,11 +62,17 @@ def main() -> None:
     finally:
         temp.unlink(missing_ok=True)
     if os.name == "posix":
-        fd = os.open(".", os.O_RDONLY)
         try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+            fd = os.open(".", os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError as exc:
+            raise OSError(
+                f"Checkpoint {packet['payload_sha256']} published. "
+                f"Directory durability unconfirmed: {exc}"
+            ) from exc
     print("HANDOFF_SEALED:", packet["payload_sha256"])
 
 

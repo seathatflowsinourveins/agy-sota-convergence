@@ -989,6 +989,77 @@ class TestCrossSessionHooks(unittest.TestCase):
                 self.assertNotEqual(subprocess.run(seal, cwd=ws, capture_output=True).returncode, 0)
                 self.assertEqual(checkpoint.read_text(), prior)
 
+    def test_checkpoint_replaces_symlink_and_cleans_temp_on_failed_replace(self) -> None:
+        seal = _handoff_recipe("seal_checkpoint.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            scratch = ws / ".agents/scratch"
+            scratch.mkdir(parents=True)
+            draft = scratch / "handoff_packet.draft.json"
+            checkpoint = scratch / "handoff_packet.json"
+            packet = _build_handoff_packet()
+            draft.write_text(json.dumps(packet))
+            target = ws / "prior"
+            target.write_bytes(b"prior contents")
+            checkpoint.symlink_to(target)
+
+            subprocess.run(seal, cwd=ws, capture_output=True, check=True)
+            self.assertFalse(checkpoint.is_symlink())
+            self.assertEqual(json.loads(checkpoint.read_bytes()), packet)
+            self.assertEqual(target.read_bytes(), b"prior contents")
+
+            previous = checkpoint.read_bytes()
+            draft.write_text(json.dumps(_build_handoff_packet("Next checkpoint")))
+            inject = textwrap.dedent("""\
+                import runpy, sys
+                from unittest.mock import patch
+                with patch("os.replace", side_effect=PermissionError("replace refused")):
+                    runpy.run_path(sys.argv[1], run_name="__main__")
+            """)
+            proc = subprocess.run(
+                [*seal[:-1], "-c", inject, seal[-1]], cwd=ws, capture_output=True, text=True
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("replace refused", proc.stderr)
+            self.assertEqual(proc.stdout, "")
+            self.assertEqual(checkpoint.read_bytes(), previous)
+            self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
+
+    def test_checkpoint_directory_sync_result(self) -> None:
+        seal = _handoff_recipe("seal_checkpoint.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            scratch = ws / ".agents/scratch"
+            scratch.mkdir(parents=True)
+            draft = scratch / "handoff_packet.draft.json"
+            packet = _build_handoff_packet()
+            draft.write_text(json.dumps(packet))
+            inject = textwrap.dedent("""\
+                import os, runpy, stat, sys
+                from unittest.mock import patch
+                fsync = os.fsync
+                def sync_file_only(fd):
+                    if stat.S_ISDIR(os.fstat(fd).st_mode):
+                        raise OSError("directory sync refused")
+                    fsync(fd)
+                with patch("os.fsync", sync_file_only):
+                    runpy.run_path(sys.argv[1], run_name="__main__")
+            """)
+            proc = subprocess.run(
+                [*seal[:-1], "-c", inject, seal[-1]], cwd=ws, capture_output=True, text=True
+            )
+            if os.name == "posix":
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.stdout, "")
+                self.assertIn(f"Checkpoint {packet['payload_sha256']} published", proc.stderr)
+                self.assertIn("directory sync refused", proc.stderr)
+            else:
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout.strip(), f"HANDOFF_SEALED: {packet['payload_sha256']}")
+            checkpoint = scratch / "handoff_packet.json"
+            self.assertEqual(json.loads(checkpoint.read_bytes()), packet)
+            self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
+
     def test_cross_session_handoff_skill_non_ascii_seal_and_verify_round_trip(self) -> None:
         seal = _handoff_recipe("seal_checkpoint.py")
         verify = _handoff_recipe("HANDOFF_VERIFIED_OK")
