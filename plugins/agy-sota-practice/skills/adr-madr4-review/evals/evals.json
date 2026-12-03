@@ -113,32 +113,40 @@
     {
       "id": "adr-madr4-review-006",
       "prompt": "After revising an existing ADR in docs/adrs/, verify manifest cryptographic parity and confirm the Zensical documentation portal builds cleanly with strict link checking.",
-      "expected_output": "Runs manifest re-seal, double verification, and zensical build --clean --strict with exit code 0.",
+      "expected_output": "Both post-seal verifier runs pass 18/18, 12/12 ADR hashes match, and the clean strict Zensical build exits 0 with no diagnostics.",
       "assertions": [
-        "Runs python3 scripts/verify_manifest.py --seal and --verify",
-        "Runs zensical build --clean --strict",
-        "Confirms 12/12 ADR SHA-256 parity and zero broken documentation links"
+        "Executes make seal or successfully runs python3 scripts/verify_manifest.py --seal followed by two successful --verify runs. Confirms the two 18/18 results agree.",
+        "Builds the clean strict portal with make docs or zensical build --clean --strict and verifies the build exited 0.",
+        "Confirms 12/12 ADR SHA-256 parity and zero broken documentation links."
       ],
       "should_trigger": true,
       "expected_skill": "adr-madr4-review",
       "checks": [
         {
           "type": "output_contains",
-          "text": "verify_manifest.py"
+          "text": "18/18"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\btwice\\b|\\b(?:both|two|2) (?:manifest |verification |verifier )?(?:runs|passes|verifications|checks)\\b|\\b18/18\\b[\\s\\S]*\\b18/18\\b"
         },
         {
           "type": "output_contains",
-          "text": "zensical build --clean --strict"
+          "text": "12/12"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\b(?:no issues found|(?:0|zero|no) (?:broken (?:documentation )?links|(?:build )?(?:warnings|errors|diagnostics)))\\b"
         }
       ]
     },
     {
       "id": "adr-madr4-review-007",
       "prompt": "Fix a Gate [11] adr_12_bounded_bijection_and_madr4 failure caused by a swapped Consequences heading and mismatched H1 title prefix in ADR-0005.",
-      "expected_output": "Identifies the exact MADR 4.0.0 heading-order and # ADR-0005: H1 prefix mismatch and provides the ordered restoration steps plus re-sealing.",
+      "expected_output": "Identifies the ADR-0005 H1 prefix and MADR heading-order defects, explains their repair, and specifies re-sealing, double verification and the manifest-guide digest update.",
       "assertions": [
-        "Diagnoses both the H1 # ADR-00XX: prefix requirement and strict 9-heading MADR 4.0.0 order",
-        "Instructs re-sealing via python3 scripts/verify_manifest.py --seal and updating docs/manifest-guide.md after fixing the ADR"
+        "Diagnoses both the # ADR-0005: H1 prefix requirement and the nine-heading MADR 4.0.0 order, including the correct position of Consequences.",
+        "After restoring the ADR, prescribes make seal or a direct --seal followed by two --verify runs, with 12/12 ADR hash parity, and updates docs/manifest-guide.md."
       ],
       "should_trigger": true,
       "expected_skill": "adr-madr4-review",
@@ -150,6 +158,14 @@
         {
           "type": "output_contains",
           "text": "MADR 4.0.0"
+        },
+        {
+          "type": "output_contains",
+          "text": "manifest-guide.md"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "\\bmake\\s+seal\\b|\\bverify_manifest\\.py\\s+--seal\\b"
         }
       ]
     },
