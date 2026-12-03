@@ -6052,5 +6052,155 @@ class TestCompoundingManifestV2(unittest.TestCase):
             )
 
 
+class TestTier3Gate(unittest.TestCase):
+    def test_gate11_probe_validation_and_accounting(self) -> None:
+        script = (REPO_ROOT / "scripts/check.sh").read_text()
+        skills = script[script.index("SKILL_DIRS=(") : script.index("REQUIRED_OLLAMA_MODELS=")]
+        gate = script[script.index('echo "=== [11/15]') : script.index('echo "=== [12/15]')]
+        fixture = """
+skillevaluator() {
+  echo "$*" >> "$TMP_DIR/calls"
+  case "$1" in
+    health-check) printf '%s\\n' "$REPORT"; printf '%s' "$DIAGNOSTIC" >&2; return "$PROBE_RC" ;;
+    tier3) return "$VALIDATE_RC" ;;
+    *) return 99 ;;
+  esac
+}
+SKIPPED=2
+"""
+        probe = ["health-check --tier 3 --json"]
+        strict = [
+            f"tier3 validate {path} --strict"
+            for path in (
+                ".agents/skills/sota-convergence-audit",
+                "plugins/agy-sota-practice/skills/sota-practice-audit",
+                "plugins/agy-sota-practice/skills/adr-madr4-review",
+                "plugins/agy-sota-practice/skills/cross-session-handoff",
+            )
+        ]
+        missing = {
+            "check": "Tier 3 extra",
+            "status": "fail",
+            "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
+        }
+        other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
+        # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
+        package = {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"}
+        provider = {
+            "check": "Public LLM provider",
+            "status": "fail",
+            "detail": (
+                "No provider is configured.\n\nFor NVIDIA Build, set:\n"
+                "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
+                "  Get a key: https://build.nvidia.com\n\n"
+                "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
+                "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
+                "More providers and setup options:\n"
+                "  https://docs.nvidia.com/skills/skillevaluator/configuration"
+            ),
+        }
+        agents = {
+            "check": "Harbor agents",
+            "status": "warn",
+            "detail": "automatic selection requires a configured provider",
+        }
+        docker_missing = other | {
+            "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"
+        }
+        docker_stopped = other | {
+            "detail": "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."
+        }
+        docker_ready = other | {"status": "pass", "detail": "ready"}
+
+        def report(status: str, *checks: dict[str, str]) -> str:
+            return json.dumps(
+                {
+                    "schema_version": 1,
+                    "command": "health-check",
+                    "tiers": [{"tier": "3", "status": status, "checks": checks}],
+                    "status": status,
+                }
+            )
+
+        absent = report("fail", missing)
+        keyless = report("fail", package, provider, agents, docker_missing)
+        keyless_reports = (
+            keyless,
+            report("fail", package, provider, agents, docker_ready),
+            report("fail", package, provider, agents, docker_stopped),
+        )
+        unexpected_reports = (
+            keyless.replace("No provider is configured.", "Invalid provider."),
+            report("fail", package, provider, agents, other),
+            report("fail", package, provider, agents, docker_missing, other),
+            report(
+                "fail", package, provider, agents, docker_missing, other | {"check": "unexpected"}
+            ),
+            report("fail", provider, agents, docker_missing),
+        )
+        extra_error = absent.replace('{"schema_version"', '{"error":"fault","schema_version"')
+        duplicate_status = absent.replace('{"schema_version"', '{"status":"pass","schema_version"')
+        healthy = report("pass", {"check": "CLI package", "status": "pass", "detail": "1.2.1"})
+        warning = report(
+            "warn", {"check": "provider model", "status": "warn", "detail": "unchecked"}
+        )
+        cases = (
+            # CI, stdout, probe exit, stderr, strict exit, expected gate exit, calls, final skips
+            ("1", absent, 1, "", 7, 0, probe, 3),
+            ("1", healthy, 0, "", 0, 0, probe + strict, 2),
+            ("1", healthy, 0, "", 7, 7, probe + strict[:1], None),
+            ("1", warning, 0, "", 0, 0, probe + strict, 2),
+            *(("1", output, 1, "", 0, 0, probe + strict, 2) for output in keyless_reports),
+            ("1", keyless, 1, "", 7, 7, probe + strict[:1], None),
+            ("1", keyless, 2, "", 0, 2, probe + strict, None),
+            ("1", keyless, 1, "unexpected error", 0, 1, probe + strict, None),
+            *(("1", output, 1, "", 0, 1, probe + strict, None) for output in unexpected_reports),
+            ("1", report("fail", other), 1, "", 0, 1, probe + strict, None),
+            ("1", report("fail", other), 1, "", 7, 7, probe + strict[:1], None),
+            ("1", report("fail", missing, other), 1, "", 0, 1, probe + strict, None),
+            ("1", absent, 2, "", 0, 2, probe + strict, None),
+            ("1", absent, 1, "unexpected error", 0, 1, probe + strict, None),
+            ("1", "invalid JSON", 1, "", 0, 1, probe + strict, None),
+            ("1", "invalid JSON", 0, "", 0, 1, probe + strict, None),
+            ("1", report("pass", {"status": "pass"}), 0, "", 0, 1, probe + strict, None),
+            ("1", extra_error, 1, "", 0, 1, probe + strict, None),
+            ("1", duplicate_status, 1, "", 0, 1, probe + strict, None),
+            ("1", absent, 0, "", 0, 1, probe + strict, None),
+            ("", absent, 1, "", 0, 0, strict, 2),
+            ("", absent, 1, "", 7, 7, strict[:1], None),
+        )
+        for ci, stdout, rc, err, validate, expected, calls, skips in cases:
+            with self.subTest(ci=ci, stdout=stdout, rc=rc, err=err, validate=validate):
+                with tempfile.TemporaryDirectory() as temp:
+                    proc = subprocess.run(
+                        [
+                            "bash",
+                            "-euo",
+                            "pipefail",
+                            "-c",
+                            skills + fixture + gate + 'echo "skips=$SKIPPED"',
+                        ],
+                        env={
+                            "PATH": os.environ["PATH"],
+                            "TMP_DIR": temp,
+                            "CI": ci,
+                            "REPORT": stdout,
+                            "DIAGNOSTIC": err,
+                            "PROBE_RC": str(rc),
+                            "VALIDATE_RC": str(validate),
+                        },
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+                    if stdout in unexpected_reports:
+                        self.assertIn("unexpected report (exit 1)", proc.stderr)
+                    self.assertEqual((Path(temp) / "calls").read_text().splitlines(), calls)
+                    if skips is not None:
+                        self.assertIn(f"skips={skips}", proc.stdout.splitlines())
+                    else:
+                        self.assertNotIn("skips=", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
