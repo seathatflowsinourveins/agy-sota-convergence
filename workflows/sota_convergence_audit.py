@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Google Antigravity audit workflow for repository and workstation checks.
 
-The entry requires `parallel` and a session that binds `call_tool`.
-On Apple Silicon agy 1.5.22, the measured ACP invocation completed without
-reporting audit results (ADR-0005). Run `bash scripts/check.sh` from the
-repository root for gate results.
+In replay of the agy 1.5.22 runner, the main guard stayed false with the
+per-run `call_tool` binding off or on. The live ACP run of a temporary
+workspace plugin returned no audit results (ADR-0005). For gate results,
+run `bash scripts/check.sh` from the repository root.
 
 Syntax-compatible with Python 3.8+ (matching AGY `/run-workflow` runner contract).
 
