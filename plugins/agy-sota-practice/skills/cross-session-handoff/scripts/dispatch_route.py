@@ -4,6 +4,8 @@ Run from the cross-session-handoff skill. The native result describes a snapshot
 never a lease on a host default. This command cannot select an account or send a job.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -13,6 +15,48 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
+MAX_DISPATCH_FAILURES = 3
+NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
+CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
+
+
+def _is_non_bool_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _certified_exit_cause(cause: Any, expected_kind: Any) -> bool:
+    if not isinstance(cause, dict) or expected_kind not in CERTIFIED_EXIT_KINDS:
+        return False
+    if cause.get("kind") != expected_kind:
+        return False
+    if expected_kind == "exited":
+        code = cause.get("exitCode")
+        return _is_non_bool_int(code) and code >= 0
+    if expected_kind == "signaled":
+        signal_num = cause.get("signal")
+        return _is_non_bool_int(signal_num) and signal_num > 0
+    return True
+
+
+def _closed_terminal_ok(
+    terminal: Any, handle: str, *, require_exit_cause: str | None = None
+) -> bool:
+    if not isinstance(terminal, dict):
+        return False
+    if (
+        terminal.get("handle") != handle
+        or terminal.get("connected") is not False
+        or terminal.get("writable") is not False
+        or terminal.get("verdict") in ("live", "unverifiable")
+    ):
+        return False
+    cause = terminal.get("exitCause")
+    if require_exit_cause is not None:
+        return _certified_exit_cause(cause, require_exit_cause)
+    if cause is not None:
+        kind = cause.get("kind") if isinstance(cause, dict) else None
+        return _certified_exit_cause(cause, kind)
+    return True
 
 
 def local_result(envelope: Any, runtime_id: str) -> dict:
@@ -24,34 +68,113 @@ def local_result(envelope: Any, runtime_id: str) -> dict:
     return state if isinstance(state, dict) else {}
 
 
-def exited_terminal(args: argparse.Namespace, detail: dict) -> bool:
-    """A native chat can relaunch its exited child. Only an exact physical PTY qualifies."""
-    dispatch, worker = detail.get("dispatch"), detail.get("worker")
-    terminal, observation = detail.get("terminal"), detail.get("observation")
-    if not isinstance(dispatch, dict) or not isinstance(worker, dict):
+def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_list: dict) -> bool:
+    """Require release-proven PTY exit and native --retry-of Task claim eligibility.
+
+    Shipped Orca 1.4.285 omits terminal.verdict, maps disconnected connected:false panes
+    to observation.status == 'exited', and returns Tasks to ready on pre-breaker exits
+    while --retry-of only claims failed or blocked Tasks.
+    """
+    dispatch = detail.get("dispatch")
+    worker = detail.get("worker")
+    observation = detail.get("observation")
+    projection = detail.get("projection")
+    resource = detail.get("terminalResource")
+    if (
+        not isinstance(dispatch, dict)
+        or not isinstance(worker, dict)
+        or not isinstance(observation, dict)
+        or not isinstance(projection, dict)
+        or not isinstance(resource, dict)
+    ):
         return False
-    if not isinstance(terminal, dict) or not isinstance(observation, dict):
+    liveness = projection.get("liveness")
+    if not isinstance(liveness, dict) or liveness.get("verdict") != "exited":
         return False
+
     scope = {"kind": "local", "hostId": "local"}
     if args.distro is not None:
         scope.update(kind="wsl", distro=args.distro)
+    run_id = dispatch.get("runId")
+    failure_count = dispatch.get("failureCount")
     launch = worker.get("startOptions")
     handle = worker.get("agentTerminalHandle")
-    return (
+    if not (
         "server" not in detail
         and "handedOnTo" in detail
         and detail["handedOnTo"] is None
+        and isinstance(run_id, str)
+        and bool(run_id)
+        and _is_non_bool_int(failure_count)
+        and 0 <= failure_count < MAX_DISPATCH_FAILURES
         and dispatch.get("hostScope") == scope
         and dispatch.get("taskId") == args.task
         and dispatch.get("id") == worker.get("dispatchId") == args.retry_of
-        and dispatch.get("status") == worker.get("state") == "failed"
+        and dispatch.get("status") == "failed"
         and isinstance(launch, dict)
         and launch.get("agent") == args.provider
         and isinstance(handle, str)
         and bool(handle)
-        and terminal.get("handle") == handle
-        and terminal.get("verdict") == observation.get("status") == "exited"
+        and not handle.startswith(NON_TERMINAL_HANDLE_PREFIXES)
+        and "addressable" not in observation
+        and resource.get("ownerDispatchId") == args.retry_of
+        and resource.get("terminalHandle") == handle
+    ):
+        return False
+
+    latest_dispatch = latest.get("dispatch")
+    tasks = task_list.get("tasks")
+    if not (
+        isinstance(latest_dispatch, dict)
+        and latest_dispatch.get("id") == args.retry_of
+        and latest_dispatch.get("task_id") == args.task
+        and latest_dispatch.get("run_id") == run_id
+        and latest_dispatch.get("status") == "failed"
+        and task_list.get("runId") == run_id
+        and task_list.get("legacyReadOnly") is not True
+        and isinstance(tasks, list)
+    ):
+        return False
+    matched_tasks = [t for t in tasks if isinstance(t, dict) and t.get("id") == args.task]
+    if len(matched_tasks) != 1 or matched_tasks[0].get("status") not in ("failed", "blocked"):
+        return False
+
+    state = worker.get("state")
+    stage = worker.get("stage")
+    terminal = detail.get("terminal")
+    obs_status = observation.get("status")
+    source = liveness.get("source")
+
+    if (
+        state in ("stopped", "failed")
+        and (state != "stopped" or stage == "process_stopped")
+        and resource.get("ownershipState") == "released"
+        and resource.get("releaseState") == "released"
+        and (
+            source in ("resource_release", "worker_stop")
+            if state == "stopped"
+            else source == "resource_release"
+        )
+    ):
+        if terminal is None and obs_status == "missing":
+            return True
+        return (
+            obs_status == "exited"
+            and observation.get("exactWorker") is True
+            and _closed_terminal_ok(terminal, handle)
+        )
+
+    reason = dispatch.get("terminationReason")
+    return (
+        state == "failed"
+        and stage == "process_exited"
+        and isinstance(reason, str)
+        and reason in CERTIFIED_EXIT_KINDS
+        and source == "execution_host"
+        and resource.get("ownershipState") in ("owned", "released")
+        and obs_status == "exited"
         and observation.get("exactWorker") is True
+        and _closed_terminal_ok(terminal, handle, require_exit_cause=reason)
     )
 
 
@@ -94,6 +217,8 @@ def read_selection(args: argparse.Namespace) -> dict:
         return HOLD
     retry = (args.failed, args.task, args.retry_of)
     if any(value is not None for value in retry) and not all(retry):
+        return HOLD
+    if any(isinstance(value, str) and value.startswith("-") for value in retry):
         return HOLD
     # Never consult the host slot from a distro or another distro's slot.
     caller_distros = {d for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO") if (d := os.getenv(k))}
@@ -142,7 +267,41 @@ def read_selection(args: argparse.Namespace) -> dict:
                     "--json",
                 )
             )
-            if not exited_terminal(args, local_result(prior, args.runtime_id)):
+            detail = local_result(prior, args.runtime_id)
+            dispatch = detail.get("dispatch")
+            run_id = dispatch.get("runId") if isinstance(dispatch, dict) else None
+            if not isinstance(run_id, str) or not run_id or run_id.startswith("-"):
+                return HOLD
+            latest = json.loads(
+                read(
+                    "orchestration",
+                    "dispatch-show",
+                    "--task",
+                    args.task,
+                    "--environment",
+                    "local",
+                    "--full",
+                    "--json",
+                )
+            )
+            tasks = json.loads(
+                read(
+                    "orchestration",
+                    "task-list",
+                    "--run",
+                    run_id,
+                    "--environment",
+                    "local",
+                    "--full",
+                    "--json",
+                )
+            )
+            if not exited_terminal(
+                args,
+                detail,
+                local_result(latest, args.runtime_id),
+                local_result(tasks, args.runtime_id),
+            ):
                 return HOLD
         accounts = json.loads(read("account", "list", "--agent", args.provider, "--json"))
         return native(args, local_result(accounts, args.runtime_id))
