@@ -9,9 +9,11 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,19 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS_DIR = REPO_ROOT / ".agents"
 PRE_TOOL_SCRIPT = AGENTS_DIR / "scripts" / "pre_tool_fail_closed.py"
 CROSS_SESSION_SCRIPT = AGENTS_DIR / "scripts" / "cross_session_hooks.py"
+HANDOFF_SKILL = REPO_ROOT / "plugins/agy-sota-practice/skills/cross-session-handoff"
+
+
+def _handoff_recipe(marker: str) -> list[str]:
+    """Execute the installed skill's Python recipe with this test interpreter."""
+    document = (HANDOFF_SKILL / "SKILL.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"^([ ]*)```bash\n(.*?)^\1```$", document, flags=re.MULTILINE | re.DOTALL)
+    (recipe,) = [textwrap.dedent(code) for _, code in blocks if marker in code]
+    program, *args = shlex.split(recipe)
+    if program != "python3":
+        raise AssertionError(f"Unexpected recipe program: {program}")
+    return [sys.executable, *(str(HANDOFF_SKILL) if arg == "$skill_dir" else arg for arg in args)]
+
 
 EXPECTED_HANDOFF_FIELDS = [
     "schema_version",
@@ -915,22 +930,10 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertEqual(o_st["decision"], "allow")
 
     def test_cross_session_handoff_skill_non_ascii_seal_and_verify_round_trip(self) -> None:
-        skill_md = (
-            REPO_ROOT
-            / "plugins"
-            / "agy-sota-practice"
-            / "skills"
-            / "cross-session-handoff"
-            / "SKILL.md"
-        ).read_text(encoding="utf-8")
-        py_snippets = re.findall(r"python3 -c '\n(.*?)\n\s*'", skill_md, flags=re.DOTALL)
-        self.assertGreaterEqual(
-            len(py_snippets), 2, msg="Expected seal & verify recipes in SKILL.md"
-        )
-        seal_code = "\n".join(ln.lstrip() for ln in py_snippets[0].splitlines())
-        verify_code = "\n".join(ln.lstrip() for ln in py_snippets[1].splitlines())
-        self.assertIn("ensure_ascii=False", seal_code)
-        self.assertIn("ensure_ascii=False", verify_code)
+        seal = _handoff_recipe("HANDOFF_SEALED:")
+        verify = _handoff_recipe("HANDOFF_VERIFIED_OK")
+        self.assertIn("ensure_ascii=False", " ".join(seal))
+        self.assertIn("ensure_ascii=False", " ".join(verify))
 
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp) / "ws"
@@ -941,12 +944,12 @@ class TestCrossSessionHooks(unittest.TestCase):
             (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
             pkt = _build_handoff_packet(goal="Réviser le manifeste — 日本語 🚀")
             pkt["payload_sha256"] = ""
-            (scratch / "handoff_packet.json").write_text(
+            (scratch / "handoff_packet.draft.json").write_text(
                 json.dumps(pkt, ensure_ascii=False), encoding="utf-8"
             )
 
             p_seal = subprocess.run(
-                [sys.executable, "-c", seal_code],
+                seal,
                 cwd=ws,
                 capture_output=True,
                 text=True,
@@ -956,7 +959,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertIn("HANDOFF_SEALED:", p_seal.stdout)
 
             p_ver = subprocess.run(
-                [sys.executable, "-c", verify_code],
+                verify,
                 cwd=ws,
                 capture_output=True,
                 text=True,

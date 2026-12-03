@@ -1,6 +1,5 @@
 """Run the handoff skill's admission commands against credential-free host fixtures."""
 
-import hashlib
 import json
 import os
 import subprocess
@@ -10,12 +9,9 @@ import unittest
 import uuid
 from pathlib import Path
 
-from test_hooks_and_handoff import _build_handoff_packet, _run_hook
+from test_hooks_and_handoff import HANDOFF_SKILL, _build_handoff_packet, _handoff_recipe, _run_hook
 
-SKILL = (
-    Path(__file__).resolve().parents[1] / "plugins/agy-sota-practice/skills/cross-session-handoff"
-)
-CHECK = SKILL / "scripts/dispatch_route.py"
+CHECK = HANDOFF_SKILL / "scripts/dispatch_route.py"
 
 
 class TestDispatchRoute(unittest.TestCase):
@@ -219,19 +215,35 @@ class TestDispatchRoute(unittest.TestCase):
             packet = _build_handoff_packet("Publish one fixture ref")
             packet.update(handoff_id=task, idempotency_key=task)
 
-            def save():
-                body = {k: v for k, v in packet.items() if k != "payload_sha256"}
-                packet["payload_sha256"] = hashlib.sha256(
-                    json.dumps(
-                        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-                    ).encode()
-                ).hexdigest()
-                pending = checkpoint.with_suffix(".tmp")
-                pending.write_text(json.dumps(packet))
-                pending.replace(checkpoint)
+            command = _handoff_recipe("HANDOFF_SEALED:")
 
-            save()
-            self.assertEqual(self.native(self.accounts("codex", "first")), "selected")
+            def save(candidate):
+                checkpoint.with_suffix(".draft.json").write_text(json.dumps(candidate))
+                return subprocess.run(
+                    command,
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                )
+
+            save(packet).check_returncode()
+            before = checkpoint.read_bytes()
+            self.assertNotEqual(save({"status": "blocked"}).returncode, 0)
+            self.assertEqual(checkpoint.read_bytes(), before)
+            first = self.check_route(
+                "native",
+                "--runtime-id",
+                "fixture-runtime",
+                "--provider",
+                "codex",
+                "--allowed",
+                "first",
+                data=self.accounts("codex", "first"),
+            )
+            self.assertEqual(first["decision"], "selected")
+            # Simulated launch attribution from the host, kept out of the portable packet.
+            attempt = Path(root) / "host-attempt.json"
+            attempt.write_text(json.dumps({"task": task, "account": first["account"]}))
             # A contended Git ref yields a real, known pre-effect transient failure.
             lock = Path(root) / ".git" / (ref + ".lock")
             lock.parent.mkdir(parents=True)
@@ -245,8 +257,8 @@ class TestDispatchRoute(unittest.TestCase):
                 status="blocked",
                 next_actions=["Retry the missing fixture ref after the host changes accounts"],
             )
-            save()
-            hook = SKILL.parents[1] / "scripts/cross_session_hooks.py"
+            save(packet).check_returncode()
+            hook = HANDOFF_SKILL.parents[1] / "scripts/cross_session_hooks.py"
             code, hydrated = _run_hook(
                 hook,
                 json.dumps(
@@ -260,7 +272,9 @@ class TestDispatchRoute(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn(task, json.dumps(hydrated))
             saved = json.loads(checkpoint.read_text())
-            retry = ("--failed", "first")
+            attribution = json.loads(attempt.read_text())
+            self.assertEqual(attribution["task"], saved["idempotency_key"])
+            retry = ("--failed", attribution["account"])
             self.assertEqual(self.native(self.accounts("codex", "first"), "codex", *retry), "hold")
             self.assertEqual(
                 self.native(self.accounts("codex", "second"), "codex", *retry), "selected"
