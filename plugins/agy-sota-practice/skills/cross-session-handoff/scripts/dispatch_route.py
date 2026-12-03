@@ -15,17 +15,48 @@ HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
 
 
-def native(args: argparse.Namespace, envelope: Any) -> dict:
+def local_result(envelope: Any, runtime_id: str) -> dict:
     if not isinstance(envelope, dict) or envelope.get("ok") is not True:
-        return HOLD
+        return {}
     meta, state = envelope.get("_meta"), envelope.get("result")
-    if (
-        not isinstance(meta, dict)
-        or not args.runtime_id
-        or meta.get("runtimeId") != args.runtime_id
-    ):
-        return HOLD
-    if not isinstance(state, dict) or not isinstance(state.get("accounts"), list):
+    if not isinstance(meta, dict) or not runtime_id or meta.get("runtimeId") != runtime_id:
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def exited_terminal(args: argparse.Namespace, detail: dict) -> bool:
+    """A native chat can relaunch its exited child. Only an exact physical PTY qualifies."""
+    dispatch, worker = detail.get("dispatch"), detail.get("worker")
+    terminal, observation = detail.get("terminal"), detail.get("observation")
+    if not isinstance(dispatch, dict) or not isinstance(worker, dict):
+        return False
+    if not isinstance(terminal, dict) or not isinstance(observation, dict):
+        return False
+    scope = {"kind": "local", "hostId": "local"}
+    if args.distro is not None:
+        scope.update(kind="wsl", distro=args.distro)
+    launch = worker.get("startOptions")
+    handle = worker.get("agentTerminalHandle")
+    return (
+        "server" not in detail
+        and "handedOnTo" in detail
+        and detail["handedOnTo"] is None
+        and dispatch.get("hostScope") == scope
+        and dispatch.get("taskId") == args.task
+        and dispatch.get("id") == worker.get("dispatchId") == args.retry_of
+        and dispatch.get("status") == worker.get("state") == "failed"
+        and isinstance(launch, dict)
+        and launch.get("agent") == args.provider
+        and isinstance(handle, str)
+        and bool(handle)
+        and terminal.get("handle") == handle
+        and terminal.get("verdict") == observation.get("status") == "exited"
+        and observation.get("exactWorker") is True
+    )
+
+
+def native(args: argparse.Namespace, state: dict) -> dict:
+    if not isinstance(state.get("accounts"), list):
         return HOLD
     lanes = state.get("activeAccountIdsByRuntime")
     if not isinstance(lanes, dict):
@@ -61,6 +92,9 @@ def native(args: argparse.Namespace, envelope: Any) -> dict:
 def read_selection(args: argparse.Namespace) -> dict:
     if args.provider not in ACCOUNT_RUNTIME_FIELD or not args.allowed:
         return HOLD
+    retry = (args.failed, args.task, args.retry_of)
+    if any(value is not None for value in retry) and not all(retry):
+        return HOLD
     # Never consult the host slot from a distro or another distro's slot.
     caller_distros = {d for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO") if (d := os.getenv(k))}
     if caller_distros != ({args.distro} if args.distro is not None else set()):
@@ -95,7 +129,23 @@ def read_selection(args: argparse.Namespace) -> dict:
             return HOLD
         if runtime.get("runtimeId") != args.runtime_id or runtime.get("appVersion") != "1.4.285":
             return HOLD
-        return native(args, json.loads(read("account", "list", "--agent", args.provider, "--json")))
+        if args.retry_of:
+            prior = json.loads(
+                read(
+                    "orchestration",
+                    "worker-show",
+                    "--dispatch",
+                    args.retry_of,
+                    "--environment",
+                    "local",
+                    "--full",
+                    "--json",
+                )
+            )
+            if not exited_terminal(args, local_result(prior, args.runtime_id)):
+                return HOLD
+        accounts = json.loads(read("account", "list", "--agent", args.provider, "--json"))
+        return native(args, local_result(accounts, args.runtime_id))
     except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
         return HOLD
 
@@ -127,6 +177,8 @@ def main() -> int:
     accounts.add_argument("--runtime-id", required=True)
     accounts.add_argument("--distro", help="exact Windows-managed WSL distribution")
     accounts.add_argument("--failed", help="account of the proven failed attempt")
+    accounts.add_argument("--task", help="original Task ID for a replacement")
+    accounts.add_argument("--retry-of", help="failed terminal Dispatch ID for the same Task")
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)
     api.add_argument(

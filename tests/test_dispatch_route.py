@@ -7,7 +7,10 @@ import sys
 import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
 
 from test_hooks_and_handoff import HANDOFF_SKILL, _build_handoff_packet, _handoff_recipe, _run_hook
 
@@ -22,6 +25,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.version = "1.4.285"
         self.runtime_version = self.version
         self.caller_distro = None
+        self.worker_show = None
 
     def check_route(self, *args, data=None):
         if args[0] == "native":
@@ -43,7 +47,10 @@ class TestDispatchRoute(unittest.TestCase):
                 f"if sys.argv[1:] == ['--version']: print({self.version!r})\n"
                 f"elif sys.argv[1:] == ['status','--environment','local','--json']: print({json.dumps(status)!r})\n"
                 f"elif sys.argv[1:] == ['account','list','--agent',{provider!r},'--json']: "
-                f"print({json.dumps(data)!r})\nelse: sys.exit(41)\n"
+                f"print({json.dumps(data)!r})\n"
+                f"elif sys.argv[1:] == ['orchestration','worker-show','--dispatch','ctx_old',"
+                f"'--environment','local','--full','--json']: print({json.dumps(self.worker_show)!r})\n"
+                "else: sys.exit(41)\n"
             )
             self.orca.chmod(0o700)
             args = (*args, "--orca", str(self.orca))
@@ -274,14 +281,86 @@ class TestDispatchRoute(unittest.TestCase):
             saved = json.loads(checkpoint.read_text())
             attribution = json.loads(attempt.read_text())
             self.assertEqual(attribution["task"], saved["idempotency_key"])
-            retry = ("--failed", attribution["account"])
-            self.assertEqual(self.native(self.accounts("codex", "first"), "codex", *retry), "hold")
+            changed = self.accounts("codex", "second")
             self.assertEqual(
-                self.native(self.accounts("codex", "second"), "codex", *retry), "selected"
+                self.native(changed, "codex", "--failed", attribution["account"]), "hold"
             )
-            callbacks = [
-                git("update-ref", "refs/tasks/" + saved["idempotency_key"], blob, "")
-                for _ in range(2)
-            ]
-            self.assertEqual(sum(p.returncode == 0 for p in callbacks), 1)
+            retry = ("--failed", attribution["account"], "--retry-of", "ctx_old", "--task", task)
+            worker = {"dispatchId": "ctx_old", "state": "ready", "startOptions": {"agent": "codex"}}
+            dispatch = {
+                "id": "ctx_old",
+                "taskId": task,
+                "status": "active",
+                "hostScope": {"kind": "local", "hostId": "local"},
+            }
+            observation = {"status": "live", "exactWorker": True}
+            detail = {
+                "dispatch": dispatch,
+                "worker": worker,
+                "observation": observation,
+                "handedOnTo": None,
+                "terminal": None,
+            }
+            self.worker_show = {
+                "ok": True,
+                "_meta": {"runtimeId": "fixture-runtime"},
+                "result": detail,
+            }
+            resumed = self.check_route(
+                "native",
+                "--runtime-id",
+                "fixture-runtime",
+                "--provider",
+                "codex",
+                "--allowed",
+                "second",
+                data=changed,
+            )
+            self.assertEqual(resumed, {"decision": "selected", "account": "second"})
+            # The original's native continue is owed. Race its effect against a fresh
+            # replacement preflight after the selected account has changed.
+            barrier = Barrier(2, timeout=10)
+
+            def replacement():
+                barrier.wait()
+                decision = self.native(changed, "codex", *retry)
+                if decision == "selected":
+                    git("update-ref", ref, blob, "").check_returncode()
+                return decision
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                alternate = pool.submit(replacement)
+                barrier.wait()
+                original = git("update-ref", ref, blob, "")
+                self.assertEqual(alternate.result(), "hold")
+            original.check_returncode()
+            self.assertNotEqual(git("update-ref", ref, blob, "").returncode, 0)
             self.assertEqual(git("cat-file", "-p", ref).stdout, task)
+            # A stopped native-chat child still lacks proof that its session cannot resume.
+            worker["state"] = dispatch["status"] = "failed"
+            observation["status"] = "exited"
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
+            # An exact, exited PTY with a failed Dispatch is the narrower replacement path.
+            worker["agentTerminalHandle"] = "term_fixture"
+            terminal = {"handle": "term_fixture", "verdict": "exited"}
+            detail["terminal"] = terminal
+            self.assertEqual(self.native(changed, "codex", *retry), "selected")
+            self.assertEqual(self.native(self.accounts("codex", "first"), "codex", *retry), "hold")
+            for record, key, value in (
+                (dispatch, "taskId", "another-task"),
+                (dispatch, "hostScope", {"kind": "wsl", "hostId": "local", "distro": "Ubuntu"}),
+                (worker, "dispatchId", "another-dispatch"),
+                (worker, "startOptions", {"agent": "claude"}),
+                (detail, "handedOnTo", "successor"),
+                (terminal, "handle", "other-process"),
+                (terminal, "verdict", "unverifiable"),
+                (observation, "exactWorker", False),
+            ):
+                with self.subTest(key=key), patch.dict(record, {key: value}):
+                    self.assertEqual(self.native(changed, "codex", *retry), "hold")
+            self.caller_distro = "Ubuntu"
+            dispatch["hostScope"] = {"kind": "wsl", "hostId": "local", "distro": "Ubuntu"}
+            wsl_accounts = self.accounts("codex", "second", distro="Ubuntu")
+            self.assertEqual(
+                self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
+            )
