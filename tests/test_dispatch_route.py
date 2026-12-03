@@ -12,7 +12,13 @@ from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
-from test_hooks_and_handoff import HANDOFF_SKILL, _build_handoff_packet, _handoff_recipe, _run_hook
+from test_hooks_and_handoff import (
+    HANDOFF_SKILL,
+    REPO_ROOT,
+    _build_handoff_packet,
+    _handoff_recipe,
+    _run_hook,
+)
 
 CHECK = HANDOFF_SKILL / "scripts/dispatch_route.py"
 
@@ -22,9 +28,16 @@ class TestDispatchRoute(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "orca"
-        self.version = "1.4.285"
+        registry = json.loads((REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text())
+        pin = next(
+            row["pinned_version"]
+            for row in registry["clean_install_registry"]["entries"]
+            if row["id"] == "l4_orca_cli"
+        )
+        self.version = pin.split()[0].removeprefix("v")
         self.runtime_version = self.version
         self.caller_distro = None
+        self.status_override: dict | None = None
         self.worker_show: dict | None = None
         self.dispatch_show: dict | None = None
         self.task_list: dict | None = None
@@ -45,10 +58,12 @@ class TestDispatchRoute(unittest.TestCase):
             }
             # The fixture host accepts exactly the read-only native CLI operations.
             self.orca.write_text(
-                f"#!{sys.executable}\nimport sys\n"
+                f"#!{sys.executable}\nimport os, sys\n"
+                "if os.getenv('AGY_FIXTURE_ORCA_FAILURE'): sys.exit(41)\n"
+                "if os.getenv('ORCA_REMOTE_PAIRING'): sys.exit(42)\n"
                 f"argv = sys.argv[1:]\n"
                 f"if argv == ['--version']: print({self.version!r})\n"
-                f"elif argv == ['status','--environment','local','--json']: print({json.dumps(status)!r})\n"
+                f"elif argv == ['status','--environment','local','--json']: print({json.dumps(self.status_override if self.status_override is not None else status)!r})\n"
                 f"elif argv == ['account','list','--agent',{provider!r},'--json']: "
                 f"print({json.dumps(data)!r})\n"
                 f"elif argv == ['orchestration','worker-show','--dispatch','ctx_old',"
@@ -154,8 +169,129 @@ class TestDispatchRoute(unittest.TestCase):
         self.version = "1.4.284"
         self.assertEqual(self.native(self.accounts("codex", "first")), "hold")
 
+    def test_native_requires_authorized_unique_account_and_local_status(self):
+        state = self.accounts("claude", "second")
+        args = ("native", "--runtime-id", "fixture-runtime", "--provider", "claude")
+        self.assertEqual(
+            self.check_route(*args, "--allowed", "first", data=state)["decision"], "hold"
+        )
+        account = state["result"]["accounts"][1]
+        system = self.accounts("claude", "system")
+        system["result"]["accounts"][0]["id"] = "system"
+        self.assertEqual(
+            self.check_route(*args, "--allowed", "system", data=system), {"decision": "hold"}
+        )
+        for fields in ({"authMethod": "api-key"}, {"wslDistro": "foreign"}):
+            with self.subTest(fields=fields), patch.dict(account, fields):
+                self.assertEqual(self.native(state, "claude"), "hold")
+        with patch.dict(state["result"], {"accounts": [account, account]}):
+            self.assertEqual(self.native(state, "claude"), "hold")
+        with patch.dict(os.environ, {"AGY_FIXTURE_ORCA_FAILURE": "1"}):
+            self.assertEqual(self.native(state, "claude"), "hold")
+        with patch.dict(os.environ, {"ORCA_REMOTE_PAIRING": "fixture"}):
+            self.assertEqual(self.native(state, "claude"), "selected")
+        status = {
+            "ok": True,
+            "result": {
+                "target": {"kind": "local"},
+                "runtime": {
+                    "runtimeId": "fixture-runtime",
+                    "reachable": True,
+                    "appVersion": self.version,
+                },
+            },
+        }
+        self.status_override = status
+        for record, fields in (
+            (status, {"ok": False}),
+            (status["result"], {"target": {"kind": "remote"}}),
+            (status["result"]["runtime"], {"reachable": False}),
+            (status["result"]["runtime"], {"runtimeId": "other"}),
+        ):
+            with self.subTest(fields=fields), patch.dict(record, fields):
+                self.assertEqual(self.native(state, "claude"), "hold")
+
+    def test_native_scopes_unc_launcher_to_its_distro(self):
+        for cwd in (r"\\wsl.localhost\Ubuntu\work", "//WSL$/Ubuntu/work"):
+            with self.subTest(cwd=cwd), patch.dict(os.environ, {"ORCA_CLI_CWD": cwd}):
+                self.assertEqual(self.native(self.accounts("codex", "second")), "hold")
+                self.assertEqual(
+                    self.native(
+                        self.accounts("codex", "second", distro="Ubuntu"),
+                        "codex",
+                        "--distro",
+                        "Ubuntu",
+                    ),
+                    "selected",
+                )
+                self.caller_distro = "Debian"
+                try:
+                    self.assertEqual(
+                        self.native(
+                            self.accounts("codex", "second", distro="Debian"),
+                            "codex",
+                            "--distro",
+                            "Debian",
+                        ),
+                        "hold",
+                    )
+                finally:
+                    self.caller_distro = None
+
+    def test_gateway_requires_exact_direct_resolution_and_well_formed_model(self):
+        for binding in ("bifrost", "omniroute-direct"):
+            args = ("gateway", "--binding", binding)
+            for model in ("unresolved/a", "local/combo"):
+                with self.subTest(binding=binding, model=model):
+                    self.assertEqual(
+                        self.check_route(
+                            *args, "--candidate", "api-key", model, "--allowed", model
+                        ),
+                        {"decision": "hold"},
+                    )
+            nested = "openai/org/model"
+            approved = (*args, "--allowed", nested, "--candidate", "api-key", nested)
+            self.assertEqual(
+                self.check_route(*approved, "--resolved", "openai/org", "model"),
+                {"decision": "hold"},
+            )
+            self.assertEqual(
+                self.check_route(*approved, "--resolved", "openai", "org/model")["model"], nested
+            )
+            for model in ("", "bare", "/a", "a/", "a//", "a/b/", "a/b c", "a/b\u200b"):
+                provider, _, name = model.partition("/")
+                with self.subTest(binding=binding, model=model):
+                    self.assertEqual(
+                        self.check_route(
+                            *args,
+                            "--candidate",
+                            "api-key",
+                            model,
+                            "--allowed",
+                            model,
+                            "--resolved",
+                            provider,
+                            name,
+                        ),
+                        {"decision": "hold"},
+                    )
+
     def test_gateway_builds_only_the_approved_chain(self):
-        args = ("gateway", "--binding", "bifrost", "--allowed", "openai/a", "--allowed", "local/b")
+        args = (
+            "gateway",
+            "--binding",
+            "bifrost",
+            "--allowed",
+            "openai/a",
+            "--allowed",
+            "ollama/b",
+            "--resolved",
+            "openai",
+            "a",
+            "--resolved",
+            "ollama",
+            "b",
+        )
         body = self.check_route(
             *args,
             "--candidate",
@@ -166,12 +302,12 @@ class TestDispatchRoute(unittest.TestCase):
             "other/c",
             "--candidate",
             "local-model",
-            "local/b",
+            "ollama/b",
             "--candidate",
             "api-key",
             "openai/a",
         )
-        self.assertEqual(body, {"model": "openai/a", "fallbacks": ["local/b"]})
+        self.assertEqual(body, {"model": "openai/a", "fallbacks": ["ollama/b"]})
         self.assertEqual(
             self.check_route(*args, "--candidate", "api-key", "other/c")["decision"], "hold"
         )
@@ -184,13 +320,34 @@ class TestDispatchRoute(unittest.TestCase):
             )["decision"],
             "hold",
         )
-        self.assertEqual(self.check_route("gateway", "--binding", "unverified")["decision"], "hold")
+        self.assertEqual(
+            self.check_route(
+                "gateway",
+                "--binding",
+                "unverified",
+                "--allowed",
+                "openai/a",
+                "--candidate",
+                "api-key",
+                "openai/a",
+                "--resolved",
+                "openai",
+                "a",
+            )["decision"],
+            "hold",
+        )
 
     def test_wsl_direct_route_requires_permitted_untried_model(self):
         args = (
             "gateway",
             "--binding",
             "omniroute-direct",
+            "--resolved",
+            "provider",
+            "a",
+            "--resolved",
+            "provider",
+            "b",
             "--allowed",
             "provider/a",
             "--candidate",
@@ -209,7 +366,12 @@ class TestDispatchRoute(unittest.TestCase):
             self.check_route(*args, "--tried", "provider/a", "--allowed", "provider/b"),
             {"model": "provider/b"},
         )
-        self.assertEqual(self.check_route(*args, "--allowed", "auto/best")["decision"], "hold")
+        self.assertEqual(
+            self.check_route(*args, "--allowed", "auto/best", "--resolved", "auto", "best")[
+                "decision"
+            ],
+            "hold",
+        )
 
     def test_resumable_write_once_fixture(self):
         # The entire external effect is publishing one Git ref. Git owns the atomic
@@ -217,10 +379,20 @@ class TestDispatchRoute(unittest.TestCase):
         task = "task-" + uuid.uuid4().hex
         ref = "refs/tasks/" + task
         with tempfile.TemporaryDirectory() as root:
+            # No inherited Git directories, object stores, hooks, or user config.
+            git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+            if fmt := os.getenv("GIT_DEFAULT_REF_FORMAT"):
+                git_env["GIT_DEFAULT_REF_FORMAT"] = fmt
 
             def git(*args, data=None):
                 return subprocess.run(
-                    ["git", *args], cwd=root, input=data, capture_output=True, text=True
+                    ["git", *args],
+                    cwd=root,
+                    env=git_env,
+                    input=data,
+                    capture_output=True,
+                    text=True,
                 )
 
             git("init", "-q").check_returncode()
@@ -230,7 +402,7 @@ class TestDispatchRoute(unittest.TestCase):
             packet = _build_handoff_packet("Publish one fixture ref")
             packet.update(handoff_id=task, idempotency_key=task)
 
-            command = _handoff_recipe("HANDOFF_SEALED:")
+            command = _handoff_recipe("seal_checkpoint.py")
 
             def save(candidate):
                 checkpoint.with_suffix(".draft.json").write_text(json.dumps(candidate))
@@ -260,13 +432,24 @@ class TestDispatchRoute(unittest.TestCase):
             attempt = Path(root) / "host-attempt.json"
             attempt.write_text(json.dumps({"task": task, "account": first["account"]}))
             # A contended Git ref yields a real, known pre-effect transient failure.
-            lock = Path(root) / ".git" / (ref + ".lock")
-            lock.parent.mkdir(parents=True)
-            lock.touch()
-            failed = git("update-ref", ref, blob, "")
-            self.assertNotEqual(failed.returncode, 0)
-            self.assertIn("lock", failed.stderr)
-            lock.unlink()
+            with subprocess.Popen(
+                ["git", "update-ref", "--stdin"],
+                cwd=root,
+                env=git_env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+            ) as pending:
+                assert pending.stdin and pending.stdout
+                try:
+                    pending.stdin.write(f"start\ncreate {ref} {blob}\nprepare\n")
+                    pending.stdin.flush()
+                    self.assertEqual(pending.stdout.readline(), "start: ok\n")
+                    self.assertEqual(pending.stdout.readline(), "prepare: ok\n")
+                    self.assertNotEqual(git("update-ref", ref, blob, "").returncode, 0)
+                finally:
+                    pending.communicate("abort\n", timeout=10)
+                self.assertEqual(pending.returncode, 0)
             self.assertNotEqual(git("show-ref", "--verify", "--quiet", ref).returncode, 0)
             packet.update(
                 status="blocked",
@@ -365,25 +548,21 @@ class TestDispatchRoute(unittest.TestCase):
                 data=changed,
             )
             self.assertEqual(resumed, {"decision": "selected", "account": "second"})
-            # The original's native continue is owed. Race its effect against a fresh
-            # replacement preflight after the selected account has changed.
+            # Native continuation is owed, even after the host selection changes.
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
             barrier = Barrier(2, timeout=10)
 
-            def replacement():
+            def callback():
                 barrier.wait()
-                decision = self.native(changed, "codex", *retry)
-                if decision == "selected":
-                    git("update-ref", ref, blob, "").check_returncode()
-                return decision
+                published = git("update-ref", ref, blob, "")
+                receipt = git("cat-file", "-p", ref)
+                receipt.check_returncode()
+                return published.returncode == 0, receipt.stdout
 
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                alternate = pool.submit(replacement)
-                barrier.wait()
-                original = git("update-ref", ref, blob, "")
-                self.assertEqual(alternate.result(), "hold")
-            original.check_returncode()
-            self.assertNotEqual(git("update-ref", ref, blob, "").returncode, 0)
-            self.assertEqual(git("cat-file", "-p", ref).stdout, task)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                callbacks = [pool.submit(callback) for _ in range(2)]
+                receipts = [future.result() for future in callbacks]
+            self.assertCountEqual(receipts, [(True, task), (False, task)])
             # Native/structured chats stay held even if their child exits or is stopped.
             worker["state"] = "stopped"
             worker["stage"] = "process_stopped"
@@ -566,6 +745,76 @@ class TestDispatchRoute(unittest.TestCase):
             self.assertEqual(self.native(changed, "codex", *retry), "hold")
         with patch.dict(latest_dispatch, {"id": "ctx_successor"}):
             self.assertEqual(self.native(changed, "codex", *retry), "hold")
+
+    def test_terminal_retry_requires_consistent_host_task_and_exit_evidence(self):
+        retry = ("--failed", "first", "--task", "task_fixture", "--retry-of", "ctx_old")
+        changed = self.accounts("codex", "second")
+        detail, dispatch, worker, resource, projection, terminal, obs, latest, row = (
+            self._terminal_retry_fixtures()
+        )
+        assert self.worker_show is not None and self.task_list is not None
+        tasks = self.task_list["result"]
+        for record, fields in (
+            (detail, {"server": "remote"}),
+            (obs, {"addressable": False}),
+            (obs, {"status": "missing"}),
+            (projection["liveness"], {"verdict": "unverifiable"}),
+            (projection["liveness"], {"source": "worker_stop"}),
+            (worker, {"stage": "settled"}),
+            (resource, {"terminalHandle": "other"}),
+            (latest, {"task_id": "other"}),
+            (latest, {"run_id": "other"}),
+            (latest, {"status": "dispatched"}),
+            (dispatch, {"status": "dispatched"}),
+            (dispatch, {"failureCount": True}),
+            (dispatch, {"terminationReason": "signaled"}),
+            (dispatch, {"terminationReason": None}),
+            (tasks, {"runId": "other"}),
+            (row, {"run_id": "other"}),
+            (tasks, {"tasks": [row, row]}),
+            (tasks, {"legacyReadOnly": None}),
+            (terminal, {"exitCause": {"kind": "exited", "exitCode": False}}),
+            (self.worker_show["_meta"], {"runtimeId": "other"}),
+        ):
+            with self.subTest(fields=fields), patch.dict(record, fields):
+                self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        for key in ("structworker_chat", "orca_session_id:chat"):
+            with (
+                patch.dict(worker, {"agentTerminalHandle": key}),
+                patch.dict(resource, {"terminalHandle": key}),
+                patch.dict(terminal, {"handle": key}),
+            ):
+                self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        with patch.dict(detail):
+            del detail["handedOnTo"]
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        for partial in (retry[:2], retry[2:4], retry[4:], retry[2:]):
+            self.assertEqual(self.native(changed, "codex", *partial), "hold")
+
+    def test_released_terminal_needs_release_source_and_no_conflicting_observation(self):
+        retry = ("--failed", "first", "--task", "task_fixture", "--retry-of", "ctx_old")
+        changed = self.accounts("codex", "second")
+        detail, _, worker, resource, projection, terminal, obs, _, _ = (
+            self._terminal_retry_fixtures()
+        )
+        worker.update(state="stopped", stage="process_stopped")
+        resource.update(ownershipState="released", releaseState="released")
+        projection["liveness"]["source"] = "resource_release"
+        self.assertEqual(self.native(changed, "codex", *retry), "selected")
+        for record, fields in (
+            (worker, {"stage": "settled"}),
+            (resource, {"releaseState": "not_requested"}),
+            (resource, {"ownershipState": "owned"}),
+            (obs, {"status": "missing"}),
+            (obs, {"exactWorker": False}),
+            (detail, {"terminal": None}),
+            (terminal, {"exitCause": {"kind": "unknown"}}),
+            (terminal, {"exitCause": {"kind": []}}),
+            (terminal, {"connected": True}),
+            (projection["liveness"], {"source": "worker_stop"}),
+        ):
+            with self.subTest(fields=fields), patch.dict(record, fields):
+                self.assertEqual(self.native(changed, "codex", *retry), "hold")
 
     def test_terminal_retry_admits_release_proven_exit_and_claim_paths(self):
         retry = ("--failed", "first", "--retry-of", "ctx_old", "--task", "task_fixture")

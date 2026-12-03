@@ -1,6 +1,6 @@
 ---
 name: cross-session-handoff
-description: Use at bot or worker dispatch and explicit provider failure to checkpoint and continue account-scoped jobs, or when sealing handoffs and choosing swarm, sidecar, Orca mail, or A2A continuity transports.
+description: Use when sealing or verifying handoffs, admitting account-scoped jobs or recovering provider failures across AGY, Orca and A2A.
 metadata:
   author: Antigravity SOTA Convergence Team <sota-convergence@antigravity.local>
   tags: "antigravity, handoff, continuity, multi-agent, sha256"
@@ -16,7 +16,7 @@ Create, cryptographically seal, and verify typed cross-session handoff packets c
 
 - Python `>= 3.12` (stdlib `hashlib` and `json`) to compute and verify `payload_sha256`.
 - A target workspace with `.agents/scratch/` (gitignored) for transient handoff files.
-- Set `skill_dir` to the trusted installed directory containing this SKILL.md.
+- Set `skill_dir` to the absolute installed directory containing this SKILL.md. The publisher imports the packet validator shipped in the same plugin.
 - Strict adherence to zero-secret framing: never place tokens, passwords, private environment variables, or credentials inside handoff packets.
 
 ## Instructions
@@ -27,27 +27,10 @@ Create, cryptographically seal, and verify typed cross-session handoff packets c
    - **Scheduled or daemon follow-up turns:** App Sidecars (`builtin: "schedule"` with `CRON_TZ=` and `agentapi send-message`).
    - **Heterogeneous multi-vendor worktrees (AGY + Claude Code + Codex):** `Orca` typed mail and isolated worktrees (`orca.yaml` without `defaultTabs`). Before dispatching an account-scoped job and whenever its provider fails, apply [Account and gateway dispatch](references/dispatch.md). Use the same checks for a gateway-backed SDK worker.
    - **Cross-organization federated delegation:** Linux Foundation AAIF `A2A v1.0`.
-2. **Checkpoint the task.** Prepare the next packet in `.agents/scratch/handoff_packet.draft.json` in the single writer's task worktree. Seal and publish the draft on the same filesystem so readers can still use the prior checkpoint after an interrupted write.
+2. **Checkpoint the task.** Prepare the next packet in `.agents/scratch/handoff_packet.draft.json` in the single writer's task worktree. Finish writing the draft before publishing. The publisher validates the draft and atomically replaces the checkpoint with a separate regular file. It leaves the draft available for correction or retry. Give each Task a single writer. Concurrent publications provide whole packets with last-replace semantics.
+
    ```bash
-   python3 -I -c '
-   import json, os, sys
-   from pathlib import Path
-   sys.path.insert(0, str(Path(sys.argv[1]).resolve().parents[1] / "scripts"))
-   from cross_session_hooks import canonical_payload_sha256, validate_handoff_packet
-   draft = Path(".agents/scratch/handoff_packet.draft.json")
-   pkt = json.loads(draft.read_text(encoding="utf-8"))
-   pkt["payload_sha256"] = canonical_payload_sha256(pkt)
-   wire = json.dumps(pkt, indent=2, ensure_ascii=False).encode("utf-8")
-   valid, status, detail = validate_handoff_packet(wire)
-   if valid is None:
-       sys.exit(f"Invalid checkpoint ({status}): {detail}")
-   with draft.open("wb") as out:
-       out.write(wire)
-       out.flush()
-       os.fsync(out.fileno())
-   draft.replace(draft.with_name("handoff_packet.json"))
-   print("HANDOFF_SEALED:", pkt["payload_sha256"])
-   ' "$skill_dir"
+   python3 -IB "${skill_dir:?}/scripts/seal_checkpoint.py"
    ```
 3. **Verify the handoff packet integrity and test deduplicated `SessionStart`/`PreInvocation` hydration before ending the session:**
    ```bash

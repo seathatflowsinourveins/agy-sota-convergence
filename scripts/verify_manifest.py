@@ -819,11 +819,7 @@ def resolve_safe_repo_path(repo_root: Path, rel_file: str) -> Path | None:
         return None
     root_resolved = repo_root.resolve()
     candidate = (root_resolved / rel_file).resolve()
-    try:
-        candidate.relative_to(root_resolved)
-    except ValueError:
-        return None
-    return candidate
+    return candidate if candidate.is_relative_to(root_resolved) else None
 
 
 def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, str]:
@@ -2124,11 +2120,15 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             )
 
     extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
-    owned_plugin_files = [
-        p
-        for r in (*plugin_cfg_rels, *extra_plugin_rels)
-        if (p := resolve_safe_repo_path(plugin_root, r)) is not None and p.is_file()
-    ] + [*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents]
+    resources = "references/dispatch.md scripts/dispatch_route.py scripts/seal_checkpoint.py"
+    extra_plugin_rels.extend(f"skills/cross-session-handoff/{rel}" for rel in resources.split())
+    owned_plugin_files = [*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents]
+    for rel in (*plugin_cfg_rels, *extra_plugin_rels):
+        path = resolve_safe_repo_path(plugin_root, rel)
+        if path is None or path != plugin_root / rel or not path.is_file() or _is_secret_path(path):
+            errors.append(f"{PLUGIN_ROOT_REL}/{rel}: missing or unsafe bundled file")
+        else:
+            owned_plugin_files.append(path)
     for pf in owned_plugin_files:
         if not _is_secret_path(pf) and WORKSTATION_PATH_RE.search(pf.read_text("utf-8", "ignore")):
             errors.append(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")

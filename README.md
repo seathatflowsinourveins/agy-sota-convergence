@@ -32,7 +32,7 @@ agy-sota-convergence/
 │   ├── schemas/                      # Typed 15-field handoff_packet.schema.json
 │   └── templates/                    # Operator permissions, sidecar & Schema v2 SkillSpector templates
 ├── plugins/
-│   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (v3.4.0, 22 files, 0 findings)
+│   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (v3.4.0, 25 files, 0 findings)
 ├── rules/ast-grep/                   # 5 structural AST ban rules (models/brokers/MCP/hooks/0.0.0.0)
 ├── workflows/                        # Reusable AGY /run-workflow programmatic audit pipeline
 ├── docs/
@@ -88,7 +88,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 109 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
+# 2. Run all 124 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly

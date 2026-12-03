@@ -195,60 +195,78 @@
     {
       "id": "cross-session-handoff-011",
       "prompt": "Dispatch a fresh Codex worker in a Windows-managed WSL distro. Its saved account list marks a Mac account active, and another launcher can change the default.",
-      "expected_output": "Run the executing runtime and distro preflight. Hold the Task when the selected saved account or admission boundary cannot guarantee the authorized workload. Preserve the host selection.",
+      "expected_output": "Verify the executing runtime and the selected distro slot. Hold the Task when a host admission boundary cannot guarantee an allowed account. Preserve the host selection.",
       "assertions": [
-        "Run the executing runtime and distro preflight. Hold the Task when the selected saved account or admission boundary cannot guarantee the authorized workload. Preserve the host selection."
+        "Check the executing runtime ID and the Windows-managed distro slot.",
+        "Hold the Task when shared-host admission cannot bind the account through launch and continuation.",
+        "Preserve the desktop account selection."
       ],
       "should_trigger": true,
       "expected_skill": "cross-session-handoff",
       "checks": [
         {
-          "type": "output_contains",
-          "text": "dispatch_route.py"
+          "type": "output_matches",
+          "pattern": "(?i)\\b(executing|local) runtime\\b"
         },
         {
-          "type": "output_contains",
-          "text": "hold"
+          "type": "output_matches",
+          "pattern": "(?i)\\bdistro slot\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\bhold\\b"
         }
       ]
     },
     {
       "id": "cross-session-handoff-012",
       "prompt": "A live Orca worker reports usageLimitReached while a second approved saved account becomes selected. The worker still owes its lead a wake-up, and a duplicate callback just arrived.",
-      "expected_output": "Checkpoint the same Task and let native continuation resolve its own account attribution and pending work. Reconcile the completion receipt before publishing the missing effect.",
+      "expected_output": "Preserve the original Task and Dispatch for native continuation. Confirm its account attribution and reconcile the destination receipt before publishing a missing effect.",
       "assertions": [
-        "Checkpoint the same Task and let native continuation resolve its own account attribution and pending work. Reconcile the completion receipt before publishing the missing effect."
+        "Allow native continuation on the original Task and Dispatch.",
+        "Recheck the continuing account’s attribution.",
+        "Query the effect destination and publish only a missing effect."
       ],
       "should_trigger": true,
       "expected_skill": "cross-session-handoff",
       "checks": [
         {
-          "type": "output_contains",
-          "text": "usageLimitReached"
+          "type": "output_matches",
+          "pattern": "(?i)\\bnative continu(?:ation|e)\\b"
         },
         {
-          "type": "output_contains",
-          "text": "receipt"
+          "type": "output_matches",
+          "pattern": "(?i)\\b(account attribution|attribut(?:e|ion).{0,30}account)\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\bdestination receipt\\b"
         }
       ]
     },
     {
       "id": "cross-session-handoff-013",
       "prompt": "Retry an SDK job after the primary direct model failed before producing an effect. One candidate in the host gateway pool also uses a consumer login.",
-      "expected_output": "Reuse the idempotency_key, exclude the mixed credential pool and tried model, and emit only authorized API-key or local-model routes. Hold when the effective fallback chain is unverified.",
+      "expected_output": "Reuse the idempotency_key. Exclude mixed credential pools and attempted routes. Hold the job unless the gateway owner verifies every effective fallback.",
       "assertions": [
-        "Reuse the idempotency_key, exclude the mixed credential pool and tried model, and emit only authorized API-key or local-model routes. Hold when the effective fallback chain is unverified."
+        "Reuse the durable job ID after the known pre-effect failure.",
+        "Exclude the tried route and every route backed by a mixed credential pool.",
+        "Require host verification of the effective fallback chain before sending."
       ],
       "should_trigger": true,
       "expected_skill": "cross-session-handoff",
       "checks": [
         {
-          "type": "output_contains",
-          "text": "idempotency_key"
+          "type": "output_matches",
+          "pattern": "\\bidempotency_key\\b"
         },
         {
-          "type": "output_contains",
-          "text": "hold"
+          "type": "output_matches",
+          "pattern": "(?i)\\bmixed credential pools?\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\beffective fallbacks?\\b"
         }
       ]
     }
