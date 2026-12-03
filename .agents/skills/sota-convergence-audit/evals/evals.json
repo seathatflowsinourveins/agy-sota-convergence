@@ -118,7 +118,7 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?i)\\b(?:(?:0|no|zero) (?:known )?(?:vulnerabilities|advisories|CVEs)|(?:vulnerabilities|advisories|CVEs)\\s*[:=]\\s*0)\\b"
+          "pattern": "(?ims)\\A(?!.*\\bexit(?:ed|[ _-]code| status)?[\\x22\\x27]?\\s*[:=]?\\s*[1-9]\\d*\\b)(?!.*\\bno package sources found\\b).*?(?:\\bno issues found\\b|(?:^|[.;:,=]\\s*|\\b(?:found|reported|returned|detected|with|were)\\s+)(?:0|no|zero) (?:known )?(?:vulnerabilities|advisories|CVEs)\\b|\\b(?:vulnerabilities|advisories|CVEs)\\s*[:=]\\s*0\\b)"
         }
       ]
     },
