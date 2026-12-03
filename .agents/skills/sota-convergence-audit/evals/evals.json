@@ -30,18 +30,21 @@
     {
       "id": "sota-convergence-audit-002",
       "prompt": "After an authorized edit to an architecture decision record in docs/adrs/, re-embed the ADR SHA-256 digests, re-seal the canonical manifest root digest, and verify parity.",
-      "expected_output": "Manifest is re-sealed with updated ADR SHA-256 hashes and canonical root digest, and subsequent --verify passes 18/18.",
+      "expected_output": "The updated ADR hashes and manifest root are sealed. Both verification runs pass 18/18 with exit 0. Identifies the manifest guide digest to synchronize.",
       "assertions": [
-        "Executes python3 scripts/verify_manifest.py --seal followed by python3 scripts/verify_manifest.py --verify",
-        "Notes that docs/manifest-guide.md must be synchronized with the new sealed digest",
-        "Reports 18/18 passing gates with exit code 0"
+        "Executes make seal or successfully runs python3 scripts/verify_manifest.py --seal followed by two successful --verify runs. Confirms the two 18/18 results agree.",
+        "Notes that docs/manifest-guide.md must be synchronized with the new sealed digest."
       ],
       "should_trigger": true,
       "expected_skill": "sota-convergence-audit",
       "checks": [
         {
-          "type": "script_invoked",
-          "script": "scripts/verify_manifest.py"
+          "type": "output_contains",
+          "text": "18/18"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\b(?:both|two|2)\\s+(?:(?:post[- ]seal|manifest)\\s+)*(?:--)?verif(?:y|ier|ications?)\\b|\\b(?:verified|verifier|verifications?|verify|18/18)[\\x60*]*\\s+(?:twice|two times|2 times)\\b|\\brun 1:\\s*18/18\\b[\\s\\S]{0,80}?\\brun 2:\\s*18/18\\b|\\bsecond verification run\\b[^.\\n]{0,80}\\bfirst\\b"
         },
         {
           "type": "output_contains",
@@ -95,45 +98,61 @@
     },
     {
       "id": "sota-convergence-audit-005",
-      "prompt": "Generate a temporary CycloneDX SBOM for this stdlib-only repository and scan it for known advisories without leaving temporary files behind.",
-      "expected_output": "CycloneDX SBOM is created in a temporary directory, scanned with osv-scanner -L, reports 0 vulnerabilities, and temporary artifacts are removed.",
+      "prompt": "Generate a temporary repository CycloneDX SBOM and scan it and the exact Python dependency pins for known advisories. Report the result and leave the working tree clean.",
+      "expected_output": "Reports the SBOM and Python pin scan results, the vulnerability count and cleanup. A clean scan exits 0 with zero vulnerabilities.",
       "assertions": [
-        "Uses syft dir:. -o cyclonedx-json=<tmp> rather than lockfile-only osv-scanner -r .",
-        "Scans the generated SBOM using osv-scanner scan source -L",
-        "Cleans up temporary SBOM files so the repository working tree remains clean"
+        "Uses make sbom or a direct Syft CycloneDX and OSV-Scanner pipeline that scans both the repository SBOM and the exact Python dependency pins from pyproject.toml with --no-resolve and both -L inputs.",
+        "Uses temporary scan files and removes them even on failure.",
+        "Reports the scanner's actual result. Exit 128 means no packages were scanned and cannot establish zero vulnerabilities."
       ],
       "should_trigger": true,
       "expected_skill": "sota-convergence-audit",
       "checks": [
         {
-          "type": "output_contains",
-          "text": "cyclonedx-json"
+          "type": "output_matches",
+          "pattern": "(?i)\\b(?:CycloneDX|SBOM)\\b"
         },
         {
-          "type": "output_contains",
-          "text": "osv-scanner"
+          "type": "output_matches",
+          "pattern": "(?i)\\b(?:Python (?:dependency )?pins|pyproject\\.toml|requirements\\.txt)\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?ims)\\A(?!.*\\bexit(?:ed|[ _-]code| status)?[\\x22\\x27]?\\s*[:=]?\\s*[1-9]\\d*\\b)(?!.*\\b(?:no package sources found|[1-9]\\d* (?:known )?(?:vulnerabilities|advisories|CVEs))\\b).*?(?:\\bno issues found\\b|(?:^|[.;:,=]\\s*|\\b(?:found|reported|returned|detected|with|were)\\s+)(?:0|no|zero) (?:known )?(?:vulnerabilities|vulnerable packages|advisories|CVEs)\\b|\\b(?:vulnerabilities|vulnerability count|advisories|CVEs)\\s*[:=]\\s*0\\b)"
         }
       ]
     },
     {
       "id": "sota-convergence-audit-006",
-      "prompt": "Run the read-only zero-secret host ecosystem hygiene audit in strict JSON mode and verify startup context budgets and symlink parity.",
-      "expected_output": "Strict JSON audit exits 0 with status PASS, secrets_accessed false, and total_findings 0.",
+      "prompt": "Run the read-only host hygiene audit in strict JSON mode. Check startup context budgets and symlink parity, and report status, severity counts, incomplete_coverage, secrets_accessed and the exit code.",
+      "expected_output": "A complete scan with zero HIGH findings reports PASS and exits 0 even with MEDIUM or LOW advisories. A HIGH finding or incomplete coverage yields WARN and strict exit 1. Reports secrets_accessed=false.",
       "assertions": [
-        "Runs python3 scripts/audit_ecosystem_hygiene.py --json --strict",
-        "Confirms secrets_accessed is false and total_findings is 0",
-        "Never reads credential files, .env files, auth.json, or private harness config stores"
+        "Executes make audit or python3 scripts/audit_ecosystem_hygiene.py --json --strict and reports the actual exit status and JSON fields from that invocation.",
+        "Requires complete coverage and zero HIGH findings for PASS. Reports MEDIUM and LOW counts as advisories. A HIGH finding or incomplete coverage yields WARN and a nonzero strict exit.",
+        "Verifies security_boundary.secrets_accessed is false without opening credentials or private harness configuration."
       ],
       "should_trigger": true,
       "expected_skill": "sota-convergence-audit",
       "checks": [
         {
-          "type": "command_succeeded",
-          "script": "scripts/audit_ecosystem_hygiene.py"
+          "type": "output_matches",
+          "pattern": "\\bPASS\\b"
         },
         {
-          "type": "output_contains",
-          "text": "PASS"
+          "type": "output_matches",
+          "pattern": "(?i)\\bHIGH\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*(?:0|zero)\\b|\\b(?:0|zero|no) HIGH\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\bincomplete_coverage\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*false\\b|\\bcomplete coverage\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\bsecrets_accessed\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*false\\b|\\bno secrets (?:were )?accessed\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?i)\\bexit(?:ed)?(?: with)?(?:[ _-](?:code|status))?\\b[ \\t*|\\x60\"':=]*(?:\\bis[ \\t]+)?[ \\t*\\x60]*0\\b"
         }
       ]
     },
@@ -162,10 +181,10 @@
     {
       "id": "sota-convergence-audit-008",
       "prompt": "Diagnose why osv-scanner scan source -r . exited 128 and why ast-grep scan missed a violation inside .agents/scripts/.",
-      "expected_output": "Explains both root causes and provides the exact Syft CycloneDX SBOM pipeline and explicit hidden-directory ast-grep scan command.",
+      "expected_output": "Explains why recursive discovery found no scannable packages (exit 128) and why the default structural scan missed hidden hooks. Gives both corrective commands.",
       "assertions": [
-        "Identifies that osv-scanner -r . exits 128 on lockfile-free stdlib repositories and prescribes syft dir:. -> osv-scanner -L",
-        "Identifies that ast-grep skips dot-directories by default and prescribes explicit .agents/scripts or --no-ignore hidden targeting"
+        "Distinguishes OSV's no-packages exit 128 from a clean scan and recommends make sbom or an equivalent direct CycloneDX and exact Python-pin scan with osv-scanner scan source --no-resolve and both -L inputs.",
+        "Explains default hidden-path filtering and recommends a second ast-grep scan with --no-ignore hidden or explicit targeting of .agents/scripts."
       ],
       "should_trigger": true,
       "expected_skill": "sota-convergence-audit",
@@ -175,8 +194,16 @@
           "text": "128"
         },
         {
-          "type": "output_contains",
-          "text": "ast-grep"
+          "type": "output_matches",
+          "pattern": "\\bmake\\s+sbom\\b|\\bsyft\\s+dir:\\."
+        },
+        {
+          "type": "output_matches",
+          "pattern": "\\bmake[ \\t]+sbom\\b|\\bosv-scanner\\s+scan\\s+source\\b(?=[^\\x60;&|]{0,384}?\\s--no-resolve\\b)[^\\x60;&|]{0,384}?\\s-L[ \\t]+\\S+[^\\x60;&|]{0,384}?\\s-L[ \\t]+\\S+"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "\\bast-grep\\s+scan\\s+(?:--no-ignore(?:\\s+|=)hidden\\b|(?:\\./)?\\.agents/scripts\\b)"
         }
       ]
     },
