@@ -351,7 +351,7 @@
       "canonical_upstream_cloud": [
         "Google A2A Protocol v1.0 (LF AAIF: `Agent Cards`, `contextId`, 9-state `Task` machine [8 operational + `TASK_STATE_UNSPECIFIED`], SSE streaming, `TaskPushNotificationConfig` webhooks)",
         "AGY Remote Control reverse tunnels and App SSH host servers (`~/.antigravity-hub-server/`)",
-        "Clean API-key multi-provider gateway (`maximhq/bifrost` `transports/v2.7.0` Go Apache-2.0) strictly for API-key/Ollama SDK/eval workloads; hard-banning consumer-OAuth proxying (`CLIProxyAPI` or OAuth-mode `OmniRoute`)"
+        "Bifrost (`maximhq/bifrost` `transports/v2.7.0`, Go, Apache-2.0): Mac Hold, staged disabled, zero admitted gateway inference. Use Ollama, mlx-lm or local vLLM directly on Mac. Consumer cloud login stays in first-party CLIs. Other hosts require independent admission for API-key or local-model SDK/eval routes. Consumer-OAuth proxies such as CLIProxyAPI and OmniRoute OAuth mode remain prohibited."
       ],
       "protocol_or_contract": [
         "Typed `handoff_packet` JSON contract with verified evidence, `conversation://` URI, and SHA-256 checksum",
@@ -378,7 +378,7 @@
         "MCP `2026-07-28` Stateless Core over local `stdio` and Streamable HTTP (`mcp_config.json`, lazy schema caching on disk via `call_mcp_tool`, App `v2.36.0` MCP OAuth offline refresh tokens)",
         "MCP Apps `SEP-1865` (`2026-01-26`, `io.modelcontextprotocol/ui` + `com.google.antigravity/ui` `aux_pane`/`global`/`file` entrypoints, `@modelcontextprotocol/ext-apps`)",
         "AGY Plugins (`plugin.json` schema `https://antigravity.google/schemas/v1/plugin.json`, `${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `variables`), clean global Marketplace plugin core (`chrome-devtools-plugin`, `context7`, `egm`, `parallel`, `google-antigravity-sdk`, `google-developer-knowledge`; optional official Marketplace productivity/science plugins `gdocs` & `scientific-literature` carry 0 custom hooks/wrappers), and Orca `1.4.287` host-wide MCP registry (`orca mcp connect`/`exec`/`env`, restricted strictly to domain-neutral servers with periodic inspection tracked as a dated user-delegated residual because `orca mcp` has no `list` subcommand)",
-        "Clean API-key & MCP Gateway boundary (`maximhq/bifrost` `transports/v2.7.0` Go Apache-2.0; zero consumer-OAuth proxying; `codex mcp-server` absent in 0.172.0 and banned in L5 — `codex app-server` is an L2/L4 harness protocol, not an L5 MCP server)"
+        "API-key and MCP gateway (`maximhq/bifrost` `transports/v2.7.0`, Go, Apache-2.0): Mac Hold, staged disabled until upstream can exclude the consumer-login relay. No gateway inference is admitted on Mac. Other hosts require independent admission. `codex mcp-server` is absent in 0.172.0 and banned in L5. `codex app-server` belongs to L2/L4."
       ],
       "canonical_upstream_cloud": [
         "MCP `2026-07-28` Streamable HTTP with `Mcp-Method`/`Mcp-Name` gateway headers, MRTR stateless elicitation, RFC 8707/9207 + OAuth 2.0 PKCE CIMD (`https://antigravity.google/oauth/client-metadata.json`)",
@@ -1370,7 +1370,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "989370f1f4965c665d21c182aeef74d6c5c32389ba0a1c81610b062a896c4b64"
+        "sha256": "9dd75302be1ab91e17de0b90475c6ad1102872ccbddbb0660dd276ed2ed74054"
       },
       {
         "id": "ADR-0007",
@@ -1380,7 +1380,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "b0b004d8002b6b614d412cb8643e60d6f7d48b284fef5f29e341652a1c347e07"
+        "sha256": "94802863bcae78cb6d8656cfb3032beffd3d25b25de3aa4b1f0255bbb7b5cf0a"
       },
       {
         "id": "ADR-0008",
@@ -1748,9 +1748,9 @@
         "upstream_name": "maximhq/bifrost",
         "registry_or_channel": "github_release",
         "pinned_version": "transports/v2.7.0 (npm @maximhq/bifrost@1.6.3)",
-        "install_command": "npx -y @maximhq/bifrost@1.6.3 --transport-version v2.7.0",
-        "verify_command": "curl -fsS http://127.0.0.1:8080/health",
-        "adapter_boundary": "Apache-2.0 Go API-key & MCP gateway (transports/v2.7.0 2026-11-27; npm 1.6.3 published 2026-05-20; <200us overhead, native OTel, semantic cache, Code Mode); strictly API-key and Ollama/vLLM routing; hard-bans consumer-OAuth proxies (CLIProxyAPI, OAuth-mode OmniRoute)",
+        "install_command": "false # Mac Hold. No generic Bifrost install or launch at this pin. Other hosts require their own admitted procedure.",
+        "verify_command": "false # Mac admission is held. Listener health establishes reachability only. Other hosts verify admission under their own policy.",
+        "adapter_boundary": "Apache-2.0 Go API-key and MCP gateway. Mac Hold: the verified Darwin arm64 transport is staged disabled with zero admitted gateway inference. Upstream must supply a release-supported control excluding the consumer-login relay while preserving local inference. The npm launcher is provenance only. Other hosts require independent admission for all reachable API-key or local-model routes. Mac policy: https://github.com/seathatflowsinourveins/mac-sota-ecosystem/blob/c2c5ec699a0554dc71e9a0e1f38767ee1c70e559/docs/adr/ADR-0004.md#L33-L35",
         "official_url": "https://github.com/maximhq/bifrost/releases/tag/transports/v2.7.0"
       },
       {
@@ -2691,6 +2691,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "82144a74bd8183c015bff287c61d8f5b34438a866bf7e824468d6a5c5541a6e3"
+    "sha256": "81b99c9c8d92ea423fa0441c984cbc535d81797cff378a5238403c1d8351ab52"
   }
 }
