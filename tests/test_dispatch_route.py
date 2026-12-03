@@ -3,14 +3,16 @@
 import io
 import json
 import os
+import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -45,40 +47,43 @@ class TestDispatchRoute(unittest.TestCase):
         self.dispatch_show: dict | None = None
         self.task_list: dict | None = None
 
+    def write_orca_fixture(self, provider, data):
+        status = {
+            "ok": True,
+            "result": {
+                "target": {"kind": "local"},
+                "runtime": {
+                    "reachable": True,
+                    "runtimeId": "fixture-runtime",
+                    "appVersion": self.runtime_version,
+                },
+            },
+        }
+        # The fixture host accepts exactly the read-only native CLI operations.
+        self.orca.write_text(
+            f"#!{sys.executable}\nimport os, sys\n"
+            "if os.getenv('AGY_FIXTURE_ORCA_FAILURE'): sys.exit(41)\n"
+            "if os.getenv('ORCA_REMOTE_PAIRING'): sys.exit(42)\n"
+            f"argv = sys.argv[1:]\n"
+            f"if argv == ['--version']: print({self.version!r})\n"
+            f"elif argv == ['status','--environment','local','--json']: print({json.dumps(self.status_override if self.status_override is not None else status)!r})\n"
+            f"elif argv == ['account','list','--agent',{provider!r},'--json']: "
+            f"print({json.dumps(data)!r})\n"
+            f"elif argv == ['orchestration','worker-show','--dispatch','ctx_old',"
+            f"'--environment','local','--full','--json']: print({json.dumps(self.worker_show)!r})\n"
+            f"elif len(argv) == 8 and argv[:3] == ['orchestration','dispatch-show','--task'] "
+            f"and argv[4:] == ['--environment','local','--full','--json']: "
+            f"print({json.dumps(self.dispatch_show)!r})\n"
+            f"elif argv == ['orchestration','task-list','--run','run_fixture',"
+            f"'--environment','local','--full','--json']: print({json.dumps(self.task_list)!r})\n"
+            "else: sys.exit(41)\n"
+        )
+        self.orca.chmod(0o700)
+
     def check_route(self, *args, data=None):
         if args[0] == "native":
             provider = args[args.index("--provider") + 1]
-            status = {
-                "ok": True,
-                "result": {
-                    "target": {"kind": "local"},
-                    "runtime": {
-                        "reachable": True,
-                        "runtimeId": "fixture-runtime",
-                        "appVersion": self.runtime_version,
-                    },
-                },
-            }
-            # The fixture host accepts exactly the read-only native CLI operations.
-            self.orca.write_text(
-                f"#!{sys.executable}\nimport os, sys\n"
-                "if os.getenv('AGY_FIXTURE_ORCA_FAILURE'): sys.exit(41)\n"
-                "if os.getenv('ORCA_REMOTE_PAIRING'): sys.exit(42)\n"
-                f"argv = sys.argv[1:]\n"
-                f"if argv == ['--version']: print({self.version!r})\n"
-                f"elif argv == ['status','--environment','local','--json']: print({json.dumps(self.status_override if self.status_override is not None else status)!r})\n"
-                f"elif argv == ['account','list','--agent',{provider!r},'--json']: "
-                f"print({json.dumps(data)!r})\n"
-                f"elif argv == ['orchestration','worker-show','--dispatch','ctx_old',"
-                f"'--environment','local','--full','--json']: print({json.dumps(self.worker_show)!r})\n"
-                f"elif len(argv) == 8 and argv[:3] == ['orchestration','dispatch-show','--task'] "
-                f"and argv[4:] == ['--environment','local','--full','--json']: "
-                f"print({json.dumps(self.dispatch_show)!r})\n"
-                f"elif argv == ['orchestration','task-list','--run','run_fixture',"
-                f"'--environment','local','--full','--json']: print({json.dumps(self.task_list)!r})\n"
-                "else: sys.exit(41)\n"
-            )
-            self.orca.chmod(0o700)
+            self.write_orca_fixture(provider, data)
             args = (*args, "--orca", str(self.orca))
         env = os.environ.copy()
         for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO"):
@@ -135,6 +140,58 @@ class TestDispatchRoute(unittest.TestCase):
             data=data,
         )["decision"]
 
+    def test_documented_dispatch_commands(self):
+        document = (HANDOFF_SKILL / "references/dispatch.md").read_text(encoding="utf-8")
+        recipes = re.findall(r"^```sh\n(.*?)^```$", document, flags=re.MULTILINE | re.DOTALL)
+        fixture = self.orca.parent
+        skill_dir = fixture / "installed skill"
+        skill_dir.symlink_to(HANDOFF_SKILL, target_is_directory=True)
+        (fixture / "python3").symlink_to(sys.executable)
+        self.write_orca_fixture("codex", self.accounts("codex", "second"))
+        shell = shutil.which("sh")
+        assert shell is not None
+        env = {
+            "PATH": str(fixture),
+            "orca_cli": str(self.orca),
+            "runtime_id": "fixture-runtime",
+            "agent": "codex",
+            "saved_id": "second",
+            "binding": "bifrost",
+            "primary": "openai/org/Model",
+            "alternate": "local/B",
+            "primary_provider": "openai",
+            "primary_model": "org/Model",
+            "alternate_provider": "local",
+            "alternate_model": "B",
+        }
+        for mode, expected in (
+            ("native", {"decision": "selected", "account": "second"}),
+            ("gateway", {"model": env["primary"], "fallbacks": [env["alternate"]]}),
+        ):
+            with self.subTest(mode=mode):
+                (recipe,) = [code for code in recipes if f'dispatch_route.py" {mode} ' in code]
+                self.assertTrue(recipe.startswith('python3 -IB "${skill_dir:?}/scripts/'))
+                proc = subprocess.run(
+                    [shell, "-c", recipe],
+                    cwd=fixture,
+                    env={**env, "skill_dir": str(skill_dir)},
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), expected)
+                for missing in ({}, {"skill_dir": ""}):
+                    proc = subprocess.run(
+                        [shell, "-c", recipe],
+                        cwd=fixture,
+                        env={**env, **missing},
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertEqual(proc.stdout, "")
+                    self.assertIn("skill_dir", proc.stderr)
+
     def test_selected_account_on_exact_host_and_distro(self):
         self.caller_distro = "Ubuntu"
         for provider in ("claude", "codex"):
@@ -154,7 +211,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.runtime_version = "1.4.284"
         self.assertEqual(self.native(self.accounts("codex", "first")), "hold")
 
-    def test_native_holds_when_working_directory_disappears(self):
+    def test_native_holds_when_working_directory_is_unavailable(self):
         main = runpy.run_path(str(CHECK))["main"]
         argv = [
             str(CHECK),
@@ -168,14 +225,18 @@ class TestDispatchRoute(unittest.TestCase):
             "--orca",
             str(self.orca),
         ]
-        with (
-            patch.object(sys, "argv", argv),
-            patch("os.getcwd", side_effect=FileNotFoundError),
-            patch("subprocess.run", side_effect=AssertionError("Unexpected Orca call")),
-            redirect_stdout(io.StringIO()) as output,
-        ):
-            self.assertEqual(main(), 3)
-        self.assertEqual(json.loads(output.getvalue()), {"decision": "hold"})
+        for error in (FileNotFoundError, PermissionError):
+            with (
+                self.subTest(error=error),
+                patch.object(sys, "argv", argv),
+                patch("os.getcwd", side_effect=error),
+                patch("subprocess.run", side_effect=AssertionError("Unexpected Orca call")),
+                redirect_stdout(io.StringIO()) as output,
+                redirect_stderr(io.StringIO()) as diagnostics,
+            ):
+                self.assertEqual(main(), 3)
+                self.assertEqual(json.loads(output.getvalue()), {"decision": "hold"})
+                self.assertEqual(diagnostics.getvalue(), "")
 
     def test_empty_unknown_or_ineligible_pool_and_host(self):
         state = self.accounts("codex", "first")
@@ -277,10 +338,11 @@ class TestDispatchRoute(unittest.TestCase):
                     )
             nested = "openai/org/Model"
             approved = (*args, "--allowed", nested, "--candidate", "api-key", nested)
-            self.assertEqual(
-                self.check_route(*approved, "--resolved", "openai/org", "Model"),
-                {"decision": "hold"},
-            )
+            for pair in (("openai/org", "Model"), ("OpenAI", "org/Model"), ("openai", "org/model")):
+                with self.subTest(binding=binding, resolved=pair):
+                    self.assertEqual(
+                        self.check_route(*approved, "--resolved", *pair), {"decision": "hold"}
+                    )
             self.assertEqual(
                 self.check_route(*approved, "--resolved", "openai", "org/Model")["model"], nested
             )
