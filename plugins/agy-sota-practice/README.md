@@ -19,6 +19,6 @@ A **zero-wrapper, zero-daemon, zero-idle-token** native Google Antigravity (`AGY
 # Validate strictly with AGY CLI (expects exit 0 and findings: [])
 agy plugin validate --strict --json plugins/agy-sota-practice
 
-# Install from GitHub into any AGY 2.0 workstation
+# Install this repository’s plugin from its main branch into an AGY 2.0 workstation
 agy plugin install https://github.com/seathatflowsinourveins/agy-sota-convergence/tree/main/plugins/agy-sota-practice
 ```
