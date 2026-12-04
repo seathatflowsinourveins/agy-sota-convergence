@@ -5078,6 +5078,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
         self.assertIn("ready Mac runtime and graph still served 1.4.287 at 02:13 UTC", residuals)
+        self.assertIn(
+            "04:26:12 UTC the owner verified the installed darwin CLI/app 1.4.288", residuals
+        )
         self.assertIn("native Windows CLI/app ran win32 1.4.288 by 01:39 UTC", residuals)
         self.assertIn("WSL GUI recovered ready on linux 1.4.285", residuals)
         self.assertIn("headless WSL was last measured on linux 1.4.285", residuals)

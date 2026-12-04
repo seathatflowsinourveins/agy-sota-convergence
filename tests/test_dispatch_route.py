@@ -1,5 +1,6 @@
 """Run the handoff skill's admission commands against credential-free host fixtures."""
 
+import copy
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -1090,3 +1092,566 @@ class TestDispatchRoute(unittest.TestCase):
             patch.dict(task_row, {"status": "failed"}),
         ):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
+
+
+class TestLaunchCapacity(unittest.TestCase):
+    """Run the installed skill command, with the execution owner's grant separate from the request."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.orca = self.home / "orca"
+        self.claims = self.home / "claims"
+        self.claims.mkdir(mode=0o700)
+        self.now = time.time_ns() // 1_000_000
+        self.orca.write_text(
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            "root = pathlib.Path(__file__).parent\n"
+            "args = sys.argv[1:]\n"
+            "if args[:2] == ['orchestration','worker-start']:\n"
+            "    if args != json.loads((root/'worker-args').read_text()): sys.exit(7)\n"
+            "    with (root/'launches').open('a') as log: print('worker',file=log)\n"
+            "    sys.exit(0)\n"
+            "if args == ['--version']: name='version'\n"
+            "elif args in (['status','--environment','local','--json'],"
+            "['host','name','--environment','local','--json']): name=args[0]\n"
+            "elif args[:2] == ['worktree','show']: name='workspace'\n"
+            "elif args[:2] == ['agent','models']: name='catalog'\n"
+            "elif args == ['account','list','--json']: name='accounts'\n"
+            "else: sys.exit(9)\n"
+            "with (root/'reads').open('a') as log: print(name,file=log)\n"
+            "state=json.loads((root/'responses').read_text())\n"
+            "print(state[name] if name=='version' else json.dumps(state[name]))\n"
+        )
+        self.orca.chmod(0o700)
+        self.set_provider("codex")
+
+    def window(self, left, minutes):
+        return {
+            "usedPercent": 100 - left,
+            "windowMinutes": minutes,
+            "resetsAt": self.now + 3600000,
+            "resetDescription": None,
+        }
+
+    def set_provider(self, provider):
+        models = {"codex": "gpt-6.2-sol", "claude": "fable", "antigravity": "gemini-fixture"}
+        self.scope = {
+            "runtime_id": "fixture-runtime",
+            "launch": "worker",
+            "workload": "task_fixture",
+            "workspace": "id:fixture-worktree",
+            "provider": provider,
+            "model": models[provider],
+            "effort": "medium",
+        }
+        self.profile: dict = {
+            "entitled": True,
+            "allocationRemainingPercent": 100,
+            "plan": "fixture",
+            "windows": {"session": True, "weekly": True, "monthly": False},
+        }
+        self.meter: dict = {
+            "provider": provider,
+            "updatedAt": self.now,
+            "status": "ok",
+            "error": None,
+            "session": self.window(92, 300),
+            "weekly": self.window(86, 10080),
+            "monthly": None,
+            "planType": "fixture",
+        }
+        slot = {"accountId": "sample-a", "runtime": "host", "wslDistro": None}
+        self.meter["usageMetadata"] = {
+            "readingAccount": slot.copy(),
+            "attemptedAccount": slot.copy(),
+        }
+
+        def envelope(result):
+            return {"ok": True, "_meta": {"runtimeId": self.scope["runtime_id"]}, "result": result}
+
+        self.state: dict = {
+            "accounts": [],
+            "activeAccountIdsByRuntime": {"host": "sample-a", "wsl": {}},
+        }
+        self.limits: dict = {
+            provider: self.meter,
+            provider + "Target": {"runtime": "host", "wslDistro": None},
+        }
+        self.grant: dict = {
+            "scope": self.scope.copy(),
+            "profiles": {"sample-a": self.profile},
+            "verifiedAt": self.now,
+            "expiresAt": self.now + 60000,
+            "maxAgeMs": 300000,
+            "requiredPercent": 10,
+            "complexity": "routine",
+            "launchSelectionFenced": True,
+            "claimDirectory": str(self.claims),
+        }
+        if provider in ("claude", "antigravity"):
+            self.grant["runningSessions"] = "keep"
+        if provider == "antigravity":
+            self.grant["sharedLoginSafe"] = True
+            self.state.update(
+                activeAccountId="sample-a",
+                selectedAccountId="sample-a",
+                currentAccount={"identityKnown": True, "subject": "local-subject"},
+                chatUsesAgy=True,
+                chatGoogleSignInInUse="agy",
+            )
+            self.meter["usageMetadata"] = {"account": {"id": "sample-a", "email": None}}
+            self.meter["weekly"] = self.window(36, 10080)
+            self.meter["buckets"] = [
+                {"group": "Gemini", "name": "Gemini · " + n, **w}
+                for n, w in (("five-hour", self.meter["session"]), ("weekly", self.meter["weekly"]))
+            ]
+            self.profile["buckets"] = [
+                {"group": w["group"], "name": w["name"], "applicable": True}
+                for w in self.meter["buckets"]
+            ]
+            # Four saved rows; the three inactive rows carry no reading or selected flag.
+            ids = ["sample-a", "sample-b", "sample-c", "sample-d"]
+            cached = {k: v for k, v in self.meter.items() if k != "usageMetadata"}
+            self.limits["antigravityAccounts"] = [
+                {
+                    "accountId": i,
+                    "active": i == ids[0],
+                    "email": None,
+                    **(
+                        {"selected": True, "rateLimits": cached}
+                        if i == ids[0]
+                        else {"rateLimits": None}
+                    ),
+                }
+                for i in ids
+            ]
+        else:
+            if provider == "claude":
+                self.profile["windows"]["fableWeekly"] = True
+                self.meter["fableWeekly"] = self.window(70, 10080)
+            ids = (
+                ["sample-a", "sample-b", "sample-c"]
+                if provider == "codex"
+                else ["sample-a", "sample-b", "sample-c", "sample-d", "sample-e"]
+            )
+            self.inactive: list[dict] = []
+            self.limits[
+                "inactiveCodexAccounts" if provider == "codex" else "inactiveClaudeAccounts"
+            ] = self.inactive
+            for i in [*ids[1:], provider + "-system-default"]:
+                meter = copy.deepcopy(self.meter)
+                meter["usageMetadata"] = {
+                    "readingAccount": {
+                        **slot,
+                        "accountId": None if i.endswith("-system-default") else i,
+                    },
+                    "attemptedAccount": {
+                        **slot,
+                        "accountId": None if i.endswith("-system-default") else i,
+                    },
+                }
+                if provider == "codex":
+                    meter["weekly"] = None
+                    meter["session"] = self.window(97 if i == ids[1] else 90, 300)
+                else:
+                    meter.update(status="error", error="unavailable")
+                    meter["usageMetadata"] = {
+                        **meter["usageMetadata"],
+                        "failureKind": "stale-token",
+                    }
+                self.inactive.append(
+                    {
+                        "accountId": i,
+                        "updatedAt": self.now,
+                        "isFetching": False,
+                        "rateLimits": meter,
+                    }
+                )
+        for i in ids:
+            self.state["accounts"].append(
+                {
+                    "id": i,
+                    "managedHomeRuntime": "host",
+                    "managedAuthRuntime": "host",
+                    "wslDistro": None,
+                    "authMethod": "subscription-oauth",
+                    "subject": "local-subject" if i == ids[0] else i,
+                }
+            )
+            self.grant["profiles"].setdefault(i, copy.deepcopy(self.profile))
+        if provider == "codex":
+            # The active weekly sample precedes the later inactive samples by about 3.5 minutes.
+            self.meter["updatedAt"] = self.now - 212000
+            self.meter["session"] = None
+            self.profile["windows"]["session"] = False
+        self.catalog: dict = {
+            "agent": provider,
+            "origin": "probe",
+            "fetchedAt": self.now,
+            "models": [
+                {
+                    "id": models[provider],
+                    "label": "Fixture",
+                    "efforts": [
+                        {"value": "medium", "label": "Medium"},
+                        {"value": "high", "label": "High"},
+                    ],
+                }
+            ],
+        }
+        self.responses: dict = {
+            "version": "1.4.288",
+            "status": envelope(
+                {
+                    "target": {"kind": "local"},
+                    "runtime": {
+                        "reachable": True,
+                        "runtimeId": self.scope["runtime_id"],
+                        "appVersion": "1.4.288",
+                    },
+                }
+            ),
+            "host": envelope({"platform": "darwin"}),
+            "workspace": envelope({"worktree": {"hostId": "local", "id": "fixture-worktree"}}),
+            "catalog": envelope(self.catalog),
+            "accounts": envelope({provider: self.state, "rateLimits": self.limits}),
+        }
+
+    def prepare(self):
+        (self.home / "responses").write_text(json.dumps(self.responses))
+        (self.home / "grant").write_text(json.dumps(self.grant))
+        (self.home / "worker-args").write_text(
+            json.dumps(
+                [
+                    "orchestration",
+                    "worker-start",
+                    "--task",
+                    self.scope["workload"],
+                    "--from",
+                    "fixture-caller",
+                    "--worktree",
+                    self.scope["workspace"],
+                    "--agent",
+                    self.scope["provider"],
+                    "--model",
+                    self.scope["model"],
+                    "--effort",
+                    self.scope["effort"],
+                    "--environment",
+                    "local",
+                    "--json",
+                ]
+            )
+        )
+        doc = (CHECK.parents[1] / "references/dispatch.md").read_text()
+        recipes = re.findall(r"^```sh\n(.*?)^```$", doc, flags=re.M | re.S)
+        marker = (
+            '--launch "$launch"'
+            if self.scope["launch"] == "bot"
+            else 'worker-start --task "$workload"'
+        )
+        return next(
+            code
+            for code in recipes
+            if marker in code and ("worker-start" in code) == (self.scope["launch"] == "worker")
+        )
+
+    def invoke(self, recipe, caller=None):
+        env = {
+            **{k: v for k, v in os.environ.items() if k in ("PATH", "TMPDIR")},
+            **self.scope,
+            "skill_dir": str(CHECK.parents[1]),
+            "grant_file": str(self.home / "grant"),
+            "orca_cli": str(self.orca),
+            "caller": "fixture-caller",
+            **(caller or {}),
+        }
+        return subprocess.run(["/bin/sh", "-c", recipe], env=env, text=True, capture_output=True)
+
+    def decision(self, expected, caller=None):
+        proc = self.invoke(self.prepare(), caller)
+        self.assertFalse(proc.stderr)
+        self.assertEqual(proc.returncode, 0 if expected == "admit" else 3)
+        data = json.loads(proc.stdout)
+        self.assertEqual(
+            data,
+            {"decision": "admit"}
+            if expected == "admit"
+            else {"decision": "hold", "reason": expected},
+        )
+        if expected == "admit":
+            self.assertEqual(len(list(self.claims.iterdir())), 1)
+            for path in self.claims.iterdir():
+                path.rmdir()  # A new independent fixture scenario; deployed claims persist.
+        return data
+
+    def test_observed_antigravity_four_saved_rows_one_rated(self):
+        # 2026-12-04 04:33 UTC, serving Mac 1.4.288. All identities and grants are synthetic.
+        self.set_provider("antigravity")
+        self.assertEqual(len(self.limits["antigravityAccounts"]), 4)
+        self.assertEqual(
+            sum(r["rateLimits"] is not None for r in self.limits["antigravityAccounts"]), 1
+        )
+        self.grant["requiredPercent"] = 36
+        self.decision("admit")
+        self.grant["requiredPercent"] = 37
+        self.decision("allocation")
+        self.grant["requiredPercent"] = 10
+        self.meter["buckets"][1]["usedPercent"] = 86
+        self.decision("no-eligible-alternate")
+        self.meter["buckets"][1]["usedPercent"] = 64
+        self.grant["sharedLoginSafe"] = False
+        self.decision("authorization")
+        self.grant["sharedLoginSafe"] = True
+        self.grant["runningSessions"] = "ask"
+        self.decision("authorization")
+        self.grant["runningSessions"] = "keep"
+        # Earlier 03:27:49 UTC 1.4.287 observation had zero inactive meters.
+        self.limits["antigravityAccounts"] = []
+        self.decision("evidence")
+
+    def test_antigravity_native_chat_route_without_optional_hint(self):
+        self.set_provider("antigravity")
+        del self.state["chatGoogleSignInInUse"]
+        self.decision("admit")
+        for key, value in (
+            ("chatGoogleSignInInUse", "orca"),
+            ("chatGoogleSignInInUse", None),
+            ("chatAgySignedOut", True),
+            ("agyAdcAuth", True),
+            ("chatKeyOnAgy", True),
+        ):
+            with self.subTest(conflict=key, value=value):
+                self.state[key] = value
+                self.decision("evidence")
+                del self.state[key]
+        self.state["chatUsesAgy"] = False
+        self.decision("evidence")
+        del self.state["chatUsesAgy"]
+        self.decision("evidence")
+        self.state["chatUsesAgy"] = True
+        current = self.state["currentAccount"]
+        for key, value in (
+            ("identityKnown", False),
+            ("unread", True),
+            ("subject", "other-subject"),
+        ):
+            with self.subTest(identity=key):
+                original = current.copy()
+                current[key] = value
+                self.decision("evidence")
+                current.clear()
+                current.update(original)
+        self.state["activeAccountId"] = "sample-b"
+        self.decision("shared-login")
+        self.state["activeAccountId"] = self.state["selectedAccountId"]
+        self.profile["entitled"] = False
+        self.decision("evidence")
+
+    def test_antigravity_unused_epoch_requires_applicable_measured_bucket(self):
+        self.set_provider("antigravity")
+        buckets = self.meter["buckets"]
+        for bucket, policy in zip(buckets, self.profile["buckets"], strict=True):
+            bucket["group"] = policy["group"] = "Claude and GPT"
+            bucket["name"] = policy["name"] = bucket["name"].replace("Gemini", "Claude and GPT")
+        self.scope["model"] = self.grant["scope"]["model"] = "fixture-claude"
+        self.catalog["models"][0]["id"] = self.scope["model"]
+        weekly = buckets[1]
+        weekly.update(usedPercent=0, resetsAt=0)
+        buckets[0].update(usedPercent=0, resetsAt=0)
+        self.grant["requiredPercent"] = 100
+        self.decision("admit")  # Both enabled, authorized pools are genuinely unused.
+        policy = self.profile["buckets"].pop()
+        self.decision("evidence")
+        self.profile["buckets"].append(policy)
+        buckets[0].update(usedPercent=8, resetsAt=self.now + 3600000)
+        self.grant["requiredPercent"] = 92
+        self.decision("admit")  # Both windows apply; five-hour has 92% remaining.
+        self.grant["requiredPercent"] = 93
+        self.decision("allocation")
+        self.grant["requiredPercent"] = 25
+        self.profile["allocationRemainingPercent"] = 24
+        self.decision("allocation")
+        self.profile["allocationRemainingPercent"] = 100
+        for reset in (False, 0.0, None, "0", self.now - 1):
+            with self.subTest(reset=repr(reset)):
+                weekly["resetsAt"] = reset
+                self.decision("evidence")
+        weekly.update(resetsAt=0, disabled=True)
+        self.decision("evidence")
+        del weekly["disabled"]
+        del weekly["resetsAt"]
+        self.decision("evidence")
+        weekly.update(resetsAt=0, usedPercent=1)
+        self.decision("evidence")
+        weekly["resetsAt"] = self.now + 3600000
+        self.decision("admit")
+        weekly["usedPercent"] = 100
+        self.decision("no-eligible-alternate")
+        weekly.update(resetsAt=0, usedPercent=0)
+        buckets.pop()
+        self.decision("evidence")  # Orca omits disabled buckets from the projection.
+        buckets.append(weekly)
+        self.meter["usageMetadata"]["account"]["id"] = "sample-b"
+        self.decision("evidence")
+        self.meter["usageMetadata"]["account"]["id"] = "sample-a"
+        self.meter["updatedAt"] = self.now - 600000
+        self.decision("evidence")
+        self.meter["updatedAt"] = self.now
+        self.limits["antigravityAccounts"][0]["rateLimits"] = None
+        self.decision("evidence")
+        # General plan windows still require a future reset, even with zero usage.
+        self.set_provider("codex")
+        self.meter["weekly"].update(usedPercent=0, resetsAt=0)
+        self.decision("evidence")
+
+    def test_observed_codex_weekly_and_independent_session_only_candidates(self):
+        # At 04:33 UTC .288 had an attributed 86% weekly reading, two saved alternatives
+        # with positive session readings and a separate system-default row.
+        self.assertEqual(len(self.inactive), 3)
+        self.grant["requiredPercent"] = 86
+        self.decision("admit")
+        self.grant["requiredPercent"] = 87
+        self.decision("allocation")
+        self.meter["weekly"]["usedPercent"] = 86
+        self.grant["requiredPercent"] = 20
+        self.decision("no-eligible-alternate")
+        candidate = self.grant["profiles"]["sample-b"]
+        candidate["windows"]["weekly"] = (
+            False  # independent session-only allocation for this candidate
+        )
+        self.decision("owner-selection-required")
+        candidate["entitled"] = False
+        self.decision("no-eligible-alternate")
+        candidate["entitled"] = True
+        self.inactive[0]["rateLimits"]["usageMetadata"]["readingAccount"]["accountId"] = "sample-c"
+        self.decision("no-eligible-alternate")
+        del self.grant["profiles"]["sample-b"]
+        self.decision("no-eligible-alternate")
+        second = self.grant["profiles"]["sample-c"]
+        second["windows"]["weekly"] = False
+        second["allocationRemainingPercent"] = 19
+        self.decision("no-eligible-alternate")
+        second["allocationRemainingPercent"] = 20
+        self.decision("owner-selection-required")
+        del self.grant["profiles"]["sample-c"]
+        self.decision("no-eligible-alternate")
+        self.meter["weekly"] = self.window(98, 10080)
+        self.decision("admit")
+
+    def test_observed_claude_four_stale_alternates_and_fallback(self):
+        # At 04:33 UTC .288 all four saved Claude alternates and the fallback had stale-token.
+        self.set_provider("claude")
+        self.assertEqual(len(self.inactive), 5)
+        self.meter["weekly"] = self.window(0, 10080)
+        self.decision("no-eligible-alternate")
+        self.meter["weekly"] = self.window(
+            86, 10080
+        )  # Synthetic fresh reset for the model-window control.
+        self.decision("admit")
+        self.meter["fableWeekly"]["usedPercent"] = 89
+        self.decision("no-eligible-alternate")
+        other = self.inactive[0]["rateLimits"]
+        other.update(status="ok", error=None)
+        self.decision("no-eligible-alternate")  # retained stale-token classification
+        other["usageMetadata"].pop("failureKind")
+        self.decision("owner-selection-required")
+        self.inactive[0]["updatedAt"] = self.now - 600000
+        self.decision("no-eligible-alternate")
+        self.meter["fableWeekly"]["usedPercent"] = 10
+        # A catalog alias resolving to Fable still spends the Fable window.
+        self.catalog["models"][0]["id"] = self.scope["model"] = self.grant["scope"]["model"] = (
+            "alias"
+        )
+        self.catalog["models"][0]["resolvedModel"] = self.grant["resolvedModel"] = (
+            "claude-fable-5-2"
+        )
+        self.profile["windows"]["fableWeekly"] = False
+        self.decision("evidence")
+        self.profile["windows"]["fableWeekly"] = True
+        self.decision("admit")
+        del self.catalog["models"][0]["resolvedModel"]
+        self.decision("model")
+        self.catalog["models"][0]["resolvedModel"] = self.grant["resolvedModel"]
+        self.grant["runningSessions"] = "restart"
+        self.decision("authorization")
+
+    def test_threshold_freshness_allocation_and_scope(self):
+        for left, expected in ((14.99, "no-eligible-alternate"), (15, "admit"), (15.01, "admit")):
+            with self.subTest(left=left):
+                self.meter["weekly"]["usedPercent"] = 100 - left
+                self.decision(expected)
+        self.meter["weekly"]["resetsAt"] = self.now - 1
+        self.decision("evidence")
+        self.meter["weekly"] = self.window(86, 10080)
+        self.meter["updatedAt"] = self.now - 600000
+        self.decision("evidence")
+        self.meter["updatedAt"] = self.now
+        self.decision("authorization", {"model": "different"})
+        self.grant["complexity"] = "complex"
+        self.decision("authorization")
+        self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+        self.decision("admit")
+        self.catalog["models"][0]["effortsKnown"] = False
+        self.decision("model")
+        self.catalog["models"][0].pop("effortsKnown")
+        self.grant["profiles"]["sample-a"]["entitled"] = False
+        self.decision("evidence")
+        self.grant["profiles"]["sample-a"]["entitled"] = True
+        self.limits["codexTarget"]["runtime"] = "wsl"
+        self.decision("host")
+        self.limits["codexTarget"]["runtime"] = "host"
+        self.grant["launchSelectionFenced"] = False
+        self.decision("authorization")
+        self.grant["launchSelectionFenced"] = True
+        self.profile["windows"].update(session=False, weekly=False, monthly=True)
+        self.meter.update(session=None, weekly=None, monthly=self.window(15, 43200))
+        self.decision("admit")
+        self.meter["monthly"] = None
+        self.decision("evidence")
+        self.grant["expiresAt"] = self.now - 1
+        self.decision("authorization")
+
+    def test_cooperating_worker_prelaunch_deduplicates_or_holds_before_launcher(self):
+        self.responses["version"] = "1.4.287"
+        self.decision("host")
+        self.assertFalse((self.home / "launches").exists())
+        self.responses["version"] = "1.4.288"
+        self.decision("host", {"WSL_DISTRO_NAME": "fixture-distro"})
+        self.responses["catalog"]["_meta"]["runtimeId"] = "foreign-runtime"
+        self.decision("evidence")
+        self.assertNotIn("accounts", (self.home / "reads").read_text().splitlines())
+        self.responses["catalog"]["_meta"]["runtimeId"] = self.scope["runtime_id"]
+        recipe = self.prepare()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            runs = list(pool.map(self.invoke, (recipe, recipe)))
+        self.assertEqual(sorted(p.returncode for p in runs), [0, 3])
+        self.assertEqual(
+            {p.stdout.strip() for p in runs},
+            {'{"decision": "admit"}', '{"decision": "hold", "reason": "already-claimed"}'},
+        )
+        self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"])
+        self.assertEqual(self.invoke(recipe).returncode, 3)
+        self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"])
+
+    def test_scheduled_bot_command_is_an_exit_gate(self):
+        self.grant["scope"]["launch"] = self.scope["launch"] = "bot"
+        self.meter["weekly"]["usedPercent"] = 99
+        recipe = self.prepare()
+        launcher = " && printf 'bot\\n' >> \"$record\""
+        record = self.home / "launches"
+        self.assertEqual(
+            self.invoke(recipe.rstrip() + launcher, {"record": str(record)}).returncode, 3
+        )
+        self.assertFalse(record.exists())
+        self.meter["weekly"]["usedPercent"] = 0
+        recipe = self.prepare()
+        for expected in (0, 3):
+            self.assertEqual(
+                self.invoke(recipe.rstrip() + launcher, {"record": str(record)}).returncode,
+                expected,
+            )
+        self.assertEqual(record.read_text().splitlines(), ["bot"])

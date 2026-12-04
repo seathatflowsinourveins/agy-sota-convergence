@@ -7,11 +7,13 @@ never a lease on a host default. This command cannot select an account or send a
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 from typing import Any
 
 HOLD = {"decision": "hold"}
@@ -218,8 +220,330 @@ def native(args: argparse.Namespace, state: dict) -> dict:
     return {"decision": "selected", "account": selected}
 
 
+def one_row(rows: Any, key: str, value: str) -> dict:
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return {}
+    matches = [row for row in rows if row.get(key) == value]
+    return matches[0] if len(matches) == 1 else {}
+
+
+def fresh(stamp: Any, now: int, max_age: int) -> bool:
+    return _is_non_bool_int(stamp) and 0 <= now - stamp <= max_age
+
+
+def percentage(value: Any) -> bool:
+    return type(value) in (int, float) and 0 <= value <= 100
+
+
+def remaining(
+    window: dict, now: int, minutes: int | None = None, *, antigravity_bucket: bool = False
+) -> float:
+    used = window["usedPercent"]
+    reset = window["resetsAt"]
+    if (
+        not percentage(used)
+        or not _is_non_bool_int(window["windowMinutes"])
+        or window["windowMinutes"] < 0
+        or (minutes is not None and window["windowMinutes"] != minutes)
+        or not _is_non_bool_int(reset)
+        or (antigravity_bucket and window.get("disabled", False) is not False)
+        # Enabled AGY buckets can report the exact Unix epoch while unused.
+        or (reset <= now and not (antigravity_bucket and reset == 0 and used == 0))
+    ):
+        raise ValueError("window")
+    return 100 - used
+
+
+def available(
+    provider: str, reading: dict, profile: dict, account: str, now: int, age: int
+) -> float:
+    meta = reading.get("usageMetadata", {})
+    if (
+        reading["provider"] != provider
+        or reading["status"] != "ok"
+        or reading["error"] is not None
+        or any(
+            meta.get(k)
+            for k in ("failureKind", "authFailureAccount", "unverifiableOwner", "ownerNotSetUp")
+        )
+        or not fresh(reading["updatedAt"], now, age)
+        or not percentage(profile["allocationRemainingPercent"])
+    ):
+        raise ValueError("reading")
+    if "retryAtMs" in meta and (not _is_non_bool_int(meta["retryAtMs"]) or meta["retryAtMs"] > now):
+        raise ValueError("usage retry pending")
+    allowances = [profile["allocationRemainingPercent"]]
+    slot = {"accountId": account, "runtime": "host", "wslDistro": None}
+    if provider == "antigravity":
+        if any(k in meta and meta[k] != slot for k in ("readingAccount", "attemptedAccount")) or (
+            "account" in meta and meta["account"]["id"] != account
+        ):
+            raise ValueError("identity")
+        # AGY discards its internal bucket ID before exporting. A (group, name) pair must be unique.
+        needed = {(w["group"], w["name"]): w["applicable"] for w in profile["buckets"]}
+        if len(needed) != len(profile["buckets"]) or not all(
+            type(v) is bool for v in needed.values()
+        ):
+            raise ValueError("bucket scope")
+        if any(not isinstance(part, str) or not part for pair in needed for part in pair):
+            raise ValueError("bucket name")
+        if reading.get("monthly") is not None:
+            allowances.append(remaining(reading["monthly"], now, 43200))
+        found = set()
+        for bucket in reading["buckets"]:
+            key = (bucket["group"], bucket["name"])
+            if key in found or key not in needed:
+                raise ValueError("bucket identity")
+            found.add(key)
+            if needed[key]:
+                allowances.append(remaining(bucket, now, antigravity_bucket=True))
+        if not any(needed.values()) or any(yes and k not in found for k, yes in needed.items()):
+            raise ValueError("missing bucket")
+    else:
+        if meta["readingAccount"] != slot or meta["attemptedAccount"] != slot:
+            raise ValueError("identity")
+        if provider == "codex" and (not profile["plan"] or reading["planType"] != profile["plan"]):
+            raise ValueError("plan")
+        windows = profile["windows"]
+        fields = {"session", "weekly", "monthly"}
+        if provider == "claude":
+            fields.add("fableWeekly")
+        if (
+            set(windows) != fields
+            or not all(type(v) is bool for v in windows.values())
+            or not any(windows.values())
+        ):
+            raise ValueError("window scope")
+        if reading.get("buckets"):
+            raise ValueError("unclassified pool")
+        for field, required in windows.items():
+            # A reported general plan window constrains every workload. Fable has a model-specific pool.
+            if required or (field != "fableWeekly" and reading.get(field) is not None):
+                minutes = {"session": 300, "weekly": 10080, "monthly": 43200, "fableWeekly": 10080}
+                allowances.append(remaining(reading[field], now, minutes[field]))
+    return min(allowances)
+
+
+def profile_meter(
+    args: argparse.Namespace, snapshot: dict, grant: dict, account: str, *, active: bool, now: int
+) -> float:
+    profile = grant["profiles"][account]
+    state, limits = snapshot[args.provider], snapshot["rateLimits"]
+    row = one_row(state["accounts"], "id", account)
+    if (
+        account in ("system", f"{args.provider}-system-default")
+        or not row
+        or profile["entitled"] is not True
+    ):
+        raise ValueError("profile")
+    if (
+        args.provider == "claude"
+        and "fable" in grant.get("resolvedModel", args.model).casefold()
+        and profile["windows"]["fableWeekly"] is not True
+    ):
+        raise ValueError("model window")
+    if args.provider == "antigravity":
+        cached = one_row(limits["antigravityAccounts"], "accountId", account)
+        if (
+            not cached
+            or cached["active"] is not active
+            or cached.get("selected", False) is not active
+        ):
+            raise ValueError("shared slot")
+        if active:
+            current = state["currentAccount"]
+            if (
+                current["identityKnown"] is not True
+                or current.get("unread")
+                or current.get("cannotRefresh")
+                or current.get("expiredAt")
+                or not current.get("subject")
+                or current["subject"] != row["subject"]
+                or state.get("chatUsesAgy") is not True
+                or state.get("agyAdcAuth")
+                or state.get("chatAgySignedOut")
+                or state.get("chatKeyOnAgy")
+                or state.get("chatGoogleSignInInUse", "agy") != "agy"
+            ):
+                raise ValueError("shared login")
+        reading = cached["rateLimits"]
+        cached_remaining = available(
+            args.provider, reading, profile, account, now, grant["maxAgeMs"]
+        )
+        if not active:
+            return cached_remaining
+        live = limits[args.provider]
+        if live["usageMetadata"]["account"]["id"] != account:
+            raise ValueError("shared login attribution")
+        return min(
+            cached_remaining,
+            available(args.provider, live, profile, account, now, grant["maxAgeMs"]),
+        )
+    else:
+        if (
+            row.get(ACCOUNT_RUNTIME_FIELD[args.provider]) != "host"
+            or row.get("wslDistro") is not None
+            or row.get("needsSignIn")
+            or row.get("runsOnSystemDefault")
+            or (args.provider == "claude" and row.get("authMethod") != "subscription-oauth")
+        ):
+            raise ValueError("saved slot")
+        if active:
+            reading = limits[args.provider]
+        else:
+            rows = limits[
+                "inactiveClaudeAccounts" if args.provider == "claude" else "inactiveCodexAccounts"
+            ]
+            cached = one_row(rows, "accountId", account)
+            if cached["isFetching"] is not False or not fresh(
+                cached["updatedAt"], now, grant["maxAgeMs"]
+            ):
+                raise ValueError("inactive reading")
+            reading = cached["rateLimits"]
+    return available(args.provider, reading, profile, account, now, grant["maxAgeMs"])
+
+
+def capacity(args: argparse.Namespace, read: Any) -> dict:
+    """Use a grant supplied by the execution owner, independently of the request on argv."""
+    grant = json.load(sys.stdin)
+    scope = {
+        key: getattr(args, key)
+        for key in ("launch", "workload", "workspace", "provider", "model", "effort", "runtime_id")
+    }
+    if (
+        grant["scope"] != scope
+        or not all(isinstance(v, str) and v and not v.startswith("-") for v in scope.values())
+        or args.model.casefold() in {"auto", "default"}
+        or not args.workspace.startswith(("id:", "folder:"))
+        or not _is_non_bool_int(grant["maxAgeMs"])
+        or not 0 < grant["maxAgeMs"] <= 30 * 60 * 1000
+        or not percentage(grant["requiredPercent"])
+        or grant["launchSelectionFenced"] is not True
+        or grant["complexity"] not in ("routine", "complex")
+        or (
+            grant["complexity"] == "complex"
+            and args.effort not in ("high", "xhigh", "max", "ultra")
+        )
+        or (args.provider in ("claude", "antigravity") and grant["runningSessions"] != "keep")
+        or (args.provider == "antigravity" and grant["sharedLoginSafe"] is not True)
+    ):
+        return reason("authorization")
+
+    def result(*argv: str) -> dict:
+        return local_result(json.loads(read(*argv)), args.runtime_id)
+
+    def current(now: int) -> bool:
+        return (
+            fresh(grant["verifiedAt"], now, grant["maxAgeMs"])
+            and _is_non_bool_int(grant["expiresAt"])
+            and now < grant["expiresAt"]
+        )
+
+    if not current(time.time_ns() // 1_000_000):
+        return reason("authorization")
+    workspace = result(
+        "worktree", "show", "--worktree", args.workspace, "--environment", "local", "--json"
+    )["worktree"]
+    if workspace["hostId"] != "local" or args.workspace not in (
+        "id:" + workspace["id"],
+        workspace["id"],
+    ):
+        return reason("workspace")
+    catalog = result(
+        "agent",
+        "models",
+        "--agent",
+        args.provider,
+        "--worktree",
+        args.workspace,
+        "--environment",
+        "local",
+        "--json",
+    )
+    model = one_row(catalog["models"], "id", args.model)
+    expected_model = grant.get("resolvedModel", args.model)
+    if (
+        catalog["agent"] != args.provider
+        or catalog["origin"] not in ("live-session", "probe")
+        or catalog.get("unavailable")
+        or catalog.get("listingInProgress")
+        or catalog.get("waitExpired")
+        or not model
+        or not isinstance(expected_model, str)
+        or not expected_model
+        or (model.get("resolvedModel") or args.model) != expected_model
+        or model.get("effortsKnown") is False
+        or not one_row(model["efforts"], "value", args.effort)
+    ):
+        return reason("model")
+    if not fresh(catalog["fetchedAt"], time.time_ns() // 1_000_000, grant["maxAgeMs"]):
+        return reason("stale")
+    data = result("account", "list", "--json")
+    now = time.time_ns() // 1_000_000
+    if not current(now) or not fresh(catalog["fetchedAt"], now, grant["maxAgeMs"]):
+        return reason("stale")
+    state, limits = data[args.provider], data["rateLimits"]
+    if limits[args.provider + "Target"] != {"runtime": "host", "wslDistro": None}:
+        return reason("host")
+    if args.provider == "antigravity":
+        selected = state["selectedAccountId"]
+        if selected != state["activeAccountId"] or any(
+            (row["active"] is not (row["accountId"] == selected))
+            or (row.get("selected", False) is not (row["accountId"] == selected))
+            for row in limits["antigravityAccounts"]
+        ):
+            return reason("shared-login")
+    else:
+        selected = state["activeAccountIdsByRuntime"]["host"]
+    if (
+        not isinstance(selected, str)
+        or selected in ("", "system")
+        or selected not in grant["profiles"]
+    ):
+        return reason("authorization")
+    headroom = profile_meter(args, data, grant, selected, active=True, now=now)
+    if headroom < 15:
+        for account in grant["profiles"]:
+            if account in (selected, "", "system"):
+                continue
+            try:
+                candidate = profile_meter(args, data, grant, account, active=False, now=now)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+            if candidate >= max(15, grant["requiredPercent"]):
+                return reason("owner-selection-required")
+        return reason("no-eligible-alternate")
+    if headroom < grant["requiredPercent"]:
+        return reason("allocation")
+    # The owner provisions one durable directory per effect destination. All callers for the
+    # same work share it. A crash after the exclusive claim needs destination reconciliation.
+    root = grant["claimDirectory"]
+    if not isinstance(root, str) or not os.path.isabs(root):
+        return reason("claim")
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            return reason("claim")
+        key = hashlib.sha256(args.workload.encode()).hexdigest()
+        os.mkdir(key, mode=0o700, dir_fd=directory)
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+    return {"decision": "admit"}
+
+
+def reason(code: str) -> dict:
+    return {"decision": "hold", "reason": code}
+
+
 def read_selection(args: argparse.Namespace) -> dict:
-    if args.provider not in ACCOUNT_RUNTIME_FIELD or not args.allowed:
+    checking_capacity = args.mode == "capacity"
+    if checking_capacity and (
+        args.provider not in ("claude", "codex", "antigravity") or args.distro is not None
+    ):
+        return reason("host")
+    if not checking_capacity and (args.provider not in ACCOUNT_RUNTIME_FIELD or not args.allowed):
         return HOLD
     retry = (args.failed, args.task, args.retry_of)
     if any(value is not None for value in retry) and not all(retry):
@@ -274,6 +598,8 @@ def read_selection(args: argparse.Namespace) -> dict:
         host = json.loads(read("host", "name", "--environment", "local", "--json"))
         if local_result(host, args.runtime_id).get("platform") != platform:
             return HOLD
+        if checking_capacity:
+            return capacity(args, read)
         if args.retry_of:
             prior = json.loads(
                 read(
@@ -325,8 +651,18 @@ def read_selection(args: argparse.Namespace) -> dict:
                 return HOLD
         accounts = json.loads(read("account", "list", "--agent", args.provider, "--json"))
         return native(args, local_result(accounts, args.runtime_id))
-    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
-        return HOLD
+    except FileExistsError:
+        return reason("already-claimed") if checking_capacity else HOLD
+    except (
+        AttributeError,
+        KeyError,
+        TypeError,
+        OSError,
+        ValueError,
+        RecursionError,
+        subprocess.SubprocessError,
+    ):
+        return reason("evidence") if checking_capacity else HOLD
 
 
 def gateway(args: argparse.Namespace) -> dict:
@@ -365,6 +701,13 @@ def main() -> int:
     accounts.add_argument("--failed", help="account of the proven failed attempt")
     accounts.add_argument("--task", help="original Task ID for a replacement")
     accounts.add_argument("--retry-of", help="failed terminal Dispatch ID for the same Task")
+    preflight = modes.add_parser(
+        "capacity", help="claim one eligible new launch using the owner's grant on stdin"
+    )
+    for name in ("orca", "provider", "runtime-id", "workload", "workspace", "model", "effort"):
+        preflight.add_argument("--" + name, required=True)
+    preflight.add_argument("--launch", choices=("bot", "worker"), required=True)
+    preflight.set_defaults(distro=None, failed=None, task=None, retry_of=None)
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)
     api.add_argument(
@@ -383,8 +726,10 @@ def main() -> int:
         mode.add_argument("--allowed", action="append", default=[])
     args = parser.parse_args()
     result = gateway(args) if args.mode == "gateway" else read_selection(args)
+    if args.mode == "capacity" and result == HOLD:
+        result = reason("host")
     print(json.dumps(result))
-    return 3 if result == HOLD else 0
+    return 3 if result.get("decision") == "hold" else 0
 
 
 if __name__ == "__main__":
