@@ -61,7 +61,7 @@ agy-sota-convergence/
 ├── tests/
 │   ├── test_dispatch_route.py        # Native account and gateway admission, retry, launch capacity, workload choice, funded API & documented command tests (35)
 │   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, Stop & workflow tests (29)
-│   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity (80)
+│   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity (81)
 │   └── test_plugin_pack_contract.py  # Native plugin pack v3.4.0 parity, evals, hook & zero-skip AGY suite (8)
 └── .github/
     ├── CODEOWNERS                    # Repository ownership (@seathatflowsinourveins)
@@ -89,7 +89,9 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 152 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
+# 2. Run all 153 unit, adversarial manifest mutation, and plugin/evals contract tests
+#    (standalone discovery explicitly skips the live Syft alias integration test and can exit 0 if `syft` is absent from PATH;
+#     canonical zero-skip + >= MIN_UNITTESTS fail-closed enforcement runs via `bash scripts/check.sh` [sets `AGY_CANONICAL_GATE=1`] or CI [`CI=true`])
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly
