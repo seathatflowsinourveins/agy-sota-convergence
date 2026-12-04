@@ -41,6 +41,7 @@ class WindowsStorage:
     SYSTEM = "S-1-5-18"
     ADMINISTRATORS = "S-1-5-32-544"
     OWNER_RIGHTS = "S-1-3-4"
+    TRUSTED_INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
     # Ancestors may be shared for traversal and creation of siblings. Foreign
     # attribute writes, delete/delete-child and security changes are unsafe.
     ANCESTOR_MUTATION = 0x10000000 | 0x40000000 | 0xD0000 | 0x150
@@ -119,7 +120,7 @@ class WindowsStorage:
         finally:
             self.free(string)
 
-    def check_acl(self, handle, *, private, directory):
+    def check_acl(self, handle, *, private, directory, volume_root=False):
         owner, acl, descriptor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
         # SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION.
         error = self.security(
@@ -138,7 +139,12 @@ class WindowsStorage:
             administrators = {self.owner, self.SYSTEM, self.ADMINISTRATORS}
             if not owner.value or not acl.value:
                 raise PermissionError("Unrestricted or unknown NTFS security descriptor")
-            if self.sid(owner) not in ({self.owner} if private else administrators):
+            owners = {self.owner} if private else administrators
+            if volume_root:
+                # Windows Resource Protection can own the fixed drive root.
+                # The exception does not grant access to the private objects.
+                owners = owners | {self.TRUSTED_INSTALLER}
+            if self.sid(owner) not in owners:
                 raise PermissionError("Untrusted NTFS owner")
             inheritable = False
             count = ctypes.c_ushort.from_address(acl.value + 4).value  # ACL.AceCount
@@ -188,7 +194,12 @@ class WindowsStorage:
             canonical = normalized.value.removeprefix("\\\\?\\")
             if not 0 < size < len(normalized) or Path(canonical) != path:
                 raise PermissionError("NTFS path is not a direct local path")
-            self.check_acl(handle, private=private, directory=directory)
+            self.check_acl(
+                handle,
+                private=private,
+                directory=directory,
+                volume_root=not private and path == Path(path.anchor),
+            )
             yield Path(canonical), handle
         finally:
             self.close(handle)
