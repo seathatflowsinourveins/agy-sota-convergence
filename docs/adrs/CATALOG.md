@@ -57,7 +57,7 @@ make check
 | **Sunset Models, Live Broker Ports, Legacy Imports & Fail-Open Hook Exits (`ADR-0003`, `ADR-0007`, `ADR-0008`, `ADR-0010`)** | `ast-grep scan && ast-grep scan --no-ignore hidden` |
 | **Multi-Surface Harness & ACP Availability (`ADR-0004`)** | `agy --version && agy acp --help >/dev/null` |
 | **Read-Only Host Ecosystem & Context Scorecard (`ADR-0009`, `ADR-0010`)** | `python3 scripts/audit_ecosystem_hygiene.py --json --strict` |
-| **Static Lint, Type, Shell, Actions, Secret & SBOM/OSV Gates (`ADR-0010`)** | `ruff check . && ruff format --check . && ty check && shellcheck scripts/*.sh && zizmor --strict-collection --offline .github/workflows/ && gitleaks dir --redact . && syft dir:. -o cyclonedx-json=sbom.json && osv-scanner scan source -L sbom.json && rm -f sbom.json` |
+| **Static Lint, Type, Shell, Actions, Secret & SBOM/OSV Gates (`ADR-0010`)** | `ruff check . && ruff format --check . && ty check && shellcheck scripts/*.sh && zizmor --strict-collection --offline .github/workflows/ && gitleaks dir --redact . && make sbom` |
 | **SkillEvaluator Tier-1, Strict Tier-3 `evals.json` & Local Ollama Tier-2 Gate (`ADR-0011`)** | `make skill-eval` runs keyless Tier 1 and strict Tier 3 dataset validation on the four repository skills. Two local Tier 2 passes scan those same four skills with `nemotron-3.5-embed:8b-q8_0` at `0.75` and `embeddinggemma-2:740m-mxfp8` at `0.88`. Each JSON report must show four selected, four indexed, zero skipped, complete successful validation, and zero medium, high or critical findings. |
 | **Strict MADR 4.0.0 Documentation Portal (`ADR-0001`, `ADR-0012`)** | `zensical build --clean --strict` |
 
