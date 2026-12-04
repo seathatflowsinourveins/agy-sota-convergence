@@ -5077,8 +5077,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
-        self.assertIn("win32 CLI/app 1.4.287", residuals)
-        self.assertIn("linux CLI/app 1.4.285", residuals)
+        self.assertIn("ready Mac runtime and graph still served 1.4.287 at 02:13 UTC", residuals)
+        self.assertIn("native Windows CLI/app ran win32 1.4.288 by 01:39 UTC", residuals)
+        self.assertIn("WSL GUI recovered ready on linux 1.4.285", residuals)
+        self.assertIn("headless WSL was last measured on linux 1.4.285", residuals)
+        self.assertIn("isolated 1.4.288 control qualifies no deployed WSL route", residuals)
         self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
         self.assertIn("Orca 1.4.288 host-wide MCP registry audit", residuals)
 

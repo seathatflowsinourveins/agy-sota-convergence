@@ -1,6 +1,6 @@
 # Cross-Session Messaging & Google Antigravity (AGY) Operational Practice
 
-> **As-of Date:** 2026-12-03 (Mac Orca registry pin and conditional Windows fixture)
+> **As-of Date:** 2026-12-04 UTC (Mac Orca source pin and conditional Windows fixture)
 > **Scope:** Authoritative operational manual synthesizing native Google Antigravity (AGY 2.0) cross-session and multi-agent routing (`L3`/`L4`), adjacent federated protocols (`Orca v1.4.288 (Mac)`, `A2A v1.0`, `MCP 2026-07-28`), durable continuity patterns (`L6`/`L7`), and end-to-end AGY harness engineering across App (`v2.37.0`), Go CLI (`agy` `v1.5.22` GitHub / `v1.5.16` docs), IDE (`v2.8.0` last evaluated; `v2.9.0` published, not installed on Mac), 7 IDE Extensions, ACP, MCP Apps, and Python SDK (`google-antigravity==0.1.24`).
 > **Companion Architecture:** [Disjoint L0–L10 Convergence Stack](convergence-stack.md) · [Context & Manifest Audit](context-manifest-audit.md) · [Compounding Flywheel](compounding-flywheel.md) · [ADR-0002](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md)–[ADR-0012](adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md)
 

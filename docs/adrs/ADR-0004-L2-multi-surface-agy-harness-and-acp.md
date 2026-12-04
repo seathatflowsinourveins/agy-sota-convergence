@@ -120,7 +120,7 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
   mise use -g agy@1.5.22
   agy --version && agy acp --help
   ```
-- **Peer Multi-Runtime CLIs & Companion Tooling (`2026-12-02` live pins):** `claude 2.1.332` *(Mac live; `2.1.334` published `2026-12-01`, adoption deferred + `codex@openai-codex v1.0.6`)*, `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, conditional `pi 1.7.0` (`PI_OFFLINE=1` suppresses automatic startup `pi.dev` requests; pair with external egress isolation/containerization plus `cacheWarming: "off"` for air-gapped runs), `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.287` (Mac, `2026-12-03`), `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
+- **Peer Multi-Runtime CLIs & Companion Tooling (`2026-12-02` live pins):** `claude 2.1.332` *(Mac live; `2.1.334` published `2026-12-01`, adoption deferred + `codex@openai-codex v1.0.6`)*, `codex 0.172.0` (`codex app-server` / `codex exec review`, `codex mcp-server` absent in `0.172.0`), `opencode 2.4.3`, conditional `pi 1.7.0` (`PI_OFFLINE=1` suppresses automatic startup `pi.dev` requests; pair with external egress isolation/containerization plus `cacheWarming: "off"` for air-gapped runs), `gemini-cli 0.71.1` (API/Enterprise only), `orca v1.4.288` (Mac source pin, `2026-12-04`; observed Mac CLI/app `1.4.287`), `promptfoo 0.126.0`, `zensical 0.1.4`, and `marimo 0.26.0` (`uv tool install marimo==0.26.0`).
 - **Antigravity Python SDK (`google-antigravity==0.1.24`):**
   ```bash
   uv add --group sdk google-antigravity==0.1.24

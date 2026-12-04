@@ -220,30 +220,36 @@ class TestDispatchRoute(unittest.TestCase):
             self.assertEqual(self.native(state, provider, "--distro", "Ubuntu"), "hold")
 
     def test_native_requires_matching_platform_cli_and_app_for_each_binding(self):
-        for distro, platform, cli, app, decision in (
-            (None, "darwin", "1.4.288", "1.4.288", "selected"),
-            (None, "darwin", "1.4.287", "1.4.287", "hold"),
-            (None, "darwin", "1.4.287", "1.4.288", "hold"),
-            (None, "darwin", "1.4.288", "1.4.287", "hold"),
-            (None, "win32", "1.4.288", "1.4.288", "hold"),
-            (None, "linux", "1.4.288", "1.4.288", "hold"),
-            (None, "darwin", "1.4.285", "1.4.285", "hold"),
-            (None, "darwin", "1.4.285", "1.4.287", "hold"),
-            (None, "darwin", "1.4.287", "1.4.285", "hold"),
-            (None, "win32", "1.4.287", "1.4.287", "hold"),
-            (None, "linux", "1.4.287", "1.4.287", "hold"),
-            (None, "linux", "1.4.285", "1.4.285", "hold"),
-            # Synthetic win32 1.4.285 compatibility and the observed Windows 1.4.287 hold.
-            ("Ubuntu", "win32", "1.4.285", "1.4.285", "selected"),
-            ("Ubuntu", "win32", "", "1.4.287", "hold"),
-            ("Ubuntu", "win32", "1.4.287", "1.4.287", "hold"),
-            ("Ubuntu", "win32", "1.4.288", "1.4.288", "hold"),
-            ("Ubuntu", "linux", "1.4.288", "1.4.288", "hold"),
-            ("Ubuntu", "darwin", "1.4.288", "1.4.288", "hold"),
-            ("Ubuntu", "win32", "1.4.285", "1.4.287", "hold"),
-            ("Ubuntu", "win32", "1.4.287", "1.4.285", "hold"),
-            ("Ubuntu", "linux", "1.4.285", "1.4.285", "hold"),
-            ("Ubuntu", "darwin", "1.4.285", "1.4.285", "hold"),
+        cli_hold = ["--version"]
+        app_hold = [*cli_hold, "status"]
+        platform_hold = [*app_hold, "host"]
+        admitted = [*platform_hold, "account"]
+        for distro, platform, cli, app, expected_reads in (
+            (None, "darwin", "1.4.288", "1.4.288", admitted),
+            (None, "darwin", "1.4.287", "1.4.287", cli_hold),
+            (None, "darwin", "1.4.287", "1.4.288", cli_hold),
+            (None, "darwin", "1.4.288", "1.4.287", app_hold),
+            (None, "win32", "1.4.288", "1.4.288", platform_hold),
+            (None, "linux", "1.4.288", "1.4.288", platform_hold),
+            (None, "darwin", "1.4.285", "1.4.285", cli_hold),
+            (None, "darwin", "1.4.285", "1.4.287", cli_hold),
+            (None, "darwin", "1.4.287", "1.4.285", cli_hold),
+            (None, "win32", "1.4.287", "1.4.287", cli_hold),
+            (None, "linux", "1.4.287", "1.4.287", cli_hold),
+            (None, "linux", "1.4.285", "1.4.285", cli_hold),
+            # Only the exact Windows-managed distro fixture may reach the account read.
+            ("Ubuntu", "win32", "1.4.285", "1.4.285", admitted),
+            ("Ubuntu", "win32", "", "1.4.287", cli_hold),
+            ("Ubuntu", "win32", "1.4.287", "1.4.287", cli_hold),
+            ("Ubuntu", "win32", "1.4.288", "1.4.288", cli_hold),
+            ("Ubuntu", "linux", "1.4.288", "1.4.288", cli_hold),
+            ("Ubuntu", "darwin", "1.4.288", "1.4.288", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.288", app_hold),
+            ("Ubuntu", "win32", "1.4.288", "1.4.285", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.287", app_hold),
+            ("Ubuntu", "win32", "1.4.287", "1.4.285", cli_hold),
+            ("Ubuntu", "linux", "1.4.285", "1.4.285", platform_hold),
+            ("Ubuntu", "darwin", "1.4.285", "1.4.285", platform_hold),
         ):
             with self.subTest(distro=distro, platform=platform, cli=cli, app=app):
                 self.caller_env = {"WSL_DISTRO_NAME": distro} if distro else {}
@@ -251,12 +257,10 @@ class TestDispatchRoute(unittest.TestCase):
                 self.runtime_version = app
                 args = ("--distro", distro) if distro else ()
                 state = self.accounts("codex", "first", distro=distro)
+                decision = "selected" if expected_reads == admitted else "hold"
                 self.assertEqual(self.native(state, "codex", *args), decision)
-                reads = self.reads.read_text().splitlines()
-                if decision == "selected":
-                    self.assertEqual(reads, ["--version", "status", "host", "account"])
-                else:
-                    self.assertNotIn("account", reads)
+                self.assertEqual(self.reads.read_text().splitlines(), expected_reads)
+                if decision == "hold":
                     retry = (
                         "--failed",
                         "second",
@@ -266,7 +270,7 @@ class TestDispatchRoute(unittest.TestCase):
                         "ctx_old",
                     )
                     self.assertEqual(self.native(state, "codex", *args, *retry), "hold")
-                    self.assertEqual(self.reads.read_text().splitlines(), reads)
+                    self.assertEqual(self.reads.read_text().splitlines(), expected_reads)
 
         # Even a qualifying fixture CLI cannot admit an unavailable saved route.
         self.set_runtime("win32", "1.4.285")
