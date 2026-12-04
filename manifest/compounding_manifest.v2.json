@@ -1338,9 +1338,9 @@
         "title": "Frontier Models, Thinking Effort Routing, Local Runtimes & Sunset Enforcement (`L1`)",
         "file": "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
         "status": "accepted",
-        "date": "2026-12-03",
+        "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "e4aaf9eba57de056caeefecb102ea55f43517a5bdd725926f39a38bee115e452"
+        "sha256": "32faa64a44cbb91e4ed980ca3bd7e2f91723fc4962eec39faca4b56934466653"
       },
       {
         "id": "ADR-0004",
@@ -1388,9 +1388,9 @@
         "title": "L6 — Durable Cloud Workflow Execution and Production Agent Frameworks",
         "file": "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
         "status": "accepted",
-        "date": "2026-12-03",
+        "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "332f2bea7a87a20965352f1e62ea32e8a92f2d6d72f656231557ba20cca00128"
+        "sha256": "9c465a5463e20a73b994f3eb45af74b00781c94a13837a79473a3e579606a428"
       },
       {
         "id": "ADR-0009",
@@ -1418,9 +1418,9 @@
         "title": "L9 Adversarial Evaluation, Isolated Sandboxed Verification & Trace-to-Skill Optimization",
         "file": "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md",
         "status": "accepted",
-        "date": "2026-12-03",
+        "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "b02ec7d47d490a877f96641d7a24b2142e7a306f44f52dc967e180ebbc2335a8"
+        "sha256": "eb05d7e75e5d310916fc2e179039a25f58ff742602198d5fbc4b075a0c53751e"
       },
       {
         "id": "ADR-0012",
@@ -2691,6 +2691,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "47736d438da5e82c499a37c887f9975f32464f63ca27b1586e15724d2f2f8ef2"
+    "sha256": "3d7e9b8e75bacf71263bd2640e7bb274c2a6fb3a1cfb13c549a832b0a34d2451"
   }
 }

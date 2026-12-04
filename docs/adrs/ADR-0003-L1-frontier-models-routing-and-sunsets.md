@@ -2,7 +2,7 @@
 id: ADR-0003
 layer: L1
 status: accepted
-date: 2026-12-03
+date: 2026-12-02
 decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
