@@ -59,7 +59,7 @@ agy-sota-convergence/
 │   ├── verify_manifest.py            # Stdlib-only 18-gate --seal / --verify governance verifier
 │   └── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor
 ├── tests/
-│   ├── test_dispatch_route.py        # Native account and gateway admission, retry, launch capacity & documented command tests (21)
+│   ├── test_dispatch_route.py        # Native account and gateway admission, retry, launch capacity & documented command tests (23)
 │   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, Stop & workflow tests (29)
 │   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity (76)
 │   └── test_plugin_pack_contract.py  # Native plugin pack v3.4.0 parity, evals, hook & zero-skip AGY suite (8)
@@ -89,7 +89,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 135 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
+# 2. Run all 137 unit, adversarial manifest mutation, and plugin/evals contract tests (0 skipped enforced fail-closed)
 python3 -m unittest discover -s tests -v
 
 # 3. Validate the zero-wrapper AGY Practice Plugin Pack strictly

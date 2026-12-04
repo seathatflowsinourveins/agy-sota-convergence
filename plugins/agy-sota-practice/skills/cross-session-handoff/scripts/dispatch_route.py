@@ -235,15 +235,20 @@ def percentage(value: Any) -> bool:
     return type(value) in (int, float) and 0 <= value <= 100
 
 
-def remaining(window: dict, now: int, minutes: int | None = None) -> float:
+def remaining(
+    window: dict, now: int, minutes: int | None = None, *, antigravity_bucket: bool = False
+) -> float:
     used = window["usedPercent"]
+    reset = window["resetsAt"]
     if (
         not percentage(used)
         or not _is_non_bool_int(window["windowMinutes"])
         or window["windowMinutes"] < 0
         or (minutes is not None and window["windowMinutes"] != minutes)
-        or not _is_non_bool_int(window["resetsAt"])
-        or window["resetsAt"] <= now
+        or not _is_non_bool_int(reset)
+        or (antigravity_bucket and window.get("disabled", False) is not False)
+        # Enabled AGY buckets can report the exact Unix epoch while unused.
+        or (reset <= now and not (antigravity_bucket and reset == 0 and used == 0))
     ):
         raise ValueError("window")
     return 100 - used
@@ -291,7 +296,7 @@ def available(
                 raise ValueError("bucket identity")
             found.add(key)
             if needed[key]:
-                allowances.append(remaining(bucket, now))
+                allowances.append(remaining(bucket, now, antigravity_bucket=True))
         if not any(needed.values()) or any(yes and k not in found for k, yes in needed.items()):
             raise ValueError("missing bucket")
     else:
@@ -358,7 +363,7 @@ def profile_meter(
                 or state.get("agyAdcAuth")
                 or state.get("chatAgySignedOut")
                 or state.get("chatKeyOnAgy")
-                or state.get("chatGoogleSignInInUse") != "agy"
+                or state.get("chatGoogleSignInInUse", "agy") != "agy"
             ):
                 raise ValueError("shared login")
         reading = cached["rateLimits"]

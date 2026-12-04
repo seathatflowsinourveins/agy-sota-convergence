@@ -1413,6 +1413,101 @@ class TestLaunchCapacity(unittest.TestCase):
         self.limits["antigravityAccounts"] = []
         self.decision("evidence")
 
+    def test_antigravity_native_chat_route_without_optional_hint(self):
+        self.set_provider("antigravity")
+        del self.state["chatGoogleSignInInUse"]
+        self.decision("admit")
+        for key, value in (
+            ("chatGoogleSignInInUse", "orca"),
+            ("chatGoogleSignInInUse", None),
+            ("chatAgySignedOut", True),
+            ("agyAdcAuth", True),
+            ("chatKeyOnAgy", True),
+        ):
+            with self.subTest(conflict=key, value=value):
+                self.state[key] = value
+                self.decision("evidence")
+                del self.state[key]
+        self.state["chatUsesAgy"] = False
+        self.decision("evidence")
+        del self.state["chatUsesAgy"]
+        self.decision("evidence")
+        self.state["chatUsesAgy"] = True
+        current = self.state["currentAccount"]
+        for key, value in (
+            ("identityKnown", False),
+            ("unread", True),
+            ("subject", "other-subject"),
+        ):
+            with self.subTest(identity=key):
+                original = current.copy()
+                current[key] = value
+                self.decision("evidence")
+                current.clear()
+                current.update(original)
+        self.state["activeAccountId"] = "sample-b"
+        self.decision("shared-login")
+        self.state["activeAccountId"] = self.state["selectedAccountId"]
+        self.profile["entitled"] = False
+        self.decision("evidence")
+
+    def test_antigravity_unused_epoch_requires_applicable_measured_bucket(self):
+        self.set_provider("antigravity")
+        buckets = self.meter["buckets"]
+        for bucket, policy in zip(buckets, self.profile["buckets"], strict=True):
+            bucket["group"] = policy["group"] = "Claude and GPT"
+            bucket["name"] = policy["name"] = bucket["name"].replace("Gemini", "Claude and GPT")
+        self.scope["model"] = self.grant["scope"]["model"] = "fixture-claude"
+        self.catalog["models"][0]["id"] = self.scope["model"]
+        weekly = buckets[1]
+        weekly.update(usedPercent=0, resetsAt=0)
+        buckets[0].update(usedPercent=0, resetsAt=0)
+        self.grant["requiredPercent"] = 100
+        self.decision("admit")  # Both enabled, authorized pools are genuinely unused.
+        policy = self.profile["buckets"].pop()
+        self.decision("evidence")
+        self.profile["buckets"].append(policy)
+        buckets[0].update(usedPercent=8, resetsAt=self.now + 3600000)
+        self.grant["requiredPercent"] = 92
+        self.decision("admit")  # Both windows apply; five-hour has 92% remaining.
+        self.grant["requiredPercent"] = 93
+        self.decision("allocation")
+        self.grant["requiredPercent"] = 25
+        self.profile["allocationRemainingPercent"] = 24
+        self.decision("allocation")
+        self.profile["allocationRemainingPercent"] = 100
+        for reset in (False, 0.0, None, "0", self.now - 1):
+            with self.subTest(reset=repr(reset)):
+                weekly["resetsAt"] = reset
+                self.decision("evidence")
+        weekly.update(resetsAt=0, disabled=True)
+        self.decision("evidence")
+        del weekly["disabled"]
+        del weekly["resetsAt"]
+        self.decision("evidence")
+        weekly.update(resetsAt=0, usedPercent=1)
+        self.decision("evidence")
+        weekly["resetsAt"] = self.now + 3600000
+        self.decision("admit")
+        weekly["usedPercent"] = 100
+        self.decision("no-eligible-alternate")
+        weekly.update(resetsAt=0, usedPercent=0)
+        buckets.pop()
+        self.decision("evidence")  # Orca omits disabled buckets from the projection.
+        buckets.append(weekly)
+        self.meter["usageMetadata"]["account"]["id"] = "sample-b"
+        self.decision("evidence")
+        self.meter["usageMetadata"]["account"]["id"] = "sample-a"
+        self.meter["updatedAt"] = self.now - 600000
+        self.decision("evidence")
+        self.meter["updatedAt"] = self.now
+        self.limits["antigravityAccounts"][0]["rateLimits"] = None
+        self.decision("evidence")
+        # General plan windows still require a future reset, even with zero usage.
+        self.set_provider("codex")
+        self.meter["weekly"].update(usedPercent=0, resetsAt=0)
+        self.decision("evidence")
+
     def test_observed_codex_weekly_and_independent_session_only_candidates(self):
         # At 04:33 UTC .288 had an attributed 86% weekly reading, two saved alternatives
         # with positive session readings and a separate system-default row.
