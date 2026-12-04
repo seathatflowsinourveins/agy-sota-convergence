@@ -1390,7 +1390,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "9c465a5463e20a73b994f3eb45af74b00781c94a13837a79473a3e579606a428"
+        "sha256": "0dc09b887d54925f0ac11e75699de57c4b46f9247f9297d0ea1dd7b1da3bada5"
       },
       {
         "id": "ADR-0009",
@@ -2090,7 +2090,7 @@
         "registry_or_channel": "pypi",
         "pinned_version": "0.1.4",
         "install_command": "uv add --group eval gepa==0.1.4",
-        "verify_command": "uv run --group eval python -c \"import gepa; print('ok')\"",
+        "verify_command": "uv run --python 3.13 --group eval python -c \"import gepa; print('ok')\"",
         "adapter_boundary": "Trace-level reflection on Python 3.13 or 3.14. The study reports up to 35x fewer rollouts than GRPO on its tasks. Local lift is unmeasured. Reference status: pinned, not executed by CI or check.sh.",
         "official_url": "https://github.com/gepa-ai/gepa"
       },
@@ -2691,6 +2691,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "3d7e9b8e75bacf71263bd2640e7bb274c2a6fb3a1cfb13c549a832b0a34d2451"
+    "sha256": "fe1c223104743b039bc89831bc78bcccb64f9aeabd719d967f669a3ce1accd79"
   }
 }
