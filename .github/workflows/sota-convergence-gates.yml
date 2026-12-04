@@ -126,6 +126,7 @@ jobs:
       - name: Generate Syft CycloneDX SBOM + pyproject.toml Python pins and scan with OSV-Scanner
         run: |
           set -euo pipefail
+          cd -P .
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           python3 - "$tmp_dir/requirements.txt" <<'PY'

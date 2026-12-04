@@ -6267,5 +6267,329 @@ SKIPPED=2
                     self.assertEqual(proc.stderr, diagnostic if reason else "")
 
 
+class TestGate13SyftAliasPath(unittest.TestCase):
+    def _stage_alias_fixture(self, base: Path) -> tuple[Path, Path, Path]:
+        real_base = Path(os.path.realpath(base))
+        real_parent = real_base / "real_parent"
+        checkout = real_parent / "checkout"
+        (checkout / "scripts").mkdir(parents=True)
+        shutil.copytree(REPO_ROOT / ".github", checkout / ".github")
+        shutil.copy2(REPO_ROOT / "pyproject.toml", checkout / "pyproject.toml")
+        shutil.copy2(REPO_ROOT / "Makefile", checkout / "Makefile")
+        shutil.copy2(REPO_ROOT / "scripts" / "check.sh", checkout / "scripts" / "check.sh")
+        (checkout / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+        dist_info = (
+            checkout / ".venv" / "lib" / "python3.12" / "site-packages" / "fake-1.0.0.dist-info"
+        )
+        dist_info.mkdir(parents=True)
+        (dist_info / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: fake\nVersion: 1.0.0\n",
+            encoding="utf-8",
+        )
+        alias_parent = real_base / "alias_parent"
+        alias_parent.symlink_to(real_parent)
+        leaf_alias = real_base / "leaf_alias"
+        leaf_alias.symlink_to(checkout)
+        return checkout, alias_parent / "checkout", leaf_alias
+
+    def _build_gate13_runner(self, checkout: Path) -> Path:
+        script = (checkout / "scripts" / "check.sh").read_text(encoding="utf-8")
+        header = script[: script.index("SKILL_DIRS=(")]
+        verify_fn = script[script.index("verify_sbom_osv()") : script.index("if [[ $# -gt 0 ]];")]
+        gate13 = script[script.index('echo "=== [13/15]') : script.index('echo "=== [14/15]')]
+        runner = checkout / "scripts" / "run_gate13_only.sh"
+        runner.write_text(
+            header
+            + verify_fn
+            + 'TMP_DIR="${GATE13_TMP_DIR:?}"\n'
+            + 'mkdir -p "$TMP_DIR"\n'
+            + gate13,
+            encoding="utf-8",
+        )
+        runner.chmod(0o755)
+        return runner
+
+    def test_gate13_producer_physical_pwd_canonicalization(self) -> None:
+        check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        expected_excludes = "--exclude './.venv/**' --exclude './uv.lock'"
+
+        # 1. Static parity across scripts/check.sh, Makefile sbom, and CI workflow
+        self.assertIn(
+            'REPO_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"',
+            check_sh,
+        )
+        self.assertIn('cd -P "$REPO_ROOT"', check_sh)
+        gate13_sh = check_sh[
+            check_sh.index('echo "=== [13/15]') : check_sh.index('echo "=== [14/15]')
+        ]
+        self.assertIn("cd -P .", gate13_sh)
+        self.assertIn(f"syft dir:. {expected_excludes}", gate13_sh)
+
+        sbom_m = re.search(r"(?ms)^sbom:\n((?:\t.*\n)+)", makefile_text)
+        self.assertIsNotNone(sbom_m, msg="Makefile missing sbom target")
+        assert sbom_m is not None
+        self.assertIn("cd -P .;", sbom_m.group(1))
+        self.assertIn(f"syft dir:. {expected_excludes}", sbom_m.group(1))
+
+        ci_gate13_m = re.search(
+            r"(?ms)- name: Generate Syft CycloneDX SBOM.*?\n(.*?)\n\s+- name:",
+            ci_wf,
+        )
+        self.assertIsNotNone(ci_gate13_m, msg="CI workflow missing Gate 13 Syft/OSV step")
+        assert ci_gate13_m is not None
+        self.assertIn("cd -P .", ci_gate13_m.group(1))
+        self.assertIn(f"syft dir:. {expected_excludes}", ci_gate13_m.group(1))
+
+        if os.name == "nt":
+            return
+
+        bash_bin = shutil.which("bash")
+        self.assertIsNotNone(bash_bin)
+        assert bash_bin is not None
+
+        # 2. Subprocess proof: stubbed syft observes physical $PWD and exact PR #22 excludes
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            checkout, alias_checkout, leaf_alias = self._stage_alias_fixture(base)
+            self._build_gate13_runner(checkout)
+            bin_dir = base / "stubs"
+            bin_dir.mkdir()
+            log_file = base / "syft-invocations.jsonl"
+            (bin_dir / "syft").write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "args = sys.argv[1:]\n"
+                "rec = {'pwd_env': os.environ.get('PWD'), 'getcwd': os.getcwd(), "
+                "'realpath': os.path.realpath('.'), 'args': args}\n"
+                "with Path(os.environ['SYFT_LOG']).open('a', encoding='utf-8') as fh:\n"
+                "    fh.write(json.dumps(rec) + '\\n')\n"
+                "for i, tok in enumerate(args):\n"
+                "    if tok == '-o' and i + 1 < len(args) and '=' in args[i + 1]:\n"
+                "        fmt, out_p = args[i + 1].split('=', 1)\n"
+                "        payload = {'artifacts': []} if fmt == 'syft-json' else {'components': []}\n"
+                "        Path(out_p).write_text(json.dumps(payload), encoding='utf-8')\n",
+                encoding="utf-8",
+            )
+            (bin_dir / "syft").chmod(0o755)
+            (bin_dir / "osv-scanner").write_text(
+                "#!/bin/sh\nprintf '{\"results\":[]}\\n'\n",
+                encoding="utf-8",
+            )
+            (bin_dir / "osv-scanner").chmod(0o755)
+            py_dir = str(Path(sys.executable).parent)
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{py_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                SYFT_LOG=str(log_file),
+            )
+
+            cases = [
+                (
+                    "check_sh_alias_ancestor",
+                    f'cd "{alias_checkout}" && bash scripts/run_gate13_only.sh',
+                ),
+                ("check_sh_leaf_symlink", f'cd "{leaf_alias}" && bash scripts/run_gate13_only.sh'),
+                (
+                    "check_sh_abs_alias_script",
+                    f'cd / && bash "{alias_checkout}/scripts/run_gate13_only.sh"',
+                ),
+            ]
+            if shutil.which("make") is not None:
+                cases.extend(
+                    [
+                        ("make_sbom_alias_ancestor", f'cd "{alias_checkout}" && make sbom'),
+                        ("make_sbom_dash_C_alias", f'make -C "{alias_checkout}" sbom'),
+                        ("make_sbom_leaf_symlink", f'cd "{leaf_alias}" && make sbom'),
+                    ]
+                )
+
+            for label, cmd in cases:
+                with self.subTest(case=label):
+                    if log_file.exists():
+                        log_file.unlink()
+                    gate_tmp = base / f"tmp-{label}"
+                    run_env = dict(env, GATE13_TMP_DIR=str(gate_tmp))
+                    proc = subprocess.run(
+                        [bash_bin, "-c", cmd],
+                        env=run_env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if label.startswith("make_sbom"):
+                        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+                    recs = [
+                        json.loads(line)
+                        for line in log_file.read_text(encoding="utf-8").splitlines()
+                        if line.strip()
+                    ]
+                    dir_recs = [r for r in recs if r["args"] and r["args"][0] == "dir:."]
+                    self.assertEqual(len(dir_recs), 1, msg=f"{label}: expected 1 dir:. syft call")
+                    rec = dir_recs[0]
+                    self.assertEqual(
+                        rec["pwd_env"], str(checkout), msg=f"{label}: logical PWD leaked"
+                    )
+                    self.assertEqual(rec["getcwd"], str(checkout))
+                    self.assertEqual(rec["realpath"], str(checkout))
+                    self.assertEqual(
+                        rec["args"][:5],
+                        ["dir:.", "--exclude", "./.venv/**", "--exclude", "./uv.lock"],
+                    )
+
+    def test_gate13_live_syft_alias_parity_and_pr11_strict_validation(self) -> None:
+        if os.name == "nt":
+            return
+        bash_bin = shutil.which("bash")
+        syft_bin = shutil.which("syft")
+        self.assertIsNotNone(bash_bin)
+        assert bash_bin is not None
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            checkout, alias_checkout, leaf_alias = self._stage_alias_fixture(base)
+            self._build_gate13_runner(checkout)
+
+            # Offline deterministic osv-scanner shim: reflects every SBOM & lockfile pin with 0 vulns
+            # so this unit test exercises real Syft + real verify_sbom_osv without live network.
+            bin_dir = base / "osv-shim"
+            bin_dir.mkdir()
+            (bin_dir / "osv-scanner").write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, re, sys\n"
+                "from pathlib import Path\n"
+                "args = sys.argv[1:]\n"
+                "lockfiles = [args[i + 1] for i, a in enumerate(args) if a == '-L' and i + 1 < len(args)]\n"
+                "results = []\n"
+                "pin_re = re.compile(r'^([A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9._,-]+\\])?==([^\\s,;*]+)$')\n"
+                "for lf in lockfiles:\n"
+                "    p = Path(lf)\n"
+                "    if lf.endswith('.json'):\n"
+                "        cdx = json.loads(p.read_text(encoding='utf-8'))\n"
+                "        pkgs = [\n"
+                "            {'package': {'purl': c['purl']}, 'vulnerabilities': []}\n"
+                "            for c in cdx.get('components', [])\n"
+                "            if isinstance(c, dict) and str(c.get('purl', '')).startswith('pkg:github/')\n"
+                "        ]\n"
+                "        results.append({'source': {'type': 'sbom', 'path': lf}, 'packages': pkgs})\n"
+                "    else:\n"
+                "        pkgs = []\n"
+                "        for ln in p.read_text(encoding='utf-8').splitlines():\n"
+                "            m = pin_re.match(ln.strip())\n"
+                "            if m:\n"
+                "                pkgs.append({'package': {'name': m.group(1), 'version': m.group(2)}, 'vulnerabilities': []})\n"
+                "        results.append({'source': {'type': 'lockfile', 'path': lf}, 'packages': pkgs})\n"
+                "print(json.dumps({'results': results}))\n",
+                encoding="utf-8",
+            )
+            (bin_dir / "osv-scanner").chmod(0o755)
+
+            if syft_bin is None:
+                return
+
+            py_dir = str(Path(sys.executable).parent)
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{py_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+            )
+            observed: dict[str, tuple[int, int, list[str]]] = {}
+            last_tmp: Path | None = None
+            for label, target in (
+                ("alias_ancestor", alias_checkout),
+                ("leaf_symlink", leaf_alias),
+                ("physical", checkout),
+            ):
+                gate_tmp = base / f"live-{label}"
+                last_tmp = gate_tmp
+                proc = subprocess.run(
+                    [bash_bin, "-c", f'cd "{target}" && bash scripts/run_gate13_only.sh'],
+                    env=dict(env, GATE13_TMP_DIR=str(gate_tmp)),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, msg=f"{label}:\n{proc.stdout}\n{proc.stderr}")
+                self.assertIn(
+                    "Syft + OSV-Scanner: PASS (10 GitHub SBOM components -> "
+                    "7/7 exact GitHub Actions PURLs (7/7 exact pinned 40-char workflow SHAs) + "
+                    "19/19 exact normalized (name,version) pyproject.toml Python pins scanned, 0 vulnerabilities)",
+                    proc.stdout,
+                )
+                syft_doc = json.loads((gate_tmp / "sbom.syft.json").read_text(encoding="utf-8"))
+                arts = syft_doc.get("artifacts", [])
+                files = syft_doc.get("files", [])
+                locs = sorted({loc.get("path", "") for a in arts for loc in a.get("locations", [])})
+                self.assertEqual(
+                    len(arts), 10, msg=f"{label}: expected 10 artifacts, got {len(arts)}"
+                )
+                self.assertEqual(len(files), 2, msg=f"{label}: expected 2 files, got {len(files)}")
+                self.assertEqual(
+                    locs,
+                    [
+                        "/.github/workflows/sota-convergence-gates.yml",
+                        "/.github/workflows/sota-docs-pages.yml",
+                    ],
+                )
+                observed[label] = (len(arts), len(files), locs)
+
+            self.assertEqual(observed["alias_ancestor"], observed["physical"])
+            self.assertEqual(observed["leaf_symlink"], observed["physical"])
+
+            # PR #11 strict location validation MUST still reject absolute physical/forged paths
+            assert last_tmp is not None
+            tampered_syft = json.loads((last_tmp / "sbom.syft.json").read_text(encoding="utf-8"))
+            tampered_syft["artifacts"][0]["locations"][0]["path"] = (
+                "/private/var/folders/zd/demo/merge/.github/workflows/sota-convergence-gates.yml"
+            )
+            tampered_path = last_tmp / "tampered.syft.json"
+            tampered_path.write_text(json.dumps(tampered_syft), encoding="utf-8")
+            p_abs = subprocess.run(
+                [
+                    bash_bin,
+                    str(checkout / "scripts" / "check.sh"),
+                    "--verify-sbom-osv",
+                    str(last_tmp / "sbom.cdx.json"),
+                    str(last_tmp / "python-pins.cdx.json"),
+                    str(last_tmp / "osv.json"),
+                    str(last_tmp / "requirements.txt"),
+                    str(checkout / ".github" / "workflows"),
+                    str(tampered_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_abs.returncode, 1, msg=p_abs.stdout + p_abs.stderr)
+            self.assertIn("Invalid Syft JSON artifact location path", p_abs.stderr)
+
+            # PR #22 / Gate 13 sealed SHA validation MUST still reject unsealed 40-char SHAs
+            unsealed_syft = json.loads((last_tmp / "sbom.syft.json").read_text(encoding="utf-8"))
+            unsealed_syft["artifacts"][0]["metadata"]["value"] = "actions/checkout@" + "0" * 40
+            unsealed_path = last_tmp / "unsealed.syft.json"
+            unsealed_path.write_text(json.dumps(unsealed_syft), encoding="utf-8")
+            p_sha = subprocess.run(
+                [
+                    bash_bin,
+                    str(checkout / "scripts" / "check.sh"),
+                    "--verify-sbom-osv",
+                    str(last_tmp / "sbom.cdx.json"),
+                    str(last_tmp / "python-pins.cdx.json"),
+                    str(last_tmp / "osv.json"),
+                    str(last_tmp / "requirements.txt"),
+                    str(checkout / ".github" / "workflows"),
+                    str(unsealed_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_sha.returncode, 1, msg=p_sha.stdout + p_sha.stderr)
+            self.assertIn("Unsealed Syft GitHub Action SHA", p_sha.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

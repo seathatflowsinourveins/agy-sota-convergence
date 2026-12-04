@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$REPO_ROOT"
+REPO_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd -P "$REPO_ROOT"
 
 export PYTHONDONTWRITEBYTECODE=1
 
@@ -751,6 +751,7 @@ if bad:
     sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
 Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
 PY
+cd -P .
 syft dir:. --exclude './.venv/**' --exclude './uv.lock' -o cyclonedx-json="$TMP_DIR/sbom.cdx.json" -o syft-json="$TMP_DIR/sbom.syft.json"
 syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
 osv-scanner scan source --no-resolve --format json --all-packages \
