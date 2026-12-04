@@ -534,7 +534,7 @@ python3 scripts/verify_manifest.py --verify
 
 echo "=== [2/15] Stdlib Unittest Suite (zero-skip, >=${MIN_UNITTESTS} tests) ==="
 UNITTEST_LOG="$TMP_DIR/unittest.log"
-if ! python3 -m unittest discover -s tests -v >"$UNITTEST_LOG" 2>&1; then
+if ! AGY_CANONICAL_GATE=1 python3 -m unittest discover -s tests -v >"$UNITTEST_LOG" 2>&1; then
   cat "$UNITTEST_LOG"
   exit 1
 fi
