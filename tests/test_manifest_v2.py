@@ -4996,7 +4996,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "83021e2be457a9b6679148719c1f6074f0ad975e",
             "d0e74ba6c48bcc4ded473b1828a8212f06b23753",
             "https://github.com/stablyai/orca/releases/tag/v1.4.285",
-            "https://github.com/stablyai/orca/releases/tag/v1.4.287",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.288",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5015,7 +5015,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.287 (Mac)",
+            "v1.4.288 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -5057,7 +5057,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             encoding="utf-8"
         )
         for tok in (
-            "Orca `1.4.287` Host-Wide MCP Registry",
+            "Orca `1.4.288` Host-Wide MCP Registry",
+            "orca mcp list --environment local --json",
             "domain-neutral servers",
             "orca mcp env",
             "SEP-2640",
@@ -5076,10 +5077,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
-        self.assertIn("win32 CLI/app 1.4.287", residuals)
-        self.assertIn("linux CLI/app 1.4.285", residuals)
+        self.assertIn("ready Mac runtime and graph still served 1.4.287 at 02:13 UTC", residuals)
+        self.assertIn("native Windows CLI/app ran win32 1.4.288 by 01:39 UTC", residuals)
+        self.assertIn("WSL GUI recovered ready on linux 1.4.285", residuals)
+        self.assertIn("headless WSL was last measured on linux 1.4.285", residuals)
+        self.assertIn("isolated 1.4.288 control qualifies no deployed WSL route", residuals)
         self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
-        self.assertIn("Orca 1.4.287 host-wide MCP registry audit", residuals)
+        self.assertIn("Orca 1.4.288 host-wide MCP registry audit", residuals)
 
         # Practice manual synced to App 2.37.0 / CLI 1.5.22
         practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(

@@ -16,8 +16,8 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
-MAC_ORCA_VERSION = "1.4.287"
-# Conditional compatibility for a Windows-managed distro. The observed Windows app is 1.4.287.
+MAC_ORCA_VERSION = "1.4.288"
+# Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
