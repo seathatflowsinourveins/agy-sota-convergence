@@ -53,7 +53,7 @@ make check
 | :--- | :--- |
 | **Bounded 12-ADR + Tamper-Evident Manifest (`ADR-0001`, `ADR-0012`)** | `python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify` |
 | **Re-Seal After Authorized ADR / Manifest Edit (`ADR-0001`, `ADR-0012`)** | `python3 scripts/verify_manifest.py --seal && python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify` |
-| **Sandboxes, Hooks, Handoff Schema, Manifest & Plugin/Evals Contract (`ADR-0002`, `ADR-0006`, `ADR-0010`)** | `python3 -m unittest discover -s tests -v` *(>= `MIN_UNITTESTS` (`109`) tests, 0 skipped locally & in CI)* |
+| **Sandboxes, Hooks, Handoff Schema, Manifest & Plugin/Evals Contract (`ADR-0002`, `ADR-0006`, `ADR-0010`)** | `python3 -m unittest discover -s tests -v` runs the standalone suite and can succeed with a skipped test when Syft is unavailable. Gate 2 of `make check` and the corresponding CI step require at least 109 tests (`MIN_UNITTESTS`) and zero skips. |
 | **Sunset Models, Live Broker Ports, Legacy Imports & Fail-Open Hook Exits (`ADR-0003`, `ADR-0007`, `ADR-0008`, `ADR-0010`)** | `ast-grep scan && ast-grep scan --no-ignore hidden` |
 | **Multi-Surface Harness & ACP Availability (`ADR-0004`)** | `agy --version && agy acp --help >/dev/null` |
 | **Read-Only Host Ecosystem & Context Scorecard (`ADR-0009`, `ADR-0010`)** | `python3 scripts/audit_ecosystem_hygiene.py --json --strict` |
