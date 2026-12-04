@@ -6271,6 +6271,7 @@ SKIPPED=2
 class TestGate13SyftAliasPath(unittest.TestCase):
     VENV_SENTINEL = ("venv-excluded-sentinel", "9.9.1")
     UVLOCK_SENTINEL = ("uvlock-excluded-sentinel", "8.8.2")
+    MIXED_NON_ACTION_PIN = ("packaging", "25.0", "/.github/requirements.txt")
     SHELL_META_REAL_PARENT = "real parent '$-' \"q\" dir"
     SHELL_META_ALIAS_PARENT = "alias parent '$-' \"q\" dir"
     SHELL_META_LEAF_ALIAS = "leaf '$-' \"q\" alias"
@@ -6301,6 +6302,164 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         return art.get("type") == "github-action" or str(art.get("purl", "")).startswith(
             "pkg:github/"
         )
+
+    @classmethod
+    def _gh_action_identity(cls, art: dict[str, Any]) -> str | None:
+        if not cls._is_gh_action_artifact(art):
+            return None
+        meta = art.get("metadata")
+        if not isinstance(meta, dict):
+            return None
+        val = str(meta.get("value", "")).strip()
+        if "@" not in val:
+            return None
+        act = val.split("@", 1)[0].strip().lower()
+        return act or None
+
+    @classmethod
+    def _build_unsealed_sha_probe_cases(
+        cls, base_artifacts: list[dict[str, Any]]
+    ) -> tuple[set[str], list[tuple[str, list[dict[str, Any]], int]]]:
+        natural_arts = list(base_artifacts)
+        natural_gh = [
+            (idx, act)
+            for idx, art in enumerate(natural_arts)
+            if isinstance(art, dict) and (act := cls._gh_action_identity(art)) is not None
+        ]
+        if not natural_gh:
+            return set(), []
+        distinct_orig_actions = {act for _, act in natural_gh}
+        reversed_arts = list(reversed(natural_arts))
+        rotated_arts = natural_arts[1:] + natural_arts[:1]
+
+        first_idx, first_act = natural_gh[0]
+        rev_gh = [
+            (idx, act)
+            for idx, art in enumerate(reversed_arts)
+            if isinstance(art, dict) and (act := cls._gh_action_identity(art)) is not None
+        ]
+        # Select a second artifact whose original action identity differs from first_act
+        # independently of array position (handles repeated endpoints like checkout at [0] and [-1]).
+        second_rev_idx = next(
+            (idx for idx, act in rev_gh if act != first_act),
+            rev_gh[0][0],
+        )
+        rot_gh = [
+            (idx, act)
+            for idx, art in enumerate(rotated_arts)
+            if isinstance(art, dict) and (act := cls._gh_action_identity(art)) is not None
+        ]
+        rot_last_idx = rot_gh[-1][0]
+
+        sha_cases: list[tuple[str, list[dict[str, Any]], int]] = [
+            ("natural_first", natural_arts, first_idx),
+            (
+                "reversed_distinct" if len(distinct_orig_actions) >= 2 else "reversed_first",
+                reversed_arts,
+                second_rev_idx,
+            ),
+            ("rotated_last", rotated_arts, rot_last_idx),
+        ]
+        # If any artifact has a SHA-pinned PURL (e.g. reusable workflow subpath PURL), also test it.
+        sha_purl_idx = next(
+            (
+                idx
+                for idx, art in enumerate(reversed_arts)
+                if isinstance(art, dict)
+                and cls._is_gh_action_artifact(art)
+                and "@" in str(art.get("metadata", {}).get("value", ""))
+                and f"@{str(art['metadata']['value']).split('@', 1)[1]}" in str(art.get("purl", ""))
+            ),
+            None,
+        )
+        if sha_purl_idx is not None:
+            sha_cases.append(("reversed_sha_purl", reversed_arts, sha_purl_idx))
+        return distinct_orig_actions, sha_cases
+
+    def _assert_unsealed_sha_probes(
+        self,
+        *,
+        bash_bin: str,
+        check_sh_path: Path,
+        base_syft: dict[str, Any],
+        cdx_path: Path,
+        py_cdx_path: Path,
+        osv_path: Path,
+        req_path: Path,
+        workflows_dir: Path,
+        out_dir: Path,
+        probe_prefix: str,
+    ) -> list[str]:
+        distinct_orig_actions, sha_cases = self._build_unsealed_sha_probe_cases(
+            list(base_syft.get("artifacts", []))
+        )
+        self.assertGreater(
+            len(distinct_orig_actions),
+            0,
+            msg=f"{probe_prefix}: expected >=1 GitHub Action artifact in Syft SBOM",
+        )
+        tested_actions: list[str] = []
+        for order_label, ordered_arts, pick_idx in sha_cases:
+            with self.subTest(probe=probe_prefix, unsealed_order=order_label):
+                unsealed_syft = copy.deepcopy(base_syft)
+                unsealed_syft["artifacts"] = copy.deepcopy(ordered_arts)
+                target_art = unsealed_syft["artifacts"][pick_idx]
+                self.assertTrue(
+                    self._is_gh_action_artifact(target_art),
+                    msg=f"{probe_prefix}/{order_label}: selected non-action artifact {target_art}",
+                )
+                orig_val = str(target_art["metadata"]["value"]).strip()
+                orig_act, orig_sha = orig_val.split("@", 1)
+                unsealed_sha = "0" * 40 if orig_sha.lower() != "0" * 40 else "1" * 40
+                target_art["metadata"]["value"] = f"{orig_act}@{unsealed_sha}"
+                orig_purl = str(target_art.get("purl", ""))
+                if f"@{orig_sha}" in orig_purl:
+                    target_art["purl"] = orig_purl.replace(f"@{orig_sha}", f"@{unsealed_sha}", 1)
+                unsealed_path = out_dir / f"unsealed-{probe_prefix}-{order_label}.syft.json"
+                unsealed_path.write_text(json.dumps(unsealed_syft), encoding="utf-8")
+                p_sha = subprocess.run(
+                    [
+                        bash_bin,
+                        str(check_sh_path),
+                        "--verify-sbom-osv",
+                        str(cdx_path),
+                        str(py_cdx_path),
+                        str(osv_path),
+                        str(req_path),
+                        str(workflows_dir),
+                        str(unsealed_path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(p_sha.returncode, 1, msg=p_sha.stdout + p_sha.stderr)
+                self.assertIn(
+                    f"Unsealed Syft GitHub Action SHA: {orig_act.lower()}@{unsealed_sha}",
+                    p_sha.stderr,
+                    msg=f"{probe_prefix}/{order_label}: unexpected stderr:\n{p_sha.stderr}",
+                )
+                tested_actions.append(orig_act.lower())
+
+        if len(distinct_orig_actions) >= 2:
+            self.assertGreaterEqual(
+                len(set(tested_actions)),
+                2,
+                msg=(
+                    f"{probe_prefix}: expected order-independent target selection to exercise "
+                    f">=2 distinct actions from {sorted(distinct_orig_actions)}, got {tested_actions}"
+                ),
+            )
+        else:
+            self.assertEqual(
+                len(set(tested_actions)),
+                1,
+                msg=(
+                    f"{probe_prefix}: expected single-identity fixture "
+                    f"{sorted(distinct_orig_actions)} to exercise exactly 1 action, got {tested_actions}"
+                ),
+            )
+        return tested_actions
 
     @staticmethod
     def _norm_pep503(name: str) -> str:
@@ -6655,6 +6814,410 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                             ["dir:.", "--exclude", "./.venv/**", "--exclude", "./uv.lock"],
                         )
 
+    def _write_offline_osv_shim(self, bin_dir: Path) -> None:
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        (bin_dir / "osv-scanner").write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, re, sys\n"
+            "from pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "lockfiles = [args[i + 1] for i, a in enumerate(args) if a == '-L' and i + 1 < len(args)]\n"
+            "results = []\n"
+            "pin_re = re.compile(r'^([A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9._,-]+\\])?==([^\\s,;*]+)$')\n"
+            "for lf in lockfiles:\n"
+            "    p = Path(lf)\n"
+            "    if lf.endswith('.json'):\n"
+            "        cdx = json.loads(p.read_text(encoding='utf-8'))\n"
+            "        pkgs = [\n"
+            "            {'package': {'purl': str(c['purl']).strip()}, 'vulnerabilities': []}\n"
+            "            for c in cdx.get('components', [])\n"
+            "            if isinstance(c, dict) and str(c.get('purl', '')).strip()\n"
+            "        ]\n"
+            "        results.append({'source': {'type': 'sbom', 'path': lf}, 'packages': pkgs})\n"
+            "    else:\n"
+            "        pkgs = []\n"
+            "        for ln in p.read_text(encoding='utf-8').splitlines():\n"
+            "            m = pin_re.match(ln.strip())\n"
+            "            if m:\n"
+            "                pkgs.append({'package': {'name': m.group(1), 'version': m.group(2)}, 'vulnerabilities': []})\n"
+            "        results.append({'source': {'type': 'lockfile', 'path': lf}, 'packages': pkgs})\n"
+            "print(json.dumps({'results': results}))\n",
+            encoding="utf-8",
+        )
+        (bin_dir / "osv-scanner").chmod(0o755)
+
+    def _assert_live_syft_alias_parity_and_tamper_guard(
+        self,
+        *,
+        bash_bin: str,
+        syft_bin: str,
+        env: dict[str, str],
+        base: Path,
+        checkout: Path,
+        targets: tuple[tuple[str, Path], ...],
+        run_prefix: str,
+        expected_non_action_pkgs: set[tuple[str, str, str]],
+    ) -> Path:
+        expected_wf_uses, expected_wf_locs, expected_action_shas, expected_py_pins = (
+            self._derive_expected_fixture_inventory(checkout)
+        )
+        expected_unique_shas = len(expected_action_shas)
+        expected_py_total = sum(expected_py_pins.values())
+        sha40_re = re.compile(r"^[0-9a-fA-F]{40}$")
+
+        # Explicit unexcluded control: prove both planted .venv and uv.lock sentinels are
+        # genuinely Syft-detectable packages when PR #22 exclusions are omitted.
+        unexcluded_syft_path = base / f"unexcluded-{run_prefix}.syft.json"
+        p_unexcluded = subprocess.run(
+            [
+                bash_bin,
+                "-c",
+                'cd -P -- "$1" && "$2" dir:. -o syft-json="$3"',
+                "--",
+                str(checkout),
+                syft_bin,
+                str(unexcluded_syft_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            p_unexcluded.returncode,
+            0,
+            msg=f"{run_prefix}: unexcluded Syft control failed:\n{p_unexcluded.stdout}\n{p_unexcluded.stderr}",
+        )
+        unexcluded_doc = json.loads(unexcluded_syft_path.read_text(encoding="utf-8"))
+        unexcluded_pkgs: dict[tuple[str, str], list[str]] = {}
+        for art in unexcluded_doc.get("artifacts", []):
+            if not isinstance(art, dict):
+                continue
+            key = (self._norm_pep503(str(art.get("name", ""))), str(art.get("version", "")))
+            art_locs = [
+                str(loc.get("path", ""))
+                for loc in art.get("locations", [])
+                if isinstance(loc, dict)
+            ]
+            unexcluded_pkgs.setdefault(key, []).extend(art_locs)
+        self.assertIn(
+            self.VENV_SENTINEL,
+            unexcluded_pkgs,
+            msg=f"{run_prefix}: planted .venv sentinel {self.VENV_SENTINEL} not detected: {sorted(unexcluded_pkgs)}",
+        )
+        self.assertTrue(
+            any(p.startswith("/.venv/") for p in unexcluded_pkgs[self.VENV_SENTINEL]),
+            msg=f"{run_prefix}: expected .venv sentinel under /.venv/, got {unexcluded_pkgs[self.VENV_SENTINEL]}",
+        )
+        self.assertIn(
+            self.UVLOCK_SENTINEL,
+            unexcluded_pkgs,
+            msg=f"{run_prefix}: planted uv.lock sentinel {self.UVLOCK_SENTINEL} not detected: {sorted(unexcluded_pkgs)}",
+        )
+        self.assertIn(
+            "/uv.lock",
+            unexcluded_pkgs[self.UVLOCK_SENTINEL],
+            msg=f"{run_prefix}: expected uv.lock sentinel at /uv.lock, got {unexcluded_pkgs[self.UVLOCK_SENTINEL]}",
+        )
+
+        sentinel_names = {self.VENV_SENTINEL[0], self.UVLOCK_SENTINEL[0]}
+        observed: dict[str, tuple[Any, ...]] = {}
+        physical_tmp: Path | None = None
+        for label, target in targets:
+            gate_tmp = base / f"live-{run_prefix}-{label}"
+            if label == "physical":
+                physical_tmp = gate_tmp
+            proc = subprocess.run(
+                [
+                    bash_bin,
+                    "-c",
+                    'cd -- "$1" && bash scripts/run_gate13_only.sh',
+                    "--",
+                    str(target),
+                ],
+                env=dict(env, GATE13_TMP_DIR=str(gate_tmp)),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode, 0, msg=f"{run_prefix}/{label}:\n{proc.stdout}\n{proc.stderr}"
+            )
+
+            syft_raw = (gate_tmp / "sbom.syft.json").read_text(encoding="utf-8")
+            cdx_raw = (gate_tmp / "sbom.cdx.json").read_text(encoding="utf-8")
+            osv_raw = (gate_tmp / "osv.json").read_text(encoding="utf-8")
+            syft_doc = json.loads(syft_raw)
+            cdx_doc = json.loads(cdx_raw)
+            osv_doc = json.loads(osv_raw)
+
+            arts = syft_doc.get("artifacts", [])
+            files = syft_doc.get("files", [])
+            self.assertTrue(
+                all(isinstance(a, dict) for a in arts),
+                msg=f"{run_prefix}/{label}: non-dict entry in Syft artifacts",
+            )
+            gh_arts = [a for a in arts if self._is_gh_action_artifact(a)]
+            non_gh_arts = [a for a in arts if not self._is_gh_action_artifact(a)]
+
+            all_locs = sorted(
+                {
+                    str(loc.get("path", ""))
+                    for a in arts
+                    for loc in a.get("locations", [])
+                    if isinstance(loc, dict)
+                }
+            )
+            gh_locs = sorted(
+                {
+                    str(loc.get("path", ""))
+                    for a in gh_arts
+                    for loc in a.get("locations", [])
+                    if isinstance(loc, dict)
+                }
+            )
+            file_paths = sorted(
+                str(f.get("location", {}).get("path", ""))
+                for f in files
+                if isinstance(f, dict) and isinstance(f.get("location"), dict)
+            )
+            for scanned_path in all_locs + file_paths:
+                self.assertTrue(
+                    scanned_path.startswith("/")
+                    and (checkout / scanned_path.lstrip("/")).is_file(),
+                    msg=f"{run_prefix}/{label}: non-repo-relative Syft path leaked: {scanned_path!r}",
+                )
+
+            # Scope GitHub Action expectations strictly to GitHub Action artifacts/components
+            syft_uses: Counter[tuple[str, str, str]] = Counter()
+            for art in gh_arts:
+                val = str(art.get("metadata", {}).get("value", "")).strip()
+                act_raw, sha_raw = val.split("@", 1)
+                self.assertRegex(
+                    sha_raw,
+                    sha40_re,
+                    msg=f"{run_prefix}/{label}: non-40-char GitHub Action SHA in {art}",
+                )
+                for loc in art.get("locations", []):
+                    syft_uses[(str(loc.get("path", "")), act_raw.lower(), sha_raw.lower())] += 1
+            self.assertEqual(
+                syft_uses, expected_wf_uses, msg=f"{run_prefix}/{label}: workflow uses mismatch"
+            )
+            self.assertEqual(
+                gh_locs,
+                expected_wf_locs,
+                msg=f"{run_prefix}/{label}: workflow locations mismatch",
+            )
+            wf_file_paths = [p for p in file_paths if p.startswith("/.github/workflows/")]
+            self.assertEqual(
+                wf_file_paths,
+                expected_wf_locs,
+                msg=f"{run_prefix}/{label}: Syft workflow files mismatch (all={file_paths})",
+            )
+
+            cdx_components = [c for c in cdx_doc.get("components", []) if isinstance(c, dict)]
+            cdx_gh_purls = sorted(
+                str(c.get("purl", "")).strip()
+                for c in cdx_components
+                if str(c.get("purl", "")).startswith("pkg:github/")
+            )
+            self.assertEqual(
+                len(cdx_gh_purls),
+                len(gh_arts),
+                msg=f"{run_prefix}/{label}: CDX vs Syft GitHub Action count mismatch",
+            )
+            self.assertEqual(
+                len(set(cdx_gh_purls)),
+                expected_unique_shas,
+                msg=f"{run_prefix}/{label}: unique CDX GitHub PURL count mismatch",
+            )
+
+            osv_gh_purls: set[str] = set()
+            osv_all_sbom_purls: set[str] = set()
+            osv_py_pins: Counter[tuple[str, str]] = Counter()
+            for res in osv_doc.get("results", []):
+                src_type = res.get("source", {}).get("type")
+                for item in res.get("packages", []):
+                    pkg = item.get("package", {})
+                    if src_type == "sbom":
+                        purl = str(pkg.get("purl", "")).strip()
+                        if purl:
+                            osv_all_sbom_purls.add(purl)
+                        if purl.startswith("pkg:github/"):
+                            osv_gh_purls.add(purl)
+                    elif src_type == "lockfile":
+                        osv_py_pins[
+                            (
+                                self._norm_pep503(str(pkg.get("name", ""))),
+                                str(pkg.get("version", "")),
+                            )
+                        ] += 1
+            self.assertEqual(
+                osv_gh_purls,
+                set(cdx_gh_purls),
+                msg=f"{run_prefix}/{label}: OSV vs CDX GitHub PURLs mismatch",
+            )
+            self.assertEqual(
+                osv_py_pins,
+                expected_py_pins,
+                msg=f"{run_prefix}/{label}: OSV Python pins mismatch",
+            )
+
+            if expected_non_action_pkgs:
+                observed_non_action_pkgs = {
+                    (
+                        self._norm_pep503(str(a.get("name", ""))),
+                        str(a.get("version", "")),
+                        str(loc.get("path", "")),
+                    )
+                    for a in non_gh_arts
+                    for loc in a.get("locations", [])
+                    if isinstance(loc, dict)
+                }
+                self.assertTrue(
+                    expected_non_action_pkgs.issubset(observed_non_action_pkgs),
+                    msg=(
+                        f"{run_prefix}/{label}: expected non-action artifacts "
+                        f"{sorted(expected_non_action_pkgs)} missing from {sorted(observed_non_action_pkgs)}"
+                    ),
+                )
+                cdx_non_action_pkgs = {
+                    (self._norm_pep503(str(c.get("name", ""))), str(c.get("version", "")))
+                    for c in cdx_components
+                    if not str(c.get("purl", "")).startswith("pkg:github/")
+                }
+                expected_cdx_non_action = {(n, v) for n, v, _ in expected_non_action_pkgs}
+                self.assertTrue(
+                    expected_cdx_non_action.issubset(cdx_non_action_pkgs),
+                    msg=(
+                        f"{run_prefix}/{label}: expected non-action CDX components "
+                        f"{sorted(expected_cdx_non_action)} missing from {sorted(cdx_non_action_pkgs)}"
+                    ),
+                )
+                for pkg_name, pkg_ver, _ in expected_non_action_pkgs:
+                    expected_purl = f"pkg:pypi/{pkg_name}@{pkg_ver}"
+                    self.assertIn(
+                        expected_purl,
+                        osv_all_sbom_purls,
+                        msg=(
+                            f"{run_prefix}/{label}: expected non-action PURL {expected_purl!r} "
+                            f"missing from OSV SBOM scan {sorted(osv_all_sbom_purls)}"
+                        ),
+                    )
+
+            expected_pass_banner = (
+                f"Syft + OSV-Scanner: PASS ({len(cdx_gh_purls)} GitHub SBOM components -> "
+                f"{expected_unique_shas}/{expected_unique_shas} exact GitHub Actions PURLs "
+                f"({expected_unique_shas}/{expected_unique_shas} exact pinned 40-char workflow SHAs) + "
+                f"{expected_py_total}/{expected_py_total} exact normalized (name,version) "
+                "pyproject.toml Python pins scanned, 0 vulnerabilities)"
+            )
+            self.assertIn(
+                expected_pass_banner, proc.stdout, msg=f"{run_prefix}/{label}:\n{proc.stdout}"
+            )
+
+            # Independently verify planted .venv and uv.lock sentinels are absent from ENTIRE outputs
+            for out_name, payload_text in (
+                ("sbom.syft.json", syft_raw),
+                ("sbom.cdx.json", cdx_raw),
+                ("osv.json", osv_raw),
+            ):
+                for sentinel_pkg in sentinel_names:
+                    self.assertNotIn(
+                        sentinel_pkg,
+                        payload_text,
+                        msg=f"{run_prefix}/{label}: excluded sentinel {sentinel_pkg!r} leaked into {out_name}",
+                    )
+                self.assertNotIn(
+                    "/.venv/",
+                    payload_text,
+                    msg=f"{run_prefix}/{label}: excluded /.venv/ path leaked into {out_name}",
+                )
+                self.assertNotIn(
+                    "/uv.lock",
+                    payload_text,
+                    msg=f"{run_prefix}/{label}: excluded /uv.lock path leaked into {out_name}",
+                )
+
+            # Whole-scan parity signature across ALL artifact types, counts, locations & outputs
+            all_art_sigs = sorted(
+                (
+                    str(a.get("type", "")),
+                    str(a.get("name", "")),
+                    str(a.get("version", "")),
+                    str(a.get("purl", "")),
+                    tuple(
+                        sorted(
+                            str(loc.get("path", ""))
+                            for loc in a.get("locations", [])
+                            if isinstance(loc, dict)
+                        )
+                    ),
+                )
+                for a in arts
+            )
+            all_cdx_sigs = sorted(
+                (
+                    str(c.get("type", "")),
+                    str(c.get("name", "")),
+                    str(c.get("version", "")),
+                    str(c.get("purl", "")),
+                )
+                for c in cdx_components
+            )
+            observed[label] = (
+                len(arts),
+                len(gh_arts),
+                len(non_gh_arts),
+                len(files),
+                all_locs,
+                gh_locs,
+                file_paths,
+                all_art_sigs,
+                all_cdx_sigs,
+                cdx_gh_purls,
+                sorted(osv_all_sbom_purls),
+                sorted(syft_uses.items()),
+            )
+
+        physical_obs = observed["physical"]
+        for alias_label, _ in targets:
+            if alias_label == "physical":
+                continue
+            self.assertEqual(
+                observed[alias_label],
+                physical_obs,
+                msg=f"{run_prefix}/{alias_label} diverged from physical control",
+            )
+
+        # PR #11 strict location validation MUST still reject absolute physical/forged paths
+        assert physical_tmp is not None
+        base_syft = json.loads((physical_tmp / "sbom.syft.json").read_text(encoding="utf-8"))
+        tampered_syft = copy.deepcopy(base_syft)
+        first_gh_art = next(a for a in tampered_syft["artifacts"] if self._is_gh_action_artifact(a))
+        orig_loc = str(first_gh_art["locations"][0]["path"])
+        first_gh_art["locations"][0]["path"] = "/private/var/folders/zd/demo/merge" + orig_loc
+        tampered_path = physical_tmp / "tampered.syft.json"
+        tampered_path.write_text(json.dumps(tampered_syft), encoding="utf-8")
+        p_abs = subprocess.run(
+            [
+                bash_bin,
+                str(checkout / "scripts" / "check.sh"),
+                "--verify-sbom-osv",
+                str(physical_tmp / "sbom.cdx.json"),
+                str(physical_tmp / "python-pins.cdx.json"),
+                str(physical_tmp / "osv.json"),
+                str(physical_tmp / "requirements.txt"),
+                str(checkout / ".github" / "workflows"),
+                str(tampered_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(p_abs.returncode, 1, msg=p_abs.stdout + p_abs.stderr)
+        self.assertIn("Invalid Syft JSON artifact location path", p_abs.stderr)
+        return physical_tmp
+
     def test_gate13_live_syft_alias_parity_and_pr11_strict_validation(self) -> None:
         if os.name == "nt":
             return
@@ -6665,6 +7228,17 @@ class TestGate13SyftAliasPath(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
+            # Offline deterministic osv-scanner shim: reflects every SBOM & lockfile pin with 0 vulns
+            # so this unit test exercises real Syft + real verify_sbom_osv without live network.
+            bin_dir = base / "osv-shim"
+            self._write_offline_osv_shim(bin_dir)
+            py_dir = str(Path(sys.executable).parent)
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{py_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+            )
+
+            # 1. Standard repository-faithful inventory across physical, alias & shell-meta paths
             std_stage = base / "stage-std"
             std_stage.mkdir()
             checkout, alias_checkout, leaf_alias = self._stage_alias_fixture(std_stage)
@@ -6683,390 +7257,299 @@ class TestGate13SyftAliasPath(unittest.TestCase):
             self.assertIn("$-", str(meta_alias_checkout))
             self.assertIn("$-", str(meta_leaf_alias))
 
-            expected_wf_uses, expected_wf_locs, expected_action_shas, expected_py_pins = (
-                self._derive_expected_fixture_inventory(checkout)
-            )
-            expected_unique_shas = len(expected_action_shas)
-            expected_py_total = sum(expected_py_pins.values())
-
-            # Explicit unexcluded control: prove both planted .venv and uv.lock sentinels are
-            # genuinely Syft-detectable packages when PR #22 exclusions are omitted.
-            unexcluded_syft_path = base / "unexcluded-control.syft.json"
-            p_unexcluded = subprocess.run(
-                [
-                    bash_bin,
-                    "-c",
-                    'cd -P -- "$1" && "$2" dir:. -o syft-json="$3"',
-                    "--",
-                    str(checkout),
-                    syft_bin,
-                    str(unexcluded_syft_path),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(
-                p_unexcluded.returncode,
-                0,
-                msg=f"unexcluded Syft control failed:\n{p_unexcluded.stdout}\n{p_unexcluded.stderr}",
-            )
-            unexcluded_doc = json.loads(unexcluded_syft_path.read_text(encoding="utf-8"))
-            unexcluded_pkgs: dict[tuple[str, str], list[str]] = {}
-            for art in unexcluded_doc.get("artifacts", []):
-                if not isinstance(art, dict):
-                    continue
-                key = (self._norm_pep503(str(art.get("name", ""))), str(art.get("version", "")))
-                art_locs = [
-                    str(loc.get("path", ""))
-                    for loc in art.get("locations", [])
-                    if isinstance(loc, dict)
-                ]
-                unexcluded_pkgs.setdefault(key, []).extend(art_locs)
-            self.assertIn(
-                self.VENV_SENTINEL,
-                unexcluded_pkgs,
-                msg=f"Planted .venv sentinel {self.VENV_SENTINEL} not detected by unexcluded Syft: {sorted(unexcluded_pkgs)}",
-            )
-            self.assertTrue(
-                any(p.startswith("/.venv/") for p in unexcluded_pkgs[self.VENV_SENTINEL]),
-                msg=f"Expected .venv sentinel location under /.venv/, got {unexcluded_pkgs[self.VENV_SENTINEL]}",
-            )
-            self.assertIn(
-                self.UVLOCK_SENTINEL,
-                unexcluded_pkgs,
-                msg=f"Planted uv.lock sentinel {self.UVLOCK_SENTINEL} not detected by unexcluded Syft: {sorted(unexcluded_pkgs)}",
-            )
-            self.assertIn(
-                "/uv.lock",
-                unexcluded_pkgs[self.UVLOCK_SENTINEL],
-                msg=f"Expected uv.lock sentinel location /uv.lock, got {unexcluded_pkgs[self.UVLOCK_SENTINEL]}",
-            )
-
-            # Offline deterministic osv-scanner shim: reflects every SBOM & lockfile pin with 0 vulns
-            # so this unit test exercises real Syft + real verify_sbom_osv without live network.
-            bin_dir = base / "osv-shim"
-            bin_dir.mkdir()
-            (bin_dir / "osv-scanner").write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, re, sys\n"
-                "from pathlib import Path\n"
-                "args = sys.argv[1:]\n"
-                "lockfiles = [args[i + 1] for i, a in enumerate(args) if a == '-L' and i + 1 < len(args)]\n"
-                "results = []\n"
-                "pin_re = re.compile(r'^([A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9._,-]+\\])?==([^\\s,;*]+)$')\n"
-                "for lf in lockfiles:\n"
-                "    p = Path(lf)\n"
-                "    if lf.endswith('.json'):\n"
-                "        cdx = json.loads(p.read_text(encoding='utf-8'))\n"
-                "        pkgs = [\n"
-                "            {'package': {'purl': c['purl']}, 'vulnerabilities': []}\n"
-                "            for c in cdx.get('components', [])\n"
-                "            if isinstance(c, dict) and str(c.get('purl', '')).startswith('pkg:github/')\n"
-                "        ]\n"
-                "        results.append({'source': {'type': 'sbom', 'path': lf}, 'packages': pkgs})\n"
-                "    else:\n"
-                "        pkgs = []\n"
-                "        for ln in p.read_text(encoding='utf-8').splitlines():\n"
-                "            m = pin_re.match(ln.strip())\n"
-                "            if m:\n"
-                "                pkgs.append({'package': {'name': m.group(1), 'version': m.group(2)}, 'vulnerabilities': []})\n"
-                "        results.append({'source': {'type': 'lockfile', 'path': lf}, 'packages': pkgs})\n"
-                "print(json.dumps({'results': results}))\n",
-                encoding="utf-8",
-            )
-            (bin_dir / "osv-scanner").chmod(0o755)
-
-            py_dir = str(Path(sys.executable).parent)
-            env = dict(
-                os.environ,
-                PATH=f"{bin_dir}:{py_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
-            )
-            sentinel_names = {self.VENV_SENTINEL[0], self.UVLOCK_SENTINEL[0]}
-            observed: dict[
-                str,
-                tuple[
-                    int,
-                    int,
-                    list[str],
-                    list[str],
-                    list[str],
-                    list[tuple[tuple[str, str, str], int]],
-                ],
-            ] = {}
-            last_tmp: Path | None = None
-            for label, target in (
-                ("physical", checkout),
-                ("alias_ancestor", alias_checkout),
-                ("leaf_symlink", leaf_alias),
-                ("shell_meta_physical", meta_checkout),
-                ("shell_meta_alias_ancestor", meta_alias_checkout),
-                ("shell_meta_leaf_symlink", meta_leaf_alias),
-            ):
-                gate_tmp = base / f"live-{label}"
-                if label == "physical":
-                    last_tmp = gate_tmp
-                proc = subprocess.run(
-                    [
-                        bash_bin,
-                        "-c",
-                        'cd -- "$1" && bash scripts/run_gate13_only.sh',
-                        "--",
-                        str(target),
-                    ],
-                    env=dict(env, GATE13_TMP_DIR=str(gate_tmp)),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertEqual(proc.returncode, 0, msg=f"{label}:\n{proc.stdout}\n{proc.stderr}")
-
-                syft_raw = (gate_tmp / "sbom.syft.json").read_text(encoding="utf-8")
-                cdx_raw = (gate_tmp / "sbom.cdx.json").read_text(encoding="utf-8")
-                osv_raw = (gate_tmp / "osv.json").read_text(encoding="utf-8")
-                syft_doc = json.loads(syft_raw)
-                cdx_doc = json.loads(cdx_raw)
-                osv_doc = json.loads(osv_raw)
-
-                arts = syft_doc.get("artifacts", [])
-                files = syft_doc.get("files", [])
-                locs = sorted(
-                    {
-                        str(loc.get("path", ""))
-                        for a in arts
-                        if isinstance(a, dict)
-                        for loc in a.get("locations", [])
-                        if isinstance(loc, dict)
-                    }
-                )
-                file_paths = sorted(
-                    str(f.get("location", {}).get("path", ""))
-                    for f in files
-                    if isinstance(f, dict) and isinstance(f.get("location"), dict)
-                )
-
-                # Derive observed workflow uses & PURLs dynamically from Syft / CycloneDX / OSV
-                syft_uses: Counter[tuple[str, str, str]] = Counter()
-                for art in arts:
-                    self.assertTrue(
-                        self._is_gh_action_artifact(art),
-                        msg=f"{label}: unexpected non-GitHub-Action artifact in excluded scan: {art}",
-                    )
-                    val = str(art.get("metadata", {}).get("value", "")).strip()
-                    act_raw, sha_raw = val.split("@", 1)
-                    for loc in art.get("locations", []):
-                        syft_uses[(str(loc.get("path", "")), act_raw.lower(), sha_raw.lower())] += 1
-                self.assertEqual(
-                    syft_uses, expected_wf_uses, msg=f"{label}: workflow uses mismatch"
-                )
-                self.assertEqual(
-                    locs, expected_wf_locs, msg=f"{label}: workflow locations mismatch"
-                )
-                self.assertEqual(file_paths, expected_wf_locs, msg=f"{label}: Syft files mismatch")
-
-                cdx_gh_purls = sorted(
-                    str(c.get("purl", "")).strip()
-                    for c in cdx_doc.get("components", [])
-                    if isinstance(c, dict) and str(c.get("purl", "")).startswith("pkg:github/")
-                )
-                self.assertEqual(
-                    len(cdx_gh_purls), len(arts), msg=f"{label}: CDX vs Syft count mismatch"
-                )
-                self.assertEqual(
-                    len(set(cdx_gh_purls)),
-                    expected_unique_shas,
-                    msg=f"{label}: unique CDX GitHub PURL count mismatch",
-                )
-
-                osv_gh_purls: set[str] = set()
-                osv_py_pins: Counter[tuple[str, str]] = Counter()
-                for res in osv_doc.get("results", []):
-                    src_type = res.get("source", {}).get("type")
-                    for item in res.get("packages", []):
-                        pkg = item.get("package", {})
-                        if src_type == "sbom":
-                            purl = str(pkg.get("purl", "")).strip()
-                            if purl.startswith("pkg:github/"):
-                                osv_gh_purls.add(purl)
-                        elif src_type == "lockfile":
-                            osv_py_pins[
-                                (
-                                    self._norm_pep503(str(pkg.get("name", ""))),
-                                    str(pkg.get("version", "")),
-                                )
-                            ] += 1
-                self.assertEqual(
-                    osv_gh_purls, set(cdx_gh_purls), msg=f"{label}: OSV vs CDX PURLs mismatch"
-                )
-                self.assertEqual(
-                    osv_py_pins, expected_py_pins, msg=f"{label}: OSV Python pins mismatch"
-                )
-
-                expected_pass_banner = (
-                    f"Syft + OSV-Scanner: PASS ({len(cdx_gh_purls)} GitHub SBOM components -> "
-                    f"{expected_unique_shas}/{expected_unique_shas} exact GitHub Actions PURLs "
-                    f"({expected_unique_shas}/{expected_unique_shas} exact pinned 40-char workflow SHAs) + "
-                    f"{expected_py_total}/{expected_py_total} exact normalized (name,version) "
-                    "pyproject.toml Python pins scanned, 0 vulnerabilities)"
-                )
-                self.assertIn(expected_pass_banner, proc.stdout, msg=f"{label}:\n{proc.stdout}")
-
-                # Independently verify planted .venv and uv.lock sentinels are absent from all outputs
-                for out_name, payload_text in (
-                    ("sbom.syft.json", syft_raw),
-                    ("sbom.cdx.json", cdx_raw),
-                    ("osv.json", osv_raw),
-                ):
-                    for sentinel_pkg in sentinel_names:
-                        self.assertNotIn(
-                            sentinel_pkg,
-                            payload_text,
-                            msg=f"{label}: excluded sentinel {sentinel_pkg!r} leaked into {out_name}",
-                        )
-                    self.assertNotIn(
-                        "/.venv/",
-                        payload_text,
-                        msg=f"{label}: excluded /.venv/ path leaked into {out_name}",
-                    )
-                    self.assertNotIn(
-                        "/uv.lock",
-                        payload_text,
-                        msg=f"{label}: excluded /uv.lock path leaked into {out_name}",
-                    )
-
-                observed[label] = (
-                    len(arts),
-                    len(files),
-                    locs,
-                    file_paths,
-                    cdx_gh_purls,
-                    sorted(syft_uses.items()),
-                )
-
-            physical_obs = observed["physical"]
-            for alias_label in (
-                "alias_ancestor",
-                "leaf_symlink",
-                "shell_meta_physical",
-                "shell_meta_alias_ancestor",
-                "shell_meta_leaf_symlink",
-            ):
-                self.assertEqual(
-                    observed[alias_label],
-                    physical_obs,
-                    msg=f"{alias_label} diverged from physical control",
-                )
-
-            # PR #11 strict location validation MUST still reject absolute physical/forged paths
-            assert last_tmp is not None
-            base_syft = json.loads((last_tmp / "sbom.syft.json").read_text(encoding="utf-8"))
-            tampered_syft = copy.deepcopy(base_syft)
-            first_gh_art = next(
-                a for a in tampered_syft["artifacts"] if self._is_gh_action_artifact(a)
-            )
-            orig_loc = str(first_gh_art["locations"][0]["path"])
-            first_gh_art["locations"][0]["path"] = "/private/var/folders/zd/demo/merge" + orig_loc
-            tampered_path = last_tmp / "tampered.syft.json"
-            tampered_path.write_text(json.dumps(tampered_syft), encoding="utf-8")
-            p_abs = subprocess.run(
-                [
-                    bash_bin,
-                    str(checkout / "scripts" / "check.sh"),
-                    "--verify-sbom-osv",
-                    str(last_tmp / "sbom.cdx.json"),
-                    str(last_tmp / "python-pins.cdx.json"),
-                    str(last_tmp / "osv.json"),
-                    str(last_tmp / "requirements.txt"),
-                    str(checkout / ".github" / "workflows"),
-                    str(tampered_path),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(p_abs.returncode, 1, msg=p_abs.stdout + p_abs.stderr)
-            self.assertIn("Invalid Syft JSON artifact location path", p_abs.stderr)
-
-            # PR #22 / Gate 13 sealed SHA validation MUST reject unsealed 40-char SHAs regardless
-            # of artifact ordering and without assuming artifacts[0] is actions/checkout.
-            natural_arts = list(base_syft.get("artifacts", []))
-            reversed_arts = list(reversed(natural_arts))
-            rotated_arts = natural_arts[1:] + natural_arts[:1]
-            sha_cases: list[tuple[str, list[dict[str, Any]], int]] = [
-                ("natural_first", natural_arts, 0),
-                ("reversed_first", reversed_arts, 0),
-                ("rotated_last", rotated_arts, -1),
-            ]
-            # If any artifact has a SHA-pinned PURL (e.g. reusable workflow subpath PURL), also test it
-            sha_purl_idx = next(
-                (
-                    idx
-                    for idx, art in enumerate(reversed_arts)
-                    if self._is_gh_action_artifact(art)
-                    and "@" in str(art.get("metadata", {}).get("value", ""))
-                    and f"@{str(art['metadata']['value']).split('@', 1)[1]}"
-                    in str(art.get("purl", ""))
+            std_physical_tmp = self._assert_live_syft_alias_parity_and_tamper_guard(
+                bash_bin=bash_bin,
+                syft_bin=syft_bin,
+                env=env,
+                base=base,
+                checkout=checkout,
+                targets=(
+                    ("physical", checkout),
+                    ("alias_ancestor", alias_checkout),
+                    ("leaf_symlink", leaf_alias),
+                    ("shell_meta_physical", meta_checkout),
+                    ("shell_meta_alias_ancestor", meta_alias_checkout),
+                    ("shell_meta_leaf_symlink", meta_leaf_alias),
                 ),
-                None,
+                run_prefix="repo",
+                expected_non_action_pkgs=set(),
             )
-            if sha_purl_idx is not None:
-                sha_cases.append(("reversed_sha_purl", reversed_arts, sha_purl_idx))
+            std_base_syft = json.loads(
+                (std_physical_tmp / "sbom.syft.json").read_text(encoding="utf-8")
+            )
+            self._assert_unsealed_sha_probes(
+                bash_bin=bash_bin,
+                check_sh_path=checkout / "scripts" / "check.sh",
+                base_syft=std_base_syft,
+                cdx_path=std_physical_tmp / "sbom.cdx.json",
+                py_cdx_path=std_physical_tmp / "python-pins.cdx.json",
+                osv_path=std_physical_tmp / "osv.json",
+                req_path=std_physical_tmp / "requirements.txt",
+                workflows_dir=checkout / ".github" / "workflows",
+                out_dir=std_physical_tmp,
+                probe_prefix="repo-live",
+            )
 
-            tested_actions: list[str] = []
-            for order_label, ordered_arts, pick_idx in sha_cases:
-                with self.subTest(unsealed_order=order_label):
-                    unsealed_syft = copy.deepcopy(base_syft)
-                    unsealed_syft["artifacts"] = copy.deepcopy(ordered_arts)
-                    gh_arts = [
-                        a for a in unsealed_syft["artifacts"] if self._is_gh_action_artifact(a)
-                    ]
-                    self.assertGreater(len(gh_arts), 0)
-                    target_art = (
-                        unsealed_syft["artifacts"][pick_idx]
-                        if order_label == "reversed_sha_purl"
-                        else gh_arts[pick_idx]
+            # 2. Mixed-inventory control: stage a legitimate non-action file (.github/requirements.txt
+            #    declaring packaging==25.0) alongside GitHub Action workflows + planted .venv/uv.lock
+            #    sentinels; Gate 13 & whole-scan alias parity MUST pass while rejecting forged paths
+            #    and excluding both sentinels across every output.
+            mixed_pkg_name, mixed_pkg_ver, mixed_pkg_loc = self.MIXED_NON_ACTION_PIN
+            mixed_stage = base / "stage-mixed"
+            mixed_stage.mkdir()
+            mixed_checkout, mixed_alias_checkout, mixed_leaf_alias = self._stage_alias_fixture(
+                mixed_stage
+            )
+            (mixed_checkout / mixed_pkg_loc.lstrip("/")).write_text(
+                f"{mixed_pkg_name}=={mixed_pkg_ver}\n", encoding="utf-8"
+            )
+            self._build_gate13_runner(mixed_checkout)
+
+            mixed_meta_stage = base / "stage-mixed-shell-meta"
+            mixed_meta_stage.mkdir()
+            mixed_meta_checkout, mixed_meta_alias, mixed_meta_leaf = self._stage_alias_fixture(
+                mixed_meta_stage,
+                real_parent_name=self.SHELL_META_REAL_PARENT,
+                alias_parent_name=self.SHELL_META_ALIAS_PARENT,
+                leaf_alias_name=self.SHELL_META_LEAF_ALIAS,
+            )
+            (mixed_meta_checkout / mixed_pkg_loc.lstrip("/")).write_text(
+                f"{mixed_pkg_name}=={mixed_pkg_ver}\n", encoding="utf-8"
+            )
+            self._build_gate13_runner(mixed_meta_checkout)
+
+            mixed_physical_tmp = self._assert_live_syft_alias_parity_and_tamper_guard(
+                bash_bin=bash_bin,
+                syft_bin=syft_bin,
+                env=env,
+                base=base,
+                checkout=mixed_checkout,
+                targets=(
+                    ("physical", mixed_checkout),
+                    ("alias_ancestor", mixed_alias_checkout),
+                    ("leaf_symlink", mixed_leaf_alias),
+                    ("shell_meta_physical", mixed_meta_checkout),
+                    ("shell_meta_alias_ancestor", mixed_meta_alias),
+                    ("shell_meta_leaf_symlink", mixed_meta_leaf),
+                ),
+                run_prefix="mixed",
+                expected_non_action_pkgs={self.MIXED_NON_ACTION_PIN},
+            )
+            mixed_base_syft = json.loads(
+                (mixed_physical_tmp / "sbom.syft.json").read_text(encoding="utf-8")
+            )
+            self._assert_unsealed_sha_probes(
+                bash_bin=bash_bin,
+                check_sh_path=mixed_checkout / "scripts" / "check.sh",
+                base_syft=mixed_base_syft,
+                cdx_path=mixed_physical_tmp / "sbom.cdx.json",
+                py_cdx_path=mixed_physical_tmp / "python-pins.cdx.json",
+                osv_path=mixed_physical_tmp / "osv.json",
+                req_path=mixed_physical_tmp / "requirements.txt",
+                workflows_dir=mixed_checkout / ".github" / "workflows",
+                out_dir=mixed_physical_tmp,
+                probe_prefix="mixed-live",
+            )
+
+    def test_gate13_unsealed_sha_order_independent_distinct_target_selection(self) -> None:
+        checkout_sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        harden_sha = "aebdcf6156ab6691adf63218240e476564a1ed4c"
+
+        def _make_gh_art(action: str, sha: str, tag: str) -> dict[str, Any]:
+            return {
+                "type": "github-action",
+                "name": action,
+                "version": tag,
+                "purl": f"pkg:github/{action}@{tag}",
+                "locations": [{"path": "/.github/workflows/ci.yml"}],
+                "metadata": {"value": f"{action}@{sha}", "comment": tag},
+            }
+
+        non_action_art: dict[str, Any] = {
+            "type": "python",
+            "name": "packaging",
+            "version": "25.0",
+            "purl": "pkg:pypi/packaging@25.0",
+            "locations": [{"path": "/.github/requirements.txt"}],
+        }
+
+        # (a) Repeated-endpoint reordered SBOM: actions/checkout sits at BOTH index 0 and index -1,
+        #     with step-security/harden-runner (and a legitimate non-action Python artifact) in the middle.
+        repeated_endpoint_arts = [
+            _make_gh_art("actions/checkout", checkout_sha, "v7.0.1"),
+            non_action_art,
+            _make_gh_art("step-security/harden-runner", harden_sha, "v2.23.0"),
+            _make_gh_art("actions/checkout", checkout_sha, "v7.0.1"),
+        ]
+        distinct_rep, rep_cases = self._build_unsealed_sha_probe_cases(repeated_endpoint_arts)
+        self.assertEqual(distinct_rep, {"actions/checkout", "step-security/harden-runner"})
+        rep_selected_acts = {
+            self._gh_action_identity(ordered[pick_idx]) for _, ordered, pick_idx in rep_cases
+        }
+        self.assertEqual(rep_selected_acts, {"actions/checkout", "step-security/harden-runner"})
+
+        # (b) Valid single-identity fixture: only actions/checkout appears in the SBOM.
+        single_identity_arts = [
+            _make_gh_art("actions/checkout", checkout_sha, "v7.0.1"),
+            _make_gh_art("actions/checkout", checkout_sha, "v7.0.1"),
+        ]
+        distinct_single, single_cases = self._build_unsealed_sha_probe_cases(single_identity_arts)
+        self.assertEqual(distinct_single, {"actions/checkout"})
+        single_selected_acts = {
+            self._gh_action_identity(ordered[pick_idx]) for _, ordered, pick_idx in single_cases
+        }
+        self.assertEqual(single_selected_acts, {"actions/checkout"})
+
+        if os.name == "nt":
+            return
+        bash_bin = shutil.which("bash")
+        self.assertIsNotNone(bash_bin)
+        assert bash_bin is not None
+        check_sh_path = REPO_ROOT / "scripts" / "check.sh"
+
+        scenarios: tuple[tuple[str, str, list[dict[str, Any]], set[str]], ...] = (
+            (
+                "repeated_endpoints",
+                (
+                    "name: CI\n"
+                    "on: [push]\n"
+                    "jobs:\n"
+                    "  check:\n"
+                    "    runs-on: ubuntu-latest\n"
+                    "    steps:\n"
+                    f"      - uses: actions/checkout@{checkout_sha} # v7.0.1\n"
+                    f"      - uses: step-security/harden-runner@{harden_sha} # v2.23.0\n"
+                    f"      - uses: actions/checkout@{checkout_sha} # v7.0.1\n"
+                ),
+                repeated_endpoint_arts,
+                {"actions/checkout", "step-security/harden-runner"},
+            ),
+            (
+                "single_identity",
+                (
+                    "name: Single\n"
+                    "on: [push]\n"
+                    "jobs:\n"
+                    "  check:\n"
+                    "    runs-on: ubuntu-latest\n"
+                    "    steps:\n"
+                    f"      - uses: actions/checkout@{checkout_sha} # v7.0.1\n"
+                    f"      - uses: actions/checkout@{checkout_sha} # v7.0.1\n"
+                ),
+                single_identity_arts,
+                {"actions/checkout"},
+            ),
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for scenario_name, wf_yaml, arts, expected_tested_set in scenarios:
+                with self.subTest(scenario=scenario_name):
+                    sc_dir = root / scenario_name
+                    wf_dir = sc_dir / ".github" / "workflows"
+                    wf_dir.mkdir(parents=True)
+                    (wf_dir / "ci.yml").write_text(wf_yaml, encoding="utf-8")
+
+                    req_path = sc_dir / "requirements.txt"
+                    req_path.write_text("ruff==0.17.6\n", encoding="utf-8")
+                    py_cdx_path = sc_dir / "python-pins.cdx.json"
+                    py_cdx_path.write_text(
+                        json.dumps(
+                            {
+                                "components": [
+                                    {
+                                        "type": "library",
+                                        "name": "ruff",
+                                        "version": "0.17.6",
+                                        "purl": "pkg:pypi/ruff@0.17.6",
+                                    }
+                                ]
+                            }
+                        ),
+                        encoding="utf-8",
                     )
-                    orig_val = str(target_art["metadata"]["value"]).strip()
-                    orig_act, orig_sha = orig_val.split("@", 1)
-                    unsealed_sha = "0" * 40 if orig_sha.lower() != "0" * 40 else "1" * 40
-                    target_art["metadata"]["value"] = f"{orig_act}@{unsealed_sha}"
-                    orig_purl = str(target_art.get("purl", ""))
-                    if f"@{orig_sha}" in orig_purl:
-                        target_art["purl"] = orig_purl.replace(
-                            f"@{orig_sha}", f"@{unsealed_sha}", 1
-                        )
-                    unsealed_path = last_tmp / f"unsealed-{order_label}.syft.json"
-                    unsealed_path.write_text(json.dumps(unsealed_syft), encoding="utf-8")
-                    p_sha = subprocess.run(
+                    cdx_components = [
+                        {
+                            "type": "library",
+                            "name": str(a["name"]),
+                            "version": str(a["version"]),
+                            "purl": str(a["purl"]),
+                        }
+                        for a in arts
+                    ]
+                    cdx_path = sc_dir / "sbom.cdx.json"
+                    cdx_path.write_text(
+                        json.dumps({"components": cdx_components}), encoding="utf-8"
+                    )
+                    syft_doc: dict[str, Any] = {"artifacts": arts}
+                    syft_path = sc_dir / "sbom.syft.json"
+                    syft_path.write_text(json.dumps(syft_doc), encoding="utf-8")
+                    osv_path = sc_dir / "osv.json"
+                    osv_path.write_text(
+                        json.dumps(
+                            {
+                                "results": [
+                                    {
+                                        "source": {"type": "sbom", "path": str(cdx_path)},
+                                        "packages": [
+                                            {
+                                                "package": {"purl": str(c["purl"])},
+                                                "vulnerabilities": [],
+                                            }
+                                            for c in cdx_components
+                                        ],
+                                    },
+                                    {
+                                        "source": {"type": "lockfile", "path": str(req_path)},
+                                        "packages": [
+                                            {
+                                                "package": {"name": "ruff", "version": "0.17.6"},
+                                                "vulnerabilities": [],
+                                            }
+                                        ],
+                                    },
+                                ]
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+
+                    # Confirm unmutated fixture passes Gate 13 verify_sbom_osv cleanly
+                    p_base = subprocess.run(
                         [
                             bash_bin,
-                            str(checkout / "scripts" / "check.sh"),
+                            str(check_sh_path),
                             "--verify-sbom-osv",
-                            str(last_tmp / "sbom.cdx.json"),
-                            str(last_tmp / "python-pins.cdx.json"),
-                            str(last_tmp / "osv.json"),
-                            str(last_tmp / "requirements.txt"),
-                            str(checkout / ".github" / "workflows"),
-                            str(unsealed_path),
+                            str(cdx_path),
+                            str(py_cdx_path),
+                            str(osv_path),
+                            str(req_path),
+                            str(wf_dir),
+                            str(syft_path),
                         ],
                         capture_output=True,
                         text=True,
                         check=False,
                     )
-                    self.assertEqual(p_sha.returncode, 1, msg=p_sha.stdout + p_sha.stderr)
-                    self.assertIn(
-                        f"Unsealed Syft GitHub Action SHA: {orig_act.lower()}@{unsealed_sha}",
-                        p_sha.stderr,
-                        msg=f"{order_label}: unexpected stderr:\n{p_sha.stderr}",
+                    self.assertEqual(
+                        p_base.returncode,
+                        0,
+                        msg=f"{scenario_name} baseline failed:\n{p_base.stdout}\n{p_base.stderr}",
                     )
-                    tested_actions.append(orig_act.lower())
 
-            if len({act for _, act, _ in expected_wf_uses}) >= 2:
-                self.assertGreaterEqual(
-                    len(set(tested_actions)),
-                    2,
-                    msg=f"Expected natural/reversed ordering to exercise >=2 distinct actions, got {tested_actions}",
-                )
+                    tested = self._assert_unsealed_sha_probes(
+                        bash_bin=bash_bin,
+                        check_sh_path=check_sh_path,
+                        base_syft=syft_doc,
+                        cdx_path=cdx_path,
+                        py_cdx_path=py_cdx_path,
+                        osv_path=osv_path,
+                        req_path=req_path,
+                        workflows_dir=wf_dir,
+                        out_dir=sc_dir,
+                        probe_prefix=scenario_name,
+                    )
+                    self.assertEqual(set(tested), expected_tested_set)
 
 
 if __name__ == "__main__":

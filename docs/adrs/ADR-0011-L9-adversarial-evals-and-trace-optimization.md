@@ -60,8 +60,10 @@ Chosen option: **"Option 1: Four-Pillar Isolated Eval & Trace-Optimization Stack
 Execute repository unit/negative-guard tests, keyless SkillEvaluator Tier 1 gates, and pinned-version smoke checks for the `L9` stack from the repository root:
 
 ```bash
-# 1. Verify repository adversarial hook, plugin evals.json contract & 40+ manifest mutation suites (>= MIN_UNITTESTS, 0 skipped) pass with 0 failures
-python3 -m unittest discover -s tests -v
+# 1. Enforce the canonical Gate 2 repository adversarial hook, plugin evals.json contract & 40+ manifest mutation suites (>= MIN_UNITTESTS, 0 skipped, fail-closed via AGY_CANONICAL_GATE=1; hosted CI with CI=true also fails closed when live syft coverage is unavailable)
+bash scripts/check.sh
+# Standalone discovery (reports an explicit skip and can exit 0 when `syft` is absent from PATH):
+# python3 -m unittest discover -s tests -v
 
 # 2. Report the local executable version (expected 1.2.1). CI invokes the exact pin via uvx.
 skillevaluator --version
