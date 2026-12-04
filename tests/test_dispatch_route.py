@@ -28,12 +28,69 @@ from test_hooks_and_handoff import (
     _run_hook,
 )
 
-CHECK = HANDOFF_SKILL / "scripts/dispatch_route.py"
+SKILL = Path(os.environ.get("AGY_DISPATCH_FIXTURE_SKILL", HANDOFF_SKILL)).resolve()
+CHECK = SKILL / "scripts/dispatch_route.py"
+WIN32 = sys.platform == "win32"
+
+
+def write_orca(path, source):
+    path.write_text(source, encoding="utf-8")
+    if not WIN32:
+        path.chmod(0o700)
+
+
+def orca_command(path):
+    if WIN32:
+        # An absolute native executable, with the same fixed caller argv for
+        # the read-only preflight and subsequent recording launcher.
+        return [sys.executable, "-IB", str(path)]
+    return [str(path)]
+
+
+def orca_options(path):
+    executable, *prefix = orca_command(path)
+    return ["--orca", executable, *(f"--orca-arg={arg}" for arg in prefix)]
+
+
+def fixture_temp():
+    # Native TemporaryDirectory creates its root with mode 0700. Use the
+    # machine-local profile even if TMP redirects to a shared volume.
+    return tempfile.TemporaryDirectory(dir=Path.home() if WIN32 else None)
+
+
+def fixture_env():
+    env = os.environ.copy()
+    for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
+        env.pop(key, None)
+    return env
+
+
+def expose_to_everyone(path):
+    subprocess.run(
+        [
+            str(Path(os.environ["SystemRoot"]) / "System32/icacls.exe"),
+            str(path),
+            "/grant",
+            "*S-1-1-0:(RX)",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+def make_junction(link, target):
+    subprocess.run(
+        'cmd.exe /d /v:off /c mklink /J "%AGY_TEST_LINK%" "%AGY_TEST_TARGET%"',
+        executable=str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe"),
+        env={**os.environ, "AGY_TEST_LINK": str(link), "AGY_TEST_TARGET": str(target)},
+        check=True,
+        capture_output=True,
+    )
 
 
 class TestDispatchRoute(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = fixture_temp()
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
@@ -68,7 +125,8 @@ class TestDispatchRoute(unittest.TestCase):
         }
         # The fixture host accepts exactly the read-only native CLI operations.
         self.reads.write_text("")
-        self.orca.write_text(
+        write_orca(
+            self.orca,
             f"#!{sys.executable}\nimport os, sys\n"
             "if os.getenv('AGY_FIXTURE_ORCA_FAILURE'): sys.exit(41)\n"
             "if os.getenv('ORCA_REMOTE_PAIRING'): sys.exit(42)\n"
@@ -88,18 +146,15 @@ class TestDispatchRoute(unittest.TestCase):
             f"print({json.dumps(self.dispatch_show)!r})\n"
             f"elif argv == ['orchestration','task-list','--run','run_fixture',"
             f"'--environment','local','--full','--json']: print({json.dumps(self.task_list)!r})\n"
-            "else: sys.exit(41)\n"
+            "else: sys.exit(41)\n",
         )
-        self.orca.chmod(0o700)
 
     def check_route(self, *args, data=None):
         if args[0] == "native":
             provider = args[args.index("--provider") + 1]
             self.write_orca_fixture(provider, data)
-            args = (*args, "--orca", str(self.orca))
-        env = os.environ.copy()
-        for k in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
-            env.pop(k, None)
+            args = (*args, *orca_options(self.orca))
+        env = fixture_env()
         env.update(self.caller_env)
         proc = subprocess.run(
             [sys.executable, "-IB", str(CHECK), *args],
@@ -152,18 +207,39 @@ class TestDispatchRoute(unittest.TestCase):
         )["decision"]
 
     def test_documented_dispatch_commands(self):
-        manifest = json.loads((REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text())
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
         (pin,) = [
             row["pinned_version"]
             for row in manifest["clean_install_registry"]["entries"]
             if row["id"] == "l4_orca_cli"
         ]
         self.assertEqual(pin, f"v{self.version} (Mac)")
-        document = (HANDOFF_SKILL / "references/dispatch.md").read_text(encoding="utf-8")
+        document = (SKILL / "references/dispatch.md").read_text(encoding="utf-8")
+        if WIN32:
+            self.assertEqual(self.native(self.accounts("codex", "second")), "selected")
+            self.assertEqual(
+                self.check_route(
+                    "gateway",
+                    "--binding",
+                    "bifrost",
+                    "--allowed",
+                    "openai/org/Model",
+                    "--candidate",
+                    "api-key",
+                    "openai/org/Model",
+                    "--resolved",
+                    "openai",
+                    "org/Model",
+                ),
+                {"model": "openai/org/Model"},
+            )
+            return
         recipes = re.findall(r"^```sh\n(.*?)^```$", document, flags=re.MULTILINE | re.DOTALL)
         fixture = self.orca.parent
         skill_dir = fixture / "installed skill"
-        skill_dir.symlink_to(HANDOFF_SKILL, target_is_directory=True)
+        skill_dir.symlink_to(SKILL, target_is_directory=True)
         (fixture / "python3").symlink_to(sys.executable)
         self.write_orca_fixture("codex", self.accounts("codex", "second"))
         shell = shutil.which("sh")
@@ -1099,14 +1175,15 @@ class TestLaunchCapacity(unittest.TestCase):
     """Run the installed skill command, with the execution owner's grant separate from the request."""
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = fixture_temp()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        self.orca = self.home / "orca"
+        self.orca = self.home / "fixture orca"
         self.claims = self.home / "claims"
         self.claims.mkdir(mode=0o700)
         self.now = time.time_ns() // 1_000_000
-        self.orca.write_text(
+        write_orca(
+            self.orca,
             f"#!{sys.executable}\n"
             "import json, pathlib, sys\n"
             "root = pathlib.Path(__file__).parent\n"
@@ -1125,9 +1202,8 @@ class TestLaunchCapacity(unittest.TestCase):
             "with (root/'reads').open('a') as log: print(name,file=log)\n"
             "state=json.loads((root/'responses').read_text())\n"
             "if name=='catalog' and 'catalogs' in state: state[name]=state['catalogs'][args[3]]\n"
-            "print(state[name] if name=='version' else json.dumps(state[name]))\n"
+            "print(state[name] if name=='version' else json.dumps(state[name]))\n",
         )
-        self.orca.chmod(0o700)
         self.set_provider("codex")
 
     def window(self, left, minutes):
@@ -1317,7 +1393,7 @@ class TestLaunchCapacity(unittest.TestCase):
                     },
                 }
             ),
-            "host": envelope({"platform": "darwin"}),
+            "host": envelope({"platform": "win32" if WIN32 else "darwin"}),
             "workspace": envelope({"worktree": {"hostId": "local", "id": "fixture-worktree"}}),
             "catalog": envelope(self.catalog),
             "accounts": envelope({provider: self.state, "rateLimits": self.limits}),
@@ -1349,7 +1425,7 @@ class TestLaunchCapacity(unittest.TestCase):
                 ]
             )
         )
-        doc = (CHECK.parents[1] / "references/dispatch.md").read_text()
+        doc = (SKILL / "references/dispatch.md").read_text(encoding="utf-8")
         recipes = re.findall(r"^```sh\n(.*?)^```$", doc, flags=re.M | re.S)
         marker = (
             '--launch "$launch"'
@@ -1364,14 +1440,60 @@ class TestLaunchCapacity(unittest.TestCase):
 
     def invoke(self, recipe, caller=None):
         env = {
-            **{k: v for k, v in os.environ.items() if k in ("PATH", "TMPDIR")},
+            **fixture_env(),
             **self.scope,
-            "skill_dir": str(CHECK.parents[1]),
+            "skill_dir": str(SKILL),
             "grant_file": str(self.home / "grant"),
             "orca_cli": str(self.orca),
             "caller": "fixture-caller",
             **(caller or {}),
         }
+        if WIN32:
+            choice = "route=$(python3" in recipe
+            command = [sys.executable, "-IB", str(CHECK), "choose" if choice else "capacity"]
+            command.extend(orca_options(self.orca))
+            keys = ("runtime_id", "workspace", "workload", "launch")
+            if not choice:
+                keys += ("provider", "model", "effort")
+            for key in keys:
+                command.extend(("--" + key.replace("_", "-"), env[key]))
+            with Path(env["grant_file"]).open("rb") as policy:
+                result = subprocess.run(
+                    command, stdin=policy, env=env, text=True, capture_output=True
+                )
+            if result.returncode:
+                return result
+            if "worker-start --task" in recipe:
+                route = json.loads(result.stdout) if choice else env
+                subprocess.run(
+                    [
+                        *orca_command(self.orca),
+                        "orchestration",
+                        "worker-start",
+                        "--task",
+                        env["workload"],
+                        "--from",
+                        env["caller"],
+                        "--worktree",
+                        env["workspace"],
+                        "--agent",
+                        route["provider"],
+                        "--model",
+                        route["model"],
+                        "--effort",
+                        route["effort"],
+                        "--environment",
+                        "local",
+                        "--json",
+                    ],
+                    check=True,
+                    env=env,
+                    capture_output=True,
+                )
+            if "record" in env:
+                with Path(env["record"]).open("a", encoding="utf-8") as record:
+                    print("bot", file=record)
+            return result
         return subprocess.run(["/bin/sh", "-c", recipe], env=env, text=True, capture_output=True)
 
     def decision(self, expected, caller=None):
@@ -1388,7 +1510,10 @@ class TestLaunchCapacity(unittest.TestCase):
         if expected == "admit":
             self.assertEqual(len(list(self.claims.iterdir())), 1)
             for path in self.claims.iterdir():
-                path.rmdir()  # A new independent fixture scenario; deployed claims persist.
+                if WIN32:
+                    path.unlink()
+                else:
+                    path.rmdir()  # A new independent fixture scenario; deployed claims persist.
         return data
 
     def test_observed_antigravity_four_saved_rows_one_rated(self):
@@ -1628,6 +1753,35 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("evidence")
         self.assertNotIn("accounts", (self.home / "reads").read_text().splitlines())
         self.responses["catalog"]["_meta"]["runtimeId"] = self.scope["runtime_id"]
+        if WIN32:
+            # Match the shape of the measured Windows host slot. Entitlement
+            # is synthetic here and must be true before the launch can proceed.
+            self.profile.update(plan="free", entitled=False)
+            self.profile["windows"].update(session=True, weekly=False)
+            self.meter.update(planType="free", session=self.window(70, 300), weekly=None)
+            self.decision("evidence")
+            self.profile["entitled"] = True
+            self.meter["usageMetadata"]["attemptedAccount"]["accountId"] = "different"
+            self.decision("evidence")
+            self.meter["usageMetadata"]["attemptedAccount"]["accountId"] = "sample-a"
+            self.responses["accounts"]["result"].pop("rateLimits")
+            self.decision("evidence")
+            self.responses["accounts"]["result"]["rateLimits"] = self.limits
+
+            shared = self.home / "shared claims"
+            shared.mkdir(mode=0o700)
+            expose_to_everyone(shared)
+            junction = self.home / "claims junction"
+            make_junction(junction, self.claims)
+            try:
+                for path in (shared, junction):
+                    self.grant["claimDirectory"] = str(path)
+                    self.decision("evidence")
+                    self.assertEqual(list(path.iterdir()), [])
+            finally:
+                junction.rmdir()
+                self.grant["claimDirectory"] = str(self.claims)
+            self.assertFalse((self.home / "launches").exists())
         recipe = self.prepare()
         with ThreadPoolExecutor(max_workers=2) as pool:
             runs = list(pool.map(self.invoke, (recipe, recipe)))
@@ -1697,13 +1851,15 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("admit")
 
     def choose(self, packet, **options):
-        args = [sys.executable, "-IB", str(CHECK), "choose", "--orca", str(self.orca)]
+        args = [sys.executable, "-IB", str(CHECK), "choose", *orca_options(self.orca)]
         for opt in ("workload", "workspace", "runtime_id", "launch"):
             args.extend(("--" + opt.replace("_", "-"), self.scope[opt]))
         for k, v in options.items():
             args.extend(("--" + k, *v))
         (self.home / "responses").write_text(json.dumps(self.responses))
-        p = subprocess.run(args, input=json.dumps(packet), capture_output=True, text=True)
+        p = subprocess.run(
+            args, input=json.dumps(packet), capture_output=True, text=True, env=fixture_env()
+        )
         self.assertFalse(p.stderr, p.stderr)
         receipt = json.loads(p.stdout)
         self.assertEqual(p.returncode, 3 if receipt["decision"] == "hold" else 0)
@@ -1782,7 +1938,7 @@ class TestLaunchCapacity(unittest.TestCase):
 
     def test_choice_preflights_every_scope_before_caller_reads_or_launch(self):
         self.prepare()
-        doc = (CHECK.parents[1] / "references/dispatch.md").read_text()
+        doc = (SKILL / "references/dispatch.md").read_text(encoding="utf-8")
         parent = next(
             recipe
             for recipe in re.findall(r"^```sh\n(.*?)^```$", doc, re.M | re.S)
@@ -1923,14 +2079,14 @@ class TestLaunchCapacity(unittest.TestCase):
         self.meter["fableWeekly"] = self.window(0, 10080)
         self.scope["workload"] += "x"
         self.prepare()
-        raw = [str(self.orca), *json.loads((self.home / "worker-args").read_text())]
+        raw = [*orca_command(self.orca), *json.loads((self.home / "worker-args").read_text())]
         subprocess.run(raw, check=True, capture_output=True)
         self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"] * 3)
 
 
 class TestFundedAPI(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = fixture_temp()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
         now = time.time_ns() // 1_000_000
@@ -2147,6 +2303,31 @@ class TestFundedAPI(unittest.TestCase):
         self.assertEqual((cost, output), (30, receipt["outputSha256"]))
 
     def test_grant_cannot_be_replayed_into_another_or_missing_ledger(self):
+        database = self.root / "funding.sqlite3"
+        alias = self.root / "second-name"
+        os.link(database, alias)
+        try:
+            self.assertEqual(self.call(), {"decision": "hold", "reason": "ledger"})
+        finally:
+            alias.unlink()
+        if WIN32:
+            # No credential, no provider request. Exercise real NTFS alias
+            # and ACL denials before trying the same grant against the ledger.
+            original = self.root
+            junction = original.parent / f"junction-{uuid.uuid4().hex}"
+            make_junction(junction, original)
+            try:
+                self.root = junction
+                self.assertEqual(self.call(), {"decision": "hold", "reason": "ledger"})
+            finally:
+                self.root = original
+                junction.rmdir()
+            journal = database.with_name(database.name + "-journal")
+            os.link(database, journal)
+            try:
+                self.assertEqual(self.call(), {"decision": "hold", "reason": "ledger"})
+            finally:
+                journal.unlink()
         self.assertEqual(self.call()["decision"], "reserved")
         self.assertEqual(self.call("init")["decision"], "hold")
         original = self.root
@@ -2164,8 +2345,12 @@ class TestFundedAPI(unittest.TestCase):
         (original / "funding.sqlite3").rename(original / "unavailable")
         self.assertEqual(self.call()["decision"], "hold")
         self.assertFalse((original / "funding.sqlite3").exists())
-        self.initialize()
+        generation = self.initialize()
         self.assertEqual(self.call()["decision"], "hold")  # same path, different ledger generation
+        if WIN32:
+            self.data["ledgerId"] = generation
+            expose_to_everyone(database)
+            self.assertEqual(self.call(), {"decision": "hold", "reason": "ledger"})
 
     def test_other_approved_product_and_unproven_credential(self):
         self.scope["product"] = self.route["product"] = "managed-agents"

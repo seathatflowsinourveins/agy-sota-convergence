@@ -7,21 +7,25 @@ never a lease on a host default. This command cannot select an account or send a
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing, contextmanager
+from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
 MAC_ORCA_VERSION = "1.4.288"
+WINDOWS_HOST_VERSION = "1.4.288"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
 CALLER_SCOPE = ("launch", "workload", "workspace", "runtime_id")
@@ -29,6 +33,208 @@ ROUTE_SCOPE = ("provider", "model", "effort")
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
+
+
+class WindowsStorage:
+    """Pin local NTFS paths and verify their security descriptors by handle."""
+
+    SYSTEM = "S-1-5-18"
+    ADMINISTRATORS = "S-1-5-32-544"
+    OWNER_RIGHTS = "S-1-3-4"
+    # Ancestors may be shared for traversal and creation of siblings. Foreign
+    # attribute writes, delete/delete-child and security changes are unsafe.
+    ANCESTOR_MUTATION = 0x10000000 | 0x40000000 | 0xD0000 | 0x150
+
+    def __init__(self):
+        dll = getattr(ctypes, "WinDLL", None)
+        if dll is None:
+            raise OSError("Windows storage requires Win32")
+        self.win_error = getattr(ctypes, "WinError", OSError)
+        kernel = dll("kernel32", use_last_error=True)
+        security = dll("advapi32", use_last_error=True)
+        ptr, dword, handle = ctypes.c_void_p, wintypes.DWORD, wintypes.HANDLE
+        string, boolean = wintypes.LPCWSTR, wintypes.BOOL
+
+        def bind(library, name, result, *args):
+            function = getattr(library, name)
+            function.restype = result
+            function.argtypes = args
+            return function
+
+        self.open = bind(
+            kernel, "CreateFileW", handle, string, dword, dword, ptr, dword, dword, handle
+        )
+        self.close = bind(kernel, "CloseHandle", boolean, handle)
+        self.drive = bind(kernel, "GetDriveTypeW", wintypes.UINT, string)
+        self.volume = bind(
+            kernel,
+            "GetVolumeInformationByHandleW",
+            boolean,
+            handle,
+            ptr,
+            dword,
+            ptr,
+            ptr,
+            ptr,
+            ptr,
+            dword,
+        )
+        self.final_path = bind(
+            kernel, "GetFinalPathNameByHandleW", dword, handle, ptr, dword, dword
+        )
+        self.info = bind(kernel, "GetFileInformationByHandle", boolean, handle, ptr)
+        self.write = bind(kernel, "WriteFile", boolean, handle, ptr, dword, ptr, ptr)
+        self.flush = bind(kernel, "FlushFileBuffers", boolean, handle)
+        self.free = bind(kernel, "LocalFree", handle, handle)
+        self.process = bind(kernel, "GetCurrentProcess", handle)
+        self.open_token = bind(security, "OpenProcessToken", boolean, handle, dword, ptr)
+        self.token_info = bind(
+            security, "GetTokenInformation", boolean, handle, dword, ptr, dword, ptr
+        )
+        self.security = bind(
+            security, "GetSecurityInfo", dword, handle, dword, dword, ptr, ptr, ptr, ptr, ptr
+        )
+        self.ace = bind(security, "GetAce", boolean, ptr, dword, ptr)
+        self.sid_string = bind(security, "ConvertSidToStringSidW", boolean, ptr, ptr)
+        token = handle()
+        self.require(self.open_token(self.process(), 0x0008, ctypes.byref(token)))  # TOKEN_QUERY
+        try:
+            length = dword()
+            self.token_info(token, 1, None, 0, ctypes.byref(length))  # TokenUser
+            buffer = ctypes.create_string_buffer(length.value)
+            self.require(self.token_info(token, 1, buffer, length.value, ctypes.byref(length)))
+            self.owner = self.sid(ctypes.c_void_p.from_buffer(buffer))
+        finally:
+            self.close(token)
+
+    def require(self, result):
+        if not result:
+            raise self.win_error()
+
+    def sid(self, sid):
+        string = ctypes.c_void_p()
+        self.require(self.sid_string(sid, ctypes.byref(string)))
+        try:
+            return ctypes.wstring_at(string)
+        finally:
+            self.free(string)
+
+    def check_acl(self, handle, *, private, directory):
+        owner, acl, descriptor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+        # SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION.
+        error = self.security(
+            handle,
+            1,
+            5,
+            ctypes.byref(owner),
+            None,
+            ctypes.byref(acl),
+            None,
+            ctypes.byref(descriptor),
+        )
+        if error:
+            raise self.win_error(error)
+        try:
+            administrators = {self.owner, self.SYSTEM, self.ADMINISTRATORS}
+            if not owner.value or not acl.value:
+                raise PermissionError("Unrestricted or unknown NTFS security descriptor")
+            if self.sid(owner) not in ({self.owner} if private else administrators):
+                raise PermissionError("Untrusted NTFS owner")
+            inheritable = False
+            count = ctypes.c_ushort.from_address(acl.value + 4).value  # ACL.AceCount
+            for index in range(count):
+                ace = ctypes.c_void_p()
+                self.require(self.ace(acl, index, ctypes.byref(ace)))
+                address = ace.value
+                if address is None:
+                    raise PermissionError("Unknown NTFS ACE")
+                kind, flags = (ctypes.c_ubyte * 2).from_address(address)
+                if kind == 1:  # ACCESS_DENIED_ACE_TYPE
+                    continue
+                if kind != 0:  # Only simple ACCESS_ALLOWED_ACE_TYPE is understood.
+                    raise PermissionError("Unsupported NTFS ACE")
+                mask = wintypes.DWORD.from_address(address + 4).value
+                trusted = self.sid(address + 8) in administrators | {self.OWNER_RIGHTS}
+                if trusted and flags & 1 and mask:  # OBJECT_INHERIT_ACE
+                    inheritable = True
+                if (
+                    not trusted
+                    and mask
+                    and (private or (not flags & 8 and mask & self.ANCESTOR_MUTATION))
+                ):
+                    raise PermissionError("NTFS DACL grants access outside the owner boundary")
+            if private and directory and not inheritable:
+                raise PermissionError("NTFS private directory needs a file-inheritable DACL")
+        finally:
+            self.free(descriptor)
+
+    @contextmanager
+    def pin(self, path, *, directory=False, private=True, transient=False):
+        # READ_CONTROL | FILE_READ_ATTRIBUTES. Hold the path against rename and
+        # deletion, except for SQLite's transient rollback journal.
+        handle = self.open(str(path), 0x20080, 7 if transient else 3, None, 3, 0x02200000, None)
+        self.require(handle != ctypes.c_void_p(-1).value)
+        try:
+            info = (wintypes.DWORD * 13)()  # BY_HANDLE_FILE_INFORMATION
+            self.require(self.info(handle, info))
+            if (
+                info[0] & (0x400 | 0x40)  # FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE
+                or bool(info[0] & 0x10) != directory
+                or (not directory and info[10] != 1)  # nNumberOfLinks
+            ):
+                raise PermissionError("Unsafe NTFS object")
+            normalized = ctypes.create_unicode_buffer(32768)
+            size = self.final_path(handle, normalized, len(normalized), 0)
+            canonical = normalized.value.removeprefix("\\\\?\\")
+            if not 0 < size < len(normalized) or Path(canonical) != path:
+                raise PermissionError("NTFS path is not a direct local path")
+            self.check_acl(handle, private=private, directory=directory)
+            yield Path(canonical), handle
+        finally:
+            self.close(handle)
+
+    @contextmanager
+    def directory(self, raw):
+        import ntpath
+
+        if sys.version_info < (3, 13):
+            raise PermissionError("Private NTFS storage requires Python 3.13 or later")
+        path = Path(raw)
+        if (
+            not re.fullmatch(r"[A-Za-z]:\\", path.anchor)
+            or path == Path(path.anchor)
+            or any(
+                ntpath.isreserved(part) or part in (".", "..")
+                for part in raw.replace("/", "\\")[3:].split("\\")
+                if part
+            )
+            or self.drive(path.anchor) != 3  # DRIVE_FIXED
+        ):
+            raise PermissionError("Expected a direct local NTFS directory")
+        with ExitStack() as stack:
+            for ancestor in reversed(path.parents):
+                stack.enter_context(self.pin(ancestor, directory=True, private=False))
+            canonical, handle = stack.enter_context(self.pin(path, directory=True))
+            fs = ctypes.create_unicode_buffer(32)
+            self.require(self.volume(handle, None, 0, None, None, None, fs, len(fs)))
+            if fs.value != "NTFS":
+                raise PermissionError("Expected NTFS")
+            yield canonical
+
+    def claim(self, path):
+        # CREATE_NEW is atomic across processes. FILE_FLAG_WRITE_THROUGH and
+        # FlushFileBuffers flush a marker before the caller can launch.
+        handle = self.open(str(path), 0x40000000, 3, None, 1, 0x80200000, None)
+        self.require(handle != ctypes.c_void_p(-1).value)
+        try:
+            self.check_acl(handle, private=True, directory=False)
+            marker, written = ctypes.create_string_buffer(b"\n"), wintypes.DWORD()
+            self.require(self.write(handle, marker, 1, ctypes.byref(written), None))
+            if written.value != 1:
+                raise OSError("Incomplete NTFS claim")
+            self.require(self.flush(handle))
+        finally:
+            self.close(handle)
 
 
 def _is_non_bool_int(value: Any) -> bool:
@@ -573,17 +779,29 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
     root = grant["claimDirectory"]
     if not isinstance(root, str) or not os.path.isabs(root):
         return reason("claim")
+    key = hashlib.sha256(args.workload.encode()).hexdigest()
+    if sys.platform == "win32":
+        storage = WindowsStorage()
+        with storage.directory(root) as directory:
+            storage.claim(directory / key)
+    elif not claim_posix(root, key):
+        return reason("claim")
+    return {"decision": "admit"}
+
+
+def claim_posix(root: str, key: str) -> bool:
+    if sys.platform == "win32":
+        return False
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(directory)
         if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            return reason("claim")
-        key = hashlib.sha256(args.workload.encode()).hexdigest()
+            return False
         os.mkdir(key, mode=0o700, dir_fd=directory)
         os.fsync(directory)
+        return True
     finally:
         os.close(directory)
-    return {"decision": "admit"}
 
 
 def reason(code: str) -> dict:
@@ -617,23 +835,33 @@ def read_selection(
             caller_distros.add(unc[1])
     if caller_distros != ({args.distro} if args.distro is not None else set()):
         return HOLD
+    if sys.platform == "win32":
+        executable = Path(args.orca)
+        if (
+            not executable.is_absolute()
+            or executable.suffix.casefold() != ".exe"
+            or (checking_capacity and sys.version_info < (3, 13))
+        ):
+            return HOLD
 
     def read(*argv: str) -> str:
         return subprocess.run(
-            [args.orca, *argv],
+            [args.orca, *args.orca_arg, *argv],
+            executable=args.orca if sys.platform == "win32" else None,
             stdin=subprocess.DEVNULL,
+            encoding="utf-8",
             capture_output=True,
-            text=True,
             check=True,
             timeout=15,
         ).stdout
 
     try:
-        platform, version = (
-            ("darwin", MAC_ORCA_VERSION)
-            if args.distro is None
-            else ("win32", WINDOWS_DISTRO_COMPAT_VERSION)
-        )
+        if args.distro is not None:
+            platform, version = "win32", WINDOWS_DISTRO_COMPAT_VERSION
+        elif checking_capacity and sys.platform == "win32":
+            platform, version = "win32", WINDOWS_HOST_VERSION
+        else:
+            platform, version = "darwin", MAC_ORCA_VERSION
         if read("--version").strip() != version:
             return HOLD
         response = json.loads(read("status", "--environment", "local", "--json"))
@@ -650,7 +878,7 @@ def read_selection(
             return HOLD
         if checking_capacity:
             return capacity(
-                args, read, json.load(sys.stdin) if grant is None else grant, preview=preview
+                args, read, json.load(sys.stdin.buffer) if grant is None else grant, preview=preview
             )
         if args.retry_of:
             prior = json.loads(
@@ -1018,6 +1246,30 @@ def reconcile(db: sqlite3.Connection, args: argparse.Namespace, receipt: dict) -
 
 def funded(args: argparse.Namespace, grant: dict) -> dict:
     root = Path(args.ledger_dir)
+    if sys.platform == "win32":
+        storage = WindowsStorage()
+        try:
+            with ExitStack() as stack:
+                root = stack.enter_context(storage.directory(args.ledger_dir))
+                file = root / "funding.sqlite3"
+                for suffix in ("-wal", "-shm"):
+                    # This ledger uses SQLite's rollback journal and has no WAL contract.
+                    try:
+                        file.with_name(file.name + suffix).lstat()
+                    except FileNotFoundError:
+                        continue
+                    return reason("ledger")
+                try:
+                    with storage.pin(file.with_name(file.name + "-journal"), transient=True):
+                        pass
+                except FileNotFoundError:
+                    pass
+                if args.action == "init":
+                    os.close(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+                stack.enter_context(storage.pin(file))
+                return funded_db(args, grant, file, str(root))
+        except (FileNotFoundError, PermissionError):
+            return reason("ledger")
     if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         return reason("ledger")
     directory = str(root.resolve())
@@ -1026,8 +1278,22 @@ def funded(args: argparse.Namespace, grant: dict) -> dict:
     if info.st_uid != os.geteuid() or info.st_mode & 0o077 or file.is_symlink():
         return reason("ledger")
     if args.action == "init":
-        # Exclusive creation also fences partial initialization. Only the owner may recover it.
         os.close(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    info = file.stat() if file.is_file() else None
+    if (
+        info is None
+        or not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or info.st_uid != os.geteuid()
+        or info.st_mode & 0o077
+    ):
+        return reason("ledger")
+    return funded_db(args, grant, file, directory)
+
+
+def funded_db(args: argparse.Namespace, grant: dict, file: Path, directory: str) -> dict:
+    if args.action == "init":
+        # Exclusive creation also fences partial initialization. Only the owner may recover it.
         with closing(sqlite3.connect(file.as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE binding(directory TEXT NOT NULL, id TEXT NOT NULL)")
@@ -1054,10 +1320,7 @@ def funded(args: argparse.Namespace, grant: dict) -> dict:
         or not _is_non_bool_int(grant["expiresAt"])
     ):
         return reason("authorization")
-    if grant["ledgerDirectory"] != directory or not file.is_file():
-        return reason("ledger")
-    info = file.stat()
-    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+    if grant["ledgerDirectory"] != directory:
         return reason("ledger")
     with closing(sqlite3.connect(file.as_uri() + "?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -1097,6 +1360,13 @@ def main() -> int:
     choice.add_argument("--launch", choices=("bot", "worker"), required=True)
     choice.add_argument("--configured", nargs=3, metavar=("PROVIDER", "MODEL", "EFFORT"))
     choice.set_defaults(distro=None, failed=None, task=None, retry_of=None)
+    for mode in (accounts, preflight, choice):
+        mode.add_argument(
+            "--orca-arg",
+            action="append",
+            default=[],
+            help="fixed caller-supplied executable argument",
+        )
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)
     api.add_argument(
@@ -1125,7 +1395,11 @@ def main() -> int:
             os.environ.pop(key, None)
     if args.mode in ("choose", "funded"):
         try:
-            policy = {} if args.mode == "funded" and args.action == "init" else json.load(sys.stdin)
+            policy = (
+                {}
+                if args.mode == "funded" and args.action == "init"
+                else json.load(sys.stdin.buffer)
+            )
             result = choose(args, policy) if args.mode == "choose" else funded(args, policy)
         except (
             ValueError,
