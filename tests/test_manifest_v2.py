@@ -6272,6 +6272,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
     VENV_SENTINEL = ("venv-excluded-sentinel", "9.9.1")
     UVLOCK_SENTINEL = ("uvlock-excluded-sentinel", "8.8.2")
     MIXED_NON_ACTION_PIN = ("packaging", "25.0", "/.github/requirements.txt")
+    WORKFLOW_DIR_NON_ACTION_PIN = ("packaging", "25.0", "/.github/workflows/requirements.txt")
     SHELL_META_REAL_PARENT = "real parent '$-' \"q\" dir"
     SHELL_META_ALIAS_PARENT = "alias parent '$-' \"q\" dir"
     SHELL_META_LEAF_ALIAS = "leaf '$-' \"q\" alias"
@@ -6302,6 +6303,69 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         return art.get("type") == "github-action" or str(art.get("purl", "")).startswith(
             "pkg:github/"
         )
+
+    def _assert_syft_path_contained_in_checkout(
+        self,
+        checkout_root: Path,
+        scanned_path: Any,
+        *,
+        context: str,
+    ) -> Path:
+        if not isinstance(scanned_path, str) or not scanned_path.startswith("/"):
+            self.fail(f"{context}: non-repo-relative Syft path leaked: {scanned_path!r}")
+        if "\x00" in scanned_path or "\\" in scanned_path:
+            self.fail(f"{context}: illegal NUL or backslash in Syft path: {scanned_path!r}")
+        rel_str = scanned_path[1:]
+        if not rel_str or "//" in scanned_path:
+            self.fail(f"{context}: empty or non-canonical Syft path leaked: {scanned_path!r}")
+        parts = rel_str.split("/")
+        if any(seg in {"", ".", ".."} for seg in parts):
+            self.fail(
+                f"{context}: traversal or non-canonical segment in Syft path: {scanned_path!r}"
+            )
+        candidate = checkout_root.joinpath(*parts)
+        try:
+            resolved = candidate.resolve(strict=True)
+        except OSError as exc:
+            self.fail(
+                f"{context}: Syft path does not exist inside fixture checkout: "
+                f"{scanned_path!r} ({exc})"
+            )
+        if not resolved.is_relative_to(checkout_root):
+            self.fail(
+                f"{context}: Syft path escapes fixture checkout root {checkout_root}: "
+                f"{scanned_path!r} -> {resolved}"
+            )
+        if not resolved.is_file():
+            self.fail(
+                f"{context}: Syft path is not a regular file inside fixture checkout: "
+                f"{scanned_path!r} -> {resolved}"
+            )
+        return resolved
+
+    def _assert_syft_doc_paths_contained_in_checkout(
+        self,
+        checkout: Path,
+        syft_doc: dict[str, Any],
+        *,
+        context: str,
+    ) -> None:
+        checkout_root = checkout.resolve(strict=True)
+        arts = syft_doc.get("artifacts", [])
+        files = syft_doc.get("files", [])
+        for art in arts:
+            if not isinstance(art, dict):
+                continue
+            for loc in art.get("locations", []):
+                if isinstance(loc, dict):
+                    self._assert_syft_path_contained_in_checkout(
+                        checkout_root, loc.get("path"), context=context
+                    )
+        for file_entry in files:
+            if isinstance(file_entry, dict) and isinstance(file_entry.get("location"), dict):
+                self._assert_syft_path_contained_in_checkout(
+                    checkout_root, file_entry["location"].get("path"), context=context
+                )
 
     @classmethod
     def _gh_action_identity(cls, art: dict[str, Any]) -> str | None:
@@ -6622,6 +6686,17 @@ class TestGate13SyftAliasPath(unittest.TestCase):
             ):
                 self._require_live_syft()
             self.assertIn("canonical/CI gate mode", str(fail_ctx.exception))
+
+        # 3. Native Windows (non-POSIX) returns early before probing `syft`
+        with (
+            mock.patch.object(os, "name", "nt"),
+            mock.patch.object(
+                shutil,
+                "which",
+                side_effect=AssertionError("non-POSIX branch must return before probing syft"),
+            ),
+        ):
+            self.test_gate13_live_syft_alias_parity_and_pr11_strict_validation()
 
     def test_gate13_producer_physical_pwd_canonicalization(self) -> None:
         check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
@@ -6980,12 +7055,9 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                 for f in files
                 if isinstance(f, dict) and isinstance(f.get("location"), dict)
             )
-            for scanned_path in all_locs + file_paths:
-                self.assertTrue(
-                    scanned_path.startswith("/")
-                    and (checkout / scanned_path.lstrip("/")).is_file(),
-                    msg=f"{run_prefix}/{label}: non-repo-relative Syft path leaked: {scanned_path!r}",
-                )
+            self._assert_syft_doc_paths_contained_in_checkout(
+                target, syft_doc, context=f"{run_prefix}/{label}"
+            )
 
             # Scope GitHub Action expectations strictly to GitHub Action artifacts/components
             syft_uses: Counter[tuple[str, str, str]] = Counter()
@@ -7007,7 +7079,24 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                 expected_wf_locs,
                 msg=f"{run_prefix}/{label}: workflow locations mismatch",
             )
-            wf_file_paths = [p for p in file_paths if p.startswith("/.github/workflows/")]
+            gh_loc_set = set(gh_locs)
+            non_gh_loc_set = {
+                str(loc.get("path", ""))
+                for a in non_gh_arts
+                for loc in a.get("locations", [])
+                if isinstance(loc, dict)
+            }
+            wf_file_paths = [
+                p
+                for p in file_paths
+                if p in gh_loc_set
+                or (
+                    p.startswith("/.github/workflows/")
+                    and p not in non_gh_loc_set
+                    and "/" not in p[len("/.github/workflows/") :]
+                    and p.lower().endswith((".yml", ".yaml"))
+                )
+            ]
             self.assertEqual(
                 wf_file_paths,
                 expected_wf_locs,
@@ -7063,6 +7152,14 @@ class TestGate13SyftAliasPath(unittest.TestCase):
             )
 
             if expected_non_action_pkgs:
+                expected_non_action_locs = {loc for _, _, loc in expected_non_action_pkgs}
+                self.assertTrue(
+                    expected_non_action_locs.issubset(set(file_paths)),
+                    msg=(
+                        f"{run_prefix}/{label}: expected non-action file paths "
+                        f"{sorted(expected_non_action_locs)} missing from Syft files {file_paths}"
+                    ),
+                )
                 observed_non_action_pkgs = {
                     (
                         self._norm_pep503(str(a.get("name", ""))),
@@ -7216,10 +7313,127 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         )
         self.assertEqual(p_abs.returncode, 1, msg=p_abs.stdout + p_abs.stderr)
         self.assertIn("Invalid Syft JSON artifact location path", p_abs.stderr)
+
+        # Strict fixture-root containment MUST reject parent-escaping non-action paths even when a
+        # real witness file exists in the checkout's parent directory.
+        non_gh_base = [
+            a for a in base_syft.get("artifacts", []) if not self._is_gh_action_artifact(a)
+        ]
+        if non_gh_base:
+            outside_witness = checkout.resolve(strict=True).parent / "outside.txt"
+            outside_witness.write_text("parent-directory witness\n", encoding="utf-8")
+            try:
+                escaped_syft = copy.deepcopy(base_syft)
+                first_non_gh = next(
+                    a for a in escaped_syft["artifacts"] if not self._is_gh_action_artifact(a)
+                )
+                first_non_gh["locations"][0]["path"] = "/../outside.txt"
+                with self.assertRaises(AssertionError) as escape_ctx:
+                    self._assert_syft_doc_paths_contained_in_checkout(
+                        checkout,
+                        escaped_syft,
+                        context=f"{run_prefix}/non_action_escape",
+                    )
+                self.assertIn("traversal", str(escape_ctx.exception))
+            finally:
+                outside_witness.unlink(missing_ok=True)
         return physical_tmp
 
+    def test_gate13_non_action_location_containment_rejects_escape_and_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve(strict=True)
+            outside_witness = root / "outside.txt"
+            outside_witness.write_text("witness outside fixture root\n", encoding="utf-8")
+
+            checkout = root / "checkout"
+            (checkout / ".github" / "workflows").mkdir(parents=True)
+            (checkout / ".github" / "workflows" / "ci.yml").write_text(
+                "name: CI\n", encoding="utf-8"
+            )
+            (checkout / ".github" / "requirements.txt").write_text(
+                "packaging==25.0\n", encoding="utf-8"
+            )
+            (checkout / ".github" / "workflows" / "requirements.txt").write_text(
+                "packaging==25.0\n", encoding="utf-8"
+            )
+
+            valid_doc: dict[str, Any] = {
+                "artifacts": [
+                    {
+                        "type": "github-action",
+                        "name": "actions/checkout",
+                        "locations": [{"path": "/.github/workflows/ci.yml"}],
+                    },
+                    {
+                        "type": "python",
+                        "name": "packaging",
+                        "version": "25.0",
+                        "locations": [
+                            {"path": "/.github/requirements.txt"},
+                            {"path": "/.github/workflows/requirements.txt"},
+                        ],
+                    },
+                ],
+                "files": [
+                    {"location": {"path": "/.github/workflows/ci.yml"}},
+                    {"location": {"path": "/.github/requirements.txt"}},
+                    {"location": {"path": "/.github/workflows/requirements.txt"}},
+                ],
+            }
+            self._assert_syft_doc_paths_contained_in_checkout(
+                checkout, valid_doc, context="containment_valid"
+            )
+
+            bad_paths = (
+                "/../outside.txt",
+                "/.github/../../outside.txt",
+                "/./.github/requirements.txt",
+                "/.github//requirements.txt",
+                "",
+                "/",
+                ".github/requirements.txt",
+                "/.github/",
+                "/.github",
+                "/.github\\requirements.txt",
+                "/\\../outside.txt",
+                "/.github/requirements.txt\x00",
+                "/nonexistent.txt",
+            )
+            for bad_path in bad_paths:
+                with self.subTest(target="non_action_artifact", bad_path=bad_path):
+                    bad_art_doc = copy.deepcopy(valid_doc)
+                    bad_art_doc["artifacts"][1]["locations"] = [{"path": bad_path}]
+                    with self.assertRaises(AssertionError):
+                        self._assert_syft_doc_paths_contained_in_checkout(
+                            checkout, bad_art_doc, context="containment_bad_art"
+                        )
+                with self.subTest(target="files_entry", bad_path=bad_path):
+                    bad_file_doc = copy.deepcopy(valid_doc)
+                    bad_file_doc["files"] = [{"location": {"path": bad_path}}]
+                    with self.assertRaises(AssertionError):
+                        self._assert_syft_doc_paths_contained_in_checkout(
+                            checkout, bad_file_doc, context="containment_bad_file"
+                        )
+
+            escape_link = checkout / "escape_link.txt"
+            link_created = False
+            try:
+                escape_link.symlink_to(outside_witness)
+                link_created = True
+            except OSError:
+                if os.name == "posix":
+                    raise
+            if link_created:
+                symlink_doc = copy.deepcopy(valid_doc)
+                symlink_doc["artifacts"][1]["locations"] = [{"path": "/escape_link.txt"}]
+                with self.assertRaises(AssertionError) as link_ctx:
+                    self._assert_syft_doc_paths_contained_in_checkout(
+                        checkout, symlink_doc, context="containment_symlink_escape"
+                    )
+                self.assertIn("escapes fixture checkout root", str(link_ctx.exception))
+
     def test_gate13_live_syft_alias_parity_and_pr11_strict_validation(self) -> None:
-        if os.name == "nt":
+        if os.name != "posix":
             return
         bash_bin = shutil.which("bash")
         self.assertIsNotNone(bash_bin)
@@ -7349,6 +7563,68 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                 workflows_dir=mixed_checkout / ".github" / "workflows",
                 out_dir=mixed_physical_tmp,
                 probe_prefix="mixed-live",
+            )
+
+            # 3. Workflow-directory mixed-inventory control: stage a legitimate non-action file
+            #    INSIDE .github/workflows/ (/.github/workflows/requirements.txt declaring
+            #    packaging==25.0) alongside the real workflows + planted .venv/uv.lock sentinels.
+            #    Real Gate 13 AND regression assertions MUST pass across physical & aliased paths
+            #    while preserving whole-scan parity and excluded sentinel absence.
+            wf_pkg_name, wf_pkg_ver, wf_pkg_loc = self.WORKFLOW_DIR_NON_ACTION_PIN
+            wf_mixed_stage = base / "stage-wf-mixed"
+            wf_mixed_stage.mkdir()
+            wf_checkout, wf_alias_checkout, wf_leaf_alias = self._stage_alias_fixture(
+                wf_mixed_stage
+            )
+            (wf_checkout / wf_pkg_loc.lstrip("/")).write_text(
+                f"{wf_pkg_name}=={wf_pkg_ver}\n", encoding="utf-8"
+            )
+            self._build_gate13_runner(wf_checkout)
+
+            wf_meta_stage = base / "stage-wf-mixed-shell-meta"
+            wf_meta_stage.mkdir()
+            wf_meta_checkout, wf_meta_alias, wf_meta_leaf = self._stage_alias_fixture(
+                wf_meta_stage,
+                real_parent_name=self.SHELL_META_REAL_PARENT,
+                alias_parent_name=self.SHELL_META_ALIAS_PARENT,
+                leaf_alias_name=self.SHELL_META_LEAF_ALIAS,
+            )
+            (wf_meta_checkout / wf_pkg_loc.lstrip("/")).write_text(
+                f"{wf_pkg_name}=={wf_pkg_ver}\n", encoding="utf-8"
+            )
+            self._build_gate13_runner(wf_meta_checkout)
+
+            wf_mixed_physical_tmp = self._assert_live_syft_alias_parity_and_tamper_guard(
+                bash_bin=bash_bin,
+                syft_bin=syft_bin,
+                env=env,
+                base=base,
+                checkout=wf_checkout,
+                targets=(
+                    ("physical", wf_checkout),
+                    ("alias_ancestor", wf_alias_checkout),
+                    ("leaf_symlink", wf_leaf_alias),
+                    ("shell_meta_physical", wf_meta_checkout),
+                    ("shell_meta_alias_ancestor", wf_meta_alias),
+                    ("shell_meta_leaf_symlink", wf_meta_leaf),
+                ),
+                run_prefix="wf_mixed",
+                expected_non_action_pkgs={self.WORKFLOW_DIR_NON_ACTION_PIN},
+            )
+            wf_mixed_base_syft = json.loads(
+                (wf_mixed_physical_tmp / "sbom.syft.json").read_text(encoding="utf-8")
+            )
+            self._assert_unsealed_sha_probes(
+                bash_bin=bash_bin,
+                check_sh_path=wf_checkout / "scripts" / "check.sh",
+                base_syft=wf_mixed_base_syft,
+                cdx_path=wf_mixed_physical_tmp / "sbom.cdx.json",
+                py_cdx_path=wf_mixed_physical_tmp / "python-pins.cdx.json",
+                osv_path=wf_mixed_physical_tmp / "osv.json",
+                req_path=wf_mixed_physical_tmp / "requirements.txt",
+                workflows_dir=wf_checkout / ".github" / "workflows",
+                out_dir=wf_mixed_physical_tmp,
+                probe_prefix="wf-mixed-live",
             )
 
     def test_gate13_unsealed_sha_order_independent_distinct_target_selection(self) -> None:
