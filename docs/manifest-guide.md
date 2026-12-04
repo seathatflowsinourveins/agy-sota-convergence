@@ -94,7 +94,7 @@ Repo Root : <repo-root>
 [07][PASS] compounding_7_stages_and_ratchets: 7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add), multi_hour_cadence (6 cycles, cross-vendor/cron/allowlist/host-scope verified)
 [08][PASS] security_and_sandbox_invariants: OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets
 [09][PASS] agy_5_surfaces_7_extensions: 5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false
-[10][PASS] sha256_integrity_seal: verified (177612 canonical bytes) sha256=a70c80628de9b2f5da05896b5a8c48b449023b84d2069540cb2dbe1f6eba4413
+[10][PASS] sha256_integrity_seal: verified (177612 canonical bytes) sha256=ffc7f07b15274a8aa8140c0e1700b7e5d14abc3e2fe6d70f65db70fc7ba5f716
 [11][PASS] adr_12_bounded_bijection_and_madr4: 12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified
 [12][PASS] adr_files_sha256_parity: 12/12 ADR markdown files verified byte-for-byte SHA-256 parity
 [13][PASS] clean_install_registry_coverage: 11/11 layers (L0-L10) covered across 65 pinned clean-install upstream entries (0 unpinned/latest)
