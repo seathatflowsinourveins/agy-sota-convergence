@@ -1338,9 +1338,9 @@
         "title": "Frontier Models, Thinking Effort Routing, Local Runtimes & Sunset Enforcement (`L1`)",
         "file": "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
         "status": "accepted",
-        "date": "2026-12-02",
+        "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "589f904958d49b964dacf090204cd35ac334f14342caa1963be51f5cc921edf5"
+        "sha256": "e4aaf9eba57de056caeefecb102ea55f43517a5bdd725926f39a38bee115e452"
       },
       {
         "id": "ADR-0004",
@@ -1388,9 +1388,9 @@
         "title": "L6 — Durable Cloud Workflow Execution and Production Agent Frameworks",
         "file": "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
         "status": "accepted",
-        "date": "2026-12-02",
+        "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "40d20246a19308add668fc95c64645ac9f7340958617f44e5f8222804a169cc0"
+        "sha256": "332f2bea7a87a20965352f1e62ea32e8a92f2d6d72f656231557ba20cca00128"
       },
       {
         "id": "ADR-0009",
@@ -1400,7 +1400,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "2b3ce7260f248937ebec4f39caab73b49e077a2afc5f60f9f7daa7ce0cf918bb"
+        "sha256": "ba066827efdbd50b0c1ce01874fbf9dcf780a40490ad1b51ae52409c7a2e9e2e"
       },
       {
         "id": "ADR-0010",
@@ -1410,7 +1410,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "463189c68dfca6cb68ac0e1147b54e5358d32f2c84597b6d94384ec569568057"
+        "sha256": "81630a75a6185e186ad2230e4b6b5432938c7bd704553fa9de6a04987a97bb6e"
       },
       {
         "id": "ADR-0011",
@@ -1418,9 +1418,9 @@
         "title": "L9 Adversarial Evaluation, Isolated Sandboxed Verification & Trace-to-Skill Optimization",
         "file": "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md",
         "status": "accepted",
-        "date": "2026-12-02",
+        "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "0b850b12ca65284c530b045f292403601f84a0318e289ac911e7688238895988"
+        "sha256": "b02ec7d47d490a877f96641d7a24b2142e7a306f44f52dc967e180ebbc2335a8"
       },
       {
         "id": "ADR-0012",
@@ -1794,7 +1794,7 @@
         "pinned_version": "2.15.1",
         "install_command": "uv add google-adk==2.15.1",
         "verify_command": "uv run adk --version",
-        "adapter_boundary": "First-party GCP/Vertex AI/A2A/MCP multi-agent backend runtime",
+        "adapter_boundary": "First-party GCP/Vertex AI/A2A/MCP backend runtime. Resolve conflicting OpenAI and Daytona extras in an independent environment.",
         "official_url": "https://pypi.org/project/google-adk/2.15.1/"
       },
       {
@@ -1805,7 +1805,7 @@
         "pinned_version": "2.77.0",
         "install_command": "uv add --group cloud pydantic-ai==2.77.0",
         "verify_command": "uv run --group cloud python -c \"import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.77.0')\"",
-        "adapter_boundary": "Strictly typed Python agent runtime with native DBOSDurability, TemporalDurability, and RestateAgent adapters",
+        "adapter_boundary": "Typed Python agent runtime with DBOSDurability and TemporalDurability. The Restate SDK provides restate.ext.pydantic.RestateAgent.",
         "official_url": "https://pypi.org/project/pydantic-ai/2.77.0/"
       },
       {
@@ -2091,7 +2091,7 @@
         "pinned_version": "0.1.4",
         "install_command": "uv add --group eval gepa==0.1.4",
         "verify_command": "uv run --group eval python -c \"import gepa; print('ok')\"",
-        "adapter_boundary": "Genetic-Pareto trace-level LLM reflection optimizer for skills/prompts with up to 35x fewer rollouts than RL; pinned, not executed by CI or check.sh",
+        "adapter_boundary": "Trace-level reflection on Python 3.13 or 3.14. The study reports up to 35x fewer rollouts than GRPO on its tasks. Local lift is unmeasured. Reference status: pinned, not executed by CI or check.sh.",
         "official_url": "https://github.com/gepa-ai/gepa"
       },
       {
@@ -2691,6 +2691,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "81b99c9c8d92ea423fa0441c984cbc535d81797cff378a5238403c1d8351ab52"
+    "sha256": "47736d438da5e82c499a37c887f9975f32464f63ca27b1586e15724d2f2f8ef2"
   }
 }
