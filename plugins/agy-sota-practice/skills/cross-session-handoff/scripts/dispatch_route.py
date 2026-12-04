@@ -48,8 +48,10 @@ class WindowsStorage:
 
     def __init__(self):
         dll = getattr(ctypes, "WinDLL", None)
-        if dll is None:
+        last_error = getattr(ctypes, "get_last_error", None)
+        if dll is None or last_error is None:
             raise OSError("Windows storage requires Win32")
+        self.last_error = last_error
         self.win_error = getattr(ctypes, "WinError", OSError)
         kernel = dll("kernel32", use_last_error=True)
         security = dll("advapi32", use_last_error=True)
@@ -110,7 +112,9 @@ class WindowsStorage:
 
     def require(self, result):
         if not result:
-            raise self.win_error()
+            # use_last_error saves the failed call's code in ctypes before
+            # restoring the thread's previous Win32 error.
+            raise self.win_error(self.last_error())
 
     def sid(self, sid):
         string = ctypes.c_void_p()
