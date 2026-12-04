@@ -15,7 +15,7 @@ import time
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -233,7 +233,7 @@ class TestDispatchRoute(unittest.TestCase):
                     "openai",
                     "org/Model",
                 ),
-                {"model": "openai/org/Model"},
+                {"model": "openai/org/Model", "fallbacks": []},
             )
             return
         recipes = re.findall(r"^```sh\n(.*?)^```$", document, flags=re.MULTILINE | re.DOTALL)
@@ -696,17 +696,16 @@ class TestDispatchRoute(unittest.TestCase):
                 env=git_env,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                text=True,
             ) as pending:
                 assert pending.stdin and pending.stdout
                 try:
-                    pending.stdin.write(f"start\ncreate {ref} {blob}\nprepare\n")
+                    pending.stdin.write(f"start\ncreate {ref} {blob}\nprepare\n".encode("ascii"))
                     pending.stdin.flush()
-                    self.assertEqual(pending.stdout.readline(), "start: ok\n")
-                    self.assertEqual(pending.stdout.readline(), "prepare: ok\n")
+                    self.assertEqual(pending.stdout.readline().rstrip(b"\r\n"), b"start: ok")
+                    self.assertEqual(pending.stdout.readline().rstrip(b"\r\n"), b"prepare: ok")
                     self.assertNotEqual(git("update-ref", ref, blob, "").returncode, 0)
                 finally:
-                    pending.communicate("abort\n", timeout=10)
+                    pending.communicate(b"abort\n", timeout=10)
                 self.assertEqual(pending.returncode, 0)
             self.assertNotEqual(git("show-ref", "--verify", "--quiet", ref).returncode, 0)
             packet.update(
@@ -2295,7 +2294,7 @@ class TestFundedAPI(unittest.TestCase):
         self.scope["workload"] = "job-c"
         self.pool.update(verifiedAt=self.now + 1, balanceMicros=1000)
         self.assertEqual(self.call()["reason"], "conflicting-balance")
-        with sqlite3.connect(self.root / "funding.sqlite3") as db:
+        with closing(sqlite3.connect(self.root / "funding.sqlite3")) as db, db:
             usage, cost, output = db.execute(
                 "SELECT usage,cost,output FROM jobs WHERE job=?", ("job-a",)
             ).fetchone()
