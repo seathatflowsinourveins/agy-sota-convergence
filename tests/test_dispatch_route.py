@@ -34,7 +34,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
-        self.set_runtime("darwin", "1.4.287")
+        self.set_runtime("darwin", "1.4.288")
         self.caller_env = {}
         self.status_override: dict | None = None
         self.status_exit = 0
@@ -221,7 +221,12 @@ class TestDispatchRoute(unittest.TestCase):
 
     def test_native_requires_matching_platform_cli_and_app_for_each_binding(self):
         for distro, platform, cli, app, decision in (
-            (None, "darwin", "1.4.287", "1.4.287", "selected"),
+            (None, "darwin", "1.4.288", "1.4.288", "selected"),
+            (None, "darwin", "1.4.287", "1.4.287", "hold"),
+            (None, "darwin", "1.4.287", "1.4.288", "hold"),
+            (None, "darwin", "1.4.288", "1.4.287", "hold"),
+            (None, "win32", "1.4.288", "1.4.288", "hold"),
+            (None, "linux", "1.4.288", "1.4.288", "hold"),
             (None, "darwin", "1.4.285", "1.4.285", "hold"),
             (None, "darwin", "1.4.285", "1.4.287", "hold"),
             (None, "darwin", "1.4.287", "1.4.285", "hold"),
@@ -232,6 +237,9 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "win32", "1.4.285", "1.4.285", "selected"),
             ("Ubuntu", "win32", "", "1.4.287", "hold"),
             ("Ubuntu", "win32", "1.4.287", "1.4.287", "hold"),
+            ("Ubuntu", "win32", "1.4.288", "1.4.288", "hold"),
+            ("Ubuntu", "linux", "1.4.288", "1.4.288", "hold"),
+            ("Ubuntu", "darwin", "1.4.288", "1.4.288", "hold"),
             ("Ubuntu", "win32", "1.4.285", "1.4.287", "hold"),
             ("Ubuntu", "win32", "1.4.287", "1.4.285", "hold"),
             ("Ubuntu", "linux", "1.4.285", "1.4.285", "hold"),
@@ -361,6 +369,10 @@ class TestDispatchRoute(unittest.TestCase):
         ):
             with self.subTest(fields=fields), patch.dict(record, fields):
                 self.assertEqual(self.native(state, "claude"), "hold")
+                expected_reads = ["--version", "status"]
+                if record is self.host or record is self.host["_meta"]:
+                    expected_reads.append("host")
+                self.assertEqual(self.reads.read_text().splitlines(), expected_reads)
 
     def test_native_requires_exact_caller_scope_before_reading_orca(self):
         host = self.accounts("codex", "second")
@@ -373,7 +385,7 @@ class TestDispatchRoute(unittest.TestCase):
             ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
         ):
             with self.subTest(key=key, value=value):
-                self.set_runtime("darwin", "1.4.287")
+                self.set_runtime("darwin", "1.4.288")
                 self.caller_env = {}
                 self.assertEqual(self.native(host), "selected")
                 self.caller_env = {key: value}
@@ -1059,7 +1071,7 @@ class TestDispatchRoute(unittest.TestCase):
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.287")
+            self.set_runtime("darwin", "1.4.288")
 
         # Positive path 3: failed worker report + confirmed worker-release (released + failed Task).
         with (
