@@ -24,6 +24,8 @@ ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRu
 MAC_ORCA_VERSION = "1.4.288"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
+CALLER_SCOPE = ("launch", "workload", "workspace", "runtime_id")
+ROUTE_SCOPE = ("provider", "model", "effort")
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
@@ -433,17 +435,28 @@ def profile_meter(
     return available(args.provider, reading, profile, account, now, grant["maxAgeMs"])
 
 
+def valid_launch_scope(scope: dict) -> bool:
+    return (
+        isinstance(scope, dict)
+        and set(scope) == set(CALLER_SCOPE + ROUTE_SCOPE)
+        and all(
+            isinstance(v, str) and v.strip() and v.isprintable() and not v.startswith("-")
+            for v in scope.values()
+        )
+        and scope["provider"] in ("codex", "claude", "antigravity")
+        and scope["launch"] in ("bot", "worker")
+        and scope["model"].casefold() not in {"auto", "default"}
+        and scope["workspace"].startswith(("id:", "folder:"))
+        and bool(scope["workspace"].partition(":")[2].strip())
+    )
+
+
 def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool) -> dict:
     """Use a grant supplied by the execution owner, independently of the request on argv."""
-    scope = {
-        key: getattr(args, key)
-        for key in ("launch", "workload", "workspace", "provider", "model", "effort", "runtime_id")
-    }
+    scope = {key: getattr(args, key) for key in CALLER_SCOPE + ROUTE_SCOPE}
     if (
         grant["scope"] != scope
-        or not all(isinstance(v, str) and v and not v.startswith("-") for v in scope.values())
-        or args.model.casefold() in {"auto", "default"}
-        or not args.workspace.startswith(("id:", "folder:"))
+        or not valid_launch_scope(scope)
         or not _is_non_bool_int(grant["maxAgeMs"])
         or not 0 < grant["maxAgeMs"] <= 30 * 60 * 1000
         or not percentage(grant["requiredPercent"])
@@ -726,9 +739,8 @@ def choose(args: argparse.Namespace, policy: dict) -> dict:
     choices = []
     for grant in policy["candidates"]:
         scope = grant["scope"]
-        for field in ("launch", "workload", "workspace", "runtime_id"):
-            if scope[field] != getattr(args, field):
-                return reason("authorization")
+        if not valid_launch_scope(scope) or any(scope[k] != getattr(args, k) for k in CALLER_SCOPE):
+            return reason("authorization")
         if grant["claimDirectory"] != policy["claimDirectory"]:
             return reason("claim")
         provider = scope["provider"]
@@ -751,13 +763,17 @@ def choose(args: argparse.Namespace, policy: dict) -> dict:
         choices.append((purpose == "heavy-general" and not preferred, grant))
     last = reason("no-eligible-route")
     for _, grant in sorted(choices, key=lambda choice: choice[0]):
-        candidate = argparse.Namespace(**{**vars(args), **grant["scope"], "mode": "capacity"})
+        candidate = argparse.Namespace(**vars(args))
+        candidate.mode = "capacity"
+        candidate.provider, candidate.model, candidate.effort = (
+            grant["scope"][k] for k in ROUTE_SCOPE
+        )
         preview = read_selection(candidate, grant, preview=True)
         if preview.get("decision") != "eligible":
             if last.get("reason") != "owner-selection-required":
                 last = preview if preview != HOLD else reason("host")
             continue
-        route = {k: grant["scope"][k] for k in ("provider", "model", "effort")}
+        route = {k: grant["scope"][k] for k in ROUTE_SCOPE}
         if args.configured and args.configured != list(route.values()):
             return reason("saved-route")
         # Re-read the winning route immediately before the single shared workload claim.

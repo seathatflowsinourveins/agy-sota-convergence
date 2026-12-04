@@ -1780,6 +1780,89 @@ class TestLaunchCapacity(unittest.TestCase):
             {"decision": "admit"},
         )
 
+    def test_choice_preflights_every_scope_before_caller_reads_or_launch(self):
+        self.prepare()
+        doc = (CHECK.parents[1] / "references/dispatch.md").read_text()
+        parent = next(
+            recipe
+            for recipe in re.findall(r"^```sh\n(.*?)^```$", doc, re.M | re.S)
+            if "route=$(python3" in recipe and "worker-start --task" in recipe
+        )
+        policy = {
+            "purpose": "heavy-general",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [self.grant],
+        }
+        # A later malformed candidate must hold even when the first could launch successfully.
+        for field, value in (
+            ("annotation", "unused"),
+            ("orca", None),
+            ("configured", []),
+            ("effort", None),
+            ("workspace", "id:other"),
+            ("model", "--invalid"),
+        ):
+            with self.subTest(field=field):
+                bad = copy.deepcopy(self.grant)
+                bad["scope"][field] = value
+                policy["candidates"] = [self.grant, bad]
+                (self.home / "grant").write_text(json.dumps(policy))
+                response = self.invoke(parent)
+                self.assertEqual(
+                    (response.returncode, json.loads(response.stdout)),
+                    (3, {"decision": "hold", "reason": "authorization"}),
+                )
+                self.assertFalse((self.home / "reads").exists())
+                self.assertFalse((self.home / "launches").exists())
+        policy["candidates"] = [self.grant]
+        (self.home / "grant").write_text(json.dumps(policy))
+        self.assertEqual(self.invoke(parent).returncode, 0)
+        self.assertEqual(
+            (self.home / "reads").read_text().splitlines(),
+            ["version", "status", "host", "workspace", "catalog", "accounts"] * 2,
+        )
+        self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"])
+
+    def test_projected_claude_statusline_and_oauth_window_attribution(self):
+        self.set_provider("claude")
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-fable-5-2"
+        )
+        policy = {
+            "purpose": "model-specific",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [self.grant],
+        }
+        slot = self.meter["usageMetadata"]["readingAccount"]
+        # v1.4.288 getState() exposes this statusline metadata without adding an OAuth attempt.
+        self.meter["usageMetadata"] = {
+            "source": "live-session",
+            "lastSuccessfulSource": "live-session",
+            "credentialSource": "scoped-keychain",
+            "authProvenance": "synthetic",
+            "readingAccount": slot,
+        }
+        self.meter["fableWeekly"] = self.window(97, 10080)
+        self.meter["weekly"] = self.window(98, 10080)
+        self.assertEqual(self.choose(policy), {"decision": "hold", "reason": "evidence"})
+        self.assertFalse(list(self.claims.iterdir()))
+        # A successful OAuth read stamps both slots. Its wire metadata can omit source.
+        self.meter["usageMetadata"] = {
+            "credentialSource": "scoped-keychain",
+            "authProvenance": "synthetic",
+            "readingAccount": slot,
+            "attemptedAccount": slot.copy(),
+        }
+        self.assertEqual(self.choose(policy)["decision"], "admit")
+        self.scope["workload"] += "-opus"
+        self.grant["scope"].update(workload=self.scope["workload"], model="claude-opus-5-5")
+        self.catalog["models"][0]["id"] = "claude-opus-5-5"
+        self.profile["windows"]["fableWeekly"] = False
+        self.meter["fableWeekly"] = self.window(0, 10080)
+        self.assertEqual(self.choose(policy)["model"], "claude-opus-5-5")
+
     def test_workload_choice_rotation_boundary_through_worker_parent(self):
         self.set_provider("claude")
         self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
