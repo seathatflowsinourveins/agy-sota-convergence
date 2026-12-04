@@ -11,9 +11,12 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
+from pathlib import Path
 from typing import Any
 
 HOLD = {"decision": "hold"}
@@ -21,6 +24,8 @@ ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRu
 MAC_ORCA_VERSION = "1.4.288"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
+CALLER_SCOPE = ("launch", "workload", "workspace", "runtime_id")
+ROUTE_SCOPE = ("provider", "model", "effort")
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
@@ -256,7 +261,7 @@ def remaining(
 
 def available(
     provider: str, reading: dict, profile: dict, account: str, now: int, age: int
-) -> float:
+) -> tuple[float, bool]:
     meta = reading.get("usageMetadata", {})
     if (
         reading["provider"] != provider
@@ -272,7 +277,8 @@ def available(
         raise ValueError("reading")
     if "retryAtMs" in meta and (not _is_non_bool_int(meta["retryAtMs"]) or meta["retryAtMs"] > now):
         raise ValueError("usage retry pending")
-    allowances = [profile["allocationRemainingPercent"]]
+    allowances = []
+    fits_windows = True
     slot = {"accountId": account, "runtime": "host", "wslDistro": None}
     if provider == "antigravity":
         if any(k in meta and meta[k] != slot for k in ("readingAccount", "attemptedAccount")) or (
@@ -316,17 +322,26 @@ def available(
             raise ValueError("window scope")
         if reading.get("buckets"):
             raise ValueError("unclassified pool")
+        forecasts = profile.get("requiredByWindow", {})
+        if (
+            not isinstance(forecasts, dict)
+            or not forecasts.keys() <= fields
+            or not all(windows[k] and percentage(v) for k, v in forecasts.items())
+        ):
+            raise ValueError("window forecast")
         for field, required in windows.items():
             # A reported general plan window constrains every workload. Fable has a model-specific pool.
             if required or (field != "fableWeekly" and reading.get(field) is not None):
                 minutes = {"session": 300, "weekly": 10080, "monthly": 43200, "fableWeekly": 10080}
-                allowances.append(remaining(reading[field], now, minutes[field]))
-    return min(allowances)
+                left = remaining(reading[field], now, minutes[field])
+                allowances.append(left)
+                fits_windows &= left >= forecasts.get(field, 0)
+    return min(allowances), fits_windows
 
 
 def profile_meter(
     args: argparse.Namespace, snapshot: dict, grant: dict, account: str, *, active: bool, now: int
-) -> float:
+) -> tuple[float, bool]:
     profile = grant["profiles"][account]
     state, limits = snapshot[args.provider], snapshot["rateLimits"]
     row = one_row(state["accounts"], "id", account)
@@ -336,12 +351,28 @@ def profile_meter(
         or profile["entitled"] is not True
     ):
         raise ValueError("profile")
-    if (
-        args.provider == "claude"
-        and "fable" in grant.get("resolvedModel", args.model).casefold()
-        and profile["windows"]["fableWeekly"] is not True
-    ):
-        raise ValueError("model window")
+    if args.provider == "claude" and "fable" in grant.get("resolvedModel", args.model).casefold():
+        included = profile["plan"] in {
+            "max",
+            "max-5x",
+            "max-20x",
+            "ultra",
+            "team-premium",
+            "enterprise-seat-premium",
+        }
+        offer = profile.get("offer", {})
+        if not included:
+            included = (
+                profile["plan"] in {"pro", "team-standard", "enterprise-seat-standard"}
+                and offer.get("included") is True
+                and offer.get("model") == grant.get("resolvedModel", args.model)
+                and _is_non_bool_int(offer.get("expiresAt"))
+                and now < offer["expiresAt"]
+            )
+        if not included or not all(
+            profile["windows"][k] is True for k in ("weekly", "fableWeekly")
+        ):
+            raise ValueError("plan or model window")
     if args.provider == "antigravity":
         cached = one_row(limits["antigravityAccounts"], "accountId", account)
         if (
@@ -375,10 +406,11 @@ def profile_meter(
         live = limits[args.provider]
         if live["usageMetadata"]["account"]["id"] != account:
             raise ValueError("shared login attribution")
-        return min(
-            cached_remaining,
-            available(args.provider, live, profile, account, now, grant["maxAgeMs"]),
+        live_remaining, live_fits = available(
+            args.provider, live, profile, account, now, grant["maxAgeMs"]
         )
+        cached_left, cached_fits = cached_remaining
+        return min(cached_left, live_remaining), cached_fits and live_fits
     else:
         if (
             row.get(ACCOUNT_RUNTIME_FIELD[args.provider]) != "host"
@@ -403,18 +435,28 @@ def profile_meter(
     return available(args.provider, reading, profile, account, now, grant["maxAgeMs"])
 
 
-def capacity(args: argparse.Namespace, read: Any) -> dict:
+def valid_launch_scope(scope: dict) -> bool:
+    return (
+        isinstance(scope, dict)
+        and set(scope) == set(CALLER_SCOPE + ROUTE_SCOPE)
+        and all(
+            isinstance(v, str) and v.strip() and v.isprintable() and not v.startswith("-")
+            for v in scope.values()
+        )
+        and scope["provider"] in ("codex", "claude", "antigravity")
+        and scope["launch"] in ("bot", "worker")
+        and scope["model"].casefold() not in {"auto", "default"}
+        and scope["workspace"].startswith(("id:", "folder:"))
+        and bool(scope["workspace"].partition(":")[2].strip())
+    )
+
+
+def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool) -> dict:
     """Use a grant supplied by the execution owner, independently of the request on argv."""
-    grant = json.load(sys.stdin)
-    scope = {
-        key: getattr(args, key)
-        for key in ("launch", "workload", "workspace", "provider", "model", "effort", "runtime_id")
-    }
+    scope = {key: getattr(args, key) for key in CALLER_SCOPE + ROUTE_SCOPE}
     if (
         grant["scope"] != scope
-        or not all(isinstance(v, str) and v and not v.startswith("-") for v in scope.values())
-        or args.model.casefold() in {"auto", "default"}
-        or not args.workspace.startswith(("id:", "folder:"))
+        or not valid_launch_scope(scope)
         or not _is_non_bool_int(grant["maxAgeMs"])
         or not 0 < grant["maxAgeMs"] <= 30 * 60 * 1000
         or not percentage(grant["requiredPercent"])
@@ -501,20 +543,31 @@ def capacity(args: argparse.Namespace, read: Any) -> dict:
         or selected not in grant["profiles"]
     ):
         return reason("authorization")
-    headroom = profile_meter(args, data, grant, selected, active=True, now=now)
+    headroom, fits_windows = profile_meter(args, data, grant, selected, active=True, now=now)
     if headroom < 15:
         for account in grant["profiles"]:
             if account in (selected, "", "system"):
                 continue
             try:
-                candidate = profile_meter(args, data, grant, account, active=False, now=now)
+                candidate, fits = profile_meter(args, data, grant, account, active=False, now=now)
             except (AttributeError, KeyError, TypeError, ValueError):
                 continue
-            if candidate >= max(15, grant["requiredPercent"]):
+            if (
+                fits
+                and candidate >= max(15, grant["requiredPercent"])
+                and grant["profiles"][account]["allocationRemainingPercent"]
+                >= grant["requiredPercent"]
+            ):
                 return reason("owner-selection-required")
         return reason("no-eligible-alternate")
-    if headroom < grant["requiredPercent"]:
+    if (
+        not fits_windows
+        or min(headroom, grant["profiles"][selected]["allocationRemainingPercent"])
+        < grant["requiredPercent"]
+    ):
         return reason("allocation")
+    if preview:
+        return {"decision": "eligible"}
     # The owner provisions one durable directory per effect destination. All callers for the
     # same work share it. A crash after the exclusive claim needs destination reconciliation.
     root = grant["claimDirectory"]
@@ -537,7 +590,9 @@ def reason(code: str) -> dict:
     return {"decision": "hold", "reason": code}
 
 
-def read_selection(args: argparse.Namespace) -> dict:
+def read_selection(
+    args: argparse.Namespace, grant: dict | None = None, *, preview: bool = False
+) -> dict:
     checking_capacity = args.mode == "capacity"
     if checking_capacity and (
         args.provider not in ("claude", "codex", "antigravity") or args.distro is not None
@@ -562,10 +617,6 @@ def read_selection(args: argparse.Namespace) -> dict:
             caller_distros.add(unc[1])
     if caller_distros != ({args.distro} if args.distro is not None else set()):
         return HOLD
-    # Account APIs reject explicit remote targeting. Also exclude inherited pairing defaults.
-    env = os.environ.copy()
-    for key in ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING"):
-        env.pop(key, None)
 
     def read(*argv: str) -> str:
         return subprocess.run(
@@ -575,7 +626,6 @@ def read_selection(args: argparse.Namespace) -> dict:
             text=True,
             check=True,
             timeout=15,
-            env=env,
         ).stdout
 
     try:
@@ -599,7 +649,9 @@ def read_selection(args: argparse.Namespace) -> dict:
         if local_result(host, args.runtime_id).get("platform") != platform:
             return HOLD
         if checking_capacity:
-            return capacity(args, read)
+            return capacity(
+                args, read, json.load(sys.stdin) if grant is None else grant, preview=preview
+            )
         if args.retry_of:
             prior = json.loads(
                 read(
@@ -665,6 +717,75 @@ def read_selection(args: argparse.Namespace) -> dict:
         return reason("evidence") if checking_capacity else HOLD
 
 
+def choose(args: argparse.Namespace, policy: dict) -> dict:
+    """Check workload-authorized candidates through the same host gate as an explicit launch."""
+    purpose = policy["purpose"]
+    exclusions = policy["excludeFamilies"]
+    families = {"openai", "anthropic", "google"}
+    if (
+        purpose not in ("heavy-general", "model-specific", "independent-review")
+        or not isinstance(exclusions, list)
+        or not set(exclusions) <= families
+        or (
+            purpose == "independent-review"
+            and (
+                policy.get("authorFamily") not in families
+                or policy["authorFamily"] not in exclusions
+            )
+        )
+        or (args.launch == "bot" and not args.configured)
+    ):
+        return reason("authorization")
+    choices = []
+    for grant in policy["candidates"]:
+        scope = grant["scope"]
+        if not valid_launch_scope(scope) or any(scope[k] != getattr(args, k) for k in CALLER_SCOPE):
+            return reason("authorization")
+        if grant["claimDirectory"] != policy["claimDirectory"]:
+            return reason("claim")
+        provider = scope["provider"]
+        model = grant.get("resolvedModel", scope["model"])
+        family = next(
+            (
+                family
+                for prefix, family in (
+                    ("claude-", "anthropic"),
+                    ("gemini-", "google"),
+                    ("gpt-", "openai"),
+                )
+                if model.startswith(prefix)
+            ),
+            None,
+        )
+        if family is None or family in exclusions:
+            continue
+        preferred = (provider, family) in (("codex", "openai"), ("antigravity", "google"))
+        choices.append((purpose == "heavy-general" and not preferred, grant))
+    last = reason("no-eligible-route")
+    for _, grant in sorted(choices, key=lambda choice: choice[0]):
+        candidate = argparse.Namespace(**vars(args))
+        candidate.mode = "capacity"
+        candidate.provider, candidate.model, candidate.effort = (
+            grant["scope"][k] for k in ROUTE_SCOPE
+        )
+        preview = read_selection(candidate, grant, preview=True)
+        if preview.get("decision") != "eligible":
+            if last.get("reason") != "owner-selection-required":
+                last = preview if preview != HOLD else reason("host")
+            continue
+        route = {k: grant["scope"][k] for k in ROUTE_SCOPE}
+        if args.configured and args.configured != list(route.values()):
+            return reason("saved-route")
+        # Re-read the winning route immediately before the single shared workload claim.
+        admitted = read_selection(candidate, grant)
+        if admitted == HOLD:
+            return reason("host")
+        if admitted["decision"] == "admit" and args.launch == "worker":
+            return {**admitted, **route}
+        return admitted
+    return last
+
+
 def gateway(args: argparse.Namespace) -> dict:
     # A single model name can have several backing credentials. Exclude mixed pools.
     denied = {route for kind, route in args.candidate if kind not in {"api-key", "local-model"}}
@@ -690,6 +811,268 @@ def gateway(args: argparse.Namespace) -> dict:
     return {"model": routes[0], "fallbacks": routes[1:]}
 
 
+def label(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= 256
+        and value.isprintable()
+        and bool(value.strip())
+    )
+
+
+def amount(value: Any) -> bool:
+    return _is_non_bool_int(value) and 0 <= value < 2**63
+
+
+def canonical(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def pool_headroom(
+    db: sqlite3.Connection, pool: dict, product: str, now: int, grant: dict
+) -> tuple[str, int]:
+    org, key = pool["organization"], pool["grant"]
+    if (
+        not label(org)
+        or not label(key)
+        or pool["verified"] is not True
+        or not label(pool["kind"])
+        or pool["kind"].casefold() in {"unknown", "unverified", "unspecified"}
+        or not isinstance(pool["products"], list)
+        or not amount(pool["balanceMicros"])
+        or not _is_non_bool_int(pool["expiresAt"])
+        or not fresh(pool["verifiedAt"], now, grant["maxAgeMs"])
+    ):
+        return "funding-unknown", 0
+    reflected = pool["reflectedCharges"]
+    if not isinstance(reflected, dict) or not all(
+        label(k) and amount(v) for k, v in reflected.items()
+    ):
+        return "funding-unknown", 0
+    stamp = pool["verifiedAt"]
+    digest = hashlib.sha256(canonical(pool).encode()).hexdigest()
+    previous = db.execute(
+        "SELECT stamp,digest FROM snapshots WHERE org=? AND pool=?", (org, key)
+    ).fetchone()
+    if previous and stamp < previous[0]:
+        return "conflicting-balance", 0
+    if previous and stamp == previous[0] and digest != previous[1]:
+        db.execute("UPDATE snapshots SET digest='' WHERE org=? AND pool=?", (org, key))
+        return "conflicting-balance", 0
+    db.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)", (org, key, stamp, digest))
+    if product not in pool["products"]:
+        return "coverage", 0
+    if pool["kind"] == "monthly-linked-console" and (
+        pool.get("linkedOrganization") != org
+        or product
+        not in {"messages", "message-batches", "console-playground", "managed-agents", "agent-sdk"}
+    ):
+        return "coverage", 0
+    if pool["expiresAt"] <= grant["finishBy"]:
+        return "expiry", 0
+    balance = pool["balanceMicros"]
+    if balance == 0:
+        return "zero-balance", 0
+    for bound, cost, ref in db.execute(
+        "SELECT bound,cost,ref FROM jobs WHERE org=? AND pool=?", (org, key)
+    ):
+        if cost is None:
+            balance -= bound
+        elif ref not in reflected:
+            if cost > bound:
+                return "funding-overrun", 0
+            balance -= cost
+        elif reflected[ref] != cost:
+            return "conflicting-balance", 0
+    return "insufficient-funds", balance
+
+
+def reserve(db: sqlite3.Connection, args: argparse.Namespace, grant: dict, now: int) -> dict:
+    if db.execute("SELECT 1 FROM jobs WHERE job=?", (args.workload,)).fetchone():
+        return reason("already-reserved")
+    budget = grant["maxCostMicros"]
+    if (
+        not isinstance(grant.get("requestSha256"), str)
+        or re.fullmatch(r"[0-9a-f]{64}", grant["requestSha256"]) is None
+        or not amount(budget)
+        or not budget
+        or not _is_non_bool_int(grant["finishBy"])
+        or not now < grant["finishBy"] <= grant["expiresAt"]
+    ):
+        return reason("forecast")
+    last = "funding-unknown"
+    for index, route in enumerate(grant["routes"]):
+        if (
+            not isinstance(route, dict)
+            or route.get("approved") is not True
+            or route.get("grantBound") is not True
+            or route.get("billingSurface") != "claude-platform"
+            or (route.get("provider"), route.get("product"), route.get("model"))
+            != ("anthropic", args.product, args.model)
+        ):
+            continue
+        org, key = route.get("organization"), route.get("grant")
+        pools = [
+            p
+            for p in grant["pools"]
+            if isinstance(p, dict)
+            and p.get("verified") is True
+            and _is_non_bool_int(p.get("verifiedAt"))
+            and (p.get("organization"), p.get("grant")) == (org, key)
+        ]
+        if not pools:
+            continue
+        latest = max(pools, key=lambda p: p["verifiedAt"])
+        if any(
+            canonical(p) != canonical(latest)
+            for p in pools
+            if p["verifiedAt"] == latest["verifiedAt"]
+        ):
+            if label(org) and label(key) and fresh(latest["verifiedAt"], now, grant["maxAgeMs"]):
+                db.execute(
+                    """INSERT INTO snapshots VALUES(?,?,?,'')
+                           ON CONFLICT(org,pool) DO UPDATE SET stamp=excluded.stamp,digest=''
+                           WHERE snapshots.stamp<=excluded.stamp""",
+                    (org, key, latest["verifiedAt"]),
+                )
+            last = "conflicting-balance"
+            continue
+        try:
+            code, left = pool_headroom(db, latest, args.product, now, grant)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+        if left >= budget:
+            db.execute(
+                "INSERT INTO jobs(job,org,pool,product,model,bound,request) VALUES(?,?,?,?,?,?,?)",
+                (args.workload, org, key, args.product, args.model, budget, grant["requestSha256"]),
+            )
+            return {"decision": "reserved", "route": index}
+        if code != "funding-unknown":
+            last = code
+    return reason(last)
+
+
+def reconcile(db: sqlite3.Connection, args: argparse.Namespace, receipt: dict) -> dict:
+    saved = db.execute(
+        "SELECT org,pool,product,model,receipt,request FROM jobs WHERE job=?", (args.workload,)
+    ).fetchone()
+    if not saved or (
+        receipt["provider"] != "anthropic"
+        or receipt["job"] != args.workload
+        or receipt["requestSha256"] != saved[5]
+        or (receipt["organization"], receipt["grant"], receipt["product"], args.model) != saved[:4]
+        or args.product != saved[2]
+        or (args.product == "message-batches" and receipt["custom_id"] != args.workload)
+        or receipt["terminalVerified"] is not True
+        or receipt["costVerified"] is not True
+        or not amount(receipt["actualMicros"])
+        or not label(receipt["reference"])
+    ):
+        return reason("attribution")
+    outcome = receipt["outcome"]
+    if outcome not in {"succeeded", "expired", "errored", "canceled"}:
+        return reason("await-terminal")
+    output = receipt.get("outputSha256")
+    if outcome == "succeeded" and (
+        receipt.get("outputVerified") is not True
+        or not isinstance(output, str)
+        or re.fullmatch(r"[0-9a-f]{64}", output) is None
+    ):
+        return reason("output")
+    usage = None
+    if outcome == "succeeded" or receipt["actualMicros"] or "usage" in receipt:
+        if receipt.get("model") != args.model:
+            return reason("attribution")
+        counts = receipt["usage"]
+        usage = {
+            k: counts[k]
+            for k in (
+                "input_tokens",
+                "output_tokens",
+                "cache_read_input_tokens",
+                "cache_creation_input_tokens",
+            )
+        }
+        if not all(amount(v) for v in usage.values()):
+            return reason("usage")
+    elif "model" in receipt and receipt["model"] != args.model:
+        return reason("attribution")
+    # Only provider-verified terminal outcomes and charges may release the bound.
+    digest = hashlib.sha256(canonical(receipt).encode()).hexdigest()
+    if saved[4] is not None:
+        return {"decision": "reconciled"} if saved[4] == digest else reason("conflicting-receipt")
+    db.execute(
+        "UPDATE jobs SET cost=?,ref=?,receipt=?,outcome=?,usage=?,output=? WHERE job=?",
+        (
+            receipt["actualMicros"],
+            receipt["reference"],
+            digest,
+            outcome,
+            canonical(usage),
+            output if outcome == "succeeded" else None,
+            args.workload,
+        ),
+    )
+    return {"decision": "reconciled"}
+
+
+def funded(args: argparse.Namespace, grant: dict) -> dict:
+    root = Path(args.ledger_dir)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        return reason("ledger")
+    directory = str(root.resolve())
+    file = root / "funding.sqlite3"
+    info = root.stat()
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077 or file.is_symlink():
+        return reason("ledger")
+    if args.action == "init":
+        # Exclusive creation also fences partial initialization. Only the owner may recover it.
+        os.close(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        with closing(sqlite3.connect(file.as_uri() + "?mode=rw", uri=True)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE binding(directory TEXT NOT NULL, id TEXT NOT NULL)")
+            generation = os.urandom(16).hex()
+            db.execute("INSERT INTO binding VALUES(?,?)", (directory, generation))
+            db.execute("""CREATE TABLE jobs(
+                job TEXT PRIMARY KEY, org TEXT NOT NULL, pool TEXT NOT NULL, product TEXT NOT NULL,
+                model TEXT NOT NULL, bound INTEGER NOT NULL, request TEXT NOT NULL, cost INTEGER,
+                ref TEXT, receipt TEXT, outcome TEXT, usage TEXT, output TEXT, UNIQUE(org,ref))""")
+            db.execute("""CREATE TABLE snapshots(
+                org TEXT, pool TEXT, stamp INTEGER, digest TEXT, PRIMARY KEY(org,pool))""")
+        return {"decision": "initialized", "ledgerId": generation}
+    scope = {k: getattr(args, k) for k in ("workload", "product", "model")}
+    if (
+        grant["scope"] != scope
+        or not all(label(x) for x in scope.values())
+        or args.model.casefold() in {"default", "auto"}
+        or args.product in {"interactive-claude-code", "claude-code", "extra-usage", "subscription"}
+        or grant["authorized"] is not True
+        or grant["useful"] is not True
+        or grant["exclusiveFunding"] is not True
+        or not _is_non_bool_int(grant["maxAgeMs"])
+        or grant["maxAgeMs"] <= 0
+        or not _is_non_bool_int(grant["expiresAt"])
+    ):
+        return reason("authorization")
+    if grant["ledgerDirectory"] != directory or not file.is_file():
+        return reason("ledger")
+    info = file.stat()
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        return reason("ledger")
+    with closing(sqlite3.connect(file.as_uri() + "?mode=rw", uri=True)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT directory, id FROM binding").fetchall() != [
+            (directory, grant["ledgerId"])
+        ]:
+            return reason("ledger")
+        now = time.time_ns() // 1_000_000
+        if not fresh(grant["verifiedAt"], now, grant["maxAgeMs"]) or now >= grant["expiresAt"]:
+            return reason("stale")
+        if args.action == "reserve":
+            return reserve(db, args, grant, now)
+        return reconcile(db, args, grant["receipt"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -708,6 +1091,12 @@ def main() -> int:
         preflight.add_argument("--" + name, required=True)
     preflight.add_argument("--launch", choices=("bot", "worker"), required=True)
     preflight.set_defaults(distro=None, failed=None, task=None, retry_of=None)
+    choice = modes.add_parser("choose", help="admit a workload-authorized native route")
+    for name in ("orca", "runtime-id", "workload", "workspace"):
+        choice.add_argument("--" + name, required=True)
+    choice.add_argument("--launch", choices=("bot", "worker"), required=True)
+    choice.add_argument("--configured", nargs=3, metavar=("PROVIDER", "MODEL", "EFFORT"))
+    choice.set_defaults(distro=None, failed=None, task=None, retry_of=None)
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)
     api.add_argument(
@@ -724,8 +1113,32 @@ def main() -> int:
     api.add_argument("--tried", action="append", default=[], help="previously attempted route")
     for mode in (accounts, api):
         mode.add_argument("--allowed", action="append", default=[])
+    credit = modes.add_parser("funded", help="reserve or reconcile an authorized API workload")
+    credit.add_argument("action", choices=("init", "reserve", "reconcile"))
+    credit.add_argument("--ledger-dir", required=True)
+    for name in ("workload", "product", "model"):
+        credit.add_argument("--" + name)
     args = parser.parse_args()
-    result = gateway(args) if args.mode == "gateway" else read_selection(args)
+    if args.mode in ("native", "capacity", "choose"):
+        # Read-only Orca children inherit the CLI environment without remote pairing defaults.
+        for key in ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING"):
+            os.environ.pop(key, None)
+    if args.mode in ("choose", "funded"):
+        try:
+            policy = {} if args.mode == "funded" and args.action == "init" else json.load(sys.stdin)
+            result = choose(args, policy) if args.mode == "choose" else funded(args, policy)
+        except (
+            ValueError,
+            KeyError,
+            AttributeError,
+            TypeError,
+            OSError,
+            sqlite3.Error,
+            RecursionError,
+        ):
+            result = reason("evidence")
+    else:
+        result = gateway(args) if args.mode == "gateway" else read_selection(args)
     if args.mode == "capacity" and result == HOLD:
         result = reason("host")
     print(json.dumps(result))

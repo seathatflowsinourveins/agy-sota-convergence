@@ -7,6 +7,7 @@ import os
 import re
 import runpy
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -1123,6 +1124,7 @@ class TestLaunchCapacity(unittest.TestCase):
             "else: sys.exit(9)\n"
             "with (root/'reads').open('a') as log: print(name,file=log)\n"
             "state=json.loads((root/'responses').read_text())\n"
+            "if name=='catalog' and 'catalogs' in state: state[name]=state['catalogs'][args[3]]\n"
             "print(state[name] if name=='version' else json.dumps(state[name]))\n"
         )
         self.orca.chmod(0o700)
@@ -1230,6 +1232,7 @@ class TestLaunchCapacity(unittest.TestCase):
             ]
         else:
             if provider == "claude":
+                self.profile["plan"] = "max-20x"
                 self.profile["windows"]["fableWeekly"] = True
                 self.meter["fableWeekly"] = self.window(70, 10080)
             ids = (
@@ -1655,3 +1658,522 @@ class TestLaunchCapacity(unittest.TestCase):
                 expected,
             )
         self.assertEqual(record.read_text().splitlines(), ["bot"])
+
+    def test_fable_plan_and_independently_normalized_windows(self):
+        self.set_provider("claude")
+        self.profile.update(plan="max-20x", requiredByWindow={"weekly": 12, "fableWeekly": 24})
+        # Shared-account observations at 05:21 and 05:35 UTC, never per-worker billing.
+        for overall, fable in [(100, 100), (99, 98), (98, 97), (28, 26)]:
+            self.meter.update(
+                weekly=self.window(overall, 10080), fableWeekly=self.window(fable, 10080)
+            )
+            self.decision("admit")
+        self.meter["fableWeekly"] = self.window(22, 10080)
+        self.decision("allocation")
+        for overall, fable in [(14, 100), (100, 14)]:
+            self.meter.update(
+                weekly=self.window(overall, 10080), fableWeekly=self.window(fable, 10080)
+            )
+            self.decision("no-eligible-alternate")
+        self.meter["fableWeekly"] = self.window(100, 10080)
+        self.profile["plan"] = "pro"
+        self.decision("evidence")
+        self.profile["offer"] = {"model": "fable", "included": True, "expiresAt": self.now + 60000}
+        self.decision("admit")
+        self.profile["offer"]["expiresAt"] = self.now - 1
+        self.decision("evidence")
+        self.profile.pop("offer")
+        self.profile["plan"] = "max-20x"
+        self.profile["windows"]["weekly"] = False
+        self.meter["weekly"] = None
+        self.decision("evidence")
+        self.profile["windows"].update(weekly=True, fableWeekly=False)
+        self.profile["requiredByWindow"] = {"weekly": 12}
+        self.meter.update(weekly=self.window(99, 10080), fableWeekly=self.window(0, 10080))
+        self.scope["model"] = self.grant["scope"]["model"] = self.catalog["models"][0]["id"] = (
+            "claude-opus-5-5"
+        )
+        self.scope["effort"] = self.grant["scope"]["effort"] = "high"
+        self.decision("admit")
+
+    def choose(self, packet, **options):
+        args = [sys.executable, "-IB", str(CHECK), "choose", "--orca", str(self.orca)]
+        for opt in ("workload", "workspace", "runtime_id", "launch"):
+            args.extend(("--" + opt.replace("_", "-"), self.scope[opt]))
+        for k, v in options.items():
+            args.extend(("--" + k, *v))
+        (self.home / "responses").write_text(json.dumps(self.responses))
+        p = subprocess.run(args, input=json.dumps(packet), capture_output=True, text=True)
+        self.assertFalse(p.stderr, p.stderr)
+        receipt = json.loads(p.stdout)
+        self.assertEqual(p.returncode, 3 if receipt["decision"] == "hold" else 0)
+        return receipt
+
+    def test_workload_choice_family_and_exact_worker(self):
+        grants = []
+        catalogs = {}
+        accounts = {"rateLimits": {}}
+        for provider, model in [
+            ("claude", "claude-opus-5-5"),
+            ("codex", "gpt-6.2-astra"),
+            ("antigravity", "gemini-4-neon"),
+        ]:
+            self.set_provider(provider)
+            self.grant["scope"]["model"] = self.catalog["models"][0]["id"] = self.scope["model"] = (
+                model
+            )
+            self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+            if provider == "claude":
+                self.profile["windows"]["fableWeekly"] = False
+            elif provider == "codex":
+                self.meter["weekly"] = self.window(72, 10080)
+            else:
+                self.meter["buckets"][0]["usedPercent"] = 10
+            self.grant["complexity"] = "complex"
+            grants.append(self.grant)
+            catalogs[provider] = self.responses["catalog"]
+            accounts[provider] = self.state
+            accounts["rateLimits"].update(self.limits)
+        self.responses["accounts"]["result"] = accounts
+        self.responses["catalogs"] = catalogs
+        packet = {
+            "purpose": "heavy-general",
+            "excludeFamilies": [],
+            "claimDirectory": str(self.claims),
+            "candidates": grants,
+        }
+
+        def new_job():
+            self.scope["workload"] += "x"
+            for g in grants:
+                g["scope"]["workload"] = self.scope["workload"]
+
+        self.assertEqual(self.choose(packet)["model"], "gpt-6.2-astra")
+        self.assertEqual(self.choose(packet)["reason"], "already-claimed")
+        new_job()
+        grants[1]["profiles"]["sample-a"]["entitled"] = False
+        self.assertEqual(self.choose(packet)["model"], "gemini-4-neon")
+        new_job()
+        packet.update(
+            purpose="independent-review", authorFamily="anthropic", excludeFamilies=["anthropic"]
+        )
+        self.assertEqual(self.choose(packet)["provider"], "antigravity")
+        new_job()
+        grants[2]["scope"]["model"] = catalogs["antigravity"]["result"]["models"][0]["id"] = (
+            "claude-opus-5-5"
+        )
+        self.assertEqual(self.choose(packet)["decision"], "hold")
+        packet["excludeFamilies"] = ["openai"]
+        self.assertEqual(self.choose(packet)["reason"], "authorization")
+        packet["authorFamily"] = "openai"
+        self.assertEqual(self.choose(packet)["model"], "claude-opus-5-5")
+        new_job()
+        self.scope["launch"] = "bot"
+        for g in grants:
+            g["scope"]["launch"] = "bot"
+        self.assertEqual(self.choose(packet)["decision"], "hold")
+        self.assertEqual(
+            self.choose(packet, configured=["codex", "gpt-6.2-astra", "high"])["decision"], "hold"
+        )
+        self.assertEqual(
+            self.choose(packet, configured=["claude", "claude-opus-5-5", "high"]),
+            {"decision": "admit"},
+        )
+
+    def test_choice_preflights_every_scope_before_caller_reads_or_launch(self):
+        self.prepare()
+        doc = (CHECK.parents[1] / "references/dispatch.md").read_text()
+        parent = next(
+            recipe
+            for recipe in re.findall(r"^```sh\n(.*?)^```$", doc, re.M | re.S)
+            if "route=$(python3" in recipe and "worker-start --task" in recipe
+        )
+        policy = {
+            "purpose": "heavy-general",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [self.grant],
+        }
+        # A later malformed candidate must hold even when the first could launch successfully.
+        for field, value in (
+            ("annotation", "unused"),
+            ("orca", None),
+            ("configured", []),
+            ("effort", None),
+            ("workspace", "id:other"),
+            ("model", "--invalid"),
+        ):
+            with self.subTest(field=field):
+                bad = copy.deepcopy(self.grant)
+                bad["scope"][field] = value
+                policy["candidates"] = [self.grant, bad]
+                (self.home / "grant").write_text(json.dumps(policy))
+                response = self.invoke(parent)
+                self.assertEqual(
+                    (response.returncode, json.loads(response.stdout)),
+                    (3, {"decision": "hold", "reason": "authorization"}),
+                )
+                self.assertFalse((self.home / "reads").exists())
+                self.assertFalse((self.home / "launches").exists())
+        policy["candidates"] = [self.grant]
+        (self.home / "grant").write_text(json.dumps(policy))
+        self.assertEqual(self.invoke(parent).returncode, 0)
+        self.assertEqual(
+            (self.home / "reads").read_text().splitlines(),
+            ["version", "status", "host", "workspace", "catalog", "accounts"] * 2,
+        )
+        self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"])
+
+    def test_projected_claude_statusline_and_oauth_window_attribution(self):
+        self.set_provider("claude")
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-fable-5-2"
+        )
+        policy = {
+            "purpose": "model-specific",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [self.grant],
+        }
+        slot = self.meter["usageMetadata"]["readingAccount"]
+        # v1.4.288 getState() exposes this statusline metadata without adding an OAuth attempt.
+        self.meter["usageMetadata"] = {
+            "source": "live-session",
+            "lastSuccessfulSource": "live-session",
+            "credentialSource": "scoped-keychain",
+            "authProvenance": "synthetic",
+            "readingAccount": slot,
+        }
+        self.meter["fableWeekly"] = self.window(97, 10080)
+        self.meter["weekly"] = self.window(98, 10080)
+        self.assertEqual(self.choose(policy), {"decision": "hold", "reason": "evidence"})
+        self.assertFalse(list(self.claims.iterdir()))
+        # A successful OAuth read stamps both slots. Its wire metadata can omit source.
+        self.meter["usageMetadata"] = {
+            "credentialSource": "scoped-keychain",
+            "authProvenance": "synthetic",
+            "readingAccount": slot,
+            "attemptedAccount": slot.copy(),
+        }
+        self.assertEqual(self.choose(policy)["decision"], "admit")
+        self.scope["workload"] += "-opus"
+        self.grant["scope"].update(workload=self.scope["workload"], model="claude-opus-5-5")
+        self.catalog["models"][0]["id"] = "claude-opus-5-5"
+        self.profile["windows"]["fableWeekly"] = False
+        self.meter["fableWeekly"] = self.window(0, 10080)
+        self.assertEqual(self.choose(policy)["model"], "claude-opus-5-5")
+
+    def test_workload_choice_rotation_boundary_through_worker_parent(self):
+        self.set_provider("claude")
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-fable-5-2"
+        )
+        self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+        self.grant["complexity"] = "complex"
+        packet = {
+            "purpose": "model-specific",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [self.grant],
+        }
+        meter = self.inactive[0]["rateLimits"]
+        meter.update(status="ok", error=None)
+        del meter["usageMetadata"]["failureKind"]
+        meter["weekly"] = self.window(99, 10080)
+        meter["fableWeekly"] = self.window(98, 10080)
+        doc = (CHECK.parents[1] / "references/dispatch.md").read_text()
+        parent = next(
+            code
+            for code in re.findall(r"^```sh\n(.*?)^```$", doc, re.M | re.S)
+            if "route=$(python3" in code and "worker-start --task" in code
+        )
+        for left, entitled, wanted in (
+            (14.99, True, "owner-selection-required"),
+            (14.99, False, "no-eligible-alternate"),
+            (15.00, True, "admit"),
+            (15.01, True, "admit"),
+        ):
+            with self.subTest(left=left, alternate_entitled=entitled):
+                self.scope["workload"] += "x"
+                self.grant["scope"]["workload"] = self.scope["workload"]
+                self.grant["profiles"]["sample-b"]["entitled"] = entitled
+                self.meter["fableWeekly"] = self.window(left, 10080)
+                self.prepare()
+                (self.home / "grant").write_text(json.dumps(packet))
+                log = self.home / "launches"
+                before = log.read_text().splitlines() if log.exists() else []
+                proc = self.invoke(parent)
+                self.assertFalse(proc.stderr, proc.stderr)
+                self.assertEqual(proc.returncode, 0 if wanted == "admit" else 3)
+                if wanted != "admit":
+                    self.assertEqual(json.loads(proc.stdout)["reason"], wanted)
+                after = log.read_text().splitlines() if log.exists() else []
+                self.assertEqual(after, before + (["worker"] if wanted == "admit" else []))
+                self.assertEqual(self.state["activeAccountIdsByRuntime"]["host"], "sample-a")
+                self.assertEqual(self.grant["runningSessions"], "keep")
+        self.scope["workload"] += "x"
+        self.grant["scope"]["workload"] = self.scope["workload"]
+        self.meter["fableWeekly"] = self.window(45, 10080)
+        self.profile["allocationRemainingPercent"] = 14
+        self.grant["requiredPercent"] = 15
+        self.assertEqual(self.choose(packet)["reason"], "allocation")
+        self.grant["runningSessions"] = "restart"
+        self.assertEqual(self.choose(packet)["reason"], "authorization")
+        # The same low-quota Task goes through a raw worker-start with no native admission hook.
+        self.meter["fableWeekly"] = self.window(0, 10080)
+        self.scope["workload"] += "x"
+        self.prepare()
+        raw = [str(self.orca), *json.loads((self.home / "worker-args").read_text())]
+        subprocess.run(raw, check=True, capture_output=True)
+        self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"] * 3)
+
+
+class TestFundedAPI(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        now = time.time_ns() // 1_000_000
+        self.scope = {"workload": "job-a", "product": "messages", "model": "claude-opus-5-5"}
+        self.route: dict = {
+            "approved": True,
+            "billingSurface": "claude-platform",
+            "grantBound": True,
+            "provider": "anthropic",
+            "product": "messages",
+            "model": self.scope["model"],
+            "organization": "org-example",
+            "grant": "cycle-one",
+        }
+        self.pool: dict = {
+            "organization": "org-example",
+            "grant": "cycle-one",
+            "kind": "monthly-linked-console",
+            "linkedOrganization": "org-example",
+            "verified": True,
+            "products": ["messages", "message-batches"],
+            "balanceMicros": 100,
+            "expiresAt": now + 3600000,
+            "verifiedAt": now,
+            "reflectedCharges": {},
+        }
+        self.data: dict = {
+            "scope": self.scope,
+            "authorized": True,
+            "useful": True,
+            "exclusiveFunding": True,
+            "ledgerDirectory": str(self.root),
+            "ledgerId": self.initialize(),
+            "verifiedAt": now,
+            "expiresAt": now + 300000,
+            "maxAgeMs": 300000,
+            "finishBy": now + 60000,
+            "maxCostMicros": 60,
+            "requestSha256": "b" * 64,
+            "routes": [self.route],
+            "pools": [self.pool],
+        }
+        self.now = now
+
+    def initialize(self):
+        run = subprocess.run(
+            [sys.executable, "-IB", str(CHECK), "funded", "init", "--ledger-dir", str(self.root)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        response = json.loads(run.stdout)
+        self.assertEqual(response["decision"], "initialized")
+        return response["ledgerId"]
+
+    def call(self, action="reserve", data=None):
+        packet = self.data if data is None else data
+        args = [sys.executable, "-IB", str(CHECK), "funded", action, "--ledger-dir", str(self.root)]
+        for k, v in packet["scope"].items():
+            args.extend(("--" + k, v))
+        p = subprocess.run(args, input=json.dumps(packet), capture_output=True, text=True)
+        self.assertFalse(p.stderr, p.stderr)
+        result = json.loads(p.stdout)
+        self.assertEqual(p.returncode, 3 if result["decision"] == "hold" else 0)
+        return result
+
+    def receipt(self, job="job-a", cost=20):
+        return {
+            "job": job,
+            "requestSha256": "b" * 64,
+            "provider": "anthropic",
+            "organization": "org-example",
+            "grant": "cycle-one",
+            "product": self.scope["product"],
+            "model": self.scope["model"],
+            "reference": "provider-" + job,
+            "outcome": "succeeded",
+            "terminalVerified": True,
+            "outputVerified": True,
+            "outputSha256": "a" * 64,
+            "costVerified": True,
+            "actualMicros": cost,
+            "usage": {
+                "input_tokens": 21,
+                "output_tokens": 9,
+                "cache_read_input_tokens": 5,
+                "cache_creation_input_tokens": 7,
+            },
+        }
+
+    def test_aliases_and_distinct_confirmed_pools(self):
+        self.data["routes"] = [{**self.route, "grant": None} for _ in range(6)]
+        self.assertEqual(self.call()["reason"], "funding-unknown")
+        self.pool["balanceMicros"] = 0
+        self.data["routes"].append(self.route)
+        self.assertEqual(self.call()["reason"], "zero-balance")
+        self.pool.update(balanceMicros=100, verifiedAt=self.now + 1)
+        self.assertEqual(self.call(), {"decision": "reserved", "route": 6})
+        self.scope["workload"] = "job-b"
+        self.data["routes"].append(dict(self.route))
+        self.data["pools"].append(dict(self.pool))
+        self.assertEqual(self.call()["reason"], "insufficient-funds")
+        self.data["routes"].append({**self.route, "grant": "cycle-two"})
+        self.data["pools"].append({**self.pool, "grant": "cycle-two"})
+        self.assertEqual(self.call(), {"decision": "reserved", "route": 8})
+
+    def test_terms_coverage_authority_and_deadline(self):
+        for index, (change, expected) in enumerate(
+            (
+                ({"expiresAt": self.now - 1}, "expiry"),
+                ({"expiresAt": self.data["finishBy"]}, "expiry"),
+                ({"verifiedAt": self.now - 500000}, "funding-unknown"),
+                ({"kind": "unknown"}, "funding-unknown"),
+                ({"products": ["other"]}, "coverage"),
+                ({"linkedOrganization": "other"}, "coverage"),
+                ({"verified": False}, "funding-unknown"),
+                ({"balanceMicros": False}, "funding-unknown"),
+            )
+        ):
+            with self.subTest(fields=list(change)):
+                self.data["pools"] = [{**self.pool, "verifiedAt": self.now + index, **change}]
+                self.assertEqual(self.call()["reason"], expected)
+        self.data["pools"] = [self.pool]
+        self.data["useful"] = False
+        self.assertEqual(self.call()["decision"], "hold")
+        self.data["useful"] = True
+        self.data["exclusiveFunding"] = False
+        self.assertEqual(self.call()["decision"], "hold")
+        self.data["exclusiveFunding"] = True
+        self.pool.update(kind="purchased", verifiedAt=self.now + 100)
+        del self.pool["linkedOrganization"]
+        self.assertEqual(self.call()["decision"], "reserved")
+        self.scope.update(workload="job-b", product="interactive-claude-code")
+        self.route["product"] = self.scope["product"]
+        self.pool["products"].append(self.scope["product"])
+        self.data["maxCostMicros"] = 10
+        self.assertEqual(self.call()["decision"], "hold")
+
+    def test_concurrency_retry_and_actual_attribution(self):
+        other = copy.deepcopy(self.data)
+        other["scope"]["workload"] = "job-b"
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda p: self.call(data=p), [self.data, other]))
+        self.assertCountEqual([r["decision"] for r in results], ["reserved", "hold"])
+        winner, loser = (
+            (self.data, other) if results[0]["decision"] == "reserved" else (other, self.data)
+        )
+        self.assertEqual(self.call(data=winner)["reason"], "already-reserved")
+        rec = self.receipt(winner["scope"]["workload"])
+        for change in (
+            {"provider": "other"},
+            {"requestSha256": "c" * 64},
+            {"model": "wrong"},
+            {"organization": "other"},
+            {"outcome": "pending"},
+            {"costVerified": False},
+            {"terminalVerified": False},
+            {"outputSha256": "invalid"},
+            {"outputVerified": False},
+            {"usage": {"input_tokens": 1}},
+        ):
+            winner["receipt"] = {**rec, **change}
+            self.assertEqual(self.call("reconcile", winner)["decision"], "hold")
+            self.assertEqual(self.call(data=loser)["reason"], "insufficient-funds")
+        winner["receipt"] = rec
+        self.assertEqual(self.call("reconcile", winner)["decision"], "reconciled")
+        self.assertEqual(self.call("reconcile", winner)["decision"], "reconciled")
+        winner["receipt"] = {**rec, "actualMicros": 1}
+        self.assertEqual(self.call("reconcile", winner)["reason"], "conflicting-receipt")
+        self.assertEqual(self.call(data=loser)["decision"], "reserved")
+
+    def test_batch_matches_workload_and_settles_terminal_outcomes(self):
+        self.data["maxCostMicros"] = 40
+        self.scope["product"] = self.route["product"] = "message-batches"
+        for job in ("a", "b"):
+            self.scope["workload"] = job
+            self.assertEqual(self.call()["decision"], "reserved")
+        for job, outcome in (("b", "expired"), ("a", "succeeded")):
+            self.scope["workload"] = job
+            r = self.receipt(job, 0 if outcome == "expired" else 10)
+            r.update(custom_id="wrong", outcome=outcome)
+            self.data["receipt"] = r
+            self.assertEqual(self.call("reconcile")["decision"], "hold")
+            r["custom_id"] = job
+            if outcome == "expired":
+                r.pop("model")
+                r.pop("usage")
+                r.pop("outputVerified")
+            self.assertEqual(self.call("reconcile")["decision"], "reconciled")
+            self.assertEqual(self.call()["reason"], "already-reserved")
+
+    def test_fresh_billing_snapshot_and_cache_attribution(self):
+        self.assertEqual(self.call()["decision"], "reserved")
+        receipt = self.receipt(cost=30)
+        self.data["receipt"] = receipt
+        self.assertEqual(self.call("reconcile")["decision"], "reconciled")
+        self.scope["workload"] = "job-b"
+        self.data["maxCostMicros"] = 70
+        self.pool.update(verifiedAt=self.now + 1, balanceMicros=70)
+        self.assertEqual(self.call()["reason"], "insufficient-funds")  # debit not yet reflected
+        self.pool.update(verifiedAt=self.now + 2, reflectedCharges={receipt["reference"]: 29})
+        self.assertEqual(self.call()["reason"], "conflicting-balance")
+        self.pool.update(verifiedAt=self.now + 3, reflectedCharges={receipt["reference"]: 30})
+        self.assertEqual(self.call()["decision"], "reserved")  # do not deduct confirmed cost twice
+        self.scope["workload"] = "job-c"
+        self.pool.update(verifiedAt=self.now + 1, balanceMicros=1000)
+        self.assertEqual(self.call()["reason"], "conflicting-balance")
+        with sqlite3.connect(self.root / "funding.sqlite3") as db:
+            usage, cost, output = db.execute(
+                "SELECT usage,cost,output FROM jobs WHERE job=?", ("job-a",)
+            ).fetchone()
+        self.assertEqual(json.loads(usage), receipt["usage"])
+        self.assertEqual((cost, output), (30, receipt["outputSha256"]))
+
+    def test_grant_cannot_be_replayed_into_another_or_missing_ledger(self):
+        self.assertEqual(self.call()["decision"], "reserved")
+        self.assertEqual(self.call("init")["decision"], "hold")
+        original = self.root
+        other = original / "other"
+        other.mkdir(mode=0o700)
+        shutil.copy2(original / "funding.sqlite3", other / "funding.sqlite3")
+        self.root = other
+        self.scope["workload"] = "job-b"
+        self.data["maxCostMicros"] = 10
+        self.assertEqual(self.call()["decision"], "hold")
+        self.data["ledgerDirectory"] = str(other)
+        self.assertEqual(self.call()["decision"], "hold")
+        self.root = original
+        self.data["ledgerDirectory"] = str(original)
+        (original / "funding.sqlite3").rename(original / "unavailable")
+        self.assertEqual(self.call()["decision"], "hold")
+        self.assertFalse((original / "funding.sqlite3").exists())
+        self.initialize()
+        self.assertEqual(self.call()["decision"], "hold")  # same path, different ledger generation
+
+    def test_other_approved_product_and_unproven_credential(self):
+        self.scope["product"] = self.route["product"] = "managed-agents"
+        self.pool["products"] = ["managed-agents"]
+        self.route["grantBound"] = False
+        self.assertEqual(self.call()["decision"], "hold")
+        self.route["grantBound"] = True
+        self.route["billingSurface"] = "interactive"
+        self.assertEqual(self.call()["decision"], "hold")
+        self.route["billingSurface"] = "claude-platform"
+        self.assertEqual(self.call()["decision"], "reserved")
