@@ -4795,12 +4795,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
-        # 1. CI mise-action stays at v5.3.0 SHA and explicitly pins mise binary 2026.11.14
+        # 1. CI mise-action stays at v5.4.0 SHA and explicitly pins mise binary 2026.11.14
         mise_step = re.search(
-            r"(?ms)uses:\s+jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78\s+#\s+v5\.3\.0\n(.*?)\n\s+- name:",
+            r"(?ms)uses:\s+jdx/mise-action@3277a0f272901982804abc53abd93520db809be4\s+#\s+v5\.4\.0\n(.*?)\n\s+- name:",
             ci_wf,
         )
-        self.assertIsNotNone(mise_step, msg="CI workflow missing v5.3.0 mise-action step")
+        self.assertIsNotNone(mise_step, msg="CI workflow missing v5.4.0 mise-action step")
         assert mise_step is not None
         self.assertIn('version: "2026.11.14"', mise_step.group(1))
 
