@@ -1405,6 +1405,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
+        # Hosted CI also runs zizmor's online audits; a missing token is unknown, not a pass.
+        online = ci_wf.split("Check pinned Actions against their official upstreams", 1)[1]
+        online = online.split("\n      - name:", 1)[0]
+        self.assertIn("GH_TOKEN: ${{ github.token }}", online)
+        self.assertIn('[[ -z "${GH_TOKEN:-}" ]]', online)
+        self.assertIn("exit 1", online)
+        self.assertIn("uvx zizmor==1.33.1 --strict-collection .github/workflows/", online)
+        self.assertNotIn("--offline", online)
+        self.assertNotIn("--no-online-audits", online)
         self.assertRegex(
             ci_wf,
             r"uses:\s+native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml@[0-9a-f]{40}\b",
@@ -5376,13 +5385,16 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "not measured on", text, msg=f"{label} missing 'not measured on 0.12.1' caveat"
             )
 
-        # Factual fix 4: docs/compounding-flywheel.md Cycle #5 deployed-dormant & Cycle #6 active
+        # Factual fix 4 (2026-12-05 readback): both Noesis cycles run on the headless WSL runtime;
+        # the native-Windows copies are disabled and keep only their dated 2026-12-02 states.
         flywheel_text = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
-        self.assertIn(
-            "`c43a6700`) | Noesis (`deployed-dormant`, blocked at Docker Desktop precheck",
-            flywheel_text,
-        )
-        self.assertIn("`bb0b3c70`) | Noesis (`active`, Windows)", flywheel_text)
+        for row in (
+            "`d3669337`) | Noesis headless WSL (`enabled`; native-Windows copy `c43a6700` disabled)",
+            "`584a256a`) | Noesis headless WSL (`enabled`; native-Windows copy `bb0b3c70` disabled)",
+        ):
+            self.assertIn(row, flywheel_text)
+        self.assertNotIn("Noesis (`active`, Windows)", flywheel_text)
+        self.assertIn("on 2026-12-02 `bb0b3c70` was active", flywheel_text)
 
         # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, 6/8 cooled + 2/8 Mac-live Orca,
         # CBM launcher shim clarity, zero Message Batches in ADR-0008, approve & PR #1767 notes
@@ -7826,6 +7838,484 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                         probe_prefix=scenario_name,
                     )
                     self.assertEqual(set(tested), expected_tested_set)
+
+
+# SYNTHETIC mount table modelled on a WSL2 distro: ext4 root, DrvFs drive over 9p, a bind of that
+# drive into a Linux path, and tmpfs on this host's resolved /tmp. It is a fixture, not a measurement of any real host.
+SYNTHETIC_WSL_MOUNTINFO = "\n".join(
+    (
+        "22 1 8:32 / / rw,relatime shared:1 - ext4 /dev/sdc rw,discard,errors=remount-ro",
+        "90 22 0:61 / /mnt/c rw,noatime shared:40 - 9p C:\\134 rw,aname=drvfs;path=C:\\;uid=1000",
+        f"95 22 0:62 / {os.path.realpath('/tmp')} rw,nosuid,nodev shared:41 - tmpfs tmpfs rw",
+        "97 22 0:61 /work /srv/bound rw,noatime shared:40 - 9p C:\\134 rw,aname=drvfs;path=C:\\",
+    )
+)
+WSL_STORAGE = REPO_ROOT / "scripts" / "wsl_storage.py"
+# The repo-role tests build their fixture repositories in the host temp directory, which the full
+# table models as tmpfs on Linux; these tests use the same SYNTHETIC table without that row.
+SYNTHETIC_WSL_NO_TMPFS = "\n".join(
+    line for line in SYNTHETIC_WSL_MOUNTINFO.splitlines() if " - tmpfs " not in line
+)
+
+
+class TestOperationalStorage(unittest.TestCase):
+    """Rule 1: effective hot storage for the parity hygiene CLI and the heavy-eval preflight."""
+
+    def run_preflight(self, tmp: Path, *args: str, table: str = SYNTHETIC_WSL_MOUNTINFO):
+        mountinfo = tmp / "mountinfo.synthetic"
+        mountinfo.write_text(table + "\n", encoding="utf-8")
+        cmd = [sys.executable, "-B", str(WSL_STORAGE), "--mountinfo", str(mountinfo), *args]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        report = json.loads(proc.stdout) if proc.stdout.strip() else {}
+        return proc.returncode, report
+
+    def test_roles_accept_native_and_refuse_direct_redirected_and_bound_drvfs(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            redirect = tmp / "worktree-link"
+            redirect.symlink_to("/mnt/c/agy-worktree")
+            cases = [
+                (("--hot", "/srv/agy"), 0, ["accepted"]),
+                (("--hot", "/mnt/c/agy"), 1, ["refused"]),
+                (("--hot", str(redirect)), 1, ["refused"]),
+                (("--hot", "/srv/bound/agy"), 1, ["refused"]),
+                (("--hot", "/srv/agy", "--cold", "/mnt/c/backups"), 0, ["accepted"] * 2),
+                (
+                    ("--cold", "/mnt/c/backups", "--hot", "/mnt/c/backups"),
+                    1,
+                    ["refused", "accepted"],
+                ),
+                (
+                    ("--cold", "/srv/backups", "--hot", "/srv/backups/live"),
+                    1,
+                    ["refused", "accepted"],
+                ),
+                (("--scratch", "/tmp/se-tier3"), 0, ["accepted"]),
+                (("--hot", "/tmp/se-tier3"), 1, ["refused"]),
+            ]
+            for args, code, verdicts in cases:
+                with self.subTest(args=args):
+                    rc, report = self.run_preflight(tmp, *args)
+                    self.assertEqual(rc, code, report)
+                    self.assertTrue(report["replayed"])
+                    self.assertEqual(
+                        sorted(r["verdict"] for r in report["paths"]), sorted(verdicts)
+                    )
+            rc, report = self.run_preflight(tmp, "--hot", str(redirect))
+            (row,) = report["paths"]
+            self.assertTrue(row["redirected"])
+            self.assertEqual((row["effective"], row["fstype"]), ("/mnt/c/agy-worktree", "9p"))
+
+    def test_repo_role_covers_worktree_git_dir_and_common_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            common, worktree = tmp / "primary" / ".git", tmp / "worktree"
+            gitdir = common / "worktrees" / "worktree"
+            gitdir.mkdir(parents=True)
+            (gitdir / "commondir").write_text("../..\n", encoding="utf-8")
+            worktree.mkdir()
+            (worktree / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+            rc, report = self.run_preflight(
+                tmp, "--repo", str(worktree), table=SYNTHETIC_WSL_NO_TMPFS
+            )
+            self.assertEqual(rc, 0, report)
+            self.assertEqual(
+                [r["effective"] for r in report["paths"]], [str(worktree), str(gitdir), str(common)]
+            )
+            # The worktree Git dir lives under the common dir, so both refuse.
+            drvfs_common = f"99 22 0:61 / {common} rw - 9p C:\\134 rw,aname=drvfs"
+            rc, report = self.run_preflight(
+                tmp, "--repo", str(worktree), table=SYNTHETIC_WSL_NO_TMPFS + "\n" + drvfs_common
+            )
+            self.assertEqual(rc, 1, report)
+            self.assertEqual(
+                [r["verdict"] for r in report["paths"]], ["accepted", "refused", "refused"]
+            )
+
+    def test_unknown_evidence_and_usage_are_not_success(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            rc, report = self.run_preflight(tmp, "--hot", "/srv/agy", table="not a mount table")
+            self.assertEqual((rc, report["status"]), (3, "unknown"))
+            no_root = "90 22 0:61 / /mnt/c rw - 9p C:\\134 rw,aname=drvfs"
+            rc, report = self.run_preflight(tmp, "--hot", "/srv/agy", table=no_root)
+            self.assertEqual((rc, report["status"]), (3, "unknown"))
+            proc = subprocess.run(
+                [sys.executable, "-B", str(WSL_STORAGE)], capture_output=True, text=True
+            )
+            self.assertEqual(proc.returncode, 2)
+
+    def test_live_route_on_this_host(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, "-B", str(WSL_STORAGE), "--repo", str(REPO_ROOT)],
+            capture_output=True,
+            text=True,
+        )
+        report = json.loads(proc.stdout)
+        self.assertFalse(report["replayed"])
+        if sys.platform.startswith("linux"):
+            # Physical reading of this Linux host: the checkout must be accepted hot storage.
+            self.assertEqual((proc.returncode, report["status"]), (0, "ok"), report)
+            self.assertGreaterEqual(len(report["paths"]), 2)
+        else:
+            self.assertEqual((proc.returncode, report["applicable"]), (0, False))
+
+    def test_strict_hygiene_cli_fails_on_refused_repo_storage(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            (tmp / "repo" / "scripts").mkdir(parents=True)
+            (tmp / "repo" / ".git").mkdir()
+            (tmp / "home").mkdir()
+            shutil.copy2(
+                REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py", tmp / "repo" / "scripts"
+            )
+            src = WSL_STORAGE.read_text(encoding="utf-8")
+            live = 'LIVE_MOUNTINFO = Path("/proc/self/mountinfo")'
+            self.assertIn(live, src)
+            for label, extra, code in (
+                ("ext4", "", 0),
+                ("drvfs", f"\n99 22 0:61 / {tmp / 'repo'} rw - 9p C:\\134 rw,aname=drvfs", 1),
+            ):
+                with self.subTest(table=label):
+                    table = tmp / f"{label}.synthetic"
+                    table.write_text(SYNTHETIC_WSL_NO_TMPFS + extra + "\n", encoding="utf-8")
+                    patched = src.replace(live, f"LIVE_MOUNTINFO = Path({str(table)!r})")
+                    (tmp / "repo" / "scripts" / "wsl_storage.py").write_text(patched, "utf-8")
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            "-B",
+                            str(tmp / "repo" / "scripts" / "audit_ecosystem_hygiene.py"),
+                            "--home",
+                            str(tmp / "home"),
+                            "--json",
+                            "--strict",
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(proc.returncode, code, proc.stderr)
+                    report = json.loads(proc.stdout)
+                    codes = {f["code"] for f in report["findings"]}
+                    self.assertEqual("WSL_HOT_STORAGE_REFUSED" in codes, code == 1)
+                    self.assertEqual(
+                        report["operational_storage"]["status"], ("ok", "refused")[code]
+                    )
+
+
+CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml"
+PIN_A, PIN_B = "a" * 40, "b" * 40
+
+
+def _ci_step_run(name_fragment: str) -> str:
+    text = CI_WORKFLOW.read_text(encoding="utf-8")
+    block = text.split(name_fragment, 1)[1].split("\n      - name:", 1)[0]
+    run = block.split("run: |\n", 1)[1]
+    return "\n".join(line[10:] for line in run.splitlines())
+
+
+class TestUpstreamLifecycle(unittest.TestCase):
+    """Rule 4: recurring executable controls for the online Actions gate and pin lifecycle."""
+
+    def test_online_zizmor_token_gate_executes_fail_closed(self) -> None:
+        script = _ci_step_run("Check pinned Actions against their official upstreams")
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            log = tmp / "uvx.log"
+            fake = tmp / "bin" / "uvx"
+            fake.parent.mkdir()
+            fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexit "${{FAKE_RC:-0}}"\n', "utf-8")
+            fake.chmod(0o755)
+            for token, fake_rc, expected in (
+                ("", "0", 1),
+                ("fixture-token", "0", 0),
+                ("fixture-token", "101", 101),
+            ):
+                with self.subTest(token=bool(token), fake_rc=fake_rc):
+                    log.unlink(missing_ok=True)
+                    env = {
+                        "PATH": f"{fake.parent}:/usr/bin:/bin",
+                        "GH_TOKEN": token,
+                        "FAKE_RC": fake_rc,
+                    }
+                    proc = subprocess.run(
+                        ["/bin/bash", "-c", script],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        cwd=REPO_ROOT,
+                    )
+                    self.assertEqual(proc.returncode, expected, proc.stderr)
+                    if not token:
+                        self.assertIn("Online Actions provenance unknown", proc.stderr)
+                        self.assertFalse(log.exists())
+                    else:
+                        self.assertIn(
+                            "zizmor==1.33.1 --strict-collection .github/workflows/", log.read_text()
+                        )
+                        self.assertNotIn("--offline", log.read_text())
+
+    def run_lifecycle(
+        self, tmp: Path, routes: dict, workflow: str | None = None, port: int | None = None
+    ):
+        import http.server
+        import threading
+
+        seen: list[tuple[str, str | None]] = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                seen.append((self.path, self.headers.get("Authorization")))
+                status, body = routes.get(self.path, (404, {"message": "Not Found"}))
+                data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        wf = tmp / "workflows"
+        wf.mkdir(exist_ok=True)
+        if workflow is not None:
+            (wf / "ci.yml").write_text(workflow, encoding="utf-8")
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{port or server.server_address[1]}"
+        try:
+            proc = subprocess.run(
+                [
+                    "bash",
+                    str(REPO_ROOT / "scripts" / "check.sh"),
+                    "--verify-upstream-lifecycle",
+                    str(wf),
+                    f"{base}/gh",
+                    f"{base}/pypi",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env={**os.environ, "GH_TOKEN": "fixture-token"},
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+        return proc, seen
+
+    @staticmethod
+    def good_routes() -> dict:
+        repo = {"archived": False, "disabled": False, "default_branch": "main"}
+        files = [
+            {"packagetype": "bdist_wheel", "yanked": False},
+            {"packagetype": "sdist", "yanked": False},
+        ]
+        return {
+            "/gh/repos/good/action": (200, {"full_name": "good/action", **repo}),
+            "/gh/repos/good/action/commits/v1.0.0": (200, {"sha": PIN_A}),
+            "/gh/repos/org/.github": (200, {"full_name": "org/.github", **repo}),
+            f"/gh/repos/org/.github/commits/{PIN_B}": (200, {"sha": PIN_B}),
+            f"/gh/repos/org/.github/compare/main...{PIN_B}": (200, {"status": "behind"}),
+            "/pypi/pypi/tool-a/1.0.0/json": (
+                200,
+                {"info": {"name": "tool_a", "version": "1.0.0", "yanked": False}, "urls": files},
+            ),
+        }
+
+    WORKFLOW = (
+        "jobs:\n  j:\n    steps:\n"
+        f"      - uses: good/action@{PIN_A} # v1.0.0\n"
+        "  k:\n"
+        f"    uses: org/.github/.github/workflows/gate.yml@{PIN_B}\n"
+        "  l:\n    steps:\n      - run: uvx --python 3.13 tool-a==1.0.0 check .\n"
+    )
+
+    def test_lifecycle_known_invalid_and_unknown_are_distinct_failures(self) -> None:
+        def with_(**changes):
+            routes = self.good_routes()
+            for path, value in changes.items():
+                routes[path.replace("~", "/")] = value
+            return routes
+
+        g = self.good_routes()
+        repo, tool = g["/gh/repos/good/action"][1], g["/pypi/pypi/tool-a/1.0.0/json"][1]
+        cases = {
+            "maintained and available": (g, 0, "3 OK, 0 INVALID, 0 UNKNOWN"),
+            "archived": (
+                with_(**{"~gh~repos~good~action": (200, {**repo, "archived": True})}),
+                1,
+                "repository archived",
+            ),
+            "disabled": (
+                with_(**{"~gh~repos~good~action": (200, {**repo, "disabled": True})}),
+                1,
+                "repository disabled",
+            ),
+            "repo removed": (
+                with_(**{"~gh~repos~good~action": (404, {})}),
+                1,
+                "repository unavailable",
+            ),
+            "tag moved": (
+                with_(**{"~gh~repos~good~action~commits~v1.0.0": (200, {"sha": "c" * 40})}),
+                1,
+                "not the pin",
+            ),
+            "tag removed": (
+                with_(**{"~gh~repos~good~action~commits~v1.0.0": (404, {})}),
+                1,
+                "tag v1.0.0 missing",
+            ),
+            "commit absent": (
+                with_(**{f"~gh~repos~org~.github~commits~{PIN_B}": (422, {})}),
+                1,
+                "pinned commit absent",
+            ),
+            "commit off branch": (
+                with_(
+                    **{
+                        f"~gh~repos~org~.github~compare~main...{PIN_B}": (
+                            200,
+                            {"status": "diverged"},
+                        )
+                    }
+                ),
+                1,
+                "not on it",
+            ),
+            "release removed": (
+                with_(**{"~pypi~pypi~tool-a~1.0.0~json": (404, {})}),
+                1,
+                "release not on PyPI",
+            ),
+            "release yanked": (
+                with_(
+                    **{
+                        "~pypi~pypi~tool-a~1.0.0~json": (
+                            200,
+                            {
+                                **tool,
+                                "info": {**tool["info"], "yanked": True, "yanked_reason": "broken"},
+                            },
+                        )
+                    }
+                ),
+                1,
+                "release yanked: broken",
+            ),
+            "files yanked": (
+                with_(
+                    **{
+                        "~pypi~pypi~tool-a~1.0.0~json": (
+                            200,
+                            {**tool, "urls": [{"packagetype": "sdist", "yanked": True}]},
+                        )
+                    }
+                ),
+                1,
+                "no unyanked wheel or sdist",
+            ),
+            "api error": (with_(**{"~gh~repos~good~action": (503, {})}), 3, "HTTP 503"),
+            "renamed repo": (
+                with_(**{"~gh~repos~good~action": (200, {**repo, "full_name": "other/action"})}),
+                3,
+                "inconsistent repository metadata",
+            ),
+            "malformed json": (
+                with_(**{"~pypi~pypi~tool-a~1.0.0~json": (200, "{not json")}),
+                3,
+                "JSONDecodeError",
+            ),
+            "version mismatch": (
+                with_(
+                    **{
+                        "~pypi~pypi~tool-a~1.0.0~json": (
+                            200,
+                            {**tool, "info": {**tool["info"], "version": "1.0.1"}},
+                        )
+                    }
+                ),
+                3,
+                "inconsistent PyPI metadata",
+            ),
+            "invalid wins over unknown": (
+                with_(
+                    **{
+                        "~gh~repos~good~action": (200, {**repo, "archived": True}),
+                        "~pypi~pypi~tool-a~1.0.0~json": (500, {}),
+                    }
+                ),
+                1,
+                "1 OK, 1 INVALID, 1 UNKNOWN",
+            ),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            for label, (routes, code, marker) in cases.items():
+                with self.subTest(case=label):
+                    proc, seen = self.run_lifecycle(Path(td), routes, self.WORKFLOW)
+                    self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+                    self.assertIn(marker, proc.stdout)
+                    self.assertIn("(2 pinned Actions, 1 exact uvx tools)", proc.stdout)
+            proc, seen = self.run_lifecycle(Path(td), g, self.WORKFLOW)
+            auth = {path.split("/")[1]: header for path, header in seen}
+            self.assertEqual(auth, {"gh": "Bearer fixture-token", "pypi": None})
+
+    def test_lifecycle_unreachable_or_empty_discovery_is_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            with socket_closed_port() as port:
+                proc, _ = self.run_lifecycle(tmp, {}, self.WORKFLOW, port=port)
+            self.assertEqual(proc.returncode, 3, proc.stdout)
+            self.assertIn("0 OK, 0 INVALID, 3 UNKNOWN", proc.stdout)
+            (tmp / "empty").mkdir()
+            proc, _ = self.run_lifecycle(tmp / "empty", {}, "jobs: {}\n")
+            self.assertEqual(proc.returncode, 3, proc.stdout)
+            self.assertIn("no pinned Actions or uvx tools discovered", proc.stdout)
+
+    def test_lifecycle_discovers_the_real_ci_pins(self) -> None:
+        with socket_closed_port() as port:
+            proc = subprocess.run(
+                [
+                    "bash",
+                    str(REPO_ROOT / "scripts" / "check.sh"),
+                    "--verify-upstream-lifecycle",
+                    str(REPO_ROOT / ".github" / "workflows"),
+                    f"http://127.0.0.1:{port}",
+                    f"http://127.0.0.1:{port}",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn("(7 pinned Actions, 6 exact uvx tools)", proc.stdout)
+        tools = sorted(
+            line.split()[2]
+            for line in proc.stdout.splitlines()
+            if line.startswith("[UNKNOWN] uvx ")
+        )
+        self.assertEqual(
+            tools,
+            [
+                "ast-grep-cli==0.51.3:",
+                "ruff==0.17.6:",
+                "skillevaluator==1.2.1:",
+                "ty==0.0.113:",
+                "zensical==0.1.4:",
+                "zizmor==1.33.1:",
+            ],
+        )
+
+
+@contextlib.contextmanager
+def socket_closed_port():
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    yield port
 
 
 if __name__ == "__main__":

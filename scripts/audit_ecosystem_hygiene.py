@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import stat
 import sys
 import tomllib
@@ -52,9 +53,7 @@ GLOBAL_CHARTER_MAX_CHARS = 1_600
 SKILL_NAME_MAX_CHARS = 64
 SKILL_DESC_MAX_CHARS = 1_024
 SKILL_DESC_NEAR_CAP_CHARS = 950
-GLOBAL_CHARTER_RELS: tuple[str, ...] = tuple(
-    "GEMINI.md AGENTS.md config/GEMINI.md config/AGENTS.md".split()
-)
+GLOBAL_CHARTER_RELS = tuple("GEMINI.md AGENTS.md config/GEMINI.md config/AGENTS.md".split())
 
 
 def _add(findings: list[dict[str, str]], sev: str, code: str, detail: str) -> None:
@@ -806,8 +805,9 @@ def run_audit(home: Path) -> dict[str, Any]:
     retired_data, f_retired = audit_retired_shims_and_launchagents(home)
     mcp_cache, f_mcp = audit_mcp_cache(home)
     scorecard = _build_context_manifest_scorecard(rules_data, skills_data, ext_data, mcp_cache)
+    store, f_st = runpy.run_path(str(Path(__file__).parent / "wsl_storage.py"))["repo_storage"]()
 
-    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex + f_retired + f_mcp
+    all_findings = f_rules + f_hooks + f_skills + f_ext + f_codex + f_retired + f_mcp + f_st
     dedup_findings: list[dict[str, str]] = []
     seen_f: set[tuple[str, str, str]] = set()
     for f in all_findings:
@@ -847,6 +847,7 @@ def run_audit(home: Path) -> dict[str, Any]:
         "plugins": ext_data["plugins"],
         "sidecars": ext_data["sidecars"],
         "retired_host_artifacts": retired_data,
+        "operational_storage": store,
         "findings": dedup_findings,
     }
 
