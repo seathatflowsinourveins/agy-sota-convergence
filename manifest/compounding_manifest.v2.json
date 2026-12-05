@@ -436,7 +436,8 @@
         "semantic_and_bitemporal_knowledge_graphs"
       ],
       "canonical_upstream_local": [
-        "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, `agentskills/agentskills` spec (`docs/specification.mdx` @ `83021e2be457a9b6679148719c1f6074f0ad975e`, `2026-11-04`, Apache-2.0/CC-BY-4.0), native `~/.agents/skills` (introduced App `v2.36.0`; live App `2.37.0` + `agy 1.5.22`, `8/8` symlinked byte-identical across Claude/Codex/OpenCode/Pi with exact upstream provenance (`6/8` cooled upstream + `2/8` Mac-live Orca stubs verified at `v1.4.287` and byte-identical in the `v1.4.288` release (release-specific cooldown waived); zero new unvetted installs): `cloudflare/security-audit-skill` @ `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` [MIT, `security-audit`], `obra/superpowers` `v7.0.2` @ `22f0b463e7a5e579904dd6211a520321035526f7` [MIT, 5 cherry-picked skills: `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`], and `stablyai/orca` `v1.4.288` [`ef8cac5d3286`, MIT, 2 bundled skills: `orca-cli`, `orchestration`]; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
+        "Procedural & Zero-Fork Global Skills: `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, `agentskills/agentskills` spec (`docs/specification.mdx` @ `83021e2be457a9b6679148719c1f6074f0ad975e`, `2026-11-04`, Apache-2.0/CC-BY-4.0), native `~/.agents/skills` (introduced App `v2.36.0`; live App `2.37.0` + `agy 1.5.22`, nine non-hidden global skills shared across Claude/Codex/OpenCode/Pi on 2026-12-05 (`6/9` external skills and `3/9` bundled Orca stubs; hidden `.system/` excluded): `cloudflare/security-audit-skill` @ `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` [MIT, `security-audit`], `obra/superpowers` `v7.0.2` @ `22f0b463e7a5e579904dd6211a520321035526f7` [MIT, 5 cherry-picked skills: `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`], and `stablyai/orca` `v1.4.288` [`ef8cac5d3286ccdee82a25714860b2834288699a`, MIT, `orca-cli`, `orchestration` and `orca-computer-use`]; deprecated `openai/skills` `gh-fix-ci` excluded), external Schema v2 SkillSpector baseline (`.agents/templates/skillspector.global-baseline.yaml`), `/learn` (`learning_proposal.md`)",
+        "The December 5 installed Tier 1 run used SkillEvaluator `1.2.1`, SkillSpector `2.13.6` and `--no-llm`. Seven of nine globals passed. `security-audit` and `systematic-debugging` were incomplete. All three installed AGY practice skills and both tested off-repo Mac skills (`local-rag-ingest` and `noesis-orca-dispatch`) passed. The other three off-repo skills and the repo-local audit skill were outside this run. With the five reviewed fingerprints, SkillSpector generated 12 raw findings for `security-audit` and five for `systematic-debugging`, with zero visible in either scan. It fully inspected 16/20 and 5/6 files respectively. Both SkillEvaluator Tier 1 runs still exited 1 (`incomplete`).",
         "Episodic & Multi-Runtime Native Memory: AGY `2.37.0/1.5.22` (`transcript.jsonl`, `handoff_packet` JSON), Codex `0.172.0` (`[agents]`, read-only `reviewer`/`explorer`, `memories`, `multi_agent_v2`), Claude `2.1.332` (`Agent Teams`, `autoMemory`; `ty` is sole Python type checker, zero `pyright-lsp`), Gemini CLI `0.71.1` (`trustedFolders`), OpenCode `2.4.3` (v2 schema + Rule 5 denies), Pi `1.7.0`",
         "Dual-Host Local Semantic & Structural Plane: domain-agnostic managed `launchd` `org.xerj.node` (`xerj v1.0.0-rc.105` on `:9200` — adopted directly under Decision D3 [2026-12-02] quality-and-SOTA-only evaluation policy with zero unneeded license friction; technical compatibility note: source build writes index format 3 whereas prebuilt release binary since rc.101 bundles `xerj-infer`/`xerj-serve`/`xerj-exec` for index format 4/5 [not interchangeable across rebuilds]; pin `xerj mcp --disable-feedback` / `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports; `xerj mcp` echoes client version over stdio and defaults to `2025-06-18` over `--http`) running Candle neural host override `thenlper/gte-small` (384-dim mutable HF Hub ID matching `memory_api.rs` `/_memory/{ns}` constraint) + `codebase-memory-mcp 0.12.1` (`mise` GitHub backend on macOS; PyPI wheel is a 16 KB shim; `17` MCP tools incl. `search_graph`, `trace_path`, `manage_adr` [one index doc/project]; open upstream issue `#2530`: 19-38 s macOS stdio `initialize` reported on `0.11.0`, not measured on `0.12.1`) + local custom GGUF Ollama `v0.40.19` `nemotron-3.5-embed:8b-q8_0` (8.5 GB, 4096-dim, not an official `/library/` tag) paired with Apple Silicon MLX `embeddinggemma-2:740m-mxfp8` & remote CUDA `embeddinggemma-2:740m-q8_0` (768-dim Apache-2.0 multimodal) (strict Layer-A global/project separation: 0 domain-specific indices/MCPs globally; 0 community Ollama rerankers)"
       ],
@@ -1370,7 +1371,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "6ac20576585fd382a783e452db4e8c7f5c5991a91d48c81d139b572df07f1245"
+        "sha256": "c695ca5ca016a8eee3395acd5600ff633580913a017960d31b164084ef8fb6a3"
       },
       {
         "id": "ADR-0007",
@@ -1400,7 +1401,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "9d4de54196ed6add3648926af63f07f62f0bb117787f8c516db63a73610fc820"
+        "sha256": "df0514cc30b3c9c996ed2fa2c52c53ea3b0ac2987fe3db6e0c9dc680b1044a0a"
       },
       {
         "id": "ADR-0010",
@@ -1684,7 +1685,7 @@
         "pinned_version": "v1.4.288 (Mac)",
         "install_command": "Download the Mac release from https://github.com/stablyai/orca/releases/tag/v1.4.288",
         "verify_command": "orca --version && orca status --json",
-        "adapter_boundary": "Heterogeneous cross-agent (AGY/Claude/Codex/OpenCode/Pi) worktrees, terminal control, mail orchestration (ask, gate-create/gate-resolve/gate-list, request-show, worker-start/worker-stop/worker-abandon/worker-release/worker-keep-open, deny, check --peek), and host-wide domain-neutral MCP (orca mcp; Mac MIT release v1.4.288 / ef8cac5d3286, provenance for bundled Layer-A skills orca-cli & orchestration); never script raw git worktree + tmux PTY hacks",
+        "adapter_boundary": "Heterogeneous cross-agent (AGY/Claude/Codex/OpenCode/Pi) worktrees, terminal control, mail orchestration (ask, gate-create/gate-resolve/gate-list, request-show, worker-start/worker-stop/worker-abandon/worker-release/worker-keep-open, deny, check --peek), and host-wide domain-neutral MCP (orca mcp; Mac MIT release v1.4.288 / ef8cac5d3286, provenance for bundled Layer-A skills orca-cli, orchestration and orca-computer-use); never script raw git worktree + tmux PTY hacks",
         "official_url": "https://github.com/stablyai/orca/releases/tag/v1.4.288"
       },
       {
@@ -2697,6 +2698,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "ded271723243ae1db6f82fe1868b7adb15a6f41b77cfeb747d53c81b225a271e"
+    "sha256": "c7f5aef452f6f4b122b18fbd5fd66670d1c56cf396a5151bbd5921e86aac7f7d"
   }
 }

@@ -5185,7 +5185,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertIsNotNone(ag_pat.search(pkg), msg=f"AutoGen regex missed {pkg!r}")
 
-        # ADR-0009: XERJ binary licensing/feedback disclosures, 8 global skills, CBM #2530/trace_path, Layer-A cleanliness
+        # ADR-0009: XERJ binary licensing/feedback disclosures, nine global skills, CBM #2530/trace_path, Layer-A cleanliness
         adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
             encoding="utf-8"
         )
@@ -5206,6 +5206,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "receiving-code-review",
             "orca-cli",
             "orchestration",
+            "orca-computer-use",
             'grep -Fxq "xerj v1.0.0-rc.105"',
             'grep -Fxq "codebase-memory-mcp 0.12.1"',
         ):
@@ -5396,7 +5397,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("Noesis (`active`, Windows)", flywheel_text)
         self.assertIn("on 2026-12-02 `bb0b3c70` was active", flywheel_text)
 
-        # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, 6/8 cooled + 2/8 Mac-live Orca,
+        # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, installed external and bundled skill provenance,
         # CBM launcher shim clarity, zero Message Batches in ADR-0008, approve & PR #1767 notes
         adr7_text = adr_paths["ADR-0007"].read_text(encoding="utf-8")
         self.assertIn("SEP-2567-removed Mcp-Session-Id header", adr7_text)
@@ -5419,10 +5420,59 @@ class TestCompoundingManifestV2(unittest.TestCase):
             ("CATALOG.md", catalog_text),
             ("manifest-guide.md", guide_text),
         ):
-            self.assertIn("`6/8` cooled", text, msg=f"{label} missing 6/8 cooled provenance split")
-            self.assertIn(
-                "`2/8` Mac-live Orca", text, msg=f"{label} missing 2/8 Mac-live Orca split"
-            )
+            for token in (
+                "`6/9` external skills",
+                "`3/9` bundled Orca stubs",
+                "`orca-computer-use`",
+            ):
+                self.assertIn(token, text, msg=f"{label} missing {token}")
+
+        # The catalog also contains dated snapshots. Check the two active rows directly.
+        self.assertIn("9 ordered headings required by AGY’s local MADR 4.0.0 profile", catalog_text)
+        for text in (adr9_text, manifest_text, guide_text):
+            self.assertIn("fully inspected 16/20 and 5/6 files", text)
+            self.assertIn("Tier 1 runs still exited 1", text)
+        cadence = next(
+            line for line in catalog_text.splitlines() if line.startswith("| [**ADR-0006**]")
+        )
+        for term in (
+            "#6 parity sentinel",
+            "#5 heavy evaluation",
+            "both native Windows copies disabled",
+            "four declared Mac cycle names",
+            "exited 1 and produced no report",
+        ):
+            self.assertIn(term, cadence)
+        standalone = next(
+            line for line in catalog_text.splitlines() if line.startswith("| **Sandboxes, Hooks")
+        )
+        for term in (
+            "CI=true",
+            "GITHUB_ACTIONS=true",
+            "AGY_CANONICAL_GATE=1",
+            "before the Syft probe",
+            "Gate 2 of `make check` and hosted Ubuntu CI",
+            "at least 109 tests",
+            "zero skips across the suite",
+        ):
+            self.assertIn(term, standalone)
+
+        # All nine installed objects must have immutable source links and full Git IDs.
+        source_objects = re.findall(
+            r"(?m)^\| \[([\w-]+)\]\(https://github\.com/[\w-]+/[\w-]+/"
+            r"(tree|blob)/[0-9a-f]{40}/skills/\1(?:/SKILL\.md)?\) \| [^|]+ \| `([0-9a-f]{40})` \|$",
+            adr9_text,
+        )
+        self.assertEqual(len(source_objects), 9)
+        self.assertEqual(len({name for name, _, _ in source_objects}), 9)
+        self.assertEqual(
+            {name for name, kind, _ in source_objects if kind == "blob"},
+            {"orca-cli", "orchestration", "orca-computer-use"},
+        )
+        self.assertIn(
+            ("orca-computer-use", "blob", "7053c35895cd02d0971cf1f47a219abd9b614648"),
+            source_objects,
+        )
 
     def test_70_wave4_adr0010_accuracy_layer_a_neutrality_and_rtk_hygiene_parity(self) -> None:
         """Wave 4 enforces rtk retired-shim hygiene parity, ADR-0010 accuracy, and Layer-A neutrality."""
