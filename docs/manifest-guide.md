@@ -79,7 +79,7 @@
 
 ## 4. Verbatim 15-Step Unified Verification Evidence (`v3.4.6`)
 
-Executed live via `bash scripts/check.sh` from the repository root on `2026-12-04` UTC:
+Executed live via `bash scripts/check.sh` from the repository root. The `[01]`–`[18]`, `CHECKS`, `RESULT` and `Unittest suite` lines are copied from the run of `2026-12-05T03:57:55Z`–`04:00:37Z` on commit `51428f5a8a17a380392b97420977e21f1e32dd95` (tree `732cfa6e9995aa6edd041099bc817277f0579a6a`); local paths are shown as `<repo-root>`. The stage headings and the condensed rows for stages 3–15 summarize the run recorded on `2026-12-04` UTC. Before this refresh, the `[15]` line kept the `2026-12-04` value `audit_ecosystem_hygiene.py=799/800`:
 
 ```text
 === [1/15] python3 scripts/verify_manifest.py --verify (Run 1 & Run 2 identical) ===
@@ -100,7 +100,7 @@ Repo Root : <repo-root>
 [12][PASS] adr_files_sha256_parity: 12/12 ADR markdown files verified byte-for-byte SHA-256 parity
 [13][PASS] clean_install_registry_coverage: 11/11 layers (L0-L10) covered across 65 pinned clean-install upstream entries (0 unpinned/latest)
 [14][PASS] saturation_proof_invariants: saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps, runtime_convergence_rationale (12 symmetric upstream decisions)
-[15][PASS] repo_hygiene_and_anti_bloat_ratchet: AGENTS.md (12L/1576c), 1 skill(s) <=1024c, 1 rule(s) snake_case <=24KB, .agents/hooks.json valid, 0 tilde deny rules (5 owned JSONs), SLOC ok (pre_tool_fail_closed.py=209/220, cross_session_hooks.py=213/220, sota_convergence_audit.py=286/300, audit_ecosystem_hygiene.py=799/800, verify_manifest.py=2499/2500)
+[15][PASS] repo_hygiene_and_anti_bloat_ratchet: AGENTS.md (12L/1576c), 1 skill(s) <=1024c, 1 rule(s) snake_case <=24KB, .agents/hooks.json valid, 0 tilde deny rules (5 owned JSONs), SLOC ok (pre_tool_fail_closed.py=209/220, cross_session_hooks.py=213/220, sota_convergence_audit.py=286/300, audit_ecosystem_hygiene.py=800/800, verify_manifest.py=2499/2500)
 [16][PASS] upstream_registry_and_map_parity: UPSTREAM.md 65/65 manifest winners (SPDX + HTTPS verified); upstream-map.toml 8/8 runtime .py adapters exact 1:1 bijection
 [17][PASS] repo_scaffolding_and_portal_integrity: 16/16 repo scaffolding & GitHub governance files present, scripts/check.sh executable, .gitleaks.toml valid, orca.yaml clean (no defaultTabs), 2/2 workflows 40-char SHA-pinned + harden-runner, zensical.toml 25/25 nav docs verified
 [18][PASS] agy_practice_plugin_and_zero_wrapper_contract: plugins/agy-sota-practice valid (2 rules, 3 skills, 2 least-privilege agents, 2 opt-in disabled hook groups, 8/8 byte-parity synced files, 0 shadow files, 0 banned wrappers, full-landscape guide wired in zensical.toml)
