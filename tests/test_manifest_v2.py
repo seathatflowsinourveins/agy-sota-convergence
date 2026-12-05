@@ -1671,8 +1671,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
                             {
                                 "check": "collection_coverage",
                                 "metadata": {
-                                    "selected_count": 4,
-                                    "indexed_count": 4,
+                                    "selected_count": 5,
+                                    "indexed_count": 5,
                                     "skipped_count": 0,
                                 },
                             }
@@ -1690,8 +1690,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             for label, payload, want_rc in (
                 ("medium_finding_rejected", med_rep, 1),
                 ("missing_severity_counts_rejected", omit_sev, 1),
-                ("coverage_3_of_4_rejected", low_cov, 1),
-                ("valid_4_of_4_passes", valid_rep, 0),
+                ("coverage_below_5_rejected", low_cov, 1),
+                ("valid_5_of_5_passes", valid_rep, 0),
             ):
                 with self.subTest(make_skill_eval_case=label):
                     env = dict(os.environ, PATH=base_path, FAKE_SIM_JSON=json.dumps(payload))
@@ -5872,6 +5872,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "plugins/agy-sota-practice/skills/adr-madr4-review/evals/evals.json",
             "plugins/agy-sota-practice/skills/cross-session-handoff/evals/evals.json",
             "plugins/agy-sota-practice/skills/sota-practice-audit/evals/evals.json",
+            "plugins/agy-sota-practice/skills/tracker-design/evals/evals.json",
         ):
             self.assertIn(required, corpus, msg=f"Missing reconciled corpus file: {required}")
         for rel in corpus:
@@ -6263,6 +6264,7 @@ SKIPPED=2
                 "plugins/agy-sota-practice/skills/sota-practice-audit",
                 "plugins/agy-sota-practice/skills/adr-madr4-review",
                 "plugins/agy-sota-practice/skills/cross-session-handoff",
+                "plugins/agy-sota-practice/skills/tracker-design",
             )
         ]
         missing = {

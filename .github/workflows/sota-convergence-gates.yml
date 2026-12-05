@@ -110,7 +110,7 @@ jobs:
           gitleaks dir --redact .
           gitleaks git --redact .
 
-      - name: Run SkillEvaluator Tier 1 keyless skill quality & security gate (4/4 skills)
+      - name: Run SkillEvaluator Tier 1 keyless skill quality & security gate
         run: |
           set -euo pipefail
           tmp_dir="$(mktemp -d)"
@@ -119,7 +119,8 @@ jobs:
             .agents/skills/sota-convergence-audit \
             plugins/agy-sota-practice/skills/sota-practice-audit \
             plugins/agy-sota-practice/skills/adr-madr4-review \
-            plugins/agy-sota-practice/skills/cross-session-handoff; do
+            plugins/agy-sota-practice/skills/cross-session-handoff \
+            plugins/agy-sota-practice/skills/tracker-design; do
             uvx --python 3.13 skillevaluator==1.2.1 tier1 "$skill_dir" --no-llm --output-dir "$tmp_dir/$(basename "$skill_dir")"
           done
 

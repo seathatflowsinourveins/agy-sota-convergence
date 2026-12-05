@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence register</title>
+<style>
+  :root {
+    --tracker-page: #f1f4f7;
+    --tracker-surface: #fff;
+    --tracker-text: #172432;
+    --tracker-muted: #46586a;
+    --tracker-border: #b4c2cf;
+    --tracker-heading-bg: #e7eef5;
+    --tracker-link: #125289;
+    --tracker-focus: #852d04;
+    --tracker-font-family: system-ui, sans-serif;
+    --tracker-font-size: 1rem;
+    --tracker-line-height: 1.55;
+    --tracker-space: 1rem;
+    --tracker-table-min: 42rem;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: var(--tracker-text);
+    background: var(--tracker-page);
+    font: var(--tracker-font-size)/var(--tracker-line-height) var(--tracker-font-family);
+  }
+  main {
+    max-inline-size: 72rem;
+    margin-inline: auto;
+    padding: clamp(1rem, 3vw, 2rem);
+    overflow-wrap: anywhere;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.15; }
+  h2 { font-size: 1.4rem; }
+  h3 { font-size: 1rem; }
+  a { color: var(--tracker-link); text-underline-offset: 0.18em; }
+  :focus-visible { outline: 3px solid var(--tracker-focus); outline-offset: 2px; }
+  .intro, .snapshot, .hint { margin-block-start: 0.4rem; color: var(--tracker-muted); }
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.6rem;
+    margin-block-start: calc(1.5 * var(--tracker-space));
+  }
+  form > div { min-inline-size: 0; max-inline-size: 100%; }
+  label { display: block; font-weight: 650; }
+  select, button {
+    min-block-size: 2.75rem;
+    max-inline-size: 100%;
+    padding: 0.35rem 0.55rem;
+    background: var(--tracker-surface);
+    color: inherit;
+    border: 1px solid var(--tracker-muted);
+    border-radius: 0.25rem;
+    font: inherit;
+  }
+  #result { margin-block: var(--tracker-space) 0.5rem; font-weight: 650; }
+  .table-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--tracker-border);
+    background: var(--tracker-surface);
+  }
+  table {
+    width: 100%;
+    min-width: var(--tracker-table-min);
+    border-collapse: collapse;
+    text-align: start;
+  }
+  caption, th, td { padding: 0.55rem 0.7rem; text-align: start; }
+  caption { font-weight: 700; }
+  tr > * { border-block-start: 1px solid var(--tracker-border); vertical-align: top; }
+  thead { background: var(--tracker-heading-bg); }
+  thead th:first-child { width: 27%; }
+  thead th:nth-child(2) { min-inline-size: 7rem; }
+  thead th:nth-child(4) { min-inline-size: 8rem; }
+  tbody th { overflow-wrap: anywhere; }
+  article {
+    margin-block: 0.6rem;
+    padding: 0.75rem;
+    background: var(--tracker-surface);
+    border-inline-start: 3px solid var(--tracker-border);
+  }
+  article:target { border-inline-start-color: var(--tracker-focus); }
+  #sources { margin-block-start: calc(2 * var(--tracker-space)); max-inline-size: 64ch; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Evidence register</h1>
+  <p class="intro">Find what needs action and check the source behind each status.</p>
+  <p class="snapshot">Example snapshot <time datetime="2026-01-12">12 January 2026</time></p>
+
+  <form id="filters" hidden>
+    <div>
+      <label for="status-filter">Status</label>
+      <select id="status-filter">
+        <option value="">All</option>
+        <option value="ready">Ready</option>
+        <option value="waiting">Waiting</option>
+        <option value="blocked">Blocked</option>
+        <option value="done">Done</option>
+        <option value="deferred">Deferred</option>
+      </select>
+    </div>
+    <button type="button" id="clear">Clear filter</button>
+  </form>
+  <p id="result" role="status">4 of 4 records</p>
+  <p id="scroll-hint" class="hint" hidden>Scroll the table sideways to see the remaining columns. With a keyboard, focus the register and use the arrow keys.</p>
+
+  <div id="register" class="table-scroll" role="region" aria-label="Evidence register" tabindex="0">
+    <table>
+      <caption>Evidence and next actions</caption>
+      <thead>
+        <tr>
+          <th scope="col">Item</th>
+          <th scope="col">Status</th>
+          <th scope="col">Reason</th>
+          <th scope="col">Evidence</th>
+          <th scope="col">Next action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr data-status="ready">
+          <th scope="row">Read draft</th>
+          <td>Ready</td>
+          <td>The draft is available for review.</td>
+          <td><a href="#note-01">Draft note</a></td>
+          <td>Review</td>
+        </tr>
+        <tr data-status="waiting">
+          <th scope="row">Replace the label on the north entrance temperature logger</th>
+          <td>Waiting</td>
+          <td>The proposed wording still needs confirmation.</td>
+          <td><a href="#note-02">Wording note</a></td>
+          <td>Confirm wording</td>
+        </tr>
+        <tr data-status="blocked">
+          <th scope="row">InventoryReceiptForNorthBuildingAnnexDoor007</th>
+          <td>Blocked</td>
+          <td>No owner or receipt has been recorded. Completion is unverified.</td>
+          <td>No source recorded</td>
+          <td>Assign owner</td>
+        </tr>
+        <tr data-status="done">
+          <th scope="row">Archive notes</th>
+          <td>Done</td>
+          <td>The notes were archived and reopened successfully.</td>
+          <td><a href="#note-04">Archive receipt</a></td>
+          <td>None</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <section id="sources" aria-labelledby="source-heading">
+    <h2 id="source-heading">Example source notes</h2>
+    <p class="intro">Invented notes for this offline example. All were recorded on 12 January 2026.</p>
+    <article id="note-01" tabindex="-1">
+      <h3>Draft note</h3>
+      <p>The first draft is available. No review decision has been recorded.</p>
+    </article>
+    <article id="note-02" tabindex="-1">
+      <h3>Wording note</h3>
+      <p>The replacement label is prepared. The proposed wording has not been approved, so the label has not been replaced.</p>
+    </article>
+    <article id="note-04" tabindex="-1">
+      <h3>Archive receipt</h3>
+      <p>The notes were archived on the snapshot date. A readback confirmed they could be reopened.</p>
+    </article>
+  </section>
+</main>
+<script>
+  const filters = document.querySelector('#filters');
+  const filter = document.querySelector('#status-filter');
+  const result = document.querySelector('#result');
+  const register = document.querySelector('#register');
+  const hint = document.querySelector('#scroll-hint');
+  const sources = document.querySelector('#sources');
+  const rows = [...register.querySelectorAll('tbody tr')];
+
+  function updateScrollHint() {
+    const needsScroll = !register.hidden && register.scrollWidth > register.clientWidth;
+    hint.hidden = !needsScroll;
+    // Keep the scroller in the tab order until focus leaves on resize.
+    register.tabIndex = needsScroll || document.activeElement === register ? 0 : -1;
+  }
+
+  function filterRows() {
+    let visible = 0;
+    for (const row of rows) {
+      row.hidden = Boolean(filter.value && row.dataset.status !== filter.value);
+      if (!row.hidden) visible++;
+    }
+    register.hidden = visible === 0;
+    sources.hidden = visible === 0;
+    result.textContent = visible
+      ? `${visible} of ${rows.length} records`
+      : `No records match “${filter.selectedOptions[0].textContent}”. Clear the filter to see all records.`;
+    updateScrollHint();
+  }
+
+  filter.addEventListener('change', filterRows);
+  document.querySelector('#clear').addEventListener('click', () => {
+    filter.value = '';
+    filterRows();
+  });
+  register.addEventListener('blur', updateScrollHint);
+  new ResizeObserver(updateScrollHint).observe(register);
+  filters.hidden = false;
+  filterRows();
+</script>
+</body>
+</html>
