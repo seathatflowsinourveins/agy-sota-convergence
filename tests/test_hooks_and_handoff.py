@@ -103,7 +103,8 @@ def _sha(data: bytes) -> str:
 
 def _canonical(packet: dict[str, object]) -> str:
     body = {k: v for k, v in packet.items() if k != "payload_sha256"}
-    return _sha(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return _sha(raw.encode("utf-8"))
 
 
 class TestPreToolFailClosedHook(unittest.TestCase):
@@ -1022,8 +1023,9 @@ class TestCrossSessionHooks(unittest.TestCase):
             inject = textwrap.dedent("""\
                 import runpy, sys
                 from unittest.mock import patch
+                sys.argv = sys.argv[1:2]
                 with patch("os.replace", side_effect=PermissionError("replace refused")):
-                    runpy.run_path(sys.argv[1], run_name="__main__")
+                    runpy.run_path(sys.argv[0], run_name="__main__")
             """)
             proc = subprocess.run(
                 [*seal[:-1], "-c", inject, seal[-1]], cwd=ws, capture_output=True, text=True
@@ -1045,7 +1047,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             inject = textwrap.dedent("""\
                 import os, runpy, stat, sys
                 from unittest.mock import patch
-                operation = sys.argv[2]
+                operation, sys.argv = sys.argv[2], sys.argv[1:2]
                 original = getattr(os, operation)
                 def fail_on_directory(target, *args):
                     is_dir = target == "." if operation == "open" else stat.S_ISDIR(os.fstat(target).st_mode)
@@ -1053,7 +1055,7 @@ class TestCrossSessionHooks(unittest.TestCase):
                         raise PermissionError(f"directory {operation} refused")
                     return original(target, *args)
                 with patch.object(os, operation, fail_on_directory):
-                    runpy.run_path(sys.argv[1], run_name="__main__")
+                    runpy.run_path(sys.argv[0], run_name="__main__")
             """)
             for operation in ("open", "fsync"):
                 with self.subTest(operation=operation):
@@ -1200,6 +1202,37 @@ class TestCrossSessionHooks(unittest.TestCase):
             proc = subprocess.run(verify, cwd=ws, capture_output=True, text=True)
             self.assertEqual((proc.returncode, proc.stdout), (1, ""))
             self.assertIn("Invalid checkpoint (checksum_mismatch)", proc.stderr)
+
+    def test_checkpoint_cli_rejects_unsupported_arguments_before_publishing(self) -> None:
+        seal, verify = _handoff_recipe("HANDOFF_SEALED"), _handoff_recipe("HANDOFF_VERIFIED_OK")
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            scratch = ws / ".agents/scratch"
+            scratch.mkdir(parents=True)
+            draft, checkpoint = (
+                scratch / "handoff_packet.draft.json",
+                scratch / "handoff_packet.json",
+            )
+            draft.write_text(json.dumps(_build_handoff_packet("Published checkpoint")))
+            subprocess.run(seal, cwd=ws, capture_output=True, check=True)
+            prior = checkpoint.read_bytes()
+            draft.write_text(json.dumps(_build_handoff_packet("A different valid draft")))
+            for extra in (["--verfiy"], ["--verify", "--bogus"], ["--verify", "--verify"], ["-h"]):
+                with self.subTest(argv=extra):
+                    proc = subprocess.run(
+                        [*seal, *extra], cwd=ws, capture_output=True, text=True, timeout=10
+                    )
+                    self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+                    self.assertIn("usage: seal_checkpoint.py [--verify]", proc.stderr)
+                    self.assertEqual(_sha(checkpoint.read_bytes()), _sha(prior))
+                    self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
+            proc = subprocess.run(verify, cwd=ws, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("(0 linked artifacts)", proc.stdout)
+            self.assertEqual(checkpoint.read_bytes(), prior)
+            proc = subprocess.run(seal, cwd=ws, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotEqual(checkpoint.read_bytes(), prior)
 
     def test_checkpoint_publisher_refuses_unlinked_artifacts(self) -> None:
         seal = _handoff_recipe("HANDOFF_SEALED")

@@ -131,7 +131,11 @@ def main(verify: bool) -> None:
 
 
 if __name__ == "__main__":
+    # Exactly no arguments publishes; exactly --verify only reads. Anything else touches nothing.
+    if sys.argv[1:] not in ([], ["--verify"]):
+        print("usage: seal_checkpoint.py [--verify]", file=sys.stderr)
+        sys.exit(2)
     try:
-        main("--verify" in sys.argv[1:])
+        main(sys.argv[1:] == ["--verify"])
     except (OSError, ValueError, RecursionError) as error:
         sys.exit(str(error))

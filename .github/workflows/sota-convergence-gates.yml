@@ -168,6 +168,11 @@ jobs:
           fi
           uvx zizmor==1.33.1 --strict-collection .github/workflows/
 
+      - name: Check live lifecycle of pinned Actions and exact uvx tools (GitHub and PyPI APIs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check.sh --verify-upstream-lifecycle .github/workflows
+
       - name: Validate Zensical TOML and build docs portal strictly (temp-staged)
         run: |
           set -euo pipefail
