@@ -23,7 +23,10 @@ jobs:
       NVDA_COMMIT: "08788e99cd9db570966063b549d2cd1f7496493a"
       NVDA_INSTALLER_URL: "https://github.com/nvaccess/nvda/releases/download/release-2026.3.1/nvda_2026.3.1.exe"
       FROZEN_HTML_RELPATH: "plugins/agy-sota-practice/skills/tracker-design/assets/tracker.html"
-      FREEZE_COMMIT: "eff64ccaa58a2ad5bd79b7be114c5f1138f38d8a"
+      FREEZE_COMMIT: "1dab0625abcd168e45a48328b2334c3e50f5734a"
+      FREEZE_TREE: "85e4a2e5ed27e4029aba5dba8dfda20c32687382"
+      EXPECTED_HTML_SHA256: "4234a766c532eb20c9b795b55c4bc8ecd69c63d5d7b989b79cddb3d41cf3a473"
+      EXPECTED_HTML_BYTES: "8125"
     steps:
       - name: Harden runner (Linux only; skipped on Windows runner)
         if: runner.os == 'Linux'
@@ -63,10 +66,13 @@ jobs:
 
           $htmlPath = Resolve-Path $env:FROZEN_HTML_RELPATH
           $htmlHash = (Get-FileHash -Path $htmlPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          if (-not $htmlHash.StartsWith("9914b0ea")) {
-            throw "Frozen HTML SHA-256 mismatch: $htmlHash"
+          if ($htmlHash -ne $env:EXPECTED_HTML_SHA256) {
+            throw "Frozen HTML SHA-256 mismatch: expected $($env:EXPECTED_HTML_SHA256), got $htmlHash"
           }
           $htmlBytes = (Get-Item $htmlPath).Length
+          if ($htmlBytes -ne [int]$env:EXPECTED_HTML_BYTES) {
+            throw "Frozen HTML byte size mismatch: expected $($env:EXPECTED_HTML_BYTES), got $htmlBytes"
+          }
 
           $chromeCandidates = @(
             "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
@@ -87,6 +93,7 @@ jobs:
             qualification_branch   = $env:GH_REF_NAME
             commit_sha             = $env:GH_SHA
             freeze_commit          = $env:FREEZE_COMMIT
+            freeze_tree            = $env:FREEZE_TREE
             run_id                 = $env:GH_RUN_ID
             run_url                = "$($env:GH_SERVER_URL)/$($env:GH_REPO)/actions/runs/$($env:GH_RUN_ID)"
             runner_os              = $env:RUNNER_OS
@@ -213,7 +220,7 @@ jobs:
           Write-Output "positive_exit_code=$posExit" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Output "Positive control exit code: $posExit"
 
-      - name: Run frozen neutral HTML (9914b0ea) NVDA speechSpy test
+      - name: Run corrected frozen neutral HTML (4234a766) & genuine empty-data NVDA speechSpy tests
         id: tracker_test
         shell: pwsh
         run: |
@@ -223,6 +230,7 @@ jobs:
           $nvdaLauncherFile = (Resolve-Path "nvda-installer\nvda_2026.3.1.exe").Path
           $trackerHtmlAbs = (Resolve-Path $env:FROZEN_HTML_RELPATH).Path
           $transcriptOutAbs = Join-Path $qualTrackerDir "tracker-speech-transcript.json"
+          $emptyTranscriptOutAbs = Join-Path $qualTrackerDir "tracker-empty-speech-transcript.json"
 
           Copy-Item -Path "tests/nvda_qualification/home219_tracker_qual.robot" -Destination "nvda-src/tests/system/robot/home219_tracker_qual.robot" -Force
           Copy-Item -Path "tests/nvda_qualification/Home219TrackerLib.py" -Destination "nvda-src/tests/system/libraries/Home219TrackerLib.py" -Force
@@ -235,6 +243,7 @@ jobs:
               --variable "installDir:${nvdaLauncherFile}" `
               --variable "TRACKER_HTML_PATH:${trackerHtmlAbs}" `
               --variable "TRANSCRIPT_OUT_PATH:${transcriptOutAbs}" `
+              --variable "EMPTY_TRANSCRIPT_OUT_PATH:${emptyTranscriptOutAbs}" `
               --include home219_tracker_qual
             $trackerExit = $LASTEXITCODE
           } finally {
@@ -270,6 +279,7 @@ jobs:
             qualOutput/tracker-html/report.html
             qualOutput/tracker-html/nvdaTestRunLogs
             qualOutput/tracker-html/tracker-speech-transcript.json
+            qualOutput/tracker-html/tracker-empty-speech-transcript.json
             qualOutput/positive-control/output.xml
             qualOutput/positive-control/log.html
             qualOutput/positive-control/report.html

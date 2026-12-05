@@ -1,4 +1,4 @@
-"""Robot Framework library for qualifying NVDA 2026.3.1 Chrome speechSpy on frozen tracker.html.
+"""Robot Framework library for qualifying NVDA 2026.3.1 Chrome speechSpy on corrected tracker.html.
 
 Uses upstream NVDA SystemTestSpy (speechSpySynthDriver / speechSpyGlobalPlugin)
 via NvdaLib and WindowsLib. Does not use CDP or browser AXTree inspection.
@@ -10,6 +10,7 @@ import datetime as _datetime
 import hashlib as _hashlib
 import json as _json
 import re as _re
+import tempfile as _tempfile
 from pathlib import Path as _Path
 
 import _chromeArgs  # ty: ignore[import-not-found]
@@ -24,9 +25,12 @@ _builtIn: _BuiltIn = _BuiltIn()
 _process: _ProcessLib = _getLib("Process")
 _windowsLib: _WindowsLib = _getLib("WindowsLib")
 
+EXPECTED_CORRECTED_HTML_SHA256 = "4234a766c532eb20c9b795b55c4bc8ecd69c63d5d7b989b79cddb3d41cf3a473"
+EXPECTED_CORRECTED_HTML_BYTES = 8125
+
 
 class Home219TrackerLib:
-    """Qualifies NVDA speechSpy output on the unmodified frozen neutral tracker HTML."""
+    """Qualifies NVDA speechSpy output on the unmodified corrected tracker HTML and runtime empty state."""
 
     _chromeWindow: Window | None = None
     _processHandle: int | None = None
@@ -83,13 +87,13 @@ class Home219TrackerLib:
         Home219TrackerLib._chromeWindow = None
         Home219TrackerLib._processHandle = None
 
-    def _open_and_focus_document(self, html_path: str) -> dict[str, object]:
+    def _open_and_focus_document(self, html_path: str, alias: str) -> dict[str, object]:
         spy = _NvdaLib.getSpyLib()
         spy.wait_for_speech_to_finish()
         Home219TrackerLib._processHandle = _process.start_process(
             f'start /wait {_chromeArgs.getChromeArgs()} "{html_path}"',
             shell=True,
-            alias="home219ChromeStart",
+            alias=alias,
         )
         _process.process_should_be_running(Home219TrackerLib._processHandle)
         title_pattern = _re.compile(rf"^{_re.escape(self._pageTitle)}")
@@ -131,14 +135,25 @@ class Home219TrackerLib:
             "top_line": current_line,
         }
 
-    def qualify_frozen_tracker_html(self, html_path: str, transcript_out_path: str) -> None:
+    @staticmethod
+    def _verify_corrected_html(html_path: str) -> tuple[_Path, bytes, str]:
         resolved_html = _Path(html_path).resolve()
         html_bytes = resolved_html.read_bytes()
         html_sha256 = _hashlib.sha256(html_bytes).hexdigest()
-        if not html_sha256.startswith("9914b0ea"):
+        if html_sha256 != EXPECTED_CORRECTED_HTML_SHA256:
             raise AssertionError(
-                f"Unexpected tracker HTML SHA-256 {html_sha256}; expected prefix 9914b0ea"
+                f"Unexpected tracker HTML SHA-256 {html_sha256}; "
+                f"expected {EXPECTED_CORRECTED_HTML_SHA256}"
             )
+        if len(html_bytes) != EXPECTED_CORRECTED_HTML_BYTES:
+            raise AssertionError(
+                f"Unexpected tracker HTML byte size {len(html_bytes)}; "
+                f"expected {EXPECTED_CORRECTED_HTML_BYTES}"
+            )
+        return resolved_html, html_bytes, html_sha256
+
+    def qualify_frozen_tracker_html(self, html_path: str, transcript_out_path: str) -> None:
+        resolved_html, html_bytes, html_sha256 = self._verify_corrected_html(html_path)
 
         transcript: dict[str, object] = {
             "html_path": str(resolved_html),
@@ -159,7 +174,10 @@ class Home219TrackerLib:
                 raise AssertionError(f"Assertion failed [{name}]: {detail}")
 
         try:
-            transcript["page_load_and_focus"] = self._open_and_focus_document(str(resolved_html))
+            transcript["page_load_and_focus"] = self._open_and_focus_document(
+                str(resolved_html),
+                alias="home219ChromeStart",
+            )
 
             # (a) Selecting/filtering Waiting
             waiting_steps: list[dict[str, object]] = []
@@ -266,5 +284,101 @@ class Home219TrackerLib:
             except Exception as exc:  # pragma: no cover - best-effort dump on failure
                 transcript["full_session_speech_dump_error"] = repr(exc)
             out_path = _Path(transcript_out_path)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(_json.dumps(transcript, indent=2), encoding="utf-8")
+
+    def qualify_genuine_empty_data_state(
+        self,
+        html_path: str,
+        empty_transcript_out_path: str,
+    ) -> None:
+        """Derive a neutral zero-record HTML variant at runtime (without altering tracked tracker.html)
+        and capture NVDA speechSpy output for the genuine 0-record state."""
+        resolved_html, html_bytes, html_sha256 = self._verify_corrected_html(html_path)
+        source_text = html_bytes.decode("utf-8")
+        empty_text, replacements = _re.subn(
+            r"<tbody>.*?</tbody>",
+            "<tbody></tbody>",
+            source_text,
+            count=1,
+            flags=_re.DOTALL,
+        )
+        if replacements != 1:
+            raise AssertionError(
+                f"Expected exactly 1 <tbody> block in tracker.html; replaced {replacements}"
+            )
+
+        temp_dir = _Path(_tempfile.mkdtemp(prefix="home219_empty_"))
+        empty_html_path = temp_dir / "tracker-empty-runtime.html"
+        empty_bytes = empty_text.encode("utf-8")
+        empty_html_path.write_bytes(empty_bytes)
+        empty_sha256 = _hashlib.sha256(empty_bytes).hexdigest()
+
+        transcript: dict[str, object] = {
+            "source_tracked_html_path": str(resolved_html),
+            "source_tracked_html_sha256": html_sha256,
+            "runtime_derived_empty_html_path": str(empty_html_path),
+            "runtime_derived_empty_html_sha256": empty_sha256,
+            "runtime_derived_empty_html_bytes": len(empty_bytes),
+            "derivation_rule": "Replaced <tbody>...</tbody> with empty <tbody></tbody> in temp copy only; tracked tracker.html untouched.",
+            "page_load_and_focus": {},
+            "browse_lines": [],
+            "hidden_controls_checks": [],
+            "assertions": [],
+            "full_session_speech_dump": "",
+        }
+        assertions: list[dict[str, object]] = []
+
+        def _check(name: str, condition: bool, detail: str) -> None:
+            assertions.append({"name": name, "passed": bool(condition), "detail": detail})
+            if not condition:
+                raise AssertionError(f"Assertion failed [{name}]: {detail}")
+
+        try:
+            transcript["page_load_and_focus"] = self._open_and_focus_document(
+                str(empty_html_path),
+                alias="home219ChromeEmptyStart",
+            )
+
+            browse_lines: list[dict[str, object]] = []
+            for _ in range(4):
+                browse_lines.append(self._capture_key("downArrow"))
+            transcript["browse_lines"] = browse_lines
+
+            hidden_checks: list[dict[str, object]] = []
+            hidden_checks.append(self._capture_key("control+home"))
+            hidden_checks.append(self._capture_key("c"))
+            hidden_checks.append(self._capture_key("b"))
+            hidden_checks.append(self._capture_key("t"))
+            transcript["hidden_controls_checks"] = hidden_checks
+
+            browse_combined = "\n".join(str(s["speech"]) for s in browse_lines)
+            _check(
+                "genuine_empty_status_spoken",
+                "No records in this register." in browse_combined,
+                f"got: {browse_combined!r}",
+            )
+            _check(
+                "filter_combobox_hidden_on_empty",
+                "no next combo box" in str(hidden_checks[1]["speech"]).lower(),
+                f"got: {hidden_checks[1]['speech']!r}",
+            )
+            _check(
+                "clear_button_hidden_on_empty",
+                "no next button" in str(hidden_checks[2]["speech"]).lower(),
+                f"got: {hidden_checks[2]['speech']!r}",
+            )
+            _check(
+                "table_hidden_on_empty",
+                "no next table" in str(hidden_checks[3]["speech"]).lower(),
+                f"got: {hidden_checks[3]['speech']!r}",
+            )
+        finally:
+            transcript["assertions"] = assertions
+            try:
+                transcript["full_session_speech_dump"] = _NvdaLib.getSpyLib().get_all_speech()
+            except Exception as exc:  # pragma: no cover - best-effort dump on failure
+                transcript["full_session_speech_dump_error"] = repr(exc)
+            out_path = _Path(empty_transcript_out_path)
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(_json.dumps(transcript, indent=2), encoding="utf-8")

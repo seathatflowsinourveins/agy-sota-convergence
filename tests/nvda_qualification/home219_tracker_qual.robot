@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation	Home 219 NVDA 2026.3.1 Chrome speechSpy qualification on frozen neutral tracker HTML (9914b0ea).
+Documentation	Home 219 NVDA 2026.3.1 Chrome speechSpy qualification on corrected frozen neutral tracker HTML (4234a766) and runtime-derived genuine empty-data state.
 Force Tags	NVDA	browser	chrome	home219_tracker_qual
 
 Library	NvdaLib.py
@@ -26,7 +26,12 @@ Qualification Teardown
 	quit NVDA
 
 *** Test Cases ***
-Qualify Frozen Neutral Tracker HTML SpeechSpy
-	[Documentation]	Opens unmodified frozen neutral tracker.html (9914b0ea) in Chrome and captures NVDA speechSpy output for Waiting filter, Clear filter, and keyboard table navigation.
+Qualify Corrected Frozen Neutral Tracker HTML SpeechSpy
+	[Documentation]	Opens unmodified corrected tracker.html (4234a766) in Chrome and captures NVDA speechSpy output for Waiting filter, Clear filter, and keyboard table navigation.
 	[Tags]	home219_tracker_qual
 	qualify_frozen_tracker_html	${TRACKER_HTML_PATH}	${TRANSCRIPT_OUT_PATH}
+
+Qualify Genuine Empty Data Zero Record State SpeechSpy
+	[Documentation]	Derives a neutral zero-record variant at runtime (leaving tracked tracker.html untouched) and captures NVDA speechSpy output confirming genuine 0-record status and hidden filter/table controls.
+	[Tags]	home219_tracker_qual
+	qualify_genuine_empty_data_state	${TRACKER_HTML_PATH}	${EMPTY_TRANSCRIPT_OUT_PATH}

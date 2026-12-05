@@ -54,16 +54,51 @@ def main() -> int:
     env_meta = _load_json(qual_dir / "env-metadata.json")
     installer_meta = _load_json(qual_dir / "installer-metadata.json")
     tracker_transcript = _load_json(qual_dir / "tracker-html" / "tracker-speech-transcript.json")
+    empty_transcript = _load_json(
+        qual_dir / "tracker-html" / "tracker-empty-speech-transcript.json"
+    )
 
     positive_robot = _parse_robot_output(qual_dir / "positive-control" / "output.xml")
     tracker_robot = _parse_robot_output(qual_dir / "tracker-html" / "output.xml")
 
     report = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "qualification_purpose": (
             "Qualify upstream NVDA 2026.3.1 Chrome speechSpy system-test route on an "
-            "ephemeral GitHub-hosted Windows runner against frozen neutral tracker HTML (9914b0ea)."
+            "ephemeral GitHub-hosted Windows runner against corrected PR #60 freeze "
+            "commit 1dab0625abcd168e45a48328b2334c3e50f5734a neutral tracker HTML (4234a766) "
+            "and runtime-derived genuine zero-record empty state."
         ),
+        "baseline_vs_corrected_comparison": {
+            "baseline": {
+                "freeze_commit": "eff64ccaa58a2ad5bd79b7be114c5f1138f38d8a",
+                "frozen_html_relpath": "plugins/agy-sota-practice/skills/tracker-design/assets/tracker.html",
+                "frozen_html_bytes": 7882,
+                "frozen_html_sha256": "9914b0ea8bfa12c3fd15322057a34889f16507c08220e16aedf45a3e653132e0",
+                "qualification_run_id": "47535028759",
+                "qualification_job_id": "145720436024",
+                "qualification_commit_sha": "0738250d58688c4d28652fb7c9968c6f252680d1",
+                "qualification_run_url": (
+                    "https://github.com/seathatflowsinourveins/agy-sota-convergence/actions/runs/47535028759"
+                ),
+                "outcome": "PASS",
+            },
+            "corrected": {
+                "freeze_commit": "1dab0625abcd168e45a48328b2334c3e50f5734a",
+                "freeze_tree": "85e4a2e5ed27e4029aba5dba8dfda20c32687382",
+                "frozen_html_relpath": env_meta.get("frozen_html_relpath"),
+                "frozen_html_bytes": env_meta.get("frozen_html_bytes"),
+                "frozen_html_sha256": env_meta.get("frozen_html_sha256"),
+                "qualification_run_id": env_meta.get("run_id"),
+                "qualification_commit_sha": env_meta.get("commit_sha"),
+                "qualification_run_url": env_meta.get("run_url"),
+                "key_changes_from_baseline": [
+                    "Scoped text/font/background theme properties to <main>.",
+                    "Added min-inline-size: 9rem on final table header column.",
+                    "Distinguished genuine empty data (rows.length === 0 -> 'No records in this register.' with filters hidden) from zero filter matches.",
+                ],
+            },
+        },
         "speech_channel_distinction": {
             "captured_channel": "NVDA internal speechSpy (speechSpySynthDriver + speechSpyGlobalPlugin)",
             "distinct_from_audio_playback": (
@@ -91,6 +126,7 @@ def main() -> int:
             "exit_code": args.tracker_exit_code,
             "robot_result": tracker_robot,
             "speech_spy_transcript": tracker_transcript,
+            "genuine_empty_data_speech_spy_transcript": empty_transcript,
         },
         "overall_passed": (
             args.positive_exit_code == 0
