@@ -593,13 +593,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
         try:
             plugin_root = troot / "plugins" / "agy-sota-practice"
 
-            skill = plugin_root / "skills/cross-session-handoff"
             for rel in (
-                "references/dispatch.md",
-                "scripts/dispatch_route.py",
-                "scripts/seal_checkpoint.py",
+                "skills/cross-session-handoff/references/dispatch.md",
+                "skills/cross-session-handoff/scripts/dispatch_route.py",
+                "skills/cross-session-handoff/scripts/seal_checkpoint.py",
+                "skills/tracker-design/assets/tracker.html",
             ):
-                path = skill / rel
+                path = plugin_root / rel
                 original = path.read_bytes()
                 path.write_bytes(original + b"\n# /home/fixture/work/\n")
                 rc, output = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
@@ -1685,12 +1685,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
             omit_sev = copy.deepcopy(valid_rep)
             omit_sev.pop("severity_counts")
             low_cov = copy.deepcopy(valid_rep)
-            low_cov["results"][0]["success_details"][0]["metadata"]["selected_count"] = 3
+            low_cov["results"][0]["success_details"][0]["metadata"].update(
+                selected_count=4, indexed_count=4
+            )
 
             for label, payload, want_rc in (
                 ("medium_finding_rejected", med_rep, 1),
                 ("missing_severity_counts_rejected", omit_sev, 1),
-                ("coverage_below_5_rejected", low_cov, 1),
+                ("coverage_4_of_5_rejected", low_cov, 1),
                 ("valid_5_of_5_passes", valid_rep, 0),
             ):
                 with self.subTest(make_skill_eval_case=label):

@@ -97,7 +97,7 @@ The hosted convergence workflow runs the stdlib suite, including Gate 11 regress
 
 Run `bash scripts/check.sh` locally for all 15 stages. With `CI` unset, Gate 11 runs `skillevaluator tier3 validate "$skill_dir" --strict` for each of the five skills. With `CI` set, it also checks the exit status and JSON from SkillEvaluator 1.2.1's `health-check --tier 3 --json`.
 
-- With the Tier 3 extra installed, a healthy probe proceeds to strict validation. The pinned CLI can also exit 1 because no live LLM provider is configured. Gate 11 recognizes the four-row report for this case when Docker is ready, its executable is absent, or its daemon is stopped. It runs all four static validators and stops on the first validator failure.
+- With the Tier 3 extra installed, a healthy probe proceeds to strict validation. The pinned CLI can also exit 1 because no live LLM provider is configured. Gate 11 recognizes the four-row report for this case when Docker is ready, its executable is absent, or its daemon is stopped. It runs static dataset validation for all five skills and stops on the first validator failure.
 - When the sole reported failure is the pinned missing-extra diagnostic, with exit 1 and empty stderr, Gate 11 counts exactly one skip.
 - An unrelated probe failure, an unexplained additional error, or a malformed report fails the gate even when the static validators pass.
 

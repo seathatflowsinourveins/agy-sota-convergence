@@ -47,14 +47,21 @@ Open [the neutral HTML example](assets/tracker.html) as a local file. It uses sy
 
 Keep this skill as the shared source. In the downstream project, supply records (item, status key, reason, source label and URL or fragment, next action), a mapping from status keys to visible terms, and CSS custom property overrides. Keep downstream data and vocabulary out of the shared example. Map filters and visible labels from the same status keys.
 
-Put overrides after the default theme on the tracker root. The standalone example inherits tokens from `:root` and applies the base font and page colors on `body`. If embedding it within an existing page, apply those base declarations to the local tracker container.
+Put overrides after the default theme. In the standalone document, set them on `:root` to theme the tracker and the surrounding page. For an embedded tracker, add `class="local-tracker"` to its container. The example consumes the font, text and page tokens on `main`. If using a different element, move the example's `main` styles to that container.
 
 ```css
+/* Standalone: load after the example theme. */
+:root {
+  --tracker-font-family: monospace;
+  --tracker-text: #172432;
+  --tracker-page: #fffdf5;
+}
+
+/* Embedded: use on <main class="local-tracker">. */
 .local-tracker {
-  --tracker-font-family: system-ui, sans-serif;
-  --tracker-surface: #fffdf5;
-  --tracker-link: #274677;
-  --tracker-focus: #722300;
+  --tracker-font-family: Georgia, serif;
+  --tracker-text: #233544;
+  --tracker-page: #eaf2f8;
 }
 ```
 
@@ -63,3 +70,11 @@ The shared theme exposes `--tracker-font-family`, `--tracker-font-size`, and `--
 Keep the reading order from the heading, labeled status control, and result announcement to the captioned table and linked notes. Match status option values to `tr[data-status]`, keep `th scope="col"` and `th scope="row"`, and point each source link to the corresponding note or document. Keep long row headers wrappable and put any required horizontal scrolling on the named table region.
 
 Keep the rubric, table semantics, evidence requirements, announcement behavior, and visible focus shared. Repeat contrast, reflow, keyboard, and source checks with the actual downstream values. The [eval cases](evals/evals.json) cover evidence structure, filtering, narrow layouts and critique.
+
+## Limitations
+
+The offline example reads inline rows and notes. It has no loader, persistence, or editing controls. An empty register shows that no records exist, without a filter recovery action.
+
+## Troubleshooting
+
+If a color or font token has no effect, inspect the computed styles on the tracker container. Check that the override is in scope and that the container consumes the property.

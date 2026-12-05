@@ -117,6 +117,8 @@ Every capability popularized by `OMC`, `OMX`, `Superpowers`, `Compound Engineeri
 
 ### 4.1 The 6 Pillars Mapped to Disjoint Layers `L0`–`L10`
 
+The December 1 stack column records the historical skill selection. See [the current plugin inventory](#6-using-the-zero-wrapper-agy-practice-plugin-pack-pluginsagy-sota-practice) for the four packaged skills.
+
 | Pillar | Layers | Native AGY 2.0 Core | Portable Cross-Harness SOTA Stack (`2026-12-01`) | Wrappers Eliminated / Unconverged Harnesses |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 — Isolated Execution & Frontier Routing** | `L0`, `L1`, `L2` | OS-native [Sandbox](https://antigravity.google/docs/sandbox.md), post-Nov-30 [Models](https://antigravity.google/docs/models.md) + `Orchestrator` + `/effort`, 5 AGY surfaces (`App 2.37.0` / `agy 1.5.22`) + `agy acp` | Tier-1 Artificial Analysis frontier roster (`Claude Fable 5.2`, `GPT-6.2 Astra` + `-p sol`, `Gemini 4 Neon/Carbon`, `Opus 5.5`), cloud microVMs (`E2B 2.67.1` [`2026-11-30`], `Daytona 2.4.0` [`2026-11-30`], `Modal 1.6.4`, `Cloudflare Sandbox 1.0.3`); `LiteRT-LM 0.20.0`; symmetric `runtime_convergence_rationale` across late-2026 peers | Wrappers (`OmO`, `CLIProxyAPI`); unconverged standalone peer (`OMP` global install — see §2.1b) |

@@ -2119,7 +2119,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 "(see runtime_convergence_rationale)"
             )
 
-    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
+    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py skills/tracker-design/assets/tracker.html".split()
     resources = "references/dispatch.md scripts/dispatch_route.py scripts/seal_checkpoint.py"
     extra_plugin_rels.extend(f"skills/cross-session-handoff/{rel}" for rel in resources.split())
     owned_plugin_files = [*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents]

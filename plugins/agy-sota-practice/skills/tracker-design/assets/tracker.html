@@ -24,11 +24,12 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
+    background: var(--tracker-page);
+  }
+  main {
     color: var(--tracker-text);
     background: var(--tracker-page);
     font: var(--tracker-font-size)/var(--tracker-line-height) var(--tracker-font-family);
-  }
-  main {
     max-inline-size: 72rem;
     margin-inline: auto;
     padding: clamp(1rem, 3vw, 2rem);
@@ -79,6 +80,7 @@
   thead th:first-child { width: 27%; }
   thead th:nth-child(2) { min-inline-size: 7rem; }
   thead th:nth-child(4) { min-inline-size: 8rem; }
+  thead th:last-child { min-inline-size: 9rem; }
   tbody th { overflow-wrap: anywhere; }
   article {
     margin-block: 0.6rem;
@@ -200,9 +202,13 @@
     }
     register.hidden = visible === 0;
     sources.hidden = visible === 0;
-    result.textContent = visible
-      ? `${visible} of ${rows.length} records`
-      : `No records match “${filter.selectedOptions[0].textContent}”. Clear the filter to see all records.`;
+    if (rows.length === 0) {
+      result.textContent = 'No records in this register.';
+    } else if (visible === 0) {
+      result.textContent = `No records match “${filter.selectedOptions[0].textContent}”. Clear the filter to see all records.`;
+    } else {
+      result.textContent = `${visible} of ${rows.length} records`;
+    }
     updateScrollHint();
   }
 
@@ -213,7 +219,7 @@
   });
   register.addEventListener('blur', updateScrollHint);
   new ResizeObserver(updateScrollHint).observe(register);
-  filters.hidden = false;
+  filters.hidden = rows.length === 0;
   filterRows();
 </script>
 </body>

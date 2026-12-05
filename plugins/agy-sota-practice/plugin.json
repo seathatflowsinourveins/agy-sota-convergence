@@ -3,10 +3,10 @@
   "name": "agy-sota-practice",
   "displayName": "SOTA Convergence Practice",
   "version": "3.4.0",
-  "description": "Zero-wrapper SOTA harness practice: progressive rules, Grade-A audit/ADR/handoff skills, least-privilege verification subagents, opt-in fail-closed hooks, and reusable workflows.",
+  "description": "Zero-wrapper SOTA harness practice: progressive rules, audit, ADR, handoff, and tracker-design skills, least-privilege verification subagents, opt-in fail-closed hooks, and reusable workflows.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Run a zero-secret SOTA workspace audit and report verbatim pass/fail gate counts",
+    "Design an accessible evidence tracker with keyboard navigation and linked sources",
     "Review this ADR against MADR 4.0.0 and disjoint L0-L10 layer invariants",
     "Generate and verify a SHA-256-sealed cross-session handoff packet for the next session"
   ],
@@ -25,6 +25,8 @@
     "security",
     "audit",
     "handoff",
-    "governance"
+    "governance",
+    "tracker",
+    "accessibility"
   ]
 }
