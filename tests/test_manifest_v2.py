@@ -5427,6 +5427,49 @@ class TestCompoundingManifestV2(unittest.TestCase):
             ):
                 self.assertIn(token, text, msg=f"{label} missing {token}")
 
+        # The catalog also contains dated snapshots. Check the two active rows directly.
+        cadence = next(
+            line for line in catalog_text.splitlines() if line.startswith("| [**ADR-0006**]")
+        )
+        for term in (
+            "#6 parity sentinel",
+            "#5 heavy evaluation",
+            "both native Windows copies disabled",
+            "four declared Mac cycle names",
+            "exited 1 and produced no report",
+        ):
+            self.assertIn(term, cadence)
+        standalone = next(
+            line for line in catalog_text.splitlines() if line.startswith("| **Sandboxes, Hooks")
+        )
+        for term in (
+            "CI=true",
+            "GITHUB_ACTIONS=true",
+            "AGY_CANONICAL_GATE=1",
+            "before the Syft probe",
+            "Gate 2 of `make check` and hosted Ubuntu CI",
+            "at least 109 tests",
+            "zero skips across the suite",
+        ):
+            self.assertIn(term, standalone)
+
+        # All nine installed objects must have immutable source links and full Git IDs.
+        source_objects = re.findall(
+            r"(?m)^\| \[([\w-]+)\]\(https://github\.com/[\w-]+/[\w-]+/"
+            r"(tree|blob)/[0-9a-f]{40}/skills/\1(?:/SKILL\.md)?\) \| [^|]+ \| `([0-9a-f]{40})` \|$",
+            adr9_text,
+        )
+        self.assertEqual(len(source_objects), 9)
+        self.assertEqual(len({name for name, _, _ in source_objects}), 9)
+        self.assertEqual(
+            {name for name, kind, _ in source_objects if kind == "blob"},
+            {"orca-cli", "orchestration", "orca-computer-use"},
+        )
+        self.assertIn(
+            ("orca-computer-use", "blob", "7053c35895cd02d0971cf1f47a219abd9b614648"),
+            source_objects,
+        )
+
     def test_70_wave4_adr0010_accuracy_layer_a_neutrality_and_rtk_hygiene_parity(self) -> None:
         """Wave 4 enforces rtk retired-shim hygiene parity, ADR-0010 accuracy, and Layer-A neutrality."""
         audit_path = REPO_ROOT / "scripts" / "audit_ecosystem_hygiene.py"
