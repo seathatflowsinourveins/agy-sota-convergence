@@ -1404,7 +1404,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "dedb2dbc708703bb6535a877cee1433d2a9a70382dc12dadeb700218aef7318a"
+        "sha256": "d97eb5b56cadd6a6694b49b65f2a485cf04373463458ec904dc08a7c1fa61f51"
       },
       {
         "id": "ADR-0012",
@@ -1777,8 +1777,8 @@
         "registry_or_channel": "pypi",
         "pinned_version": "3.5.0",
         "install_command": "uv add --group eval dspy==3.5.0",
-        "verify_command": "uv run --group eval python -c \"import dspy; print(dspy.__version__)\"",
-        "adapter_boundary": "Declarative metric-driven module/prompt compilation providing verified dspy.GEPA on Python <3.15 (standalone gepa pin pruned 2026-12-05); pinned, not executed by CI or check.sh",
+        "verify_command": "uv run --python 3.13 --group eval python -c \"import dspy; from dspy.teleprompt.gepa.gepa import GEPA; assert dspy.GEPA is GEPA; print(dspy.__version__)\"",
+        "adapter_boundary": "Declarative metric-driven module/prompt compilation providing verified dspy.GEPA (wheel requires gepa>=0.1.4,<0.2 on Python <3.15; redundant direct gepa pin pruned 2026-12-05); pinned, not executed by CI or check.sh",
         "official_url": "https://pypi.org/project/dspy/3.5.0/"
       },
       {
@@ -2385,6 +2385,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "bc0093647ca65d7dfa243388f6a548fea612c10a15b4c54ef76bfc557f86e4f8"
+    "sha256": "496aff3b07da8429730b84b08e0331e67755de6bb36ae554ca6d4773d9d5d781"
   }
 }
