@@ -5442,6 +5442,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "An enabled definition alone does not establish a successful evaluator run.", current
         )
         self.assertIn("neither had a recorded run", current)
+        self.assertIn(
+            "In separate checks at `fc1b5e36`, the storage script exited 0 on both the Heavy parent "
+            "and the parity sentinel checkout.",
+            current,
+        )
+        self.assertIn("the predecessor definitions had not adopted the storage precheck", earlier)
         self.assertIn("The December 2 evaluator exited 1 and produced zero reports.", earlier)
         self.assertIn("native-Windows copies `bb0b3c70` and `c43a6700` were disabled", earlier)
         heavy = cycles["noesis-codex-heavy-eval-and-sandbox"]
@@ -5450,6 +5456,23 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn(
             "run `scripts/wsl_storage.py` before each evaluation", heavy["handoff_contract"]
         )
+        self.assertIn(
+            "The evaluator exited 1 for missing Tier 3 dependencies and produced zero reports.",
+            heavy["handoff_contract"],
+        )
+        self.assertIn(
+            "`scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path",
+            cycles["noesis-codex-global-parity-sentinel"]["precheck_contract"],
+        )
+        for claim in (
+            "Both current definitions were created at 02:10 UTC on December 5 and updated at 05:31 UTC.",
+            "Both prechecks run `scripts/wsl_storage.py`.",
+            "Both exited 0 with native ext4 hot storage.",
+            "At 08:12 UTC neither definition had a recorded run.",
+            "The evaluator exited 1 with missing Tier 3 dependencies and produced zero reports.",
+            "Both were disabled at the 00:45 UTC readback on 2026-12-05",
+        ):
+            self.assertIn(claim, flywheel_text)
         self.assertIn(
             "`f0fcdd87` in the dedicated `noesis-compounding-sentinel` worktree and `ad014647` in new-per-run",
             flywheel_text,
@@ -6825,10 +6848,12 @@ class TestGate13SyftAliasPath(unittest.TestCase):
             with (
                 mock.patch.object(shutil, "which", return_value=None),
                 mock.patch.dict(os.environ, clean_env, clear=True),
-                self.assertRaises(AssertionError) as fail_ctx,
             ):
-                self._require_live_syft()
-            self.assertIn("canonical/CI gate mode", str(fail_ctx.exception))
+                try:
+                    with self.assertRaisesRegex(AssertionError, "canonical/CI gate mode"):
+                        self._require_live_syft()
+                except unittest.SkipTest as exc:
+                    self.fail(f"Missing Syft unexpectedly skipped in {mode_env}: {exc}")
 
         # 3. Native Windows (non-POSIX) returns early before probing `syft`
         with (
