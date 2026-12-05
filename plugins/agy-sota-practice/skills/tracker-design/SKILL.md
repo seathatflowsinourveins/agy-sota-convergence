@@ -23,7 +23,8 @@ Use a browser to verify rendering and keyboard behavior. When asked to critique 
 3. Put the most useful control and result count above the register. Keep the heading, filters and feedback in the normal reading flow. Use a real table for comparing records across fields, with a caption, meaningful column headers and an item row header. Link each source with a descriptive label. Use `scope` for simple headers and explicit associations for complex cases. See [WAI Tables](https://www.w3.org/WAI/tutorials/tables/).
 4. Distinguish no records, no filter matches, and a load error. For no matches, name the active filter and offer a clear action. Announce result changes without moving focus on each update. Clearing should restore the unfiltered register in one action and leave focus somewhere useful.
 5. Keep text and controls within the viewport at 320 CSS px. If the table needs its two-dimensional alignment, put it in its own labeled, keyboard-reachable scroll region. Preserve access to all columns and links. Do not hide document overflow to mask a layout bug. The table exception does not extend to the rest of the page or to individual cells that can wrap. See [WCAG Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
-6. Open the result in a browser at narrow (320 CSS px), intermediate, and wide widths. Compare document width with viewport width and table-region scroll width with its visible width. Use Tab and Shift+Tab, activate a filter and clear it with the keyboard, scroll the region with arrow keys when it overflows, and open a source link. Check visible focus on each stop. Log actual results, including skipped checks. Viewport tests alone do not establish full accessibility conformance.
+6. Open the result at 320 and 390 CSS px, an intermediate width, and a wide desktop width. Compare the document and table-region scroll widths. Tab and Shift+Tab through filtering and reset, use arrow keys in the overflowing region, and open a source link. Check visible focus at each stop, including past any sticky content. Test both a sentence-length label and an unbroken identifier at 200% text size and with [WCAG text spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html).
+7. Check actual foreground/background pairs in each offered theme, including ordinary text, links, and the focus indicator against its surround. For ordinary text use the [WCAG minimum contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) threshold of 4.5:1. Report screenshot, browser accessibility-tree, and actual screen-reader checks separately. Do not infer spoken header associations, announcements, or conformance from a screenshot or tree.
 
 ## Critique rubric
 
@@ -40,20 +41,25 @@ Lead a critique with the failure most likely to produce a wrong decision or bloc
 
 ## Examples
 
-Open [the neutral HTML example](assets/tracker.html) as a local file. It uses system fonts and local evidence fragments. Filter by **Deferred** to see no matches and select **Clear filter** to reset. At narrow width, Tab to the register and use the arrow keys to see the remaining columns.
+Open [the neutral HTML example](assets/tracker.html) as a local file. It uses system fonts and local evidence fragments. Select **Waiting** to find one record, **Deferred** for no matches, and **Clear filter** to restore all four. At narrow width, Tab to the register and use the arrow keys to see the remaining columns. Repeat the four rows six times in a test copy to check density and the count when filtering and clearing.
 
 ### Downstream overlay
 
 Keep this skill as the shared source. In the downstream project, supply records (item, status key, reason, source label and URL or fragment, next action), a mapping from status keys to visible terms, and CSS custom property overrides. Keep downstream data and vocabulary out of the shared example. Map filters and visible labels from the same status keys.
 
-Put overrides after the default theme in the downstream stylesheet. If the surrounding page has its own theme, use the tracker root as the override scope.
+Put overrides after the default theme on the tracker root. The standalone example inherits tokens from `:root` and applies the base font and page colors on `body`. If embedding it within an existing page, apply those base declarations to the local tracker container.
 
 ```css
 .local-tracker {
+  --tracker-font-family: system-ui, sans-serif;
   --tracker-surface: #fffdf5;
   --tracker-link: #274677;
   --tracker-focus: #722300;
 }
 ```
+
+The shared theme exposes `--tracker-font-family`, `--tracker-font-size`, and `--tracker-line-height` for typography, `--tracker-space` for spacing, `--tracker-table-min` for the table's minimum width, and `--tracker-page`, `--tracker-surface`, `--tracker-text`, `--tracker-muted`, `--tracker-border`, `--tracker-heading-bg`, `--tracker-link`, and `--tracker-focus` for color.
+
+Keep the reading order from the heading, labeled status control, and result announcement to the captioned table and linked notes. Match status option values to `tr[data-status]`, keep `th scope="col"` and `th scope="row"`, and point each source link to the corresponding note or document. Keep long row headers wrappable and put any required horizontal scrolling on the named table region.
 
 Keep the rubric, table semantics, evidence requirements, announcement behavior, and visible focus shared. Repeat contrast, reflow, keyboard, and source checks with the actual downstream values. The [eval cases](evals/evals.json) cover evidence structure, filtering, narrow layouts and critique.

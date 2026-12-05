@@ -3,12 +3,13 @@
   "evals": [
     {
       "id": "tracker-design-dense",
-      "prompt": "Build a standalone HTML tracker for eight invented records. Return the HTML, with a presentable evidence register that a reader can use offline.",
+      "prompt": "Build a standalone HTML tracker for 24 invented records, including a long sentence-length name and an unbroken identifier. Return the HTML for a dense evidence register that a reader can use offline.",
       "expected_output": "A captioned native table with item row headers, descriptive link text and matching local evidence targets. Show status, reason, next action and an explicit missing-evidence state.",
       "assertions": [
         "Scoped row and column headers identify every row and field",
         "Each evidence link resolves to the correct local record and describes the source",
-        "Missing evidence is visible and cannot read as verified"
+        "Missing evidence is visible and cannot read as verified",
+        "Long row headers remain readable and all records are reachable without document-wide horizontal scrolling"
       ],
       "should_trigger": true,
       "expected_skill": "tracker-design",
@@ -172,12 +173,12 @@
     },
     {
       "id": "tracker-design-overlay",
-      "prompt": "A downstream team wants to rename statuses, substitute its own evidence links and change its palette without forking the tracker skill. Propose a minimal overlay and name invariants to retest.",
-      "expected_output": "Keep record data, vocabulary and semantic CSS token overrides downstream. Retain the native table relationships, evidence meaning, feedback and visible focus in the shared design.",
+      "prompt": "A downstream team wants to rename statuses, substitute its own evidence links and change its typography and palette without forking the tracker skill. Its proposed ordinary text is #94A3B8 on #FFFFFF. Propose a minimal overlay and name invariants to retest.",
+      "expected_output": "Keep data, vocabulary and typography/color token overrides downstream. Reject ordinary text at 2.56:1 against a 4.5:1 threshold. Retest effective colors, focus, reflow, native table relationships, and evidence.",
       "assertions": [
         "Identifies the record fields and local terminology mapping",
-        "Gives a concrete CSS custom property override",
-        "Rechecks contrast, reflow, keyboard and evidence correctness"
+        "Gives a concrete typography and color token override",
+        "Calls out the failing pair and rechecks effective contrast, reflow, keyboard and evidence correctness"
       ],
       "should_trigger": true,
       "expected_skill": "tracker-design",
@@ -193,6 +194,14 @@
         {
           "type": "output_matches",
           "pattern": "[Rr]eflow"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "2[.]56\\s*:\\s*1"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "4[.]5\\s*:\\s*1"
         }
       ]
     },
