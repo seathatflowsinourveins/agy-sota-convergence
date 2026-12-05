@@ -5185,7 +5185,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertIsNotNone(ag_pat.search(pkg), msg=f"AutoGen regex missed {pkg!r}")
 
-        # ADR-0009: XERJ binary licensing/feedback disclosures, 8 global skills, CBM #2530/trace_path, Layer-A cleanliness
+        # ADR-0009: XERJ binary licensing/feedback disclosures, nine global skills, CBM #2530/trace_path, Layer-A cleanliness
         adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
             encoding="utf-8"
         )
@@ -5206,6 +5206,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "receiving-code-review",
             "orca-cli",
             "orchestration",
+            "orca-computer-use",
             'grep -Fxq "xerj v1.0.0-rc.105"',
             'grep -Fxq "codebase-memory-mcp 0.12.1"',
         ):
@@ -5396,7 +5397,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("Noesis (`active`, Windows)", flywheel_text)
         self.assertIn("on 2026-12-02 `bb0b3c70` was active", flywheel_text)
 
-        # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, 6/8 cooled + 2/8 Mac-live Orca,
+        # Claude live SOTA recheck fixes: SEP-2567 vs SEP-2577 vs SEP-2596, installed external and bundled skill provenance,
         # CBM launcher shim clarity, zero Message Batches in ADR-0008, approve & PR #1767 notes
         adr7_text = adr_paths["ADR-0007"].read_text(encoding="utf-8")
         self.assertIn("SEP-2567-removed Mcp-Session-Id header", adr7_text)
@@ -5419,10 +5420,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
             ("CATALOG.md", catalog_text),
             ("manifest-guide.md", guide_text),
         ):
-            self.assertIn("`6/8` cooled", text, msg=f"{label} missing 6/8 cooled provenance split")
-            self.assertIn(
-                "`2/8` Mac-live Orca", text, msg=f"{label} missing 2/8 Mac-live Orca split"
-            )
+            for token in (
+                "`6/9` external skills",
+                "`3/9` bundled Orca stubs",
+                "`orca-computer-use`",
+            ):
+                self.assertIn(token, text, msg=f"{label} missing {token}")
 
     def test_70_wave4_adr0010_accuracy_layer_a_neutrality_and_rtk_hygiene_parity(self) -> None:
         """Wave 4 enforces rtk retired-shim hygiene parity, ADR-0010 accuracy, and Layer-A neutrality."""
