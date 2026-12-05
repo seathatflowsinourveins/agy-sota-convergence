@@ -1380,7 +1380,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "5555463cf11cb45c8916cd50d17d97c32f29b799dbd0d317efe73df7df4f262a"
+        "sha256": "588106542a26708b443f0d2fc9befa181a3b6f011be7a2ebdaca36e29e7c27a5"
       },
       {
         "id": "ADR-0008",
@@ -2697,6 +2697,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "6f8ba51f734214ff56fe1da6781c91b1a004a134d9bc8aafb72a2ecc30f506f0"
+    "sha256": "6a94bf60f009d8c039eae2a0612d9848689e1046d581f9104596e1ea138b8b0b"
   }
 }
