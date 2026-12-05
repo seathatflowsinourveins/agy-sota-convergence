@@ -7851,6 +7851,11 @@ SYNTHETIC_WSL_MOUNTINFO = "\n".join(
     )
 )
 WSL_STORAGE = REPO_ROOT / "scripts" / "wsl_storage.py"
+# The repo-role tests build their fixture repositories in the host temp directory, which the full
+# table models as tmpfs on Linux; these tests use the same SYNTHETIC table without that row.
+SYNTHETIC_WSL_NO_TMPFS = "\n".join(
+    line for line in SYNTHETIC_WSL_MOUNTINFO.splitlines() if " - tmpfs " not in line
+)
 
 
 class TestOperationalStorage(unittest.TestCase):
@@ -7910,7 +7915,9 @@ class TestOperationalStorage(unittest.TestCase):
             (gitdir / "commondir").write_text("../..\n", encoding="utf-8")
             worktree.mkdir()
             (worktree / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
-            rc, report = self.run_preflight(tmp, "--repo", str(worktree))
+            rc, report = self.run_preflight(
+                tmp, "--repo", str(worktree), table=SYNTHETIC_WSL_NO_TMPFS
+            )
             self.assertEqual(rc, 0, report)
             self.assertEqual(
                 [r["effective"] for r in report["paths"]], [str(worktree), str(gitdir), str(common)]
@@ -7918,7 +7925,7 @@ class TestOperationalStorage(unittest.TestCase):
             # The worktree Git dir lives under the common dir, so both refuse.
             drvfs_common = f"99 22 0:61 / {common} rw - 9p C:\\134 rw,aname=drvfs"
             rc, report = self.run_preflight(
-                tmp, "--repo", str(worktree), table=SYNTHETIC_WSL_MOUNTINFO + "\n" + drvfs_common
+                tmp, "--repo", str(worktree), table=SYNTHETIC_WSL_NO_TMPFS + "\n" + drvfs_common
             )
             self.assertEqual(rc, 1, report)
             self.assertEqual(
@@ -7971,7 +7978,7 @@ class TestOperationalStorage(unittest.TestCase):
             ):
                 with self.subTest(table=label):
                     table = tmp / f"{label}.synthetic"
-                    table.write_text(SYNTHETIC_WSL_MOUNTINFO + extra + "\n", encoding="utf-8")
+                    table.write_text(SYNTHETIC_WSL_NO_TMPFS + extra + "\n", encoding="utf-8")
                     patched = src.replace(live, f"LIVE_MOUNTINFO = Path({str(table)!r})")
                     (tmp / "repo" / "scripts" / "wsl_storage.py").write_text(patched, "utf-8")
                     proc = subprocess.run(
