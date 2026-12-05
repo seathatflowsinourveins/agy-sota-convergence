@@ -214,6 +214,7 @@ class Home219TrackerLib:
             # (c) Keyboard table navigation (browse mode table keys)
             table_steps: list[dict[str, object]] = []
             table_steps.append(self._capture_key("t"))
+            table_steps.append(self._capture_key("downArrow"))
             table_steps.append(self._capture_key("control+alt+rightArrow"))
             table_steps.append(self._capture_key("control+alt+downArrow"))
             table_steps.append(self._capture_key("control+alt+rightArrow"))
@@ -224,34 +225,39 @@ class Home219TrackerLib:
 
             table_combined = "\n".join(str(s["speech"]) for s in table_steps)
             _check(
-                "table_entered_with_caption_and_item_header",
+                "table_entered_with_caption",
                 "table" in str(table_steps[0]["speech"]).lower()
-                and "Item" in str(table_steps[0]["speech"]),
+                and "Evidence and next actions" in str(table_steps[0]["speech"]),
                 f"got: {table_steps[0]['speech']!r}",
             )
             _check(
-                "column_header_status_announced",
-                "Status" in str(table_steps[1]["speech"])
-                and "column 2" in str(table_steps[1]["speech"]).lower(),
+                "first_header_cell_item_announced",
+                "Item" in str(table_steps[1]["speech"]),
                 f"got: {table_steps[1]['speech']!r}",
             )
             _check(
-                "row_header_and_cell_announced",
-                "Read draft" in str(table_steps[2]["speech"])
-                and "Ready" in str(table_steps[2]["speech"]),
+                "column_header_status_announced",
+                "Status" in str(table_steps[2]["speech"])
+                and "column 2" in str(table_steps[2]["speech"]).lower(),
                 f"got: {table_steps[2]['speech']!r}",
             )
             _check(
-                "reason_column_header_and_cell_announced",
-                "Reason" in str(table_steps[3]["speech"])
-                and "The draft is available for review." in str(table_steps[3]["speech"]),
+                "row_header_and_cell_announced",
+                "Read draft" in str(table_steps[3]["speech"])
+                and "Ready" in str(table_steps[3]["speech"]),
                 f"got: {table_steps[3]['speech']!r}",
+            )
+            _check(
+                "reason_column_header_and_cell_announced",
+                "Reason" in str(table_steps[4]["speech"])
+                and "The draft is available for review." in str(table_steps[4]["speech"]),
+                f"got: {table_steps[4]['speech']!r}",
             )
             _check(
                 "waiting_row_header_and_cell_announced",
                 "Replace the label on the north entrance temperature logger" in table_combined
-                and "Waiting" in str(table_steps[5]["speech"]),
-                f"got: {table_steps[5]['speech']!r}",
+                and "Waiting" in str(table_steps[6]["speech"]),
+                f"got: {table_steps[6]['speech']!r}",
             )
         finally:
             transcript["assertions"] = assertions
