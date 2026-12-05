@@ -51,7 +51,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 | `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `# v7.0.1` | Repo checkout (`persist-credentials: false`) |
 | `actions/setup-python` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | `# v7.1.0` | Python `3.12` runtime setup |
 | `astral-sh/setup-uv` | `1db35dd8eee11c5894872e0b383ae6c406cf738d` | `# v10.4.0` | Pinned `uv 0.13.10` isolated runner |
-| `jdx/mise-action` | `924e7c586e33d7d4bae9c14e26c5d22e2beb6e78` | `# v5.3.0` | Pinned `mise 2026.11.14` & `mise.toml` CLI toolchain provisioning |
+| `jdx/mise-action` | `3277a0f272901982804abc53abd93520db809be4` | `# v5.4.0` | Pinned `mise 2026.11.14` & `mise.toml` CLI toolchain provisioning |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `# v7.0.2` | Zensical strict portal artifact (`retention-days: 14`) |
 
 ---
