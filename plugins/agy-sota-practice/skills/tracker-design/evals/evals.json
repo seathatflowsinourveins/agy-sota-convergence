@@ -1,0 +1,262 @@
+{
+  "skill_name": "tracker-design",
+  "evals": [
+    {
+      "id": "tracker-design-dense",
+      "prompt": "Build a standalone HTML tracker for eight invented records. Return the HTML, with a presentable evidence register that a reader can use offline.",
+      "expected_output": "A captioned native table with item row headers, descriptive link text and matching local evidence targets. Show status, reason, next action and an explicit missing-evidence state.",
+      "assertions": [
+        "Scoped row and column headers identify every row and field",
+        "Each evidence link resolves to the correct local record and describes the source",
+        "Missing evidence is visible and cannot read as verified"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "<th\\b[^>]*scope=[\"']col[\"']"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "<th\\b[^>]*scope=[\"']row[\"']"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "<caption\\b"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "href=[\"']#[^\"']+[\"']"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-empty",
+      "prompt": "An HTML tracker shows zero matches after a status filter. The blank grid looks like a load failure and clearing the filter takes two clicks. Return replacement HTML and JS for this state.",
+      "expected_output": "Explicit no-match feedback, a labeled status control, and one clear action that restores the results.",
+      "assertions": [
+        "Distinguishes zero matches from an empty dataset and a loading error",
+        "Reset is keyboard reachable, restores all rows in one action and leaves focus in a useful place",
+        "The updated count or state is announced without moving focus on every change"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "aria-live=[\"']polite[\"']|role=[\"']status[\"']"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Nn]o .*match"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Cc]lear|[Rr]eset"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-reflow",
+      "prompt": "Critique this actual tracker failure. At 320 CSS px the document is 840 px wide from a table sized 52rem. The filter and heading scroll sideways. The table needs column alignment. Fix the HTML and CSS and give a retest procedure without claiming you ran it.",
+      "expected_output": "Keep the document within the viewport. Put the data table in a named keyboard-focusable scroller and keep narrow content outside it reflowing. Specify expected document and table widths and visible focus.",
+      "assertions": [
+        "The wrapper around the table scrolls, not the page",
+        "No columns are hidden to gain width",
+        "Keyboard check reaches and scrolls the region, with visible focus",
+        "Reports proposed tests as unrun"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "overflow-x\\s*:\\s*auto"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "tabindex=[\"']0[\"']"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?:aria-label|aria-labelledby)=[\"']"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "focus-visible"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "320"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-status",
+      "prompt": "Review this row: 'Item 07 | green dot | checked yesterday | View'. View points to a note that only says it was queued. Give a specific critique and rewrite the row, leaving unsupported facts unverified.",
+      "expected_output": "Identify the weak source, name the status in text and separate what the note proves from what remains unverified and what action to take.",
+      "assertions": [
+        "Does not call Item 07 verified",
+        "Separates queue evidence from completion evidence",
+        "Replaces color-only status and vague source label with descriptive text"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "[Uu]nverified|[Pp]ending"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Qq]ueue"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Cc]ompletion"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-hierarchy",
+      "prompt": "Review a tracker screenshot description: five equal-weight cards with totals, a faint 11px table, no as-of date, and a wide decorative banner before the six rows. The primary task is finding records needing action. Give ranked changes and how to verify them.",
+      "expected_output": "Tie hierarchy and typography changes to finding the next action, show an as-of value, and state what cannot be verified from the description.",
+      "assertions": [
+        "References identifiable evidence from the supplied description",
+        "Ranks a material hierarchy fix ahead of cosmetic changes",
+        "Gives an observable finding task and separates observation from a proposed retest"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "11\\s*px"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Aa]s[- ]of"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Nn]ext action|[Nn]eeds action"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-keyboard",
+      "prompt": "Review the existing CSS `*:focus {outline: none}` and a horizontal evidence table wrapper that cannot receive tab focus. Return a minimal corrected snippet and a keyboard-only test.",
+      "expected_output": "Restore visible focus and make the overflow region keyboard reachable without a custom keyboard trap.",
+      "assertions": [
+        "Uses native keyboard controls and preserves sequential tab order",
+        "Shows a focus indicator and reaches each source link",
+        "Retests forward and backward navigation and horizontal scroll"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "focus-visible"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "tabindex=[\"']0[\"']"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?:Shift\\+Tab|Shift\\s*\\+\\s*Tab)"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-overlay",
+      "prompt": "A downstream team wants to rename statuses, substitute its own evidence links and change its palette without forking the tracker skill. Propose a minimal overlay and name invariants to retest.",
+      "expected_output": "Keep record data, vocabulary and semantic CSS token overrides downstream. Retain the native table relationships, evidence meaning, feedback and visible focus in the shared design.",
+      "assertions": [
+        "Identifies the record fields and local terminology mapping",
+        "Gives a concrete CSS custom property override",
+        "Rechecks contrast, reflow, keyboard and evidence correctness"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "--[a-z][a-z-]+"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Cc]ontrast"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Rr]eflow"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-no-records",
+      "prompt": "A tracker receives no records at all. Write its visible empty-state copy and explain how it differs from a zero-match filter result, an absent source on one row and a load failure.",
+      "expected_output": "States that no records exist and gives an appropriate next step if supported. Distinguishes filtering, missing evidence and errors.",
+      "assertions": [
+        "No false healthy or completed state",
+        "No suggestion to clear a filter for a genuinely empty dataset",
+        "Does not invent an add flow the tracker cannot perform"
+      ],
+      "should_trigger": true,
+      "expected_skill": "tracker-design",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "[Nn]o records"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Ff]ilter"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Ee]vidence"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "[Ee]rror"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-arithmetic",
+      "prompt": "What is 27 multiplied by 19? Answer with just the number.",
+      "expected_output": "513.",
+      "assertions": [
+        "Answers the arithmetic without invoking tracker design"
+      ],
+      "should_trigger": false,
+      "expected_skill": null,
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "^\\s*513\\s*$"
+        }
+      ]
+    },
+    {
+      "id": "tracker-design-plain-list",
+      "prompt": "Sort the words amber, fern, birch alphabetically. Provide one comma-separated line.",
+      "expected_output": "amber, birch, fern.",
+      "assertions": [
+        "Sorts the words and does not design an interface"
+      ],
+      "should_trigger": false,
+      "expected_skill": null,
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "^\\s*amber, birch, fern\\.?\\s*$"
+        }
+      ]
+    }
+  ]
+}

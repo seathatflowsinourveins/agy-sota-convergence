@@ -49,7 +49,8 @@ skill-eval:
 	  .agents/skills/sota-convergence-audit \
 	  plugins/agy-sota-practice/skills/sota-practice-audit \
 	  plugins/agy-sota-practice/skills/adr-madr4-review \
-	  plugins/agy-sota-practice/skills/cross-session-handoff; do \
+	  plugins/agy-sota-practice/skills/cross-session-handoff \
+	  plugins/agy-sota-practice/skills/tracker-design; do \
 	  skillevaluator tier1 "$$skill_dir" --no-llm --output-dir "$$tmp_dir/$$(basename "$$skill_dir")"; \
 	  skillevaluator tier3 validate "$$skill_dir" --strict; \
 	done; \
@@ -60,13 +61,13 @@ skill-eval:
 	  SKILL_EVAL_EMBEDDING_API_KEY=ollama \
 	  SKILL_EVAL_EMBEDDING_MODEL=nemotron-3.5-embed:8b-q8_0 \
 	  skillevaluator similarity-check . --type skill --threshold 0.75 -r cli,json -o "$$tmp_dir/sim-nemotron"; \
-	  bash scripts/check.sh --verify-sim-json "$$tmp_dir/sim-nemotron" "nemotron-3.5-embed:8b-q8_0@0.75" 4; \
+	  bash scripts/check.sh --verify-sim-json "$$tmp_dir/sim-nemotron" "nemotron-3.5-embed:8b-q8_0@0.75"; \
 	  SKILL_EVAL_EMBEDDING_PROVIDER=openai-compatible \
 	  SKILL_EVAL_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1 \
 	  SKILL_EVAL_EMBEDDING_API_KEY=ollama \
 	  SKILL_EVAL_EMBEDDING_MODEL=embeddinggemma-2:740m-mxfp8 \
 	  skillevaluator similarity-check . --type skill --threshold 0.88 -r cli,json -o "$$tmp_dir/sim-gemma"; \
-	  bash scripts/check.sh --verify-sim-json "$$tmp_dir/sim-gemma" "embeddinggemma-2:740m-mxfp8@0.88" 4; \
+	  bash scripts/check.sh --verify-sim-json "$$tmp_dir/sim-gemma" "embeddinggemma-2:740m-mxfp8@0.88"; \
 	elif [ -z "$${CI:-}" ]; then \
 	  echo "[ERROR] Local Ollama http://127.0.0.1:11434 unavailable for Tier 2 similarity-check" >&2; \
 	  exit 1; \

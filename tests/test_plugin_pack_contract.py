@@ -24,7 +24,7 @@ EXPECTED_COMPONENTS = {
     "mcpServers": 0,
     "rules": 2,
     "sidecars": 0,
-    "skills": 3,
+    "skills": 4,
 }
 
 SYNC_PAIRS = (
@@ -218,12 +218,13 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         ):
             self.test_live_agy_plugin_validate_strict_zero_findings()
 
-    def test_canonical_agentskills_evals_json_for_all_four_skills(self) -> None:
+    def test_canonical_agentskills_evals_json_for_all_skills(self) -> None:
         skill_dirs = (
             REPO_ROOT / ".agents" / "skills" / "sota-convergence-audit",
             PLUGIN_ROOT / "skills" / "adr-madr4-review",
             PLUGIN_ROOT / "skills" / "cross-session-handoff",
             PLUGIN_ROOT / "skills" / "sota-practice-audit",
+            PLUGIN_ROOT / "skills" / "tracker-design",
         )
         for skill_dir in skill_dirs:
             evals_path = skill_dir / "evals" / "evals.json"
@@ -273,6 +274,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             PLUGIN_ROOT / "skills" / "adr-madr4-review" / "SKILL.md",
             PLUGIN_ROOT / "skills" / "cross-session-handoff" / "SKILL.md",
             PLUGIN_ROOT / "skills" / "sota-practice-audit" / "SKILL.md",
+            PLUGIN_ROOT / "skills" / "tracker-design" / "SKILL.md",
         )
         for skill_md in skill_mds:
             lines = skill_md.read_text(encoding="utf-8").splitlines()
@@ -315,6 +317,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             PLUGIN_ROOT / "skills" / "adr-madr4-review",
             PLUGIN_ROOT / "skills" / "cross-session-handoff",
             PLUGIN_ROOT / "skills" / "sota-practice-audit",
+            PLUGIN_ROOT / "skills" / "tracker-design",
         )
         bare_zizmor_re = re.compile(r"\bzizmor\s+--offline\b")
         for skill_dir in skill_dirs:

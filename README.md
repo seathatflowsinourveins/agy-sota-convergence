@@ -2,7 +2,7 @@
 
 A clean, self-contained, tamper-evident SHA-256 sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-12-02`).
 
-Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **65 live-verified upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **4/4 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **statically checked AGY audit workflow**, **two tracked GitHub Actions workflows** (the convergence workflow calls one SHA-pinned organization workflow, and the docs workflow builds the portal), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` locally, with [CI-mode prerequisites](docs/github-sota-workflows.md#local-parity-verification))**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
+Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **65 live-verified upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **5/5 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **statically checked AGY audit workflow**, **two tracked GitHub Actions workflows** (the convergence workflow calls one SHA-pinned organization workflow, and the docs workflow builds the portal), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` locally, with [CI-mode prerequisites](docs/github-sota-workflows.md#local-parity-verification))**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
 
 ---
 
@@ -32,7 +32,7 @@ agy-sota-convergence/
 │   ├── schemas/                      # Typed 15-field handoff_packet.schema.json
 │   └── templates/                    # Operator permissions, sidecar & Schema v2 SkillSpector templates
 ├── plugins/
-│   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (v3.4.0, 25 files, 0 findings)
+│   └── agy-sota-practice/            # Distributable zero-wrapper AGY plugin pack (v3.4.0, 28 files, 0 findings)
 ├── rules/ast-grep/                   # 5 structural AST ban rules (models/brokers/MCP/hooks/0.0.0.0)
 ├── workflows/                        # AGY workflow descriptor and statically checked Python entry point
 ├── docs/

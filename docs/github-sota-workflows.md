@@ -60,7 +60,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`5/5` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
@@ -95,7 +95,7 @@ jobs:
 
 The hosted convergence workflow runs the stdlib suite, including Gate 11 regression cases with a fixture CLI. It runs the real SkillEvaluator Tier 1 checks and invokes the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
 
-Run `bash scripts/check.sh` locally for all 15 stages. With `CI` unset, Gate 11 runs `skillevaluator tier3 validate "$skill_dir" --strict` for each of the four skills. With `CI` set, it also checks the exit status and JSON from SkillEvaluator 1.2.1's `health-check --tier 3 --json`.
+Run `bash scripts/check.sh` locally for all 15 stages. With `CI` unset, Gate 11 runs `skillevaluator tier3 validate "$skill_dir" --strict` for each of the five skills. With `CI` set, it also checks the exit status and JSON from SkillEvaluator 1.2.1's `health-check --tier 3 --json`.
 
 - With the Tier 3 extra installed, a healthy probe proceeds to strict validation. The pinned CLI can also exit 1 because no live LLM provider is configured. Gate 11 recognizes the four-row report for this case when Docker is ready, its executable is absent, or its daemon is stopped. It runs all four static validators and stops on the first validator failure.
 - When the sole reported failure is the pinned missing-extra diagnostic, with exit 1 and empty stderr, Gate 11 counts exactly one skip.

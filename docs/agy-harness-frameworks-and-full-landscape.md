@@ -196,7 +196,7 @@ flowchart TD
 This repository ships a self-contained, `agy plugin validate --strict --json`-clean native AGY plugin pack (`plugins/agy-sota-practice/`) governed mechanically by `scripts/verify_manifest.py` **Gate `[18]`** (`agy_practice_plugin_and_zero_wrapper_contract`):
 
 - **Zero Idle Token Tax:** Ships two progressive-disclosure rules (`rules/sota-harness-guardrails.md` [`model_decision`] and `rules/governance-files-guard.md` [`glob`]) and intentionally omits `rules/AGENTS.md` (`0` tokens on unrelated turns).
-- **Three packaged skills (Tier 1 requires at least 70/100 and zero HIGH/CRIT findings):** `skills/sota-practice-audit/SKILL.md`, `skills/adr-madr4-review/SKILL.md`, and `skills/cross-session-handoff/SKILL.md`.
+- **Four packaged skills (Tier 1 requires at least 70/100 and zero HIGH/CRIT findings):** `skills/sota-practice-audit/SKILL.md`, `skills/adr-madr4-review/SKILL.md`, `skills/cross-session-handoff/SKILL.md`, and `skills/tracker-design/SKILL.md`.
 - **Two Least-Privilege Scoped Subagents:** `agents/sota-auditor.md` (sandboxed verifier: `commandExecutionPolicy: sandbox`, `inheritMcp: false`) and `agents/adr-steward.md` (pure read-only: `commandExecutionPolicy: off`, `inheritMcp: false`).
 - **Zero Global Hook Collision:** Root `hooks.json` ships both `sota-practice-fail-closed-opt-in` and `sota-practice-continuity-opt-in` with `"enabled": false` and relative `./scripts/*.py` (`0755`) commands.
 - **Mathematically Guaranteed Zero Drift:** All `8` packaged scripts, workflow pipelines, schemas, and templates are synced via `make sync-plugin` and verified byte-for-byte via SHA-256 in Gate `[18]`.
