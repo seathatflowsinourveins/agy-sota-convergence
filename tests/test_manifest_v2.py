@@ -5389,24 +5389,88 @@ class TestCompoundingManifestV2(unittest.TestCase):
         # Keep the two WSL definitions distinct from earlier WSL IDs and Windows copies.
         flywheel_text = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
         guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
-        for row in (
-            "`noesis-codex-heavy-eval-and-sandbox` (`ad014647`) | Noesis headless WSL (`enabled`; native-Windows copy `c43a6700` disabled)",
-            "`noesis-codex-global-parity-sentinel` (`f0fcdd87`) | Noesis headless WSL (`enabled`; native-Windows copy `bb0b3c70` disabled)",
+        manifest = json.loads(manifest_text)
+        cycles = {
+            cycle["automation_name"]: cycle
+            for cycle in manifest["compounding_flywheel"]["multi_hour_cadence"]["cycles"]
+        }
+        readbacks = manifest["saturation_proof"]["residual_user_delegated_checks"]
+        current = next(entry for entry in readbacks if entry.startswith("The 2026-12-05 07:50 UTC"))
+        earlier = next(
+            entry for entry in readbacks if "Cadence readback (2026-12-05 00:45 UTC" in entry
+        )
+        for num, role, name, uuid, old, windows in (
+            (
+                6,
+                "parity",
+                "noesis-codex-global-parity-sentinel",
+                "f0fcdd87-df73-48a6-ba66-a2ce6c03d49e",
+                "584a256a",
+                "bb0b3c70",
+            ),
+            (
+                5,
+                "heavy evaluation",
+                "noesis-codex-heavy-eval-and-sandbox",
+                "ad014647-1d66-48ea-8a98-0c1b02d39b64",
+                "d3669337",
+                "c43a6700",
+            ),
         ):
-            self.assertIn(row, flywheel_text)
-        for schedule_id in ("584a256a", "d3669337"):
-            self.assertNotIn(f"(`{schedule_id}`) | Noesis", flywheel_text)
-        for text in (flywheel_text, adr6_text, guide_text, manifest_text):
-            for term in ("07:50 UTC", "00:45 UTC", "f0fcdd87", "ad014647", "584a256a", "d3669337"):
-                self.assertIn(term, text)
-        self.assertIn("#6 parity sentinel (f0fcdd87-df73-48a6-ba66-a2ce6c03d49e)", manifest_text)
-        self.assertIn("#5 heavy evaluation (ad014647-1d66-48ea-8a98-0c1b02d39b64)", manifest_text)
-        for num, active, old in ((6, "f0fcdd87", "584a256a"), (5, "ad014647", "d3669337")):
-            self.assertIn(f"Cycle `#{num}` (`{active}`", adr6_text)
-            self.assertIn(f"`{active}` (#{num} ", guide_text)
-            self.assertIn(f"schedule `{active}`, confirmed 2026-12-05 at 07:50 UTC", manifest_text)
-            self.assertIn(f"00:45 UTC readback recorded headless schedule `{old}`", manifest_text)
+            active = uuid[:8]
+            row = next(
+                line for line in flywheel_text.splitlines() if line.startswith(f"| **{num}** |")
+            )
+            self.assertIn(
+                f"`{name}` (`{active}`) | Noesis headless WSL (`enabled`; native-Windows copy `{windows}` disabled)",
+                row,
+            )
+            self.assertIn("`scripts/wsl_storage.py` precheck", row)
+            self.assertIn(f"Cycle `#{num}` (`{active}`, `{name}`)", adr6_text)
+            self.assertIn(f"`{active}` (#{num} {role})", guide_text)
+            self.assertIn(f"`{name}` (`{old}`", earlier)
+            precheck = cycles[name]["precheck_contract"]
+            self.assertIn(f"schedule `{active}`, confirmed 2026-12-05 at 07:50 UTC", precheck)
+            self.assertIn(
+                f"00:45 UTC readback recorded headless schedule `{old}` and disabled native-Windows copy `{windows}`",
+                precheck,
+            )
+            self.assertIn("`scripts/wsl_storage.py`", precheck)
+        self.assertIn("#6 parity sentinel (f0fcdd87-df73-48a6-ba66-a2ce6c03d49e)", current)
+        self.assertIn("#5 heavy evaluation (ad014647-1d66-48ea-8a98-0c1b02d39b64)", current)
+        self.assertIn(
+            "An enabled definition alone does not establish a successful evaluator run.", current
+        )
+        self.assertIn("neither had a recorded run", current)
+        self.assertIn("The December 2 evaluator exited 1 and produced zero reports.", earlier)
+        self.assertIn("native-Windows copies `bb0b3c70` and `c43a6700` were disabled", earlier)
+        heavy = cycles["noesis-codex-heavy-eval-and-sandbox"]
+        self.assertIn("seven hot paths and two scratch paths", heavy["precheck_contract"])
+        self.assertIn("Noesis-WSL-SOTA runtime (schedule `ad014647`)", heavy["handoff_contract"])
+        self.assertIn(
+            "run `scripts/wsl_storage.py` before each evaluation", heavy["handoff_contract"]
+        )
+        self.assertIn(
+            "`f0fcdd87` in the dedicated `noesis-compounding-sentinel` worktree and `ad014647` in new-per-run",
+            flywheel_text,
+        )
+        self.assertIn(
+            "Neither enabled definition establishes a successful evaluator run.", flywheel_text
+        )
+        self.assertIn("on 2026-12-05 at 07:50 UTC", adr6_text)
+        self.assertIn("native-Windows copies were disabled at that earlier readback", adr6_text)
+        self.assertIn("Orca marked the December 2 run `completed`", adr6_text)
+        self.assertIn(
+            "Its retained December 2 run exited 1 with missing Tier 3 dependencies and produced no report.",
+            adr6_text,
+        )
         summary = next(line for line in guide_text.splitlines() if "**Saturation Status:**" in line)
+        self.assertIn("At 00:45 UTC the headless IDs were `584a256a` and `d3669337`", summary)
+        for text in (adr6_text, flywheel_text):
+            self.assertIn(
+                "00:45 UTC readback recorded `584a256a` for parity and `d3669337` for heavy evaluation",
+                text,
+            )
         self.assertIn("eight global skills recorded on December 2", summary)
         self.assertNotIn("Noesis (`active`, Windows)", flywheel_text)
         self.assertIn("on 2026-12-02 `bb0b3c70` was active", flywheel_text)
@@ -5461,9 +5525,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         for term in (
             "`CI`, `GITHUB_ACTIONS` and `AGY_CANONICAL_GATE`",
-            "Unset, empty, `0` and `false`",
-            "trimming whitespace and lowercasing",
-            "`CI=1`",
+            "Unset, empty, `0` and `false` values are disabled after trimming whitespace and lowercasing.",
+            "If all three are disabled the test skips.",
+            "Any other value (for example `CI=1`) makes it fail.",
             "before the Syft probe",
             "Gate 2 of `make check` and hosted Ubuntu CI",
             "at least 109 tests",
