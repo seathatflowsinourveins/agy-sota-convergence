@@ -1477,6 +1477,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 skipped_manifests: object = 0,
                 include_coverage: bool = True,
                 medium: int = 0,
+                high: int = 0,
                 res_passed: bool = True,
             ) -> dict[str, Any]:
                 details: list[dict[str, Any]] = []
@@ -1496,7 +1497,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     "total_errors": 0,
                     "total_skipped": 0,
                     "incomplete_scans": [],
-                    "severity_counts": {"critical": 0, "high": 0, "medium": medium, "low": 0},
+                    "severity_counts": {"critical": 0, "high": high, "medium": medium, "low": 0},
                     "results": [
                         {
                             "validator": "Similarity Check",
@@ -1540,6 +1541,30 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
                     if want_err:
                         self.assertIn(want_err, proc.stderr)
+
+            for report, expected in (
+                (_make_sim_report(selected=10, indexed=10, medium=4), 0),
+                (_make_sim_report(selected=10, indexed=10, medium=4, high=1), 1),
+                (_make_sim_report(selected=10, indexed=9, medium=4), 1),
+            ):
+                rdir = tmp / "portable-similarity"
+                rdir.mkdir(exist_ok=True)
+                (rdir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+                proc = subprocess.run(
+                    [
+                        "bash",
+                        str(REPO_ROOT / "scripts/check.sh"),
+                        "--verify-sim-json",
+                        str(rdir),
+                        "bge-small",
+                        "10",
+                        "advisory-medium",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, expected, msg=proc.stderr)
 
     def test_33_gate12_verify_sim_json_rejects_missing_or_malformed_severity_counts(self) -> None:
         check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
@@ -6243,7 +6268,7 @@ class TestTier3Gate(unittest.TestCase):
     def test_gate11_probe_validation_and_accounting(self) -> None:
         script = (REPO_ROOT / "scripts/check.sh").read_text()
         skills = script[script.index("SKILL_DIRS=(") : script.index("REQUIRED_OLLAMA_MODELS=")]
-        gate = script[script.index('echo "=== [11/15]') : script.index('echo "=== [12/15]')]
+        gate = script[script.index("validate_skill_datasets()") : script.index("if [[ $# -gt 0")]
         fixture = """
 skillevaluator() {
   echo "$*" >> "$TMP_DIR/calls"
@@ -6369,7 +6394,7 @@ SKIPPED=2
         )
         cases = (
             # CI, report, probe exit, stderr, strict exit, gate exit, calls, final skips, diagnostic
-            ("1", absent, 1, "", 7, 0, probe, 3, ""),
+            ("1", absent, 1, "", 7, 1, probe, None, "install skillevaluator[tier3]==1.2.1"),
             ("1", healthy, 0, "", 0, 0, probe + strict, 2, ""),
             ("1", healthy, 0, "", 7, 7, probe + strict[:1], None, ""),
             ("1", warning, 0, canary, 0, 0, probe + strict, 2, ""),
@@ -6420,7 +6445,10 @@ SKIPPED=2
                             "-euo",
                             "pipefail",
                             "-c",
-                            skills + fixture + gate + 'echo "skips=$SKIPPED"',
+                            skills
+                            + fixture
+                            + gate
+                            + 'validate_skill_datasets\necho "skips=$SKIPPED"',
                         ],
                         env={
                             "PATH": os.environ["PATH"],

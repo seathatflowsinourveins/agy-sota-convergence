@@ -501,7 +501,7 @@
       ],
       "canonical_upstream_local": [
         "AGY `agy plugin validate --strict --json`",
-        "SkillEvaluator CLI `skillevaluator[tier2,tier3]==1.2.1` Tiers 1–3 (`tier1` keyless CI + local across `4/4` skills [CI enforces 70; local Grade A observed], `tier2` local-only `make skill-eval` runs Ollama similarity checks across the four repository skills at `nemotron-3.5-embed:8b-q8_0@0.75` and `embeddinggemma-2:740m-mxfp8@0.88`, `tier3 validate --strict` local-only keyless `4/4` canonical `evals/evals.json` [13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill] + Harbor A/B Skill Lift; note `1.2.1` `tier3` requires `harbor[gke]==0.25.0` and `mcp<2,>=1.30.0`, while `1.3.1`/`1.4.0` move to `harbor[gke]==0.27.0` and `mcp<3,>=2.3.0`)",
+        "SkillEvaluator CLI `skillevaluator[tier2,tier3]==1.2.1` Tiers 1–3 (`tier1` keyless CI across ten governed skills with file coverage and two explicit upstream gaps; local across four repository skills, `tier2` hosted pinned BGE similarity across ten governed descriptions; local `make skill-eval` runs Ollama similarity checks across the four repository skills at `nemotron-3.5-embed:8b-q8_0@0.75` and `embeddinggemma-2:740m-mxfp8@0.88`, `tier3 validate --strict` hosted and local keyless `4/4` canonical `evals/evals.json` [13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill] + Harbor A/B Skill Lift; note `1.2.1` `tier3` requires `harbor[gke]==0.25.0` and `mcp<2,>=1.30.0`, while `1.3.1`/`1.4.0` move to `harbor[gke]==0.27.0` and `mcp<3,>=2.3.0`)",
         "Verification-Before-Completion Iron Law (fresh command output + exit 0), cross-model `/swarm` `@verifier`, `codex exec review` / `claude ultrareview`, and reactive `marimo==0.26.0` eval trace notebooks"
       ],
       "canonical_upstream_cloud": [
@@ -519,7 +519,7 @@
         "Evaluating or reporting results against retired/contaminated SWE-bench Verified",
         "Using `--max-cases 1` smoke runs or static Grade A scores alone as publication evidence"
       ],
-      "verification_gate": "CI runs `skillevaluator==1.2.1 tier1 --no-llm` across 4/4 skills (CI enforces 70 + 0 HIGH/CRIT), double 18-gate `scripts/verify_manifest.py --verify`, stdlib unittests (>= MIN_UNITTESTS, 0 skipped), and static/security gates (`ast-grep`, `ruff`, `ty`, `shellcheck`, `gitleaks`, `syft`->`osv-scanner`, `zizmor`, `zensical`). Local-only (`scripts/check.sh`) additionally runs `agy plugin validate --strict --json`, `skillevaluator tier3 validate --strict` (4/4), and both calibrated local Ollama Tier-2 similarity checks. Each JSON report must cover 4 selected, 4 indexed, 0 skipped, no incomplete scans and 0 medium/high/critical findings. Promptfoo, Inspect AI, Harbor, DSPy, and GEPA are pinned reference-only (not wired in CI or check.sh)."
+      "verification_gate": "CI runs pinned SkillEvaluator 1.2.1 Tier 1 and Tier 2 across ten governed skills, with two documented Tier 1 inspection gaps and zero high or critical findings (CI enforces 70), and strict Tier 3 dataset validation across four repository skills, double 18-gate `scripts/verify_manifest.py --verify`, stdlib unittests (>= MIN_UNITTESTS, 0 skipped), and static/security gates (`ast-grep`, `ruff`, `ty`, `shellcheck`, `gitleaks`, `syft`->`osv-scanner`, `zizmor`, `zensical`). Local-only (`scripts/check.sh`) additionally runs `agy plugin validate --strict --json` and both calibrated local Ollama Tier-2 similarity checks. Each JSON report must cover 4 selected, 4 indexed, 0 skipped, no incomplete scans and 0 medium/high/critical findings. Promptfoo, Inspect AI, Harbor, DSPy, and GEPA are pinned reference-only (not wired in CI or check.sh)."
     },
     {
       "id": "L10",
@@ -1421,7 +1421,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "39aea77956f69674f15beedb972c15b4ba70559aa9f22291d98e62517908b311"
+        "sha256": "bd987572d3edbd666553b6ff69954779742bd79a677fa21da3deadcc9c88d2ca"
       },
       {
         "id": "ADR-0012",
@@ -2103,7 +2103,7 @@
         "pinned_version": "1.2.1",
         "install_command": "uv tool install --python 3.13 \"skillevaluator[tier2,tier3]==1.2.1\"",
         "verify_command": "skillevaluator --version",
-        "adapter_boundary": "Multi-tier (Tier 1-3) static, security/PII, dedup, and live A/B skill_lift gating for SKILL.md and plugins (CI runs tier1 --no-llm enforcing 70; tier2/tier3 run locally; 1.2.1 tier3 requires harbor[gke]==0.25.0 and mcp<2,>=1.30.0 — 1.3.1/1.4.0 move to harbor[gke]==0.27.0 and mcp<3,>=2.3.0)",
+        "adapter_boundary": "Multi-tier (Tier 1-3) static, security/PII, dedup, and live A/B skill_lift gating for SKILL.md and plugins (CI runs Tier 1 and Tier 2 across the governed inventory and strict Tier 3 on repository datasets; 1.2.1 tier3 requires harbor[gke]==0.25.0 and mcp<2,>=1.30.0 — 1.3.1/1.4.0 move to harbor[gke]==0.27.0 and mcp<3,>=2.3.0)",
         "official_url": "https://github.com/NVIDIA/SkillEvaluator/releases/tag/v1.2.1"
       },
       {
@@ -2181,6 +2181,7 @@
       "plugins/agy-sota-practice/plugin.json",
       "scripts/audit_ecosystem_hygiene.py",
       "scripts/check.sh",
+      "scripts/evaluate_skills.py",
       "tests/test_hooks_and_handoff.py",
       "tests/test_manifest_v2.py",
       "tests/test_plugin_pack_contract.py",
@@ -2275,6 +2276,7 @@
       "rules/ast-grep/no-wildcard-mcp-bridge-bind.yml",
       "scripts/audit_ecosystem_hygiene.py",
       "scripts/check.sh",
+      "scripts/evaluate_skills.py",
       "scripts/verify_manifest.py",
       "scripts/wsl_storage.py",
       "sgconfig.yml",
@@ -2289,7 +2291,7 @@
     ],
     "exit_gate_criteria": [
       "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 65 package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/NuGet/GitHub registries",
-      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 98 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.4.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
+      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 99 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.4.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
       "C3 Zero Unverified Claims or Unpinned Tokens: unverified_claims == 0 and zero unpinned stub or floating-tag version strings across active manifest, UPSTREAM.md, GitHub Actions workflows, plugin pack, registry, and ADRs",
       "C4 Strictly Disjoint Layer Bijection: exact 11 layers (L0-L10) with 0 domain overlaps and 1:1 bijection to 12 bounded ADRs (ADR-0001 META + ADR-0002..0012 under docs/adrs/, enforced by Gate [11] disk-set equality)",
       "C5 Exhaustive Option Elimination: >=3 concrete options per ADR with falsification evidence and 5-question Zero-Self-Invention proof",
@@ -2699,6 +2701,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "e8d918578aee0e0d544a0c5cf45d0ff5f92002f3c90400356c67f0c0fa26065b"
+    "sha256": "cd2c5cfb8e5118b8a1a37705d77ade56587db94709d3b7acf4619848cbf3ef07"
   }
 }

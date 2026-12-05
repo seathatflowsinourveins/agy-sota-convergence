@@ -53,6 +53,18 @@ non_duplication_proof = "Augments AGY native permissions engine solely because n
 verification_command = "python3 -m unittest tests/test_hooks_and_handoff.py -v"
 
 [[adapters]]
+path = "scripts/evaluate_skills.py"
+layer = "L9"
+adr = "ADR-0011"
+kind = "skill_ci_inventory"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l9_skillevaluator"]
+upstream_contract = "https://github.com/NVIDIA/SkillEvaluator/tree/f7fcd35d79d0506fadbd79f2b3ff384c98bd10f3"
+adapter_boundary = "Stage provenance-checked skill trees in a disposable directory and reconcile evaluator and scanner coverage for hosted skill CI."
+non_duplication_proof = "SkillEvaluator owns validation and similarity scoring. SkillSpector owns static analysis and its file ledger. The CI runner provides the pinned upstream embedding server and model."
+verification_command = "bash scripts/check.sh --evaluate-skill-inventory"
+
+[[adapters]]
 path = "scripts/audit_ecosystem_hygiene.py"
 layer = "L10"
 adr = "ADR-0012"

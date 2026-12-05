@@ -110,19 +110,6 @@ jobs:
           gitleaks dir --redact .
           gitleaks git --redact .
 
-      - name: Run SkillEvaluator Tier 1 keyless skill quality & security gate (4/4 skills)
-        run: |
-          set -euo pipefail
-          tmp_dir="$(mktemp -d)"
-          trap 'rm -rf "$tmp_dir"' EXIT
-          for skill_dir in \
-            .agents/skills/sota-convergence-audit \
-            plugins/agy-sota-practice/skills/sota-practice-audit \
-            plugins/agy-sota-practice/skills/adr-madr4-review \
-            plugins/agy-sota-practice/skills/cross-session-handoff; do
-            uvx --python 3.13 skillevaluator==1.2.1 tier1 "$skill_dir" --no-llm --output-dir "$tmp_dir/$(basename "$skill_dir")"
-          done
-
       - name: Generate Syft CycloneDX SBOM + pyproject.toml Python pins and scan with OSV-Scanner
         run: |
           set -euo pipefail
@@ -183,6 +170,48 @@ jobs:
           cp zensical.toml "$tmp_dir/zensical-portal/zensical.toml"
           cp -R docs "$tmp_dir/zensical-portal/docs"
           uvx zensical==0.1.4 build --clean --strict -f "$tmp_dir/zensical-portal/zensical.toml"
+
+      - name: Evaluate the governed skill inventory and validate evaluation datasets
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          server_pid=
+          cleanup() {
+            if [[ -n "$server_pid" ]]; then
+              kill "$server_pid" 2>/dev/null || true
+              wait "$server_pid" 2>/dev/null || true
+            fi
+            rm -rf "$tmp_dir"
+          }
+          trap cleanup EXIT
+          # Keep the evaluator release in the existing upstream lifecycle gate.
+          uvx --python 3.13 skillevaluator==1.2.1 --version
+          uv venv --python 3.13 "$tmp_dir/venv"
+          uv pip install --python "$tmp_dir/venv/bin/python" 'skillevaluator[tier2,tier3]==1.2.1' \
+            'https://github.com/NVIDIA/SkillSpector/releases/download/v2.13.6/skillspector-2.13.6-py3-none-any.whl#sha256=e7b46c55e726405b2a068d375d1ee8e799e15d86f3fc05f84feb5ba962198b15'
+          export PATH="$tmp_dir/venv/bin:$PATH"
+          bash scripts/check.sh --validate-skill-datasets
+
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            https://github.com/ggml-org/llama.cpp/releases/download/b13019/llama-b13019-bin-ubuntu-x64.tar.gz \
+            --output "$tmp_dir/llama.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            https://huggingface.co/ggml-org/models/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/bert-bge-small/ggml-model-f16.gguf \
+            --output "$tmp_dir/bge-small.gguf"
+          (cd "$tmp_dir" && sha256sum --check <<'SUMS'
+          f9f088c9ec75e5a6efbd601edaabba8007d047ceba416d02200c9d02c5812c16  llama.tar.gz
+          f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999  bge-small.gguf
+          SUMS
+          )
+          tar -xzf "$tmp_dir/llama.tar.gz" -C "$tmp_dir"
+          "$tmp_dir/llama-b13019/llama-server" --model "$tmp_dir/bge-small.gguf" --alias bge-small \
+            --host 127.0.0.1 --port 18085 --embeddings --pooling cls -ngl 0 -c 512 -np 1 \
+            >"$tmp_dir/llama.log" 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
+            --max-time 2 --retry-max-time 45 http://127.0.0.1:18085/health >/dev/null
+          kill -0 "$server_pid"
+          bash scripts/check.sh --evaluate-skill-inventory
 
   canonical-agy-practice:
     name: Canonical Org AGY SOTA Practice Gate
