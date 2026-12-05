@@ -149,6 +149,137 @@ if (
 PY
 }
 
+verify_upstream_lifecycle() {
+  local workflows_dir="${1:-.github/workflows}"
+  local github_api="${2:-https://api.github.com}"
+  local pypi_api="${3:-https://pypi.org}"
+  python3 - "$workflows_dir" "$github_api" "$pypi_api" <<'PY'
+"""Live lifecycle of every pinned Action and every exact uvx tool pin in the workflows.
+
+Reads only the official GitHub REST and PyPI JSON APIs. INVALID (exit 1) is a known bad pin:
+archived, disabled or removed repository, a release tag that is missing or moved, a pinned
+commit that is absent or off the default branch, a removed or yanked release, or no eligible
+file. UNKNOWN (exit 3) is unavailable or inconsistent evidence. Both fail admission.
+"""
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+wf_dir, gh_api, pypi_api = Path(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3].rstrip("/")
+token = os.environ.get("GH_TOKEN", "")
+USES_RE = re.compile(
+    r"^\s*(?:-\s+)?uses:\s+([\w.-]+)/([\w.-]+)(/\S*)?@([0-9a-f]{40})(?:\s+#\s+(\S+))?\s*$", re.M
+)
+UVX_RE = re.compile(r"\buvx(?:\s+--python\s+\S+)?\s+(?:--from\s+)?([A-Za-z0-9._-]+)==([A-Za-z0-9._+!-]+)")
+
+
+class Unknown(Exception):
+    pass
+
+
+def get(url, github):
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    req.add_header("User-Agent", "agy-sota-convergence-upstream-lifecycle")
+    if github and token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 410, 422):
+            return None
+        raise Unknown(f"HTTP {exc.code} from {url}") from None
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise Unknown(f"{type(exc).__name__} from {url}") from None
+
+
+def check_action(owner, repo, sha, tag):
+    meta = get(f"{gh_api}/repos/{owner}/{repo}", True)
+    if meta is None:
+        return "INVALID", "repository unavailable (removed, renamed or private)"
+    if not isinstance(meta, dict) or str(meta.get("full_name", "")).lower() != f"{owner}/{repo}".lower():
+        return "UNKNOWN", f"inconsistent repository metadata: {str(meta.get('full_name') if isinstance(meta, dict) else meta)[:60]}"
+    if not isinstance(meta.get("archived"), bool) or not isinstance(meta.get("disabled"), bool):
+        return "UNKNOWN", "repository lifecycle fields missing"
+    if meta["archived"] or meta["disabled"]:
+        return "INVALID", "repository archived" if meta["archived"] else "repository disabled"
+    if tag:
+        commit = get(f"{gh_api}/repos/{owner}/{repo}/commits/{tag}", True)
+        if commit is None:
+            return "INVALID", f"release tag {tag} missing"
+        if not isinstance(commit, dict) or "sha" not in commit:
+            return "UNKNOWN", f"malformed commit for tag {tag}"
+        if commit["sha"] != sha:
+            return "INVALID", f"tag {tag} resolves to {str(commit['sha'])[:12]}, not the pin"
+        return "OK", f"maintained; tag {tag} is the pinned commit"
+    if get(f"{gh_api}/repos/{owner}/{repo}/commits/{sha}", True) is None:
+        return "INVALID", "pinned commit absent"
+    branch = meta.get("default_branch")
+    cmp = get(f"{gh_api}/repos/{owner}/{repo}/compare/{branch}...{sha}", True) if branch else None
+    if not isinstance(cmp, dict) or cmp.get("status") not in ("identical", "behind", "ahead", "diverged"):
+        return "UNKNOWN", "default-branch comparison unavailable"
+    if cmp["status"] not in ("identical", "behind"):
+        return "INVALID", f"pinned commit is {cmp['status']} of {branch}, not on it"
+    return "OK", f"maintained; untagged pin is on {branch}"
+
+
+def norm(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def check_tool(name, version):
+    data = get(f"{pypi_api}/pypi/{name}/{version}/json", False)
+    if data is None:
+        return "INVALID", "release not on PyPI (removed or never published)"
+    info = data.get("info") if isinstance(data, dict) else None
+    files = data.get("urls") if isinstance(data, dict) else None
+    if not isinstance(info, dict) or not isinstance(files, list):
+        return "UNKNOWN", "malformed PyPI release metadata"
+    if norm(str(info.get("name", ""))) != norm(name) or info.get("version") != version:
+        return "UNKNOWN", f"inconsistent PyPI metadata: {info.get('name')}=={info.get('version')}"
+    if info.get("yanked") is True:
+        return "INVALID", f"release yanked: {str(info.get('yanked_reason') or 'no reason given')[:80]}"
+    eligible = [
+        f for f in files
+        if isinstance(f, dict) and f.get("yanked") is False and f.get("packagetype") in ("bdist_wheel", "sdist")
+    ]
+    if not eligible:
+        return "INVALID", "no unyanked wheel or sdist"
+    return "OK", f"available; {len(eligible)} eligible release files"
+
+
+texts = [p.read_text(encoding="utf-8") for p in sorted(wf_dir.glob("*.y*ml"))]
+actions = sorted({m.groups() for t in texts for m in USES_RE.finditer(t)})
+tools = sorted({m.groups() for t in texts for m in UVX_RE.finditer(t)})
+results = []
+for owner, repo, path, sha, tag in actions:
+    label = f"action {owner}/{repo}{path or ''}@{sha[:12]}" + (f" ({tag})" if tag else "")
+    try:
+        results.append((*check_action(owner, repo, sha, tag), label))
+    except Unknown as exc:
+        results.append(("UNKNOWN", str(exc), label))
+for name, version in tools:
+    try:
+        results.append((*check_tool(name, version), f"uvx {name}=={version}"))
+    except Unknown as exc:
+        results.append(("UNKNOWN", str(exc), f"uvx {name}=={version}"))
+if not actions or not tools:
+    results.append(("UNKNOWN", "no pinned Actions or uvx tools discovered", str(wf_dir)))
+for state, reason, label in results:
+    print(f"[{state}] {label}: {reason}")
+counts = {k: sum(r[0] == k for r in results) for k in ("OK", "INVALID", "UNKNOWN")}
+print(
+    f"Upstream lifecycle: {counts['OK']} OK, {counts['INVALID']} INVALID, {counts['UNKNOWN']} UNKNOWN "
+    f"({len(actions)} pinned Actions, {len(tools)} exact uvx tools)"
+)
+sys.exit(1 if counts["INVALID"] else 3 if counts["UNKNOWN"] else 0)
+PY
+}
+
 verify_sbom_osv() {
   local repo_sbom="$1"
   local py_sbom="$2"
@@ -508,6 +639,11 @@ if [[ $# -gt 0 ]]; then
     --verify-sbom-osv)
       shift
       verify_sbom_osv "$@"
+      exit 0
+      ;;
+    --verify-upstream-lifecycle)
+      shift
+      verify_upstream_lifecycle "$@"
       exit 0
       ;;
     *)

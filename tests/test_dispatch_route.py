@@ -660,7 +660,7 @@ class TestDispatchRoute(unittest.TestCase):
             packet = _build_handoff_packet("Publish one fixture ref")
             packet.update(handoff_id=task, idempotency_key=task)
 
-            command = _handoff_recipe("seal_checkpoint.py")
+            command = _handoff_recipe("HANDOFF_SEALED")
 
             def save(candidate):
                 checkpoint.with_suffix(".draft.json").write_text(json.dumps(candidate))

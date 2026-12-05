@@ -24,7 +24,7 @@ kind = "skill_checkpoint_publisher"
 runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l4_agy_cross_session_native"]
 upstream_contract = "https://docs.python.org/3/library/os.html#os.replace"
-adapter_boundary = "Publish a bounded, validated handoff packet inside its single-writer task worktree."
+adapter_boundary = "Publish or verify a bounded, validated handoff packet inside its single-writer task worktree. Each listed completed artifact must be a permitted regular file in that worktree whose current bytes match its recorded SHA-256; an empty list is a valid publication."
 non_duplication_proof = "Reuses the packaged hook's packet validator and the filesystem’s exclusive create and atomic replace operations."
 verification_command = "python3 -m unittest discover -s tests -p test_hooks_and_handoff.py -v"
 
@@ -63,6 +63,18 @@ upstream_contract = "https://antigravity.google/docs/customization-discovery.md"
 adapter_boundary = "Read-only, zero-secret stdlib auditor validating non-secret customization roots, charter/rule token budgets, skill description caps, symlink parity, and Nov-30 model sunset cleanliness."
 non_duplication_proof = "Inspects AGY native filesystem conventions and delegates deep skill scoring to NVIDIA SkillEvaluator (l9_skillevaluator); never mutates host files or reads secrets."
 verification_command = "python3 scripts/audit_ecosystem_hygiene.py --json --strict"
+
+[[adapters]]
+path = "scripts/wsl_storage.py"
+layer = "L10"
+adr = "ADR-0012"
+kind = "thin_readonly_storage_preflight"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l4_orca_cli", "l10_manifest_v2_verifier_stdlib"]
+upstream_contract = "https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html"
+adapter_boundary = "Read-only role check of operational paths against the kernel's /proc/self/mountinfo after symlink resolution. Hot paths (worktree, Git directories, persistent outputs) refuse DrvFs/9p and volatile tmpfs; scratch refuses DrvFs/9p; an explicitly declared cold backup is accepted on any filesystem but never as hot storage. Hosts without mountinfo report not applicable. Loaded by scripts/audit_ecosystem_hygiene.py for its own checkout and callable as a preflight before an Orca job writes."
+non_duplication_proof = "Follows Microsoft's WSL guidance to keep Linux working files on the Linux file system (https://learn.microsoft.com/en-us/windows/wsl/filesystems) and reads only the kernel's mount table; zero mounts, daemons, writes or custom filesystem drivers."
+verification_command = "python3 -m unittest discover -s tests -p test_manifest_v2.py -k TestOperationalStorage -v"
 
 [[adapters]]
 path = "scripts/verify_manifest.py"
