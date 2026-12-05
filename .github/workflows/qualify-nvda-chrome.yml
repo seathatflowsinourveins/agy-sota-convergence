@@ -31,6 +31,10 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Disable Git CRLF conversion to preserve exact LF fixture bytes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - name: Checkout qualification branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
