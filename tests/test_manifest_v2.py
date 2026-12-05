@@ -5464,11 +5464,27 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "`scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path",
             cycles["noesis-codex-global-parity-sentinel"]["precheck_contract"],
         )
+        # A blank line may separate paragraphs in item 4. Its continuation needs
+        # one Markdown list indent; a second indent would render a code block.
+        item = re.search(
+            r"^4\. \*\*Dual-Host\b.*(?:\n(?:[ \t]*\n)* {4,7}\S.*)*", flywheel_text, re.M
+        )
+        if item is None:
+            self.fail("missing dual-host operational invariant")
+        deployment = " ".join(item.group().split())
         for claim in (
             "Both current definitions were created at 02:10 UTC on December 5 and updated at 05:31 UTC.",
             "Both prechecks run `scripts/wsl_storage.py`.",
+            "Parity checks its checkout and one scratch path",
+            "Heavy specifies seven hot paths and two scratch paths",
+            "saved prompt directs the child to run the storage check before each evaluation",
+            "at `fc1b5e36`, the WSL owner recorded running",
+            "Noesis Orca item 495, event `e8601`",
             "Both exited 0 with native ext4 hot storage.",
             "At 08:12 UTC neither definition had a recorded run.",
+        ):
+            self.assertIn(claim, deployment)
+        for claim in (
             "The evaluator exited 1 with missing Tier 3 dependencies and produced zero reports.",
             "Both were disabled at the 00:45 UTC readback on 2026-12-05",
         ):
