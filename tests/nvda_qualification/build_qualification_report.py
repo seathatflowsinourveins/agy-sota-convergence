@@ -1,0 +1,110 @@
+"""Assemble nvda-speech-qualification.json from CI metadata and Robot outputs."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+def _parse_robot_output(xml_path: Path) -> dict[str, object]:
+    if not xml_path.exists():
+        return {"present": False, "tests": [], "passed": False}
+    tree = ET.parse(xml_path)
+    root = tree.getroot()
+    tests: list[dict[str, object]] = []
+    all_passed = True
+    for test_el in root.findall(".//test"):
+        status_el = test_el.find("status")
+        status = status_el.attrib.get("status", "UNKNOWN") if status_el is not None else "UNKNOWN"
+        message = (status_el.text or "").strip() if status_el is not None else ""
+        if status != "PASS":
+            all_passed = False
+        tests.append(
+            {
+                "name": test_el.attrib.get("name", ""),
+                "status": status,
+                "message": message,
+            }
+        )
+    if not tests:
+        all_passed = False
+    return {
+        "present": True,
+        "passed": all_passed,
+        "tests": tests,
+    }
+
+
+def _load_json(path: Path) -> dict[str, object]:
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--qual-dir", required=True)
+    parser.add_argument("--positive-exit-code", type=int, required=True)
+    parser.add_argument("--tracker-exit-code", type=int, required=True)
+    args = parser.parse_args()
+
+    qual_dir = Path(args.qual_dir)
+    env_meta = _load_json(qual_dir / "env-metadata.json")
+    installer_meta = _load_json(qual_dir / "installer-metadata.json")
+    tracker_transcript = _load_json(qual_dir / "tracker-html" / "tracker-speech-transcript.json")
+
+    positive_robot = _parse_robot_output(qual_dir / "positive-control" / "output.xml")
+    tracker_robot = _parse_robot_output(qual_dir / "tracker-html" / "output.xml")
+
+    report = {
+        "schema_version": "1.0.0",
+        "qualification_purpose": (
+            "Qualify upstream NVDA 2026.3.1 Chrome speechSpy system-test route on an "
+            "ephemeral GitHub-hosted Windows runner against frozen neutral tracker HTML (9914b0ea)."
+        ),
+        "speech_channel_distinction": {
+            "captured_channel": "NVDA internal speechSpy (speechSpySynthDriver + speechSpyGlobalPlugin)",
+            "distinct_from_audio_playback": (
+                "Captures NVDA speech command sequences directly inside NVDA's speech pipeline; "
+                "does not record or verify OS audio playback or TTS audio hardware."
+            ),
+            "distinct_from_browser_axtree": (
+                "Captures NVDA's actual screen-reader speech utterances generated from its native "
+                "Windows virtual buffer / UIA / IAccessible2 interaction with Chrome; does not query "
+                "Chrome DevTools Protocol (CDP) or dump the browser accessibility tree."
+            ),
+        },
+        "environment": env_meta,
+        "installer": installer_meta,
+        "positive_control": {
+            "suite": "chromeTests.robot",
+            "tag": "chrome_table",
+            "test_filter": "Table sayAll commands",
+            "exit_code": args.positive_exit_code,
+            "robot_result": positive_robot,
+        },
+        "frozen_neutral_html_test": {
+            "suite": "home219_tracker_qual.robot",
+            "tag": "home219_tracker_qual",
+            "exit_code": args.tracker_exit_code,
+            "robot_result": tracker_robot,
+            "speech_spy_transcript": tracker_transcript,
+        },
+        "overall_passed": (
+            args.positive_exit_code == 0
+            and args.tracker_exit_code == 0
+            and bool(positive_robot.get("passed"))
+            and bool(tracker_robot.get("passed"))
+        ),
+    }
+
+    out_path = qual_dir / "nvda-speech-qualification.json"
+    out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"Wrote {out_path} (overall_passed={report['overall_passed']})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
