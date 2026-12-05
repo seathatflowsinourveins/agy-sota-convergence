@@ -11,7 +11,7 @@
 Every ADR linked in this catalog is mechanically verified by `scripts/verify_manifest.py --verify` (`Gate [11]` `adr_12_bounded_bijection_and_madr4` structural contract + `Gate [12]` `adr_files_sha256_parity` per-file SHA-256 parity against `manifest/compounding_manifest.v2.json`):
 
 1. **7-Key YAML Frontmatter:** `id`, `layer`, `status: accepted`, `date` (equal to `adr_governance.adrs[].date`), `decision-makers`, `consulted`, `informed`.
-2. **9 Ordered MADR 4.0.0 Headings:** `## Context and Problem Statement`, `## Decision Drivers`, `## Considered Options`, `## Decision Outcome`, `### Consequences`, `### Confirmation`, `## Pros and Cons of the Options`, `## Clean Upstream Installation & Adapter Boundary`, and `## More Information`.
+2. **9 ordered headings required by AGY’s local MADR 4.0.0 profile:** `## Context and Problem Statement`, `## Decision Drivers`, `## Considered Options`, `## Decision Outcome`, `### Consequences`, `### Confirmation`, `## Pros and Cons of the Options`, `## Clean Upstream Installation & Adapter Boundary`, and `## More Information`. AGY adds the installation and adapter-boundary heading to the [upstream full template](https://github.com/adr/madr/blob/2475fe1973f66a12aaf58a91d8fa7b42c0f5ea3d/template/adr-template.md).
 3. **Zero-Self-Invention & Repo-Relative Fitness Checks:** Every ADR passes the 5-Question Zero-Self-Invention Gate (`ADR-0001`) and includes executable repo-relative `### Confirmation` commands.
 
 ---

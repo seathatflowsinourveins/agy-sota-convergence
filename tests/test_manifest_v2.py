@@ -5428,6 +5428,10 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertIn(token, text, msg=f"{label} missing {token}")
 
         # The catalog also contains dated snapshots. Check the two active rows directly.
+        self.assertIn("9 ordered headings required by AGY’s local MADR 4.0.0 profile", catalog_text)
+        for text in (adr9_text, manifest_text, guide_text):
+            self.assertIn("fully inspected 16/20 and 5/6 files", text)
+            self.assertIn("Tier 1 runs still exited 1", text)
         cadence = next(
             line for line in catalog_text.splitlines() if line.startswith("| [**ADR-0006**]")
         )
