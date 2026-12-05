@@ -24,7 +24,7 @@ kind = "skill_checkpoint_publisher"
 runtime_dependencies = ["python-stdlib"]
 upstream_winners = ["l4_agy_cross_session_native"]
 upstream_contract = "https://docs.python.org/3/library/os.html#os.replace"
-adapter_boundary = "Publish a bounded, validated handoff packet inside its single-writer task worktree."
+adapter_boundary = "Publish or verify a bounded, validated handoff packet inside its single-writer task worktree. Each listed completed artifact must be a permitted regular file in that worktree whose current bytes match its recorded SHA-256; an empty list is a valid publication."
 non_duplication_proof = "Reuses the packaged hook's packet validator and the filesystem’s exclusive create and atomic replace operations."
 verification_command = "python3 -m unittest discover -s tests -p test_hooks_and_handoff.py -v"
 

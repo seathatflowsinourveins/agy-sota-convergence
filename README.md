@@ -60,7 +60,7 @@ agy-sota-convergence/
 │   └── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor
 ├── tests/
 │   ├── test_dispatch_route.py        # Native account and gateway admission, retry, launch capacity, workload choice, funded API & documented command tests (35)
-│   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, Stop & workflow tests (29)
+│   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, linked-artifact checkpoint, Stop & workflow tests (31)
 │   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity (82)
 │   └── test_plugin_pack_contract.py  # Native plugin pack v3.4.0 parity, evals, hook & zero-skip AGY suite (8)
 └── .github/
@@ -89,7 +89,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 154 unit, adversarial manifest mutation, and plugin/evals contract tests
+# 2. Run all 156 unit, adversarial manifest mutation, and plugin/evals contract tests
 #    (on POSIX [macOS/Linux], standalone discovery explicitly skips the live Syft alias integration test and can exit 0 if `syft` is absent from PATH, whereas native Windows returns early before probing `syft`;
 #     canonical zero-skip + >= MIN_UNITTESTS fail-closed enforcement runs via `bash scripts/check.sh` [sets `AGY_CANONICAL_GATE=1`] or hosted Ubuntu CI [`CI=true`])
 python3 -m unittest discover -s tests -v

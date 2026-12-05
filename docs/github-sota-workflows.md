@@ -34,6 +34,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 6. **Weekday Scheduled Drift Sweeps + Manual Dispatch:** Primary CI gates run on `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), and `workflow_dispatch` so sunset or upstream drift is caught even during quiet periods.
 7. **Pinned Security & Supply-Chain Tooling (`2026-11-28`):**
    - `zizmor==1.33.1` (`--strict-collection --offline .github/workflows/` scanning every workflow file, `0` findings)
+   - Hosted CI repeats `zizmor==1.33.1 --strict-collection .github/workflows/` with the job token. Its online audits check that each pinned commit belongs to the official upstream repository and flag known-vulnerable or confusable references. A missing token, a refused request or an unreachable API exits `1` and is reported as unknown, never as a pass. Live archived status beyond zizmor's built-in archived list and yanked status of reference-only Python pins remain unknown to this gate.
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator==1.2.1` (`tier1 --no-llm` keyless quality & security gate, Grade `A`)
@@ -57,7 +58,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/`, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` plus a token-backed online `zizmor` provenance run, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---

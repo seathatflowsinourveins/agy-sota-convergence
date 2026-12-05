@@ -31,7 +31,7 @@ def _handoff_recipe(marker: str) -> list[str]:
     document = (HANDOFF_SKILL / "SKILL.md").read_text(encoding="utf-8")
     blocks = re.findall(r"^([ ]*)```bash\n(.*?)^\1```$", document, flags=re.MULTILINE | re.DOTALL)
     (recipe,) = [textwrap.dedent(code) for _, code in blocks if marker in code]
-    program, *args = shlex.split(recipe)
+    program, *args = shlex.split(recipe, comments=True)
     if program != "python3" or any("```" in arg for arg in args):
         raise AssertionError(f"Unexpected recipe program: {program}")
     return [sys.executable, *(arg.replace("${skill_dir:?}", str(HANDOFF_SKILL)) for arg in args)]
@@ -95,6 +95,15 @@ def _build_handoff_packet(goal: str = "Verify cross-session continuity") -> dict
     ).encode("utf-8")
     packet["payload_sha256"] = hashlib.sha256(encoded).hexdigest()
     return packet
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _canonical(packet: dict[str, object]) -> str:
+    body = {k: v for k, v in packet.items() if k != "payload_sha256"}
+    return _sha(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
 
 class TestPreToolFailClosedHook(unittest.TestCase):
@@ -931,7 +940,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertEqual(o_st["decision"], "allow")
 
     def test_repeated_checkpoint_publish_uses_independent_regular_files(self) -> None:
-        seal = _handoff_recipe("seal_checkpoint.py")
+        seal = _handoff_recipe("HANDOFF_SEALED")
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp) / ".agents/scratch"
             scratch.mkdir(parents=True)
@@ -955,7 +964,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
 
     def test_checkpoint_rejects_linked_paths_and_oversized_wire(self) -> None:
-        seal = _handoff_recipe("seal_checkpoint.py")
+        seal = _handoff_recipe("HANDOFF_SEALED")
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             scratch = ws / ".agents/scratch"
@@ -990,7 +999,7 @@ class TestCrossSessionHooks(unittest.TestCase):
                 self.assertEqual(checkpoint.read_text(), prior)
 
     def test_checkpoint_replaces_symlink_and_cleans_temp_on_failed_replace(self) -> None:
-        seal = _handoff_recipe("seal_checkpoint.py")
+        seal = _handoff_recipe("HANDOFF_SEALED")
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             scratch = ws / ".agents/scratch"
@@ -1026,7 +1035,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
 
     def test_checkpoint_directory_sync_result(self) -> None:
-        seal = _handoff_recipe("seal_checkpoint.py")
+        seal = _handoff_recipe("HANDOFF_SEALED")
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             scratch = ws / ".agents/scratch"
@@ -1072,10 +1081,10 @@ class TestCrossSessionHooks(unittest.TestCase):
                     self.assertCountEqual(scratch.iterdir(), [draft, checkpoint])
 
     def test_cross_session_handoff_skill_non_ascii_seal_and_verify_round_trip(self) -> None:
-        seal = _handoff_recipe("seal_checkpoint.py")
+        seal = _handoff_recipe("HANDOFF_SEALED")
         self.assertEqual(seal[1], "-IB")
         verify = _handoff_recipe("HANDOFF_VERIFIED_OK")
-        self.assertIn("ensure_ascii=False", " ".join(verify))
+        self.assertEqual(verify, [*seal, "--verify"])
 
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp) / "ws"
@@ -1108,7 +1117,10 @@ class TestCrossSessionHooks(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(p_ver.returncode, 0, msg=p_ver.stderr)
-            self.assertIn("HANDOFF_VERIFIED_OK", p_ver.stdout)
+            digest = p_seal.stdout.split()[-1]
+            self.assertEqual(
+                p_ver.stdout.strip(), f"HANDOFF_VERIFIED_OK: {digest} (0 linked artifacts)"
+            )
 
             ss_ev = json.dumps({"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)})
             st_ev = json.dumps(
@@ -1127,6 +1139,112 @@ class TestCrossSessionHooks(unittest.TestCase):
             c_st, o_st = _run_hook(CROSS_SESSION_SCRIPT, st_ev, "stop")
             self.assertEqual(c_st, 0)
             self.assertEqual(o_st["decision"], "allow")
+
+    def test_checkpoint_verify_binds_linked_artifacts_to_current_bytes(self) -> None:
+        seal, verify = _handoff_recipe("HANDOFF_SEALED"), _handoff_recipe("HANDOFF_VERIFIED_OK")
+        body = b"genuine artifact bytes\n"
+        linked = [{"path": "out/report.txt", "role": "report", "sha256": _sha(body)}]
+
+        def published(artifacts: list[dict[str, str]]) -> tuple[Path, str]:
+            ws = Path(tempfile.mkdtemp(dir=tmp))
+            (ws / ".agents/scratch").mkdir(parents=True)
+            (ws / "out").mkdir()
+            (ws / "out/report.txt").write_bytes(body)
+            packet = _build_handoff_packet()
+            packet["completed_artifacts"] = artifacts
+            packet["payload_sha256"] = _canonical(packet)
+            (ws / ".agents/scratch/handoff_packet.draft.json").write_text(json.dumps(packet))
+            proc = subprocess.run(seal, cwd=ws, capture_output=True, text=True)
+            self.assertEqual(proc.stdout.strip(), f"HANDOFF_SEALED: {packet['payload_sha256']}")
+            return ws, str(packet["payload_sha256"])
+
+        def reseal_checkpoint(ws: Path, **changes: object) -> None:
+            path = ws / ".agents/scratch/handoff_packet.json"
+            packet = {**json.loads(path.read_bytes()), **changes}
+            packet["payload_sha256"] = _canonical(packet)
+            path.write_text(json.dumps(packet))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for artifacts, count in (([], 0), (linked, 1)):
+                ws, digest = published(artifacts)
+                proc = subprocess.run(verify, cwd=ws, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(
+                    proc.stdout.strip(), f"HANDOFF_VERIFIED_OK: {digest} ({count} linked artifacts)"
+                )
+            cases: list[tuple[str, Any, str]] = [
+                ("stale", lambda ws: (ws / "out/report.txt").write_bytes(b"later\n"), "mismatch"),
+                ("missing", lambda ws: (ws / "out/report.txt").unlink(), "Artifact missing"),
+                ("legacy", lambda ws: reseal_checkpoint(ws, schema_version="0.9.0"), "schema"),
+                (
+                    "unavailable checkpoint",
+                    lambda ws: (ws / ".agents/scratch/handoff_packet.json").unlink(),
+                    "Checkpoint missing",
+                ),
+            ]
+            if os.name == "posix" and os.geteuid() != 0:
+                cases.append(
+                    ("inaccessible", lambda ws: (ws / "out/report.txt").chmod(0), "inaccessible")
+                )
+            for label, change, expected in cases:
+                with self.subTest(case=label):
+                    ws, _ = published(linked)
+                    change(ws)
+                    proc = subprocess.run(verify, cwd=ws, capture_output=True, text=True)
+                    self.assertEqual(proc.returncode, 1)
+                    self.assertEqual(proc.stdout, "")
+                    self.assertIn(expected, proc.stderr)
+            ws, _ = published(linked)
+            raw = (ws / ".agents/scratch/handoff_packet.json").read_text()
+            (ws / ".agents/scratch/handoff_packet.json").write_text(raw.replace("Verify", "Edit"))
+            proc = subprocess.run(verify, cwd=ws, capture_output=True, text=True)
+            self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+            self.assertIn("Invalid checkpoint (checksum_mismatch)", proc.stderr)
+
+    def test_checkpoint_publisher_refuses_unlinked_artifacts(self) -> None:
+        seal = _handoff_recipe("HANDOFF_SEALED")
+        body = b"genuine artifact bytes\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            scratch = ws / ".agents/scratch"
+            scratch.mkdir(parents=True)
+            (ws / "out").mkdir()
+            (ws / "out/report.txt").write_bytes(body)
+            (ws / "elsewhere").mkdir()
+            (ws / "elsewhere/real.txt").write_bytes(body)
+            (ws / "out/redirect.txt").symlink_to("../elsewhere/real.txt")
+            (ws / "linked-dir").symlink_to("elsewhere", target_is_directory=True)
+            checkpoint = scratch / "handoff_packet.json"
+            prior = json.dumps(_build_handoff_packet("Prior checkpoint"))
+            checkpoint.write_text(prior)
+            good = _sha(body)
+            cases = [
+                ("out/report.txt", "0" * 64, "Artifact digest mismatch: out/report.txt"),
+                ("out/absent.txt", good, "Artifact missing: out/absent.txt"),
+                ("out/redirect.txt", good, "not locally resolvable: out/redirect.txt"),
+                ("linked-dir/real.txt", good, "not locally resolvable: linked-dir/real.txt"),
+                (".env.local", good, "not locally resolvable or permitted: .env.local"),
+            ]
+            for raw in ("../outside.txt", "/etc/hosts", "./out/report.txt", "out//report.txt"):
+                cases.append((raw, good, f"not locally resolvable or permitted: {raw}"))
+            for raw in ("C:/out/report.txt", "out\\report.txt"):
+                cases.append((raw, good, f"not locally resolvable or permitted: {raw}"))
+            for path, digest, expected in cases:
+                with self.subTest(path=path):
+                    packet = _build_handoff_packet()
+                    packet["completed_artifacts"] = [
+                        {"path": "out/report.txt", "role": "report", "sha256": good},
+                        {"path": path, "role": "claimed", "sha256": digest},
+                    ]
+                    packet["payload_sha256"] = _canonical(packet)
+                    (scratch / "handoff_packet.draft.json").write_text(json.dumps(packet))
+                    proc = subprocess.run(seal, cwd=ws, capture_output=True, text=True)
+                    self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+                    self.assertIn(expected, proc.stderr)
+                    self.assertEqual(checkpoint.read_text(), prior)
+                    self.assertCountEqual(
+                        scratch.iterdir(), [scratch / "handoff_packet.draft.json", checkpoint]
+                    )
 
 
 class TestAgentsConfigsAndTemplates(unittest.TestCase):

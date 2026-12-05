@@ -1405,6 +1405,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("skipped=", text, msg=label)
             self.assertIn("zizmor", text, msg=label)
             self.assertIn("--strict-collection --offline .github/workflows/", text, msg=label)
+        # Hosted CI also runs zizmor's online audits; a missing token is unknown, not a pass.
+        online = ci_wf.split("Check pinned Actions against their official upstreams", 1)[1]
+        online = online.split("\n      - name:", 1)[0]
+        self.assertIn("GH_TOKEN: ${{ github.token }}", online)
+        self.assertIn('[[ -z "${GH_TOKEN:-}" ]]', online)
+        self.assertIn("exit 1", online)
+        self.assertIn("uvx zizmor==1.33.1 --strict-collection .github/workflows/", online)
+        self.assertNotIn("--offline", online)
+        self.assertNotIn("--no-online-audits", online)
         self.assertRegex(
             ci_wf,
             r"uses:\s+native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml@[0-9a-f]{40}\b",

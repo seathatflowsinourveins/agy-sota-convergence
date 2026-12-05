@@ -157,6 +157,17 @@ jobs:
       - name: Run Zizmor GitHub Actions security audit (--strict-collection, all workflows)
         run: uvx zizmor==1.33.1 --strict-collection --offline .github/workflows/
 
+      - name: Check pinned Actions against their official upstreams (zizmor online audits)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "[ERROR] Online Actions provenance unknown: no token for zizmor online audits" >&2
+            exit 1
+          fi
+          uvx zizmor==1.33.1 --strict-collection .github/workflows/
+
       - name: Validate Zensical TOML and build docs portal strictly (temp-staged)
         run: |
           set -euo pipefail
