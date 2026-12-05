@@ -5386,14 +5386,28 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "not measured on", text, msg=f"{label} missing 'not measured on 0.12.1' caveat"
             )
 
-        # Factual fix 4 (2026-12-05 readback): both Noesis cycles run on the headless WSL runtime;
-        # the native-Windows copies are disabled and keep only their dated 2026-12-02 states.
+        # Keep the two WSL definitions distinct from earlier WSL IDs and Windows copies.
         flywheel_text = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
+        guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
         for row in (
-            "`d3669337`) | Noesis headless WSL (`enabled`; native-Windows copy `c43a6700` disabled)",
-            "`584a256a`) | Noesis headless WSL (`enabled`; native-Windows copy `bb0b3c70` disabled)",
+            "`noesis-codex-heavy-eval-and-sandbox` (`ad014647`) | Noesis headless WSL (`enabled`; native-Windows copy `c43a6700` disabled)",
+            "`noesis-codex-global-parity-sentinel` (`f0fcdd87`) | Noesis headless WSL (`enabled`; native-Windows copy `bb0b3c70` disabled)",
         ):
             self.assertIn(row, flywheel_text)
+        for schedule_id in ("584a256a", "d3669337"):
+            self.assertNotIn(f"(`{schedule_id}`) | Noesis", flywheel_text)
+        for text in (flywheel_text, adr6_text, guide_text, manifest_text):
+            for term in ("07:50 UTC", "00:45 UTC", "f0fcdd87", "ad014647", "584a256a", "d3669337"):
+                self.assertIn(term, text)
+        self.assertIn("#6 parity sentinel (f0fcdd87-df73-48a6-ba66-a2ce6c03d49e)", manifest_text)
+        self.assertIn("#5 heavy evaluation (ad014647-1d66-48ea-8a98-0c1b02d39b64)", manifest_text)
+        for num, active, old in ((6, "f0fcdd87", "584a256a"), (5, "ad014647", "d3669337")):
+            self.assertIn(f"Cycle `#{num}` (`{active}`", adr6_text)
+            self.assertIn(f"`{active}` (#{num} ", guide_text)
+            self.assertIn(f"schedule `{active}`, confirmed 2026-12-05 at 07:50 UTC", manifest_text)
+            self.assertIn(f"00:45 UTC readback recorded headless schedule `{old}`", manifest_text)
+        summary = next(line for line in guide_text.splitlines() if "**Saturation Status:**" in line)
+        self.assertIn("eight global skills recorded on December 2", summary)
         self.assertNotIn("Noesis (`active`, Windows)", flywheel_text)
         self.assertIn("on 2026-12-02 `bb0b3c70` was active", flywheel_text)
 
@@ -5413,7 +5427,6 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("orca orchestration approve", adr6_text)
         self.assertIn("#1767", adr9_text)
         catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
-        guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
         for label, text in (
             ("ADR-0009", adr9_text),
             ("manifest", manifest_text),
@@ -5447,9 +5460,10 @@ class TestCompoundingManifestV2(unittest.TestCase):
             line for line in catalog_text.splitlines() if line.startswith("| **Sandboxes, Hooks")
         )
         for term in (
-            "CI=true",
-            "GITHUB_ACTIONS=true",
-            "AGY_CANONICAL_GATE=1",
+            "`CI`, `GITHUB_ACTIONS` and `AGY_CANONICAL_GATE`",
+            "Unset, empty, `0` and `false`",
+            "trimming whitespace and lowercasing",
+            "`CI=1`",
             "before the Syft probe",
             "Gate 2 of `make check` and hosted Ubuntu CI",
             "at least 109 tests",
@@ -6714,6 +6728,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         for env_overrides in (
             {},
             {"CI": "", "GITHUB_ACTIONS": "false", "AGY_CANONICAL_GATE": "0"},
+            {"CI": "  FaLsE ", "GITHUB_ACTIONS": " 0 ", "AGY_CANONICAL_GATE": "  "},
         ):
             clean_env = {
                 k: v
@@ -6733,6 +6748,8 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         for mode_env in (
             {"AGY_CANONICAL_GATE": "1"},
             {"CI": "true"},
+            {"CI": "1"},
+            {"GITHUB_ACTIONS": "off"},
             {"GITHUB_ACTIONS": "true"},
         ):
             clean_env = {
