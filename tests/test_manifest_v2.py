@@ -1360,7 +1360,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
             pins.extend(str(d).strip() for d in deps)
         pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$")
-        self.assertGreaterEqual(len(pins), 19, msg=f"Expected >=19 Python pins, got {len(pins)}")
+        self.assertGreaterEqual(len(pins), 16, msg=f"Expected >=16 Python pins, got {len(pins)}")
         for spec in pins:
             self.assertRegex(spec, pin_re, msg=f"Unpinned pyproject.toml spec: {spec!r}")
 
@@ -5114,14 +5114,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
 
-        # DBOS and LangGraph use importlib.metadata.version (never fragile __version__ or __file__)
+        # DBOS (sole durable engine) uses importlib.metadata.version (never fragile __version__)
         self.assertIn("importlib.metadata", entries["l6_dbos"]["verify_command"])
         self.assertIn("m.version('dbos')", entries["l6_dbos"]["verify_command"])
         self.assertIn("--group cloud", entries["l6_dbos"]["install_command"])
-        self.assertIn("importlib.metadata", entries["l6_langgraph"]["verify_command"])
-        self.assertIn("m.version('langgraph')", entries["l6_langgraph"]["verify_command"])
-        self.assertEqual(entries["l6_langgraph"]["pinned_version"], "Python 1.2.24 / npm 1.7.5")
-        self.assertIn("@langchain/langgraph@1.7.5", entries["l6_langgraph"]["adapter_boundary"])
+        self.assertNotIn("l6_langgraph", entries)
 
         # Empirically verify importlib.metadata.version pattern handles namespace/no-__version__ modules
         td = tempfile.TemporaryDirectory(prefix="wave3_meta_check_")
@@ -5165,10 +5162,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("dbos.__version__", adr8)
         self.assertNotIn("langgraph.__file__", adr8)
         self.assertIn("m.version('dbos')", adr8)
-        self.assertIn("m.version('langgraph')", adr8)
-        self.assertIn("@langchain/langgraph@1.7.5", adr8)
-        self.assertIn("./auth/ee", adr8)
-        self.assertIn("./agent-builder/ee", adr8)
+        self.assertIn("Sole Durable Engine", adr8)
 
         # AutoGen sunset regex covers all AutoGen variants aligned with ast-grep
         sunsets = {s["id"]: s for s in manifest["deprecations_and_sunsets"]["sunsets"]}
@@ -5759,7 +5753,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertTrue((REPO_ROOT / "rules/ast-grep/no-wildcard-mcp-bridge-bind.yml").is_file())
         self.assertIn("gitleaks", entries["l8_gitleaks"]["upstream_name"])
         self.assertIn("zizmor", entries["l8_zizmor"]["upstream_name"])
-        self.assertIn("trivy", entries["l8_trivy"]["upstream_name"])
+        self.assertIn("actionlint", entries["l8_actionlint"]["upstream_name"])
+        self.assertNotIn("l8_trivy", entries)
 
     def test_72_wave5_otel_v010_canonical_urls_and_sdk_group_smokes(self) -> None:
         """Wave 5 locks OTel GenAI v0.1.0 canonical URLs, opentelemetry-python parity, and --group sdk smokes."""
@@ -5793,7 +5788,6 @@ class TestCompoundingManifestV2(unittest.TestCase):
             )
 
         for eid in (
-            "l1_sdk_local_openai",
             "l2_google_antigravity_sdk",
             "l10_opentelemetry_sdk_otlp",
             "l10_opentelemetry_semantic_conventions",
@@ -5831,12 +5825,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("harbor[gke]==0.25.0", se["adapter_boundary"])
         self.assertIn("mcp<2,>=1.30.0", se["adapter_boundary"])
 
-        for eid in ("l9_inspect_ai_harbor", "l9_harbor", "l9_promptfoo", "l9_dspy", "l9_gepa"):
+        for eid in ("l9_inspect_ai_harbor", "l9_harbor", "l9_promptfoo", "l9_dspy"):
             self.assertIn(
                 "pinned, not executed by CI or check.sh",
                 entries[eid]["adapter_boundary"],
                 msg=eid,
             )
+        self.assertNotIn("l9_gepa", entries)
 
         layers = {layer["id"]: layer for layer in manifest["layers"]}
         l9_gate = layers["L9"]["verification_gate"]
@@ -6098,35 +6093,28 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertIn("1.5.22", entries["l0_agy_os_sandbox"]["verify_command"])
-        self.assertIn("sys.exit(", entries["l0_modal_python"]["verify_command"])
-        self.assertIn(
-            "@e2b/code-interpreter@2.9.1", entries["l0_e2b_code_interpreter_ts"]["verify_command"]
-        )
-        expected_cf_smoke = (
-            "npm ls --depth=0 @cloudflare/sandbox@1.0.3 && "
-            "npm ls --depth=0 wrangler@4.169.1 && "
-            "npx wrangler --version | grep -Fq '4.169.1'"
-        )
-        expected_cf_smoke_md = expected_cf_smoke.replace(" | ", r" \| ")
-        self.assertEqual(entries["l0_cloudflare_sandbox"]["verify_command"], expected_cf_smoke)
+        for pruned_l0 in (
+            "l0_e2b_python",
+            "l0_e2b_code_interpreter_python",
+            "l0_e2b_code_interpreter_ts",
+            "l0_daytona_python",
+            "l0_daytona_ts",
+            "l0_modal_python",
+            "l0_cloudflare_sandbox",
+        ):
+            self.assertNotIn(pruned_l0, entries)
 
         manifest_text = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
             encoding="utf-8"
         )
         registry_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
-        for label, text, expected_smoke in (
-            ("ADR-0002", adr2, expected_cf_smoke_md),
-            ("manifest", manifest_text, expected_cf_smoke),
-            ("clean-install-registry.md", registry_text, expected_cf_smoke_md),
+        for label, text in (
+            ("ADR-0002", adr2),
+            ("manifest", manifest_text),
+            ("clean-install-registry.md", registry_text),
         ):
             self.assertNotIn("0.234.0", text, msg=label)
             self.assertNotIn("0.232.0", text, msg=label)
-            self.assertNotIn(
-                "npm ls --depth=0 @cloudflare/sandbox@1.0.3 wrangler@4.169.1",
-                text,
-                msg=f"{label} still combines both Cloudflare npm pins into one npm ls call",
-            )
-            self.assertIn(expected_smoke, text, msg=f"{label} missing split Cloudflare npm smoke")
 
         self.assertIn("NESTED_SKILL_SKIPPED", adr10)
         self.assertIn("orca-status", adr10)
@@ -6160,12 +6148,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             entries["l2_agy_cli"]["official_url"],
             "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22",
         )
-        self.assertEqual(
-            entries["l2_ext_acp_editors"]["pinned_version"], "antigravity-acp 1.5.0 / agy 1.5.22"
-        )
-        self.assertIn(
-            'test "$agy_version" = 1.5.22', entries["l2_ext_acp_editors"]["verify_command"]
-        )
+        self.assertNotIn("l2_ext_acp_editors", entries)
         self.assertEqual(
             entries["l3_agy_native_orchestration"]["pinned_version"],
             "App 2.37.0 / CLI 1.5.22 / SDK 0.1.24",
@@ -6237,6 +6220,152 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 txt,
                 msg=f"{rel} missing Gate 13 syft .venv/uv.lock exclude hardening",
             )
+
+    def test_77_layer_a_registry_prune_and_actionlint_prek_controls(self) -> None:
+        """Layer-A prune (38 pins, single-owner L4 bifrost & L9 marimo) and actionlint-via-prek pass/fail controls."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(len(entries), 38)
+
+        # Hard keeps & single-owner deduplication
+        self.assertEqual(entries["l6_dbos"]["pinned_version"], "3.7.0")
+        self.assertEqual(entries["l9_dspy"]["pinned_version"], "3.5.0")
+        self.assertIn("dspy.GEPA", entries["l9_dspy"]["adapter_boundary"])
+        self.assertEqual(entries["l9_promptfoo"]["pinned_version"], "0.126.0")
+        self.assertIn("2026-12-09", entries["l9_promptfoo"]["adapter_boundary"])
+        self.assertIn("l4_bifrost_gateway", entries)
+        self.assertEqual(entries["l4_bifrost_gateway"]["layer"], "L4")
+        self.assertNotIn("l5_bifrost_gateway", entries)
+        self.assertEqual(entries["l9_marimo"]["layer"], "L9")
+        self.assertEqual(entries["l8_actionlint"]["pinned_version"], "1.7.12")
+
+        # Pruned zero-consumer pins absent from registry, mise.toml, and pyproject.toml
+        for pruned in (
+            "l0_e2b_python",
+            "l0_daytona_python",
+            "l0_modal_python",
+            "l0_cloudflare_sandbox",
+            "l1_litert_lm",
+            "l1_sdk_local_openai",
+            "l2_antigravity_ide",
+            "l2_ext_vscode",
+            "l2_ext_visual_studio",
+            "l2_ext_eclipse",
+            "l2_ext_acp_editors",
+            "l4_a2a_sdk_python",
+            "l4_a2a_sdk_ts",
+            "l6_temporalio",
+            "l6_restate_sdk",
+            "l6_google_adk",
+            "l6_langgraph",
+            "l6_microsoft_agent_framework",
+            "l6_strands_agents",
+            "l6_mastra",
+            "l7_graphiti_core",
+            "l7_letta",
+            "l7_mem0ai",
+            "l8_trivy",
+            "l9_gepa",
+        ):
+            self.assertNotIn(pruned, entries, msg=f"Pruned entry still present: {pruned}")
+
+        mise_tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))["tools"]
+        self.assertEqual(mise_tools.get("actionlint"), "1.7.12")
+        self.assertNotIn("trivy", mise_tools)
+        adr10 = (
+            REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("noesis` keeps `trivy` in L8", adr10)
+
+        prek_cfg = tomllib.loads((REPO_ROOT / "prek.toml").read_text(encoding="utf-8"))
+        local_hooks = {
+            h["id"]: h
+            for repo in prek_cfg.get("repos", [])
+            if repo.get("repo") == "local"
+            for h in repo.get("hooks", [])
+        }
+        self.assertIn("actionlint", local_hooks)
+        self.assertEqual(local_hooks["actionlint"]["language"], "system")
+        self.assertEqual(local_hooks["actionlint"]["entry"], "actionlint")
+
+        check_sh = (REPO_ROOT / "scripts/check.sh").read_text(encoding="utf-8")
+        ci_wf = (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("prek run actionlint --all-files", check_sh)
+        self.assertIn("prek run actionlint --all-files", ci_wf)
+
+        # Passing and failing controls for actionlint via prek in an isolated git repo
+        prek_bin = shutil.which("prek")
+        actionlint_bin = shutil.which("actionlint")
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(prek_bin, msg="prek must be available on PATH")
+        self.assertIsNotNone(actionlint_bin, msg="actionlint must be available on PATH")
+        self.assertIsNotNone(git_bin, msg="git must be available on PATH")
+        assert prek_bin is not None and actionlint_bin is not None and git_bin is not None
+
+        with tempfile.TemporaryDirectory(prefix="actionlint_prek_ctrl_") as td:
+            root = Path(td)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            shutil.copy2(REPO_ROOT / "prek.toml", root / "prek.toml")
+            for wf in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+                shutil.copy2(wf, wf_dir / wf.name)
+            subprocess.run([git_bin, "init", "-q"], cwd=root, check=True)
+            subprocess.run(
+                [git_bin, "config", "user.email", "test@example.invalid"], cwd=root, check=True
+            )
+            subprocess.run([git_bin, "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run([git_bin, "add", "."], cwd=root, check=True)
+            subprocess.run([git_bin, "commit", "-q", "-m", "init"], cwd=root, check=True)
+
+            # Passing control: real repository workflows pass actionlint via prek (exit 0)
+            pass_proc = subprocess.run(
+                [prek_bin, "run", "actionlint", "--all-files"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                pass_proc.returncode,
+                0,
+                msg=f"Passing control failed:\n{pass_proc.stdout}\n{pass_proc.stderr}",
+            )
+            self.assertIn("Passed", pass_proc.stdout)
+
+            # Failing control: deterministic invalid GitHub Actions workflow fixture fails (exit != 0)
+            bad_wf = wf_dir / "invalid-control.yml"
+            bad_wf.write_text(
+                "name: Invalid Control\n"
+                "on: push\n"
+                "jobs:\n"
+                "  broken:\n"
+                "    runs-on: nonexistent-runner-label-xyz\n"
+                "    steps:\n"
+                "      - run: echo ${{ github.not_a_real_context_field }}\n",
+                encoding="utf-8",
+            )
+            subprocess.run([git_bin, "add", str(bad_wf)], cwd=root, check=True)
+            fail_proc = subprocess.run(
+                [prek_bin, "run", "actionlint", "--all-files"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(
+                fail_proc.returncode,
+                0,
+                msg=f"Failing control unexpectedly passed:\n{fail_proc.stdout}\n{fail_proc.stderr}",
+            )
+            combined_fail = fail_proc.stdout + fail_proc.stderr
+            self.assertIn("Failed", combined_fail)
+            self.assertIn("nonexistent-runner-label-xyz", combined_fail)
+            self.assertIn("[runner-label]", combined_fail)
+            self.assertIn("[expression]", combined_fail)
 
 
 class TestTier3Gate(unittest.TestCase):

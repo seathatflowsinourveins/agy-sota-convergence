@@ -23,5 +23,6 @@ hooks = [
     { id = "shellcheck", name = "shellcheck", entry = "shellcheck", language = "system", files = "^scripts/.*\\.sh$" },
     { id = "gitleaks", name = "gitleaks dir --redact .", entry = "gitleaks dir --redact .", language = "system", pass_filenames = false },
     { id = "zizmor", name = "zizmor --strict-collection --offline", entry = "zizmor --strict-collection --offline .github/workflows/", language = "system", pass_filenames = false, files = "^\\.github/workflows/.*\\.ya?ml$" },
+    { id = "actionlint", name = "actionlint", entry = "actionlint", language = "system", files = "^\\.github/workflows/.*\\.ya?ml$" },
     { id = "verify-manifest", name = "verify_manifest.py --verify", entry = "python3 scripts/verify_manifest.py --verify", language = "system", pass_filenames = false },
 ]

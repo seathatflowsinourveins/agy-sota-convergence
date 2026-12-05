@@ -715,8 +715,9 @@ if git rev-parse --verify HEAD >/dev/null 2>&1; then
   gitleaks git --redact .
 fi
 
-echo "=== [9/15] Zizmor GitHub Actions Security Audit (--strict-collection) ==="
+echo "=== [9/15] Zizmor & Actionlint (via prek) GitHub Actions Gates ==="
 zizmor --strict-collection --offline .github/workflows/
+prek run actionlint --all-files
 
 echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (4/4 skills) ==="
 for skill_dir in "${SKILL_DIRS[@]}"; do
