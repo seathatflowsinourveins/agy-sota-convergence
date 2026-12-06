@@ -717,6 +717,7 @@ fi
 
 echo "=== [9/15] Zizmor & Actionlint (via prek) GitHub Actions Gates ==="
 zizmor --strict-collection --offline .github/workflows/
+# prek invokes bare `actionlint` (pass_filenames = false) so both tracked and untracked on-disk workflows are linted
 prek run actionlint --all-files
 
 echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (4/4 skills) ==="

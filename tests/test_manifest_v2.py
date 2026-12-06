@@ -6241,7 +6241,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(entries["l9_marimo"]["layer"], "L9")
         self.assertEqual(entries["l8_actionlint"]["pinned_version"], "1.7.12")
 
-        # Pruned zero-consumer pins absent from registry, mise.toml, and pyproject.toml
+        # Pruned zero-consumer pins absent from registry, mise.toml, and parsed pyproject.toml
         for pruned in (
             "l0_e2b_python",
             "l0_daytona_python",
@@ -6271,6 +6271,108 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertNotIn(pruned, entries, msg=f"Pruned entry still present: {pruned}")
 
+        pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        dep_groups = pyproject.get("dependency-groups", {})
+        self.assertNotIn("local-ml", dep_groups)
+        self.assertIn("dbos==3.7.0", dep_groups.get("cloud", []))
+        self.assertIn("pydantic-ai==2.77.0", dep_groups.get("cloud", []))
+        self.assertIn("dspy==3.5.0", dep_groups.get("eval", []))
+        all_py_specs = [
+            str(s).strip() for s in pyproject.get("project", {}).get("dependencies", [])
+        ]
+        for group_specs in dep_groups.values():
+            all_py_specs.extend(str(s).strip() for s in group_specs)
+        py_pin_count = len(all_py_specs)
+        self.assertEqual(py_pin_count, 16)
+        normalized_py_names = {
+            re.sub(r"[-_.]+", "-", re.split(r"[\s\[=<>!~;]", spec, maxsplit=1)[0]).lower()
+            for spec in all_py_specs
+        }
+        for pruned_pkg in (
+            "e2b",
+            "e2b-code-interpreter",
+            "daytona",
+            "modal",
+            "litert-lm",
+            "a2a-sdk",
+            "temporalio",
+            "restate-sdk",
+            "google-adk",
+            "langgraph",
+            "agent-framework",
+            "strands-agents",
+            "graphiti-core",
+            "letta",
+            "letta-client",
+            "mem0ai",
+            "gepa",
+        ):
+            self.assertNotIn(
+                pruned_pkg,
+                normalized_py_names,
+                msg=f"Pruned Python pin reintroduced in pyproject.toml: {pruned_pkg}",
+            )
+
+        # Automated manifest ownership/count parity against clean-install-registry.md, UPSTREAM.md & pyproject.toml
+        registry_md = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        upstream_md = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
+        upstream_rows = [ln for ln in upstream_md.splitlines() if ln.startswith("| **L")]
+        self.assertEqual(len(entries), len(upstream_rows))
+        self.assertIn(f", {len(entries)} Entries)", registry_md.replace("`", ""))
+        self.assertIn(f"`{py_pin_count}` exact Python pins total", registry_md)
+        self.assertNotIn("while `1.5.25` fails Gates #18/#19", registry_md)
+
+        # Split docs/clean-install-registry.md Section 2 by layer headings to check single-owner placement
+        sec2 = registry_md.split("## 2. Master Clean Upstream Install Registry")[1].split(
+            "## 3. Observed Workstation"
+        )[0]
+        layer_sections: dict[str, str] = {}
+        cur_layer: str | None = None
+        for ln in sec2.splitlines():
+            m_hdr = re.match(r"^### `(L\d+)`", ln)
+            if m_hdr:
+                cur_layer = m_hdr.group(1)
+                layer_sections[cur_layer] = ""
+            elif cur_layer is not None:
+                layer_sections[cur_layer] += ln + "\n"
+        self.assertIn("maximhq/bifrost", layer_sections["L4"])
+        self.assertNotIn("maximhq/bifrost", layer_sections["L5"])
+        self.assertIn("`marimo`", layer_sections["L9"])
+        self.assertNotIn("`marimo`", layer_sections["L2"])
+        self.assertNotIn("`marimo`", layer_sections["L6"])
+        self.assertIn("`dbos`", layer_sections["L6"])
+        self.assertIn("`actionlint`", layer_sections["L8"])
+        self.assertNotIn("| **`trivy`**", layer_sections["L8"])
+        self.assertIn("`dspy`", layer_sections["L9"])
+        self.assertNotIn("| **`gepa`**", layer_sections["L9"])
+
+        layers_by_id = {layer["id"]: layer for layer in manifest["layers"]}
+        l4_local = "\n".join(layers_by_id["L4"]["canonical_upstream_local"])
+        l5_local = "\n".join(layers_by_id["L5"]["canonical_upstream_local"])
+        l6_gate = layers_by_id["L6"]["verification_gate"]
+        l9_gate = layers_by_id["L9"]["verification_gate"]
+        l10_gate = layers_by_id["L10"]["verification_gate"]
+        exit_criteria = "\n".join(manifest["saturation_proof"]["exit_gate_criteria"])
+
+        self.assertNotIn("Tier 5 DBOS/Restate/Temporal", l4_local)
+        self.assertIn("Tier 5 DBOS 3.7.0", l4_local)
+        self.assertIn("owned exclusively by L4", l5_local)
+        self.assertNotIn("dbos/langgraph/pydantic-ai", l6_gate)
+        self.assertIn("`dbos==3.7.0` / `pydantic-ai==2.77.0`", l6_gate)
+        self.assertNotIn("DSPy, and GEPA are pinned", l9_gate)
+        self.assertIn("`dspy.GEPA`", l9_gate)
+        self.assertIn("`actionlint`", l9_gate)
+        self.assertIn(f"{py_pin_count}/{py_pin_count} `pyproject.toml` Python pins", l10_gate)
+        self.assertNotIn("19/19", l10_gate)
+        self.assertIn("prek run actionlint --all-files", l10_gate)
+        self.assertIn(f"{len(entries)} active consumer-backed package pins", exit_criteria)
+        self.assertNotIn("65 package pins", exit_criteria)
+
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("adopts pinned upstream `graphiti-core==0.32.1`", adr9)
+
         mise_tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))["tools"]
         self.assertEqual(mise_tools.get("actionlint"), "1.7.12")
         self.assertNotIn("trivy", mise_tools)
@@ -6289,6 +6391,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("actionlint", local_hooks)
         self.assertEqual(local_hooks["actionlint"]["language"], "system")
         self.assertEqual(local_hooks["actionlint"]["entry"], "actionlint")
+        self.assertIs(local_hooks["actionlint"].get("pass_filenames"), False)
 
         check_sh = (REPO_ROOT / "scripts/check.sh").read_text(encoding="utf-8")
         ci_wf = (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml").read_text(
@@ -6297,7 +6400,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("prek run actionlint --all-files", check_sh)
         self.assertIn("prek run actionlint --all-files", ci_wf)
 
-        # Passing and failing controls for actionlint via prek in an isolated git repo
+        # Passing and failing controls (both untracked and tracked) for actionlint via prek in an isolated git repo
         prek_bin = shutil.which("prek")
         actionlint_bin = shutil.which("actionlint")
         git_bin = shutil.which("git")
@@ -6336,7 +6439,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             )
             self.assertIn("Passed", pass_proc.stdout)
 
-            # Failing control: deterministic invalid GitHub Actions workflow fixture fails (exit != 0)
+            # Failing control 1 (untracked workflow on disk): pass_filenames=false catches it (exit != 0)
             bad_wf = wf_dir / "invalid-control.yml"
             bad_wf.write_text(
                 "name: Invalid Control\n"
@@ -6348,24 +6451,26 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 "      - run: echo ${{ github.not_a_real_context_field }}\n",
                 encoding="utf-8",
             )
-            subprocess.run([git_bin, "add", str(bad_wf)], cwd=root, check=True)
-            fail_proc = subprocess.run(
-                [prek_bin, "run", "actionlint", "--all-files"],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertNotEqual(
-                fail_proc.returncode,
-                0,
-                msg=f"Failing control unexpectedly passed:\n{fail_proc.stdout}\n{fail_proc.stderr}",
-            )
-            combined_fail = fail_proc.stdout + fail_proc.stderr
-            self.assertIn("Failed", combined_fail)
-            self.assertIn("nonexistent-runner-label-xyz", combined_fail)
-            self.assertIn("[runner-label]", combined_fail)
-            self.assertIn("[expression]", combined_fail)
+            for stage_label in ("untracked", "tracked"):
+                if stage_label == "tracked":
+                    subprocess.run([git_bin, "add", str(bad_wf)], cwd=root, check=True)
+                fail_proc = subprocess.run(
+                    [prek_bin, "run", "actionlint", "--all-files"],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(
+                    fail_proc.returncode,
+                    0,
+                    msg=f"Failing control ({stage_label}) unexpectedly passed:\n{fail_proc.stdout}\n{fail_proc.stderr}",
+                )
+                combined_fail = fail_proc.stdout + fail_proc.stderr
+                self.assertIn("Failed", combined_fail)
+                self.assertIn("nonexistent-runner-label-xyz", combined_fail)
+                self.assertIn("[runner-label]", combined_fail)
+                self.assertIn("[expression]", combined_fail)
 
 
 class TestTier3Gate(unittest.TestCase):

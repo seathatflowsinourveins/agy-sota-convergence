@@ -74,7 +74,7 @@ codebase-memory-mcp --version | grep -Fxq "codebase-memory-mcp 0.12.1" && xerj -
 ### Option 1: Tri-Layer Compounding Memory (Native Procedural/Episodic + MCP Temporal/Structural Upstreams)
 
 * Good, because each layer uses the exact right data structure (Git-checked Markdown for rules/skills, append-only JSONL + MemFS for episodes, bi-temporal graphs for evolving facts, tree-sitter/BM25+kNN for code/docs).
-* Good, because it passes all 5 questions of the **Zero-Self-Invention Gate** (`ADR-0001`): adopts pinned upstream `graphiti-core==0.32.1`, `letta==0.34.12`, `mem0ai==2.2.1`, `codebase-memory-mcp==0.12.1`, and `xerj` `v1.0.0-rc.105` via declarative MCP configs with zero custom storage engines.
+* Good, because it passes all 5 questions of the **Zero-Self-Invention Gate** (`ADR-0001`): adopts pinned upstream `codebase-memory-mcp==0.12.1` and `xerj` `v1.0.0-rc.105` via declarative MCP configs with zero custom storage engines, while keeping `graphiti-core`, `letta`, `mem0ai`, `lancedb`, and `qdrant-client` as unpinned adopt-on-trigger watch notes rather than active registry pins.
 * Bad, because teams must maintain discipline on the boundary between `AGENTS.md` (invariants) vs. `SKILL.md` (procedures) vs. temporal KG (facts).
 
 ### Option 2: Monolithic Always-On Context Files Rewritten by LLMs
