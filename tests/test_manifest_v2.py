@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,7 @@ import time
 import tomllib
 import unittest
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -9624,22 +9626,124 @@ class TestHostedSkillWorkflow(unittest.TestCase):
     VERIFY_JOB_NAME = "18-Gate Manifest, Unit Tests, Static & Security Checks"
     ORDINARY_PR_BASE_BRANCH = "main"
     ORDINARY_PR_ACTIVITY_TYPES = frozenset({"opened", "synchronize", "reopened"})
-    REQUIRED_SKILL_GATE_PATHS = (
-        ".github/workflows/sota-convergence-gates.yml",
-        ".agents/skills/sota-convergence-audit/SKILL.md",
-        "plugins/agy-sota-practice/skills/sota-practice-audit/SKILL.md",
-        "plugins/agy-sota-practice/skills/sota-practice-audit/evals/trigger_evals.json",
-        "scripts/check.sh",
-        "scripts/evaluate_skills.py",
-        "tests/test_manifest_v2.py",
-    )
-    # Recorded hosted PR execution (run 47676206163 / job 146166516732): 335s full job,
-    # 135s unittest step, 163s governed skill step. docs/github-sota-workflows.md:33
-    # requires explicit per-job timeout-minutes <= 15; checked-in workflow sets 15m job
-    # budget with no shorter step override. The local stubbed runner uses a separate 30s timeout.
+    YAML_CORE_NULL_SPELLINGS = frozenset({"", "null", "Null", "NULL", "~"})
+    _ARCHIVE_IGNORED_PARTS = frozenset({"__pycache__", ".git"})
+    _ARCHIVE_IGNORED_SUFFIXES = (".pyc", ".pyo", ".swp", ".tmp", ".bak", ".orig")
+    # Recorded hosted PR execution (run 47676206163 / job 146166516732: 335s job, 135s
+    # unittest, 163s skill gate; run 47684510478 / job 146192913729: 325s job, 163s skill
+    # gate). docs/github-sota-workflows.md:33 requires explicit per-job timeout-minutes <= 15;
+    # checked-in workflow sets 15m job budget with no shorter step override. The local stubbed
+    # runner uses a separate 30s subprocess limit.
     MIN_VERIFY_JOB_TIMEOUT_MINUTES = 10.0
     MAX_VERIFY_JOB_TIMEOUT_MINUTES = 15.0
-    MIN_SKILL_STEP_TIMEOUT_MINUTES = 5.0
+    MIN_SKILL_STEP_TIMEOUT_MINUTES = 5
+
+    @staticmethod
+    def _parse_check_sh_skill_dirs(repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
+        """Parse the maintained SKILL_DIRS array directly from scripts/check.sh."""
+        check_sh = repo_root / "scripts" / "check.sh"
+        text = check_sh.read_text(encoding="utf-8")
+        match = re.search(r"(?ms)^SKILL_DIRS=\((.*?)\n\)", text)
+        if match is None:
+            raise ValueError(f"{check_sh}: missing SKILL_DIRS=(...) declaration")
+        entries: list[str] = []
+        for raw in shlex.split(match.group(1), comments=True):
+            norm = Path(raw.rstrip("/")).as_posix()
+            if not norm or norm.startswith("/") or ".." in Path(norm).parts:
+                raise ValueError(f"{check_sh}: invalid SKILL_DIRS entry {raw!r}")
+            if norm in entries:
+                raise ValueError(f"{check_sh}: duplicate SKILL_DIRS entry {norm!r}")
+            entries.append(norm)
+        if not entries:
+            raise ValueError(f"{check_sh}: empty SKILL_DIRS declaration")
+        return tuple(entries)
+
+    @staticmethod
+    def _parse_evaluate_skills_support_paths(repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
+        """Extract repository support paths referenced by scripts/evaluate_skills.py (ADR, BASELINE)."""
+        eval_py = repo_root / "scripts" / "evaluate_skills.py"
+        text = eval_py.read_text(encoding="utf-8")
+        paths: list[str] = []
+        for const_name in ("ADR", "BASELINE"):
+            match = re.search(rf'(?m)^{const_name}\s*=\s*ROOT\s*/\s*["\']([^"\']+)["\']\s*$', text)
+            if match is None:
+                raise ValueError(f"{eval_py}: missing {const_name} = ROOT / '...' declaration")
+            rel = Path(match.group(1)).as_posix()
+            if rel.startswith("/") or ".." in Path(rel).parts:
+                raise ValueError(f"{eval_py}: invalid {const_name} path {rel!r}")
+            paths.append(rel)
+        return tuple(paths)
+
+    @classmethod
+    def _required_skill_gate_paths(cls, repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
+        """Derive all tracked skill files and gate supporting inputs from the maintained revision.
+
+        Uses `git ls-files -z` whenever repository git metadata is readable so untracked scratch
+        files are never included, with a deterministic clean source-archive walk fallback when
+        `.git` is absent or inaccessible (e.g. clean `git archive` tarballs or sandboxed worktrees).
+        """
+        skill_dirs = cls._parse_check_sh_skill_dirs(repo_root)
+        support_files = (
+            cls.WORKFLOW_REL_PATH,
+            "scripts/check.sh",
+            "scripts/evaluate_skills.py",
+            *cls._parse_evaluate_skills_support_paths(repo_root),
+            "tests/test_manifest_v2.py",
+        )
+        targets = (*skill_dirs, *support_files)
+        discovered: set[str] = set()
+        used_git = False
+        if (repo_root / ".git").exists():
+            git_bin = shutil.which("git")
+            if git_bin is not None:
+                proc = subprocess.run(
+                    [git_bin, "-C", str(repo_root), "ls-files", "-z", "--", *targets],
+                    capture_output=True,
+                    timeout=10,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    used_git = True
+                    for raw_path in proc.stdout.decode("utf-8").split("\0"):
+                        if not raw_path:
+                            continue
+                        rel = Path(raw_path).as_posix()
+                        if (repo_root / rel).is_file():
+                            discovered.add(rel)
+
+        if not used_git:
+            for rel_dir in skill_dirs:
+                dir_path = repo_root / rel_dir
+                if not dir_path.is_dir():
+                    raise ValueError(f"maintained skill directory missing: {rel_dir!r}")
+                for item in sorted(dir_path.rglob("*")):
+                    if not item.is_file() or item.is_symlink():
+                        continue
+                    rel = item.relative_to(repo_root).as_posix()
+                    parts = Path(rel).parts
+                    if any(p in cls._ARCHIVE_IGNORED_PARTS for p in parts):
+                        continue
+                    if item.name == ".DS_Store" or item.name.endswith(
+                        cls._ARCHIVE_IGNORED_SUFFIXES
+                    ):
+                        continue
+                    discovered.add(rel)
+            for rel_file in support_files:
+                file_path = repo_root / rel_file
+                if not file_path.is_file() or file_path.is_symlink():
+                    raise ValueError(f"maintained skill-gate support file missing: {rel_file!r}")
+                discovered.add(Path(rel_file).as_posix())
+
+        for rel_dir in skill_dirs:
+            for req in (f"{rel_dir}/SKILL.md", f"{rel_dir}/evals/evals.json"):
+                if req not in discovered:
+                    raise ValueError(
+                        f"maintained skill directory {rel_dir!r} missing required tracked input {req!r}"
+                    )
+        for rel_file in support_files:
+            if rel_file not in discovered:
+                raise ValueError(f"missing required tracked skill-gate support input {rel_file!r}")
+
+        return tuple(sorted(discovered))
 
     @staticmethod
     def _parse_yaml_scalar(raw: str, *, context: str) -> str:
@@ -9923,10 +10027,6 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                         token = "".join(buf).strip()
                         if token:
                             items.append(cls._parse_yaml_scalar(token, context=context))
-                        elif items:
-                            raise ValueError(
-                                f"{context}: trailing comma in flow sequence {raw_val!r}"
-                            )
                         closed_idx = idx
                         break
                     else:
@@ -10016,8 +10116,19 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         cls,
         on_val: str,
         on_children: list[str],
+        *,
+        required_paths: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         """Parse workflow `on:` and verify ordinary `pull_request` coverage for main and skill-gate files."""
+        gate_paths = (
+            tuple(required_paths)
+            if required_paths is not None
+            else cls._required_skill_gate_paths(REPO_ROOT)
+        )
+        if not gate_paths:
+            raise ValueError(
+                "workflow.on.pull_request: required skill-gate path inventory is empty"
+            )
         val_s = on_val.strip()
         if val_s.startswith("["):
             events = cls._parse_yaml_string_list(on_val, on_children, context="workflow.on")
@@ -10088,7 +10199,10 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             else pr_val_s
         )
         pr_non_empty = [ln for ln in pr_children if ln.strip() and not ln.lstrip().startswith("#")]
-        if pr_val_clean in {"", "null", "~", "{}"}:
+        is_unrestricted_pr_value = pr_val_clean in cls.YAML_CORE_NULL_SPELLINGS or bool(
+            re.fullmatch(r"\{\s*\}", pr_val_clean)
+        )
+        if is_unrestricted_pr_value:
             if pr_val_clean and pr_non_empty:
                 raise ValueError(
                     "workflow.on.pull_request: unexpected nested lines after inline empty/null value"
@@ -10172,7 +10286,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 )
             uncovered = [
                 p
-                for p in cls.REQUIRED_SKILL_GATE_PATHS
+                for p in gate_paths
                 if not cls._gh_filter_matches(pats, p, context="workflow.on.pull_request.paths")
             ]
             if uncovered:
@@ -10188,7 +10302,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 )
             ignored = [
                 p
-                for p in cls.REQUIRED_SKILL_GATE_PATHS
+                for p in gate_paths
                 if pats
                 and cls._gh_filter_matches(pats, p, context="workflow.on.pull_request.paths-ignore")
             ]
@@ -10212,19 +10326,48 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         child_lines: list[str],
         *,
         context: str,
-    ) -> float:
-        """Parse a positive literal timeout-minutes number; reject expressions and non-positive values."""
+        integer_only: bool = False,
+    ) -> int | float:
+        """Parse an unquoted positive YAML timeout-minutes number; reject strings, expressions, and non-integer step minutes."""
         if any(ln.strip() and not ln.lstrip().startswith("#") for ln in child_lines):
             raise ValueError(f"{context}: expected scalar number, got nested block")
-        scalar = cls._parse_yaml_scalar(raw_val, context=context)
-        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", scalar):
+        s = raw_val.strip()
+        if not s:
+            raise ValueError(f"{context}: empty timeout-minutes value")
+        if s[0] in {'"', "'"}:
             raise ValueError(
-                f"{context}: expected positive literal timeout-minutes number, got {scalar!r}"
+                f"{context}: expected unquoted YAML number, got quoted string {raw_val!r}"
             )
-        minutes = float(scalar)
+        token = re.split(r"\s+#", s, maxsplit=1)[0].strip()
+        if integer_only:
+            if not re.fullmatch(r"[0-9]+", token):
+                raise ValueError(
+                    f"{context}: expected positive YAML integer for steps.timeout-minutes, got {token!r}"
+                )
+            minutes_int = int(token)
+            if minutes_int <= 0:
+                raise ValueError(f"{context}: timeout-minutes must be > 0, got {minutes_int!r}")
+            return minutes_int
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", token):
+            raise ValueError(
+                f"{context}: expected positive literal timeout-minutes number, got {token!r}"
+            )
+        minutes: int | float = int(token) if token.isdigit() else float(token)
         if minutes <= 0:
             raise ValueError(f"{context}: timeout-minutes must be > 0, got {minutes!r}")
         return minutes
+
+    @staticmethod
+    def _require_exact_pos_int(raw: Any, *, context: str) -> int:
+        if type(raw) is not int or raw < 1:
+            raise ValueError(f"{context}: expected positive integer, got {raw!r}")
+        return raw
+
+    @staticmethod
+    def _require_sha40(raw: Any, *, context: str) -> str:
+        if not isinstance(raw, str) or not re.fullmatch(r"[0-9a-f]{40}", raw):
+            raise ValueError(f"{context}: expected 40-char lowercase hex SHA, got {raw!r}")
+        return raw
 
     @staticmethod
     def _parse_iso_utc(raw: Any, *, context: str) -> datetime:
@@ -10246,21 +10389,63 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         cls,
         run_record: dict[str, Any],
         *,
+        expected_pr_number: int,
+        expected_base_ref: str,
+        expected_base_sha: str,
+        expected_head_sha: str,
+        expected_run_id: int,
+        expected_run_attempt: int,
+        expected_job_id: int,
+        expected_preceding_workflow_steps: Sequence[str],
         expected_workflow_path: str | None = None,
         expected_job_name: str | None = None,
         expected_step_name: str | None = None,
     ) -> dict[str, Any]:
-        """Verify an inert GitHub Actions PR run/job record proves the target step executed and succeeded.
+        """Verify an inert GitHub Actions PR run/job record against independently bound PR/run/job identity and ordered predecessor steps.
 
         Local unit tests deliberately do not execute or interpret preceding workflow shell steps.
-        Runtime reachability through preceding steps (including detecting an earlier failing step
-        that skips the target step via GitHub Actions' implicit `success()` condition) is enforced
-        by validating the actual ordinary PR run's step execution record.
+        Runtime reachability through preceding steps (including detecting erased, renumbered,
+        reordered, or failing predecessors and skipped targets) is enforced against the real
+        GitHub Actions API schema while retaining legitimate post-job cleanup step numbering.
         """
+        exp_pr = cls._require_exact_pos_int(expected_pr_number, context="expected_pr_number")
+        exp_run_id = cls._require_exact_pos_int(expected_run_id, context="expected_run_id")
+        exp_attempt = cls._require_exact_pos_int(
+            expected_run_attempt, context="expected_run_attempt"
+        )
+        exp_job_id = cls._require_exact_pos_int(expected_job_id, context="expected_job_id")
+        exp_base_sha = cls._require_sha40(expected_base_sha, context="expected_base_sha")
+        exp_head_sha = cls._require_sha40(expected_head_sha, context="expected_head_sha")
+        if not isinstance(expected_base_ref, str) or not expected_base_ref.strip():
+            raise ValueError(
+                f"expected_base_ref must be a non-empty string, got {expected_base_ref!r}"
+            )
         wf_path = expected_workflow_path or cls.WORKFLOW_REL_PATH
         job_name = expected_job_name or cls.VERIFY_JOB_NAME
         step_name = expected_step_name or cls.STEP_NAME
+        wf_expected = list(expected_preceding_workflow_steps)
+        if not wf_expected or any(not isinstance(s, str) or not s.strip() for s in wf_expected):
+            raise ValueError(
+                "expected_preceding_workflow_steps must be a non-empty sequence of step names"
+            )
 
+        if not isinstance(run_record, dict):
+            raise ValueError("hosted PR run record must be a mapping")
+        run_id = cls._require_exact_pos_int(run_record.get("id"), context="run.id")
+        if run_id != exp_run_id:
+            raise ValueError(f"hosted run ID mismatch: expected {exp_run_id}, got {run_id}")
+        run_attempt = cls._require_exact_pos_int(
+            run_record.get("run_attempt"), context="run.run_attempt"
+        )
+        if run_attempt != exp_attempt:
+            raise ValueError(
+                f"hosted run_attempt mismatch: expected {exp_attempt}, got {run_attempt}"
+            )
+        run_head_sha = cls._require_sha40(run_record.get("head_sha"), context="run.head_sha")
+        if run_head_sha != exp_head_sha:
+            raise ValueError(
+                f"hosted run head_sha mismatch: expected {exp_head_sha}, got {run_head_sha}"
+            )
         if run_record.get("event") != "pull_request":
             raise ValueError(
                 f"hosted reachability requires ordinary 'pull_request' event, got {run_record.get('event')!r}"
@@ -10275,15 +10460,70 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 f"conclusion={run_record.get('conclusion')!r}"
             )
 
+        prs = run_record.get("pull_requests")
+        if not isinstance(prs, list) or not prs:
+            raise ValueError("hosted PR run record missing pull_requests list")
+        matched_prs: list[dict[str, Any]] = []
+        for idx, pr_entry in enumerate(prs):
+            if not isinstance(pr_entry, dict):
+                raise ValueError(f"run.pull_requests[{idx}] must be a mapping")
+            pr_num = cls._require_exact_pos_int(
+                pr_entry.get("number"), context=f"run.pull_requests[{idx}].number"
+            )
+            if pr_num == exp_pr:
+                matched_prs.append(pr_entry)
+        if len(matched_prs) != 1:
+            raise ValueError(
+                f"hosted PR run must bind exactly 1 PR #{exp_pr}, found {len(matched_prs)}"
+            )
+        pr_meta = matched_prs[0]
+        pr_base = pr_meta.get("base")
+        pr_head = pr_meta.get("head")
+        if not isinstance(pr_base, dict) or not isinstance(pr_head, dict):
+            raise ValueError("hosted PR association missing base/head mappings")
+        if pr_base.get("ref") != expected_base_ref:
+            raise ValueError(
+                f"hosted PR base.ref mismatch: expected {expected_base_ref!r}, got {pr_base.get('ref')!r}"
+            )
+        pr_base_sha = cls._require_sha40(pr_base.get("sha"), context="pull_request.base.sha")
+        if pr_base_sha != exp_base_sha:
+            raise ValueError(
+                f"hosted PR base.sha mismatch: expected {exp_base_sha}, got {pr_base_sha}"
+            )
+        pr_head_sha = cls._require_sha40(pr_head.get("sha"), context="pull_request.head.sha")
+        if pr_head_sha != exp_head_sha:
+            raise ValueError(
+                f"hosted PR head.sha mismatch: expected {exp_head_sha}, got {pr_head_sha}"
+            )
+
         jobs = run_record.get("jobs")
         if not isinstance(jobs, list) or not jobs:
             raise ValueError("hosted PR run record missing jobs list")
-        matching_jobs = [j for j in jobs if isinstance(j, dict) and j.get("name") == job_name]
+        for idx, j in enumerate(jobs):
+            if not isinstance(j, dict):
+                raise ValueError(f"run.jobs[{idx}] must be a mapping")
+        matching_jobs = [j for j in jobs if j.get("name") == job_name]
         if len(matching_jobs) != 1:
             raise ValueError(
                 f"hosted PR run must contain exactly 1 {job_name!r} job, found {len(matching_jobs)}"
             )
         job = matching_jobs[0]
+        job_id = cls._require_exact_pos_int(job.get("id"), context="job.id")
+        if job_id != exp_job_id:
+            raise ValueError(f"target job id mismatch: expected {exp_job_id}, got {job_id}")
+        job_run_id = cls._require_exact_pos_int(job.get("run_id"), context="job.run_id")
+        if job_run_id != exp_run_id:
+            raise ValueError(f"target job run_id mismatch: expected {exp_run_id}, got {job_run_id}")
+        job_attempt = cls._require_exact_pos_int(job.get("run_attempt"), context="job.run_attempt")
+        if job_attempt != exp_attempt:
+            raise ValueError(
+                f"target job run_attempt mismatch: expected {exp_attempt}, got {job_attempt}"
+            )
+        job_head_sha = cls._require_sha40(job.get("head_sha"), context="job.head_sha")
+        if job_head_sha != exp_head_sha:
+            raise ValueError(
+                f"target job head_sha mismatch: expected {exp_head_sha}, got {job_head_sha}"
+            )
         if job.get("status") != "completed" or job.get("conclusion") != "success":
             raise ValueError(
                 f"target job {job_name!r} not completed/success: status={job.get('status')!r}, "
@@ -10297,52 +10537,134 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         steps = job.get("steps")
         if not isinstance(steps, list) or not steps:
             raise ValueError(f"target job {job_name!r} missing steps list")
-        matching_steps = [s for s in steps if isinstance(s, dict) and s.get("name") == step_name]
-        if len(matching_steps) != 1:
-            raise ValueError(
-                f"target job must contain exactly 1 {step_name!r} step, found {len(matching_steps)}"
-            )
-        target = matching_steps[0]
-        target_num = target.get("number")
-        if not isinstance(target_num, int) or isinstance(target_num, bool) or target_num < 1:
-            raise ValueError(f"target step has invalid step number {target_num!r}")
-
-        preceding_steps = [
-            s
-            for s in steps
-            if isinstance(s, dict)
-            and isinstance(s.get("number"), int)
-            and not isinstance(s.get("number"), bool)
-            and s["number"] < target_num
-        ]
-        for prev in preceding_steps:
-            if prev.get("status") != "completed" or prev.get("conclusion") != "success":
+        prev_num: int | None = None
+        target_indices: list[int] = []
+        for idx, step in enumerate(steps):
+            if not isinstance(step, dict):
+                raise ValueError(f"job.steps[{idx}] must be a mapping")
+            num = cls._require_exact_pos_int(step.get("number"), context=f"job.steps[{idx}].number")
+            sname = step.get("name")
+            if not isinstance(sname, str) or not sname.strip():
+                raise ValueError(f"job.steps[{idx}].name must be a non-empty string")
+            if prev_num is not None and num <= prev_num:
                 raise ValueError(
-                    f"preceding step #{prev.get('number')} ({prev.get('name')!r}) did not succeed: "
-                    f"status={prev.get('status')!r}, conclusion={prev.get('conclusion')!r}"
+                    f"job.steps numbers must be strictly increasing: #{num} after #{prev_num}"
                 )
+            prev_num = num
+            if sname == step_name:
+                target_indices.append(idx)
 
-        if target.get("status") != "completed" or target.get("conclusion") != "success":
+        if len(target_indices) != 1:
             raise ValueError(
-                f"target step {step_name!r} did not execute and succeed: "
-                f"status={target.get('status')!r}, conclusion={target.get('conclusion')!r}"
+                f"target job must contain exactly 1 {step_name!r} step, found {len(target_indices)}"
             )
-        step_started = cls._parse_iso_utc(
-            target.get("started_at"), context="target_step.started_at"
-        )
-        step_completed = cls._parse_iso_utc(
-            target.get("completed_at"), context="target_step.completed_at"
-        )
-        if step_completed < step_started:
-            raise ValueError("target step completed_at precedes started_at")
-        if step_started < job_started or step_completed > job_completed:
-            raise ValueError("target step execution window falls outside enclosing job timestamps")
+        target_idx = target_indices[0]
+        target = steps[target_idx]
+        target_num = target["number"]
+        prefix = steps[: target_idx + 1]
+        post_steps = steps[target_idx + 1 :]
+
+        prefix_nums = [s["number"] for s in prefix]
+        expected_prefix_nums = list(range(1, target_num + 1))
+        if prefix_nums != expected_prefix_nums:
+            raise ValueError(
+                f"incomplete or non-contiguous step sequence before target #{target_num}: "
+                f"got {prefix_nums!r}, expected 1..{target_num}"
+            )
+        if prefix[0]["name"] != "Set up job":
+            raise ValueError(f"step #1 must be 'Set up job', got {prefix[0]['name']!r}")
+
+        wf_cursor = 0
+        seen_pre_hooks: set[str] = set()
+        for prev_step in prefix[1:-1]:
+            pname = prev_step["name"]
+            if wf_cursor < len(wf_expected) and pname == wf_expected[wf_cursor]:
+                wf_cursor += 1
+                continue
+            if (
+                pname.startswith("Pre ")
+                and pname[4:] in wf_expected[wf_cursor:]
+                and pname not in seen_pre_hooks
+            ):
+                seen_pre_hooks.add(pname)
+                continue
+            expected_hint = (
+                f"expected workflow step {wf_expected[wf_cursor]!r}"
+                if wf_cursor < len(wf_expected)
+                else "no further workflow predecessors expected"
+            )
+            raise ValueError(
+                f"unexpected or out-of-order preceding step #{prev_step['number']} ({pname!r}); "
+                f"{expected_hint}"
+            )
+        if wf_cursor != len(wf_expected):
+            raise ValueError(
+                f"missing expected preceding workflow step(s): {wf_expected[wf_cursor:]!r}"
+            )
+
+        prev_completed: datetime | None = None
+        target_started: datetime | None = None
+        target_completed: datetime | None = None
+        for step in prefix:
+            s_num = step["number"]
+            s_name = step["name"]
+            if step.get("status") != "completed" or step.get("conclusion") != "success":
+                role = "target step" if s_num == target_num else f"preceding step #{s_num}"
+                raise ValueError(
+                    f"{role} ({s_name!r}) did not execute and succeed: "
+                    f"status={step.get('status')!r}, conclusion={step.get('conclusion')!r}"
+                )
+            s_started = cls._parse_iso_utc(
+                step.get("started_at"), context=f"step #{s_num}.started_at"
+            )
+            s_completed = cls._parse_iso_utc(
+                step.get("completed_at"), context=f"step #{s_num}.completed_at"
+            )
+            if s_completed < s_started:
+                raise ValueError(f"step #{s_num} ({s_name!r}) completed_at precedes started_at")
+            if s_started < job_started or s_completed > job_completed:
+                raise ValueError(
+                    f"step #{s_num} ({s_name!r}) execution window falls outside enclosing job timestamps"
+                )
+            if prev_completed is not None and s_started < prev_completed:
+                raise ValueError(
+                    f"step #{s_num} ({s_name!r}) started_at precedes prior step completed_at"
+                )
+            prev_completed = s_completed
+            if s_num == target_num:
+                target_started = s_started
+                target_completed = s_completed
+
+        assert target_started is not None and target_completed is not None
+        # Retain legitimate GitHub post-job cleanup step numbering (e.g. #40..#45 after #22),
+        # while still validating timestamp ordering and job bounds on post-target steps.
+        post_prev_completed = target_completed
+        for post in post_steps:
+            p_num = post["number"]
+            p_started = cls._parse_iso_utc(
+                post.get("started_at"), context=f"post step #{p_num}.started_at"
+            )
+            p_completed = cls._parse_iso_utc(
+                post.get("completed_at"), context=f"post step #{p_num}.completed_at"
+            )
+            if p_completed < p_started:
+                raise ValueError(f"post step #{p_num} completed_at precedes started_at")
+            if p_started < post_prev_completed or p_completed > job_completed:
+                raise ValueError(
+                    f"post step #{p_num} execution window violates job/post-target timestamp bounds"
+                )
+            post_prev_completed = p_completed
 
         return {
+            "run_id": run_id,
+            "run_attempt": run_attempt,
+            "pr_number": exp_pr,
+            "job_id": job_id,
             "job_duration_seconds": (job_completed - job_started).total_seconds(),
-            "step_duration_seconds": (step_completed - step_started).total_seconds(),
+            "step_duration_seconds": (target_completed - target_started).total_seconds(),
             "step_number": target_num,
-            "preceding_steps_succeeded": len(preceding_steps),
+            "preceding_steps_succeeded": len(prefix) - 1,
+            "post_step_numbers": [s["number"] for s in post_steps],
         }
 
     @classmethod
@@ -10463,7 +10785,12 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         return parsed_steps
 
     @classmethod
-    def _extract_verify_skill_step(cls, workflow_text: str) -> dict[str, Any]:
+    def _extract_verify_skill_step(
+        cls,
+        workflow_text: str,
+        *,
+        required_paths: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
         """Strictly parse workflow, job, and step scopes for the active skill-evaluation step.
 
         Verifies ordinary `pull_request` event coverage (branch/path/activity-type scope),
@@ -10479,7 +10806,9 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             raise ValueError(f"workflow: unrecognized top-level key(s) {sorted(unknown_top)!r}")
         if "on" not in top_map:
             raise ValueError("workflow missing top-level 'on' trigger")
-        pull_request_scope = cls._parse_workflow_pull_request_trigger(*top_map["on"])
+        pull_request_scope = cls._parse_workflow_pull_request_trigger(
+            *top_map["on"], required_paths=required_paths
+        )
         if "jobs" not in top_map:
             raise ValueError("workflow missing top-level jobs mapping")
 
@@ -10566,11 +10895,16 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             raise ValueError(f"jobs.verify.steps: inline/flow YAML form not allowed: {steps_val!r}")
 
         matched: list[dict[str, Any]] = []
+        preceding_step_names: list[str] = []
         for step_idx, step_map in enumerate(cls._parse_steps_sequence(steps_children)):
             if "name" not in step_map:
+                if not matched:
+                    preceding_step_names.append("")
                 continue
             step_name = cls._parse_yaml_scalar(step_map["name"][0], context="step.name")
             if step_name != cls.STEP_NAME:
+                if not matched:
+                    preceding_step_names.append(step_name)
                 continue
             for forbidden in ("if", "continue-on-error"):
                 if forbidden in step_map:
@@ -10609,12 +10943,16 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 if any(ln.strip() and not ln.lstrip().startswith("#") for ln in w_children):
                     raise ValueError("target step.working-directory must be a scalar")
                 step_wd = cls._parse_yaml_scalar(w_val, context="target step.working-directory")
-            step_timeout_minutes: float | None = None
+            step_timeout_minutes: int | None = None
             if "timeout-minutes" in step_map:
-                step_timeout_minutes = cls._parse_timeout_minutes(
-                    *step_map["timeout-minutes"], context="target step.timeout-minutes"
+                parsed_step_timeout = cls._parse_timeout_minutes(
+                    *step_map["timeout-minutes"],
+                    context="target step.timeout-minutes",
+                    integer_only=True,
                 )
-            effective_step_timeout_minutes = (
+                assert isinstance(parsed_step_timeout, int)
+                step_timeout_minutes = parsed_step_timeout
+            effective_step_timeout_minutes: int | float = (
                 min(job_timeout_minutes, step_timeout_minutes)
                 if step_timeout_minutes is not None
                 else job_timeout_minutes
@@ -10648,6 +10986,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                     "effective_step_timeout_minutes": effective_step_timeout_minutes,
                     "step_index": step_idx,
                     "preceding_step_count": step_idx,
+                    "preceding_step_names": tuple(preceding_step_names),
                 }
             )
 
@@ -11291,6 +11630,49 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 r"paths excludes required skill-gate path",
             ),
             (
+                "pr_paths_restricted_to_former_7_samples",
+                "on:\n  pull_request:\n    paths:\n"
+                "      - '.github/workflows/sota-convergence-gates.yml'\n"
+                "      - '.agents/skills/sota-convergence-audit/SKILL.md'\n"
+                "      - 'plugins/agy-sota-practice/skills/sota-practice-audit/SKILL.md'\n"
+                "      - 'plugins/agy-sota-practice/skills/sota-practice-audit/evals/trigger_evals.json'\n"
+                "      - 'scripts/check.sh'\n"
+                "      - 'scripts/evaluate_skills.py'\n"
+                "      - 'tests/test_manifest_v2.py'\n" + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_adr_madr4_review",
+                "on:\n  pull_request:\n    paths-ignore:\n"
+                "      - 'plugins/agy-sota-practice/skills/adr-madr4-review/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_cross_session_handoff",
+                "on:\n  pull_request:\n    paths-ignore:\n"
+                "      - 'plugins/agy-sota-practice/skills/cross-session-handoff/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_real_datasets",
+                "on:\n  pull_request:\n    paths-ignore:\n      - '**/evals/evals.json'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_docs_drops_adr0009",
+                "on:\n  pull_request:\n    paths-ignore:\n      - 'docs/**'\n" + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_baseline_template",
+                "on:\n  pull_request:\n    paths-ignore:\n      - '.agents/templates/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
                 "pr_paths_omits_governed_skill",
                 "on:\n  pull_request:\n    paths: ['.github/**', 'scripts/**', 'tests/**']\n"
                 + base_verify_body,
@@ -11389,6 +11771,40 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 r"expected positive literal timeout-minutes number",
             ),
             (
+                "job_timeout_double_quoted_str_rejected",
+                base_verify.replace("timeout-minutes: 15", 'timeout-minutes: "15"', 1),
+                r"expected unquoted YAML number, got quoted string",
+            ),
+            (
+                "job_timeout_single_quoted_str_rejected",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: '15'", 1),
+                r"expected unquoted YAML number, got quoted string",
+            ),
+            (
+                "step_timeout_double_quoted_str_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        timeout-minutes: "10"\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"expected unquoted YAML number, got quoted string",
+            ),
+            (
+                "step_timeout_float_10_5_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10.5\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"expected positive YAML integer for steps\.timeout-minutes",
+            ),
+            (
+                "step_timeout_float_10_0_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10.0\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"expected positive YAML integer for steps\.timeout-minutes",
+            ),
+            (
                 "step_timeout_1m_inadequate",
                 base_on
                 + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
@@ -11456,29 +11872,46 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 15.0,
             ),
             (
-                "on_pr_scoped_to_main_and_ignoring_only_docs",
-                "on:\n  pull_request:\n    branches: [main]\n    paths-ignore:\n      - 'docs/**'\n"
-                "    types: [opened, synchronize, reopened]\n"
+                "on_pr_scoped_to_main_and_ignoring_only_readme",
+                "on:\n  pull_request:\n    branches: [main,]\n    paths-ignore:\n      - 'README.md'\n"
+                "    types: [opened, synchronize, reopened,]\n"
                 "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10\n        run: |\n"
                 "          set -euo pipefail\n",
                 "mapping",
-                15.0,
-                10.0,
-                10.0,
+                15,
+                10,
+                10,
             ),
             (
                 "on_pr_negated_paths_still_covers_skill_gates",
                 "on:\n  pull_request:\n    branches-ignore: ['release/*']\n"
-                "    paths: ['**', '!docs/**']\n"
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 14 # <= 15m contract\n"
+                "    paths: ['**', '!docs/clean-install-registry.md']\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 12.5 # <= 15m contract\n"
                 "    steps:\n"
-                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 20\n        run: |\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 15\n        run: |\n"
                 "          set -euo pipefail\n",
                 "mapping",
-                14.0,
-                20.0,
-                14.0,
+                12.5,
+                15,
+                12.5,
+            ),
+            (
+                "on_pr_explicit_full_coverage_paths_filter",
+                "on:\n  pull_request:\n    paths:\n"
+                "      - '.github/workflows/**'\n"
+                "      - '.agents/**'\n"
+                "      - 'plugins/**'\n"
+                "      - 'scripts/**'\n"
+                "      - 'tests/**'\n"
+                "      - 'docs/adrs/**'\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        run: |\n"
+                "          set -euo pipefail\n",
+                "mapping",
+                15,
+                None,
+                15,
             ),
         )
         for (
@@ -11677,164 +12110,576 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._extract_verify_skill_step(bad_indent_after_comment)
 
+    def test_tracked_skill_gate_path_discovery_and_actionlint_yaml_parity(self) -> None:
+        """Skill-gate path discovery derives tracked inputs from scripts/check.sh cleanly in git & source-archive layouts; parser matches pinned Actionlint 1.7.12 on timeout types, YAML 1.2 nulls, and flow commas."""
+        # 1. Verify live revision discovery covers all 4 maintained skill dirs (SKILL.md + evals/evals.json)
+        #    and supporting gate inputs, matching scripts/check.sh and scripts/evaluate_skills.py.
+        skill_dirs = self._parse_check_sh_skill_dirs(REPO_ROOT)
+        self.assertEqual(list(skill_dirs), TestTier3Gate._expected_skill_dirs())
+        eval_mod = TestEvaluateSkills._load_module()
+        discovered = self._required_skill_gate_paths(REPO_ROOT)
+        for rel_dir in skill_dirs:
+            self.assertIn(f"{rel_dir}/SKILL.md", discovered)
+            self.assertIn(f"{rel_dir}/evals/evals.json", discovered)
+        for supporting in (
+            self.WORKFLOW_REL_PATH,
+            "scripts/check.sh",
+            "scripts/evaluate_skills.py",
+            eval_mod.ADR.relative_to(REPO_ROOT).as_posix(),
+            eval_mod.BASELINE.relative_to(REPO_ROOT).as_posix(),
+            "tests/test_manifest_v2.py",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py",
+        ):
+            self.assertIn(supporting, discovered)
+        self.assertFalse(any(p.endswith("trigger_evals.json") for p in discovered))
+        for rel in discovered:
+            self.assertTrue((REPO_ROOT / rel).is_file(), msg=f"discovered path missing: {rel}")
+
+        # 2. Verify git checkout excludes untracked files while clean source-archive fallback works without .git.
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(git_bin, msg="git must be available on PATH")
+        assert git_bin is not None
+        with tempfile.TemporaryDirectory(prefix="skill_paths_discovery_") as td:
+            root = Path(td)
+            archive_root = root / "archive"
+            git_root = root / "git_repo"
+            for rel in discovered:
+                for base in (archive_root, git_root):
+                    dst = base / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(REPO_ROOT / rel, dst)
+
+            # Clean source archive (no .git directory) yields the identical maintained path set.
+            archive_paths = self._required_skill_gate_paths(archive_root)
+            self.assertEqual(archive_paths, discovered)
+
+            # Real git checkout with an untracked scratch file inside a maintained skill dir ignores it.
+            subprocess.run([git_bin, "init", "-q", str(git_root)], check=True)
+            subprocess.run([git_bin, "-C", str(git_root), "add", "."], check=True)
+            untracked = (
+                git_root / "plugins/agy-sota-practice/skills/adr-madr4-review/untracked-scratch.md"
+            )
+            untracked.write_text("scratch\n", encoding="utf-8")
+            git_paths = self._required_skill_gate_paths(git_root)
+            self.assertEqual(git_paths, discovered)
+            self.assertNotIn(
+                "plugins/agy-sota-practice/skills/adr-madr4-review/untracked-scratch.md",
+                git_paths,
+            )
+
+        # 3. Pinned Actionlint 1.7.12 parity for timeout types, YAML 1.2 Core Null spellings,
+        #    and optional trailing flow-sequence commas.
+        actionlint_bin = shutil.which("actionlint")
+        self.assertIsNotNone(actionlint_bin, msg="pinned actionlint must be available on PATH")
+        assert actionlint_bin is not None
+        ver_out = subprocess.check_output([actionlint_bin, "-version"], text=True)
+        self.assertIn("1.7.12", ver_out)
+
+        wf_template = (
+            "name: Test\n"
+            "{on_block}"
+            "jobs:\n"
+            "  verify:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    timeout-minutes: {job_timeout}\n"
+            "    steps:\n"
+            f"      - name: {self.STEP_NAME}\n"
+            "{step_extra}"
+            "        run: |\n"
+            "          echo ok\n"
+        )
+        default_on = "on:\n  pull_request:\n"
+        # (label, on_block, job_timeout, step_extra, actionlint_accepts, extractor_accepts)
+        parity_cases = (
+            ("job_int_15", default_on, "15", "", True, True),
+            ("job_float_12_5", default_on, "12.5", "", True, True),
+            ("job_quoted_double_15", default_on, '"15"', "", False, False),
+            ("job_quoted_single_15", default_on, "'15'", "", False, False),
+            ("job_zero", default_on, "0", "", False, False),
+            ("job_over_signed_15m_cap", default_on, "16", "", True, False),
+            ("step_int_10", default_on, "15", "        timeout-minutes: 10\n", True, True),
+            (
+                "step_quoted_double_10",
+                default_on,
+                "15",
+                '        timeout-minutes: "10"\n',
+                False,
+                False,
+            ),
+            (
+                "step_quoted_single_10",
+                default_on,
+                "15",
+                "        timeout-minutes: '10'\n",
+                False,
+                False,
+            ),
+            ("step_zero", default_on, "15", "        timeout-minutes: 0\n", False, False),
+            # GitHub's steps.timeout-minutes contract requires positive integers; Actionlint accepts floats.
+            (
+                "step_float_10_5_github_int_rule",
+                default_on,
+                "15",
+                "        timeout-minutes: 10.5\n",
+                True,
+                False,
+            ),
+            (
+                "step_float_10_0_github_int_rule",
+                default_on,
+                "15",
+                "        timeout-minutes: 10.0\n",
+                True,
+                False,
+            ),
+            # YAML 1.2 Core Schema §10.2.1.1 Null spellings & empty mapping on pull_request
+            ("pr_null_lower", "on:\n  pull_request: null\n", "15", "", True, True),
+            ("pr_Null_title", "on:\n  pull_request: Null\n", "15", "", True, True),
+            ("pr_NULL_upper", "on:\n  pull_request: NULL\n", "15", "", True, True),
+            ("pr_tilde", "on:\n  pull_request: ~\n", "15", "", True, True),
+            ("pr_empty_map", "on:\n  pull_request: {}\n", "15", "", True, True),
+            ("pr_quoted_null_rejected", 'on:\n  pull_request: "null"\n', "15", "", False, False),
+            ("pr_mixed_case_nUlL_rejected", "on:\n  pull_request: nUlL\n", "15", "", False, False),
+            # YAML 1.2.2 §7.4.1 optional trailing flow-sequence comma vs invalid empty elements
+            ("on_flow_trailing_comma", "on: [push, pull_request,]\n", "15", "", True, True),
+            (
+                "branches_flow_trailing_comma",
+                "on:\n  pull_request:\n    branches: [main,]\n",
+                "15",
+                "",
+                True,
+                True,
+            ),
+            (
+                "on_flow_double_comma_rejected",
+                "on: [push,, pull_request]\n",
+                "15",
+                "",
+                False,
+                False,
+            ),
+            (
+                "branches_only_comma_rejected",
+                "on:\n  pull_request:\n    branches: [,]\n",
+                "15",
+                "",
+                False,
+                False,
+            ),
+            (
+                "branches_empty_list_rejected",
+                "on:\n  pull_request:\n    branches: []\n",
+                "15",
+                "",
+                False,
+                False,
+            ),
+        )
+        with tempfile.TemporaryDirectory(prefix="actionlint_yaml_parity_") as td:
+            for (
+                label,
+                on_block,
+                job_timeout,
+                step_extra,
+                exp_actionlint_ok,
+                exp_extractor_ok,
+            ) in parity_cases:
+                with self.subTest(yaml_parity=label):
+                    yaml_text = wf_template.format(
+                        on_block=on_block, job_timeout=job_timeout, step_extra=step_extra
+                    )
+                    wf_file = Path(td) / f"{label}.yml"
+                    wf_file.write_text(yaml_text, encoding="utf-8")
+                    al_proc = subprocess.run(
+                        [actionlint_bin, str(wf_file)],
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(
+                        al_proc.returncode == 0,
+                        exp_actionlint_ok,
+                        msg=f"{label}: actionlint rc={al_proc.returncode}: {al_proc.stdout}{al_proc.stderr}",
+                    )
+                    if exp_extractor_ok:
+                        spec = self._extract_verify_skill_step(yaml_text)
+                        self.assertTrue(spec["pull_request_scope"]["covers_ordinary_pr"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            self._extract_verify_skill_step(yaml_text)
+
     def test_hosted_pr_step_reachability_contract(self) -> None:
-        """Data-only hosted PR reachability verifier proves named target step ran and succeeded, rejecting earlier-step failures and green-sibling masks."""
+        """Data-only hosted PR reachability verifier binds independent PR/base/head/run/attempt/job identity and ordered complete predecessors through step 22 while retaining post-job #40..#45 numbering."""
+        real_spec = self._extract_verify_skill_step(CI_WORKFLOW.read_text(encoding="utf-8"))
+        self.assertGreater(len(real_spec["preceding_step_names"]), 0)
+        self.assertTrue(all(isinstance(s, str) and s for s in real_spec["preceding_step_names"]))
+
+        # Exact ordered workflow predecessors for the frozen public GitHub record (run 47684510478 /
+        # job 146192913729, head 80ec618c), bound independently outside the record under test so
+        # this data-only contract stays decoupled from future benign workflow step additions.
+        expected_preceding_wf = (
+            "Harden runner egress telemetry",
+            "Checkout repository",
+            "Set up Python 3.12",
+            "Set up uv",
+            "Set up mise pinned CLI tools",
+            "Verify sealed manifest (18/18 gates, double determinism run)",
+            "Run stdlib unittest suite (zero-skip, >=109 tests, Gate 2 parity)",
+            "Run zero-secret ecosystem hygiene audit (Gate 3 parity)",
+            "Run ast-grep structural ban scan",
+            "Run Ruff lint and format checks",
+            "Run ty static type checker",
+            "Run ShellCheck on repository shell scripts",
+            "Run Gitleaks secret scan (git history + working tree)",
+            "Generate Syft CycloneDX SBOM + pyproject.toml Python pins and scan with OSV-Scanner",
+            "Run Zizmor GitHub Actions security audit (--strict-collection, all workflows)",
+            "Run actionlint workflow syntax check via prek",
+            "Check pinned Actions against their official upstreams (zizmor online audits)",
+            "Check live lifecycle of pinned Actions and exact uvx tools (GitHub and PyPI APIs)",
+            "Validate Zensical TOML and build docs portal strictly (temp-staged)",
+        )
+
+        # Public, field-limited GitHub Actions PR run record modeled verbatim on run 47684510478 /
+        # job 146192913729 (PR #65, base main 9e4c3e3a, head 80ec618c, attempt 1, 21 predecessors
+        # through target step 22, legitimate post-job cleanup steps 40..45, and sibling job 146192913887).
+        expected_binding: dict[str, Any] = {
+            "expected_pr_number": 65,
+            "expected_base_ref": "main",
+            "expected_base_sha": "9e4c3e3aa46668dd32c0f9e14f3b9ce798a2dc06",
+            "expected_head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+            "expected_run_id": 47684510478,
+            "expected_run_attempt": 1,
+            "expected_job_id": 146192913729,
+            "expected_preceding_workflow_steps": expected_preceding_wf,
+        }
+
+        def _step(num: int, name: str, start: str, end: str) -> dict[str, Any]:
+            return {
+                "name": name,
+                "status": "completed",
+                "conclusion": "success",
+                "number": num,
+                "started_at": f"2026-12-06T{start}Z",
+                "completed_at": f"2026-12-06T{end}Z",
+            }
 
         def _make_pr_run() -> dict[str, Any]:
             return {
+                "id": 47684510478,
+                "run_attempt": 1,
                 "event": "pull_request",
+                "head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
                 "path": self.WORKFLOW_REL_PATH,
                 "status": "completed",
                 "conclusion": "success",
+                "pull_requests": [
+                    {
+                        "number": 65,
+                        "base": {
+                            "ref": "main",
+                            "sha": "9e4c3e3aa46668dd32c0f9e14f3b9ce798a2dc06",
+                        },
+                        "head": {
+                            "ref": "test/agy-pr63-regression-gates",
+                            "sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+                        },
+                    }
+                ],
                 "jobs": [
                     {
+                        "id": 146192913729,
+                        "run_id": 47684510478,
+                        "run_attempt": 1,
+                        "head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
                         "name": self.VERIFY_JOB_NAME,
                         "status": "completed",
                         "conclusion": "success",
-                        "started_at": "2026-12-06T16:58:02Z",
-                        "completed_at": "2026-12-06T17:03:37Z",
+                        "started_at": "2026-12-06T18:19:19Z",
+                        "completed_at": "2026-12-06T18:24:44Z",
                         "steps": [
-                            {
-                                "number": 1,
-                                "name": "Set up job",
-                                "status": "completed",
-                                "conclusion": "success",
-                                "started_at": "2026-12-06T16:58:02Z",
-                                "completed_at": "2026-12-06T16:58:04Z",
-                            },
-                            {
-                                "number": 9,
-                                "name": "Run stdlib unittest suite (zero-skip, >=109 tests, Gate 2 parity)",
-                                "status": "completed",
-                                "conclusion": "success",
-                                "started_at": "2026-12-06T16:58:18Z",
-                                "completed_at": "2026-12-06T17:00:33Z",
-                            },
-                            {
-                                "number": 21,
-                                "name": "Validate Zensical TOML and build docs portal strictly (temp-staged)",
-                                "status": "completed",
-                                "conclusion": "success",
-                                "started_at": "2026-12-06T17:00:45Z",
-                                "completed_at": "2026-12-06T17:00:47Z",
-                            },
-                            {
-                                "number": 22,
-                                "name": self.STEP_NAME,
-                                "status": "completed",
-                                "conclusion": "success",
-                                "started_at": "2026-12-06T17:00:47Z",
-                                "completed_at": "2026-12-06T17:03:30Z",
-                            },
-                            {
-                                "number": 45,
-                                "name": "Complete job",
-                                "status": "completed",
-                                "conclusion": "success",
-                                "started_at": "2026-12-06T17:03:32Z",
-                                "completed_at": "2026-12-06T17:03:32Z",
-                            },
+                            _step(1, "Set up job", "18:19:19", "18:19:21"),
+                            _step(2, "Pre Harden runner egress telemetry", "18:19:21", "18:19:26"),
+                            _step(3, expected_preceding_wf[0], "18:19:26", "18:19:26"),
+                            _step(4, expected_preceding_wf[1], "18:19:26", "18:19:27"),
+                            _step(5, expected_preceding_wf[2], "18:19:27", "18:19:27"),
+                            _step(6, expected_preceding_wf[3], "18:19:27", "18:19:32"),
+                            _step(7, expected_preceding_wf[4], "18:19:32", "18:19:34"),
+                            _step(8, expected_preceding_wf[5], "18:19:34", "18:19:35"),
+                            _step(9, expected_preceding_wf[6], "18:19:35", "18:21:41"),
+                            _step(10, expected_preceding_wf[7], "18:21:41", "18:21:41"),
+                            _step(11, expected_preceding_wf[8], "18:21:41", "18:21:41"),
+                            _step(12, expected_preceding_wf[9], "18:21:41", "18:21:41"),
+                            _step(13, expected_preceding_wf[10], "18:21:41", "18:21:42"),
+                            _step(14, expected_preceding_wf[11], "18:21:42", "18:21:42"),
+                            _step(15, expected_preceding_wf[12], "18:21:42", "18:21:43"),
+                            _step(16, expected_preceding_wf[13], "18:21:43", "18:21:45"),
+                            _step(17, expected_preceding_wf[14], "18:21:45", "18:21:46"),
+                            _step(18, expected_preceding_wf[15], "18:21:46", "18:21:46"),
+                            _step(19, expected_preceding_wf[16], "18:21:46", "18:21:47"),
+                            _step(20, expected_preceding_wf[17], "18:21:47", "18:21:53"),
+                            _step(21, expected_preceding_wf[18], "18:21:53", "18:21:55"),
+                            _step(22, self.STEP_NAME, "18:21:55", "18:24:38"),
+                            _step(40, "Post Set up mise pinned CLI tools", "18:24:38", "18:24:38"),
+                            _step(41, "Post Set up uv", "18:24:38", "18:24:38"),
+                            _step(42, "Post Set up Python 3.12", "18:24:38", "18:24:38"),
+                            _step(43, "Post Checkout repository", "18:24:38", "18:24:39"),
+                            _step(
+                                44, "Post Harden runner egress telemetry", "18:24:39", "18:24:40"
+                            ),
+                            _step(45, "Complete job", "18:24:40", "18:24:40"),
                         ],
                     },
                     {
+                        "id": 146192913887,
+                        "run_id": 47684510478,
+                        "run_attempt": 1,
+                        "head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
                         "name": "Canonical Org AGY SOTA Practice Gate / AGY SOTA Practice & Supply-Chain Gate",
                         "status": "completed",
                         "conclusion": "success",
-                        "started_at": "2026-12-06T16:58:03Z",
-                        "completed_at": "2026-12-06T16:58:20Z",
-                        "steps": [
-                            {
-                                "number": 1,
-                                "name": "Set up job",
-                                "status": "completed",
-                                "conclusion": "success",
-                                "started_at": "2026-12-06T16:58:04Z",
-                                "completed_at": "2026-12-06T16:58:06Z",
-                            }
-                        ],
+                        "started_at": "2026-12-06T18:19:19Z",
+                        "completed_at": "2026-12-06T18:19:32Z",
+                        "steps": [_step(1, "Set up job", "18:19:19", "18:19:20")],
                     },
                 ],
             }
 
-        summary = self._verify_hosted_pr_step_reachability(_make_pr_run())
-        self.assertEqual(summary["job_duration_seconds"], 335.0)
+        summary = self._verify_hosted_pr_step_reachability(_make_pr_run(), **expected_binding)
+        self.assertEqual(summary["run_id"], 47684510478)
+        self.assertEqual(summary["run_attempt"], 1)
+        self.assertEqual(summary["pr_number"], 65)
+        self.assertEqual(summary["job_id"], 146192913729)
+        self.assertEqual(summary["job_duration_seconds"], 325.0)
         self.assertEqual(summary["step_duration_seconds"], 163.0)
         self.assertEqual(summary["step_number"], 22)
-        self.assertEqual(summary["preceding_steps_succeeded"], 3)
+        self.assertEqual(summary["preceding_steps_succeeded"], 21)
+        self.assertEqual(summary["post_step_numbers"], [40, 41, 42, 43, 44, 45])
 
-        # Control 1 (preceding step failure boundary, e.g. earlier `run: exit 1` skips target step).
-        prev_fail_skipped = _make_pr_run()
-        prev_fail_skipped["conclusion"] = "failure"
-        prev_fail_skipped["jobs"][0]["conclusion"] = "failure"
-        prev_fail_skipped["jobs"][0]["steps"].insert(
-            3,
-            {
-                "number": 21,
-                "name": "Preceding failure control",
-                "status": "completed",
-                "conclusion": "failure",
-                "started_at": "2026-12-06T17:00:47Z",
-                "completed_at": "2026-12-06T17:00:47Z",
-            },
-        )
-        prev_fail_skipped["jobs"][0]["steps"][4]["conclusion"] = "skipped"
-        prev_fail_skipped["jobs"][0]["steps"][4]["started_at"] = None
-        prev_fail_skipped["jobs"][0]["steps"][4]["completed_at"] = None
+        def _mut(mutator: Any) -> dict[str, Any]:
+            rec = _make_pr_run()
+            mutator(rec)
+            return rec
 
-        # Control 2: Preceding step failed even if job/target claims success (continue-on-error / forced if).
-        prev_fail_forced = _make_pr_run()
-        prev_fail_forced["jobs"][0]["steps"][2]["conclusion"] = "failure"
+        def _prev_fail_skipped(rec: dict[str, Any]) -> None:
+            rec["conclusion"] = "failure"
+            rec["jobs"][0]["conclusion"] = "failure"
+            rec["jobs"][0]["steps"][20]["conclusion"] = "failure"
+            rec["jobs"][0]["steps"][21]["conclusion"] = "skipped"
+            rec["jobs"][0]["steps"][21]["started_at"] = None
+            rec["jobs"][0]["steps"][21]["completed_at"] = None
 
-        # Control 3: Green sibling job only, verify job omitted.
-        sibling_only = _make_pr_run()
-        sibling_only["jobs"] = [sibling_only["jobs"][1]]
+        def _erase_and_renumber(rec: dict[str, Any]) -> None:
+            steps = rec["jobs"][0]["steps"]
+            steps.pop(8)
+            for idx, s in enumerate(steps):
+                if s["number"] <= 22:
+                    s["number"] = idx + 1
 
-        # Control 4: Target step skipped inside an otherwise green verify job.
-        target_skipped = _make_pr_run()
-        target_skipped["jobs"][0]["steps"][3]["conclusion"] = "skipped"
-        target_skipped["jobs"][0]["steps"][3]["started_at"] = None
-        target_skipped["jobs"][0]["steps"][3]["completed_at"] = None
-
-        # Control 5: Target step failed or cancelled.
-        target_failed = _make_pr_run()
-        target_failed["jobs"][0]["steps"][3]["conclusion"] = "failure"
-
-        # Control 6: Target step missing completion timestamp.
-        missing_ts = _make_pr_run()
-        missing_ts["jobs"][0]["steps"][3]["completed_at"] = None
-
-        # Control 7: Target step inverted timestamps.
-        inverted_ts = _make_pr_run()
-        inverted_ts["jobs"][0]["steps"][3]["started_at"] = "2026-12-06T17:03:30Z"
-        inverted_ts["jobs"][0]["steps"][3]["completed_at"] = "2026-12-06T17:00:47Z"
-
-        # Control 8: Target step absent from verify steps.
-        missing_step = _make_pr_run()
-        missing_step["jobs"][0]["steps"].pop(3)
-
-        # Control 9: Non-PR event (push) cannot satisfy ordinary PR reachability.
-        push_event = _make_pr_run()
-        push_event["event"] = "push"
+        def _swap_predecessors(rec: dict[str, Any]) -> None:
+            steps = rec["jobs"][0]["steps"]
+            steps[7]["name"], steps[8]["name"] = steps[8]["name"], steps[7]["name"]
 
         negative_reachability_cases = (
-            ("preceding_step_failed_skips_target", prev_fail_skipped, r"not completed/success"),
+            # Independent identity mismatches
+            (
+                "wrong_run_id",
+                _mut(lambda r: r.__setitem__("id", 99999999999)),
+                r"hosted run ID mismatch",
+            ),
+            (
+                "wrong_run_attempt",
+                _mut(lambda r: r.__setitem__("run_attempt", 2)),
+                r"hosted run_attempt mismatch",
+            ),
+            (
+                "wrong_run_head_sha",
+                _mut(lambda r: r.__setitem__("head_sha", "0" * 40)),
+                r"hosted run head_sha mismatch",
+            ),
+            (
+                "wrong_workflow_path",
+                _mut(lambda r: r.__setitem__("path", ".github/workflows/other.yml")),
+                r"workflow path mismatch",
+            ),
+            (
+                "push_event_not_pr",
+                _mut(lambda r: r.__setitem__("event", "push")),
+                r"requires ordinary 'pull_request' event",
+            ),
+            (
+                "wrong_pr_number",
+                _mut(lambda r: r["pull_requests"][0].__setitem__("number", 99)),
+                r"must bind exactly 1 PR #65",
+            ),
+            (
+                "missing_pull_requests",
+                _mut(lambda r: r.__setitem__("pull_requests", [])),
+                r"missing pull_requests list",
+            ),
+            (
+                "wrong_base_ref",
+                _mut(lambda r: r["pull_requests"][0]["base"].__setitem__("ref", "release")),
+                r"base\.ref mismatch",
+            ),
+            (
+                "wrong_base_sha",
+                _mut(lambda r: r["pull_requests"][0]["base"].__setitem__("sha", "1" * 40)),
+                r"base\.sha mismatch",
+            ),
+            (
+                "wrong_pr_head_sha",
+                _mut(lambda r: r["pull_requests"][0]["head"].__setitem__("sha", "2" * 40)),
+                r"PR head\.sha mismatch",
+            ),
+            (
+                "wrong_job_id",
+                _mut(lambda r: r["jobs"][0].__setitem__("id", 111111111111)),
+                r"target job id mismatch",
+            ),
+            (
+                "wrong_job_run_id",
+                _mut(lambda r: r["jobs"][0].__setitem__("run_id", 11111111111)),
+                r"target job run_id mismatch",
+            ),
+            (
+                "wrong_job_attempt",
+                _mut(lambda r: r["jobs"][0].__setitem__("run_attempt", 2)),
+                r"target job run_attempt mismatch",
+            ),
+            (
+                "wrong_job_head_sha",
+                _mut(lambda r: r["jobs"][0].__setitem__("head_sha", "3" * 40)),
+                r"target job head_sha mismatch",
+            ),
+            (
+                "green_sibling_job_only",
+                _mut(lambda r: r.__setitem__("jobs", [r["jobs"][1]])),
+                r"must contain exactly 1 .* job, found 0",
+            ),
+            # Predecessor completeness, ordering, anti-erasure, anti-renumbering & type checks
+            (
+                "erased_predecessor_step9",
+                _mut(lambda r: r["jobs"][0]["steps"].pop(8)),
+                r"incomplete or non-contiguous step sequence",
+            ),
+            (
+                "erased_and_renumbered_step9",
+                _mut(_erase_and_renumber),
+                r"unexpected or out-of-order preceding step",
+            ),
+            (
+                "reordered_predecessor_steps",
+                _mut(_swap_predecessors),
+                r"unexpected or out-of-order preceding step",
+            ),
+            (
+                "truncated_step_sequence",
+                _mut(
+                    lambda r: r["jobs"][0].__setitem__(
+                        "steps",
+                        [
+                            r["jobs"][0]["steps"][0],
+                            r["jobs"][0]["steps"][20],
+                            r["jobs"][0]["steps"][21],
+                        ],
+                    )
+                ),
+                r"incomplete or non-contiguous step sequence",
+            ),
+            (
+                "step_number_bool_rejected",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", True)),
+                r"expected positive integer",
+            ),
+            (
+                "step_number_str_rejected",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", "21")),
+                r"expected positive integer",
+            ),
+            (
+                "step_number_float_rejected",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", 21.0)),
+                r"expected positive integer",
+            ),
+            (
+                "duplicate_step_number",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", 20)),
+                r"must be strictly increasing",
+            ),
+            # Preceding failure, skipped/failed/absent target, and timestamp bounds
+            (
+                "preceding_step_failed_skips_target",
+                _mut(_prev_fail_skipped),
+                r"not completed/success",
+            ),
             (
                 "preceding_step_failed_even_if_target_forced",
-                prev_fail_forced,
-                r"preceding step .* did not succeed",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("conclusion", "failure")),
+                r"preceding step #21 .* did not execute and succeed",
             ),
-            ("green_sibling_job_only", sibling_only, r"must contain exactly 1 .* job, found 0"),
-            ("target_step_skipped_in_green_job", target_skipped, r"did not execute and succeed"),
-            ("target_step_failed", target_failed, r"did not execute and succeed"),
-            ("target_step_missing_completed_at", missing_ts, r"missing ISO-8601 UTC timestamp"),
-            ("target_step_inverted_timestamps", inverted_ts, r"completed_at precedes started_at"),
-            ("target_step_absent", missing_step, r"must contain exactly 1 .* step, found 0"),
-            ("push_event_not_pr", push_event, r"requires ordinary 'pull_request' event"),
+            (
+                "target_step_skipped_in_green_job",
+                _mut(
+                    lambda r: (
+                        r["jobs"][0]["steps"][21].__setitem__("conclusion", "skipped"),
+                        r["jobs"][0]["steps"][21].__setitem__("started_at", None),
+                        r["jobs"][0]["steps"][21].__setitem__("completed_at", None),
+                    )
+                ),
+                r"target step .* did not execute and succeed",
+            ),
+            (
+                "target_step_failed",
+                _mut(lambda r: r["jobs"][0]["steps"][21].__setitem__("conclusion", "failure")),
+                r"target step .* did not execute and succeed",
+            ),
+            (
+                "target_step_absent",
+                _mut(lambda r: r["jobs"][0]["steps"].pop(21)),
+                r"must contain exactly 1 .* step, found 0",
+            ),
+            (
+                "target_step_missing_completed_at",
+                _mut(lambda r: r["jobs"][0]["steps"][21].__setitem__("completed_at", None)),
+                r"missing ISO-8601 UTC timestamp",
+            ),
+            (
+                "target_step_inverted_timestamps",
+                _mut(
+                    lambda r: (
+                        r["jobs"][0]["steps"][21].__setitem__("started_at", "2026-12-06T18:24:38Z"),
+                        r["jobs"][0]["steps"][21].__setitem__(
+                            "completed_at", "2026-12-06T18:21:55Z"
+                        ),
+                    )
+                ),
+                r"completed_at precedes started_at",
+            ),
+            (
+                "predecessor_ts_overlaps_target",
+                _mut(
+                    lambda r: r["jobs"][0]["steps"][20].__setitem__(
+                        "completed_at", "2026-12-06T18:22:00Z"
+                    )
+                ),
+                r"started_at precedes prior step completed_at",
+            ),
+            (
+                "target_ts_exceeds_job_completed_at",
+                _mut(
+                    lambda r: r["jobs"][0]["steps"][21].__setitem__(
+                        "completed_at", "2026-12-06T18:24:50Z"
+                    )
+                ),
+                r"outside enclosing job timestamps",
+            ),
         )
         for label, payload, err_pattern in negative_reachability_cases:
             with self.subTest(reachability_control=label):
                 with self.assertRaisesRegex(ValueError, err_pattern):
-                    self._verify_hosted_pr_step_reachability(payload)
+                    self._verify_hosted_pr_step_reachability(payload, **expected_binding)
 
 
 class TestEvaluateSkills(unittest.TestCase):
