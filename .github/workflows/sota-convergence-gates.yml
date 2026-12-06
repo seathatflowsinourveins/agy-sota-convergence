@@ -157,6 +157,9 @@ jobs:
       - name: Run Zizmor GitHub Actions security audit (--strict-collection, all workflows)
         run: uvx zizmor==1.33.1 --strict-collection --offline .github/workflows/
 
+      - name: Run actionlint workflow syntax check via prek
+        run: prek run actionlint --all-files
+
       - name: Check pinned Actions against their official upstreams (zizmor online audits)
         env:
           GH_TOKEN: ${{ github.token }}
