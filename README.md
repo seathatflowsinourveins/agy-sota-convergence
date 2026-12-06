@@ -56,13 +56,14 @@ agy-sota-convergence/
 │   └── compounding_manifest.v2.json  # Tamper-evident SHA-256 sealed canonical manifest (v3.4.6)
 ├── scripts/
 │   ├── check.sh                      # One-command 15-step fail-closed verification harness
+│   ├── evaluate_skills.py            # Hosted 10-skill Tier 1/2 inventory runner (requires skillspector 2.13.6 + 127.0.0.1:18085 bge-small)
 │   ├── verify_manifest.py            # Stdlib-only 18-gate --seal / --verify governance verifier
 │   ├── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor (also checks its checkout's storage)
 │   └── wsl_storage.py                # Read-only hot/scratch/cold storage preflight (refuses DrvFs/9p hot paths)
 ├── tests/
 │   ├── test_dispatch_route.py        # Native account and gateway admission, retry, launch capacity, workload choice, funded API & documented command tests (35)
 │   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, linked-artifact checkpoint, CLI, Stop & workflow tests (32)
-│   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity, storage & upstream lifecycle (91)
+│   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity, storage & upstream lifecycle (94)
 │   └── test_plugin_pack_contract.py  # Native plugin pack v3.4.0 parity, evals, hook & zero-skip AGY suite (8)
 └── .github/
     ├── CODEOWNERS                    # Repository ownership (@seathatflowsinourveins)
@@ -90,7 +91,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 166 unit, adversarial manifest mutation, and plugin/evals contract tests
+# 2. Run all 169 unit, adversarial manifest mutation, and plugin/evals contract tests
 #    (on POSIX [macOS/Linux], standalone discovery explicitly skips the live Syft alias integration test and can exit 0 if `syft` is absent from PATH, whereas native Windows returns early before probing `syft`;
 #     canonical zero-skip + >= MIN_UNITTESTS fail-closed enforcement runs via `bash scripts/check.sh` [sets `AGY_CANONICAL_GATE=1`] or hosted Ubuntu CI [`CI=true`])
 python3 -m unittest discover -s tests -v

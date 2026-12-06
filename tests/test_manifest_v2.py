@@ -8508,6 +8508,193 @@ class TestUpstreamLifecycle(unittest.TestCase):
         )
 
 
+class TestEvaluateSkills(unittest.TestCase):
+    @staticmethod
+    def _load_module():
+        mod_path = REPO_ROOT / "scripts" / "evaluate_skills.py"
+        spec = importlib.util.spec_from_file_location("evaluate_skills_under_test", mod_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @staticmethod
+    def _run_tier1_fixture(
+        module,
+        name: str,
+        expected: int,
+        inspected: int,
+        *,
+        partial: bool,
+        total_skipped: object = 0,
+        omit_total_skipped: bool = False,
+        eval_stderr: str = "",
+        scan_stderr: str = "",
+        write_report: bool = True,
+    ) -> tuple[bool, str, str, dict[str, object]]:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / name).mkdir()
+            (work / "skills" / name).mkdir(parents=True)
+            rep: dict[str, object] = {
+                "version": "1.2.1",
+                "overall_status": "incomplete" if partial else "passed",
+                "overall_passed": not partial,
+                "total_errors": 1 if partial else 0,
+                "incomplete_scans": ["skillspector"] if partial else [],
+                "severity_counts": {"critical": 0, "high": 0, "medium": 0, "low": 0},
+                "results": [
+                    {
+                        "validator": "Security Scan",
+                        "scanners": {"skillspector": "2.13.6"},
+                        "skillspector_applicability": {"kept_issues": 0},
+                        "legacy": {
+                            "errors": [
+                                "skillspector reports incomplete analysis (status 'partial')"
+                            ]
+                            if partial
+                            else []
+                        },
+                    }
+                ],
+            }
+            if not omit_total_skipped:
+                rep["total_skipped"] = total_skipped
+            if write_report:
+                (work / name / "skillevaluator-tier1.json").write_text(
+                    json.dumps(rep), encoding="utf-8"
+                )
+            scan_out = json.dumps(
+                {
+                    "analysis_completeness": {
+                        "status": "partial" if partial else "complete",
+                        "total_components": expected,
+                        "fully_inspected_files": inspected,
+                        "entirely_uninspected_files": 0,
+                        "partially_inspected_files": expected - inspected,
+                        "execution_successful": True,
+                        "ledger_exceptions": [
+                            {"reason_code": "static_parse_limit"}
+                            for _ in range(expected - inspected)
+                        ],
+                    }
+                }
+            )
+            calls = [
+                subprocess.CompletedProcess(
+                    args=["skillevaluator"],
+                    returncode=1 if partial else (0 if write_report else 2),
+                    stdout="",
+                    stderr=eval_stderr,
+                ),
+                subprocess.CompletedProcess(
+                    args=["skillspector"],
+                    returncode=0 if write_report else 1,
+                    stdout=scan_out if write_report else "",
+                    stderr=scan_stderr,
+                ),
+            ]
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.object(module.subprocess, "run", side_effect=calls) as mrun,
+                contextlib.redirect_stdout(out_buf),
+                contextlib.redirect_stderr(err_buf),
+            ):
+                ok = module.tier1(work, name, expected)
+            first_kwargs = dict(mrun.call_args_list[0].kwargs)
+            return ok, out_buf.getvalue(), err_buf.getvalue(), first_kwargs
+
+    def test_tier1_enforces_zero_total_skipped_on_passed_and_known_partial(self) -> None:
+        module = self._load_module()
+        for name, expected, inspected, partial in (
+            ("sota-convergence-audit", 2, 2, False),
+            ("security-audit", 20, 16, True),
+            ("systematic-debugging", 6, 5, True),
+        ):
+            ok, out, err, kwargs = self._run_tier1_fixture(
+                module, name, expected, inspected, partial=partial, total_skipped=0
+            )
+            self.assertTrue(ok, msg=f"{name}: {out}{err}")
+            self.assertEqual(err, "", msg=f"{name} emitted unexpected stderr: {err!r}")
+            self.assertTrue(kwargs.get("capture_output"))
+            self.assertNotEqual(kwargs.get("stderr"), subprocess.DEVNULL)
+            for bad_skipped, omit in ((1, False), (False, False), (None, True)):
+                ok_bad, _out_bad, err_bad, _ = self._run_tier1_fixture(
+                    module,
+                    name,
+                    expected,
+                    inspected,
+                    partial=partial,
+                    total_skipped=bad_skipped,
+                    omit_total_skipped=omit,
+                )
+                self.assertFalse(ok_bad, msg=f"{name} accepted total_skipped={bad_skipped!r}")
+                self.assertIn(f"[DIAG] Tier 1 {name}:", err_bad)
+
+    def test_tier1_emits_bounded_failure_diagnostics(self) -> None:
+        module = self._load_module()
+        ok, out, err, kwargs = self._run_tier1_fixture(
+            module,
+            "broken-skill",
+            2,
+            0,
+            partial=False,
+            write_report=False,
+            eval_stderr="skillevaluator exploded on schema",
+            scan_stderr="skillspector crashed",
+        )
+        self.assertFalse(ok)
+        self.assertTrue(kwargs.get("capture_output"))
+        self.assertIn("Tier 1 broken-skill: ERROR;", out)
+        self.assertIn("[DIAG] Tier 1 broken-skill:", err)
+        self.assertIn("skillevaluator exploded on schema", err)
+        self.assertIn("skillspector crashed", err)
+
+    def test_direct_empty_repo_skills_and_prerequisites_fail_closed(self) -> None:
+        module = self._load_module()
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaisesRegex(ValueError, "at least one repository skill path"):
+                module.stage_skills(Path(td), [])
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "evaluate_skills.py")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("at least one repository skill path is required", proc.stderr)
+
+        with mock.patch.object(
+            module.shutil,
+            "which",
+            side_effect=lambda exe: "/usr/bin/x" if exe == "skillevaluator" else None,
+        ):
+            with self.assertRaisesRegex(ValueError, "missing required executable.*skillspector"):
+                module.check_prerequisites()
+
+        with (
+            mock.patch.object(module.shutil, "which", return_value="/usr/bin/ok"),
+            mock.patch.object(
+                module.socket,
+                "create_connection",
+                side_effect=ConnectionRefusedError("refused"),
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "local bge-small embedding server"):
+                module.check_prerequisites()
+
+        with (
+            mock.patch.object(module.shutil, "which", return_value="/usr/bin/ok"),
+            mock.patch.object(
+                module.socket,
+                "create_connection",
+                return_value=contextlib.nullcontext(),
+            ) as mconn,
+        ):
+            module.check_prerequisites()
+            mconn.assert_called_once_with(("127.0.0.1", 18085), timeout=2)
+
+
 @contextlib.contextmanager
 def socket_closed_port():
     import socket

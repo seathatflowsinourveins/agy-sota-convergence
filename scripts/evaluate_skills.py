@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -20,10 +21,44 @@ PIN_ROW = re.compile(
 )
 KNOWN_PARTIAL = {"security-audit": (16, 20), "systematic-debugging": (5, 6)}
 FORBIDDEN = {"age.txt", "auth.json", "config.json", "mcp_config.json", "mcp_oauth_tokens.json"}
+EMBEDDING_HOST = "127.0.0.1"
+EMBEDDING_PORT = 18085
+
+
+def _exact_int(val: object) -> int | None:
+    return val if type(val) is int else None
+
+
+def _diag_excerpt(text: str | None, limit: int = 400) -> str:
+    collapsed = " ".join((text or "").split())
+    if len(collapsed) <= limit:
+        return collapsed
+    return collapsed[: limit - 3] + "..."
+
+
+def check_prerequisites() -> None:
+    """Fail fast before network fetches when required CLIs or loopback embedding server are absent."""
+    missing = [exe for exe in ("skillevaluator", "skillspector") if shutil.which(exe) is None]
+    if missing:
+        raise ValueError(
+            "missing required executable(s) on PATH: "
+            + ", ".join(missing)
+            + " (provision skillevaluator[tier2,tier3]==1.2.1 and skillspector==2.13.6)"
+        )
+    try:
+        with socket.create_connection((EMBEDDING_HOST, EMBEDDING_PORT), timeout=2):
+            pass
+    except OSError as exc:
+        raise ValueError(
+            f"local bge-small embedding server not reachable at http://{EMBEDDING_HOST}:{EMBEDDING_PORT}/v1 "
+            f"({type(exc).__name__}); start the pinned llama-server (see .github/workflows/sota-convergence-gates.yml)"
+        ) from None
 
 
 def stage_skills(work: Path, repo_skills: list[str]) -> dict[str, int]:
     """Stage skills in an isolated root using the sealed ADR's immutable inventory."""
+    if not repo_skills:
+        raise ValueError("at least one repository skill path is required")
     rows = [
         match.groups()
         for line in ADR.read_text().splitlines()
@@ -83,7 +118,10 @@ def stage_skills(work: Path, repo_skills: list[str]) -> dict[str, int]:
             item.is_symlink() or protected(item.relative_to(source)) for item in source.rglob("*")
         ):
             raise ValueError(f"{source.name}: missing SKILL.md or protected or linked path")
-        shutil.copytree(source, stage / source.name)
+        dest = stage / source.name
+        if dest.exists():
+            raise ValueError(f"{source.name}: duplicate staged skill name")
+        shutil.copytree(source, dest)
         print(f"Inventory {source.name}: repository skill", flush=True)
 
     return {
@@ -95,10 +133,28 @@ def protected(path: Path) -> bool:
     return any(part.lower().startswith(".env") or part.lower() in FORBIDDEN for part in path.parts)
 
 
+def _emit_tier1_diag(
+    name: str,
+    reason: str,
+    evaluator: subprocess.CompletedProcess[str],
+    scan: subprocess.CompletedProcess[str],
+) -> None:
+    parts = [f"[DIAG] Tier 1 {name}: {reason}"]
+    for label, text in (
+        ("evaluator_stderr", evaluator.stderr),
+        ("evaluator_stdout", evaluator.stdout),
+        ("scanner_stderr", scan.stderr),
+    ):
+        excerpt = _diag_excerpt(text)
+        if excerpt:
+            parts.append(f"{label}={excerpt!r}")
+    print("; ".join(parts), file=sys.stderr, flush=True)
+
+
 def tier1(work: Path, name: str, expected: int) -> bool:
     skill = work / "skills" / name
     baseline = ["--baseline", str(BASELINE)] if name in KNOWN_PARTIAL else []
-    rc = subprocess.run(
+    evaluator = subprocess.run(
         [
             "skillevaluator",
             "tier1",
@@ -110,15 +166,17 @@ def tier1(work: Path, name: str, expected: int) -> bool:
             str(work / name),
             *(["--skillspector-baseline", str(BASELINE)] if baseline else []),
         ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
         check=False,
-    ).returncode
+    )
+    rc = evaluator.returncode
     # SkillEvaluator's portable report records scan status. The upstream scanner
     # report carries its file ledger and inspection counts.
     scan = subprocess.run(
         ["skillspector", "scan", str(skill), "--no-llm", "--format", "json", *baseline],
         capture_output=True,
+        text=True,
         check=False,
     )
     try:
@@ -126,11 +184,14 @@ def tier1(work: Path, name: str, expected: int) -> bool:
         coverage = json.loads(scan.stdout)["analysis_completeness"]
         inspected = coverage["fully_inspected_files"]
         status = report["overall_status"]
+        total_skipped = _exact_int(report["total_skipped"])
+        total_errors = _exact_int(report["total_errors"])
         security = next(row for row in report["results"] if row["validator"] == "Security Scan")
         clean = (
             report["version"] == "1.2.1"
             and security["scanners"] == {"skillspector": "2.13.6"}
             and report["severity_counts"]["critical"] == report["severity_counts"]["high"] == 0
+            and total_skipped == 0
             # SkillSpector also exits 1 when its raw findings exceed its policy.
             # SkillEvaluator applies artifact-role filtering and gates those findings.
             and scan.returncode in (0, 1)
@@ -146,7 +207,7 @@ def tier1(work: Path, name: str, expected: int) -> bool:
             rc == 0
             and status == "passed"
             and report["overall_passed"] is True
-            and report["total_errors"] == 0
+            and total_errors == 0
             and report["incomplete_scans"] == []
             and coverage_status in {"complete", "complete_with_caveats"}
             and inspected == expected
@@ -155,7 +216,7 @@ def tier1(work: Path, name: str, expected: int) -> bool:
             rc == 1
             and status == "incomplete"
             and report["overall_passed"] is False
-            and report["total_errors"] == 1
+            and total_errors == 1
             and report["incomplete_scans"] == ["skillspector"]
             and coverage_status == "partial"
             and KNOWN_PARTIAL.get(name) == (inspected, expected)
@@ -175,13 +236,27 @@ def tier1(work: Path, name: str, expected: int) -> bool:
             f"evaluator_exit={rc}; scanner_exit={scan.returncode}; scanner_status={coverage_status}",
             flush=True,
         )
+        if not accepted:
+            _emit_tier1_diag(
+                name,
+                (
+                    f"status={status!r}, total_errors={report['total_errors']!r}, "
+                    f"total_skipped={report['total_skipped']!r}, "
+                    f"incomplete_scans={report['incomplete_scans']!r}, "
+                    f"severity_counts={report['severity_counts']!r}, "
+                    f"clean={clean}, complete_counts={complete_counts}"
+                ),
+                evaluator,
+                scan,
+            )
         return accepted
-    except (IndexError, KeyError, OSError, StopIteration, TypeError, ValueError):
+    except (IndexError, KeyError, OSError, StopIteration, TypeError, ValueError) as exc:
         print(
             f"Tier 1 {name}: ERROR; inspected=unknown/{expected}; "
             f"evaluator_exit={rc}; scanner_exit={scan.returncode}",
             flush=True,
         )
+        _emit_tier1_diag(name, f"{type(exc).__name__}: {exc}", evaluator, scan)
         return False
 
 
@@ -244,9 +319,13 @@ def tier2(work: Path, skills: dict[str, int]) -> bool:
 
 def main() -> int:
     try:
+        repo_skills = sys.argv[1:]
+        if not repo_skills:
+            raise ValueError("at least one repository skill path is required")
+        check_prerequisites()
         with tempfile.TemporaryDirectory(prefix="agy-skill-eval-") as temp:
             work = Path(temp)
-            skills = stage_skills(work, sys.argv[1:])
+            skills = stage_skills(work, repo_skills)
             results = [tier1(work, name, expected) for name, expected in skills.items()]
             comparison_passed = tier2(work, skills)
             return int(not (all(results) and comparison_passed))
