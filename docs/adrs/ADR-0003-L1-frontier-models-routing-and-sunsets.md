@@ -28,18 +28,18 @@ How should `L1` standardize quality-priority frontier model utilization across a
 - **Cost, Latency & Context-Window Optimization:** Pair frontier planning depth (up to 512K context on Gemini 4 Neon, deep long-horizon reasoning on Gemini 4 Carbon) with fast execution (`Gemini 4 Hydrogen`) and explicit thinking effort budgets (`low`, `medium`, `high`, `xhigh`, `max`).
 - **Native-First Routing & Zero Custom Proxy Glue:** Adopt AGY's built-in `Orchestrator` and direct official provider SDKs rather than writing bespoke prompt-routing middleware or pinning unconsumed on-device runtimes (`litert-lm` and `LocalOpenAIAgentConfig` pruned on `2026-12-05` after confirming zero consumers on any plane).
 - **Compliance & Billing Boundary Integrity:** Respect plan entitlements (Free/Plus vs. Paid Pro/Ultra vs. Gemini Enterprise / GCP Pay As You Go) and never wrap consumer OAuth sessions inside unauthorized third-party routers.
-- **Air-Gapped & Reproducible Local Inference:** Support deterministic, keyless on-device execution (LiteRT-LM + Gemma 4 26B A4B or local OpenAI-compatible servers) for privacy-sensitive or offline SDK workloads.
+- **Local GPU Specialization & Optional Unpinned Offline Escape Hatch:** Dedicate Apple Silicon unified memory to local embeddings (Ollama/MLX/XERJ); SDK `LiteRTAgentConfig` and `LocalOpenAIAgentConfig` remain available in `google-antigravity==0.1.24` (not adopted; `litert-lm` and `LocalOpenAIAgentConfig` pins pruned `2026-12-05`).
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` (with Automated Sunset Gate).**
+1. **Option 1 (Chosen): Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + Local Embedding Plane (with Automated Sunset Gate; SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available in `google-antigravity==0.1.24` but not adopted — pins pruned `2026-12-05`).**
 2. **Option 2 (Rejected): Custom Multi-Provider Proxy / Self-Invented Routing Middleware (e.g., bespoke LiteLLM-style wrapper or custom classifier routing across arbitrary hosted APIs).**
 3. **Option 3 (Rejected): Static Single-Model Pinning or Retaining Legacy Pre-Nov-30 Defaults (e.g., pinning unverified defaults or leaving retiring Gemini 3.8 / Argon / Claude 4.6 / GPT-OSS-120b slugs in scripts).**
 4. **Option 4 (Rejected): Local-Only Execution Everywhere (dropping hosted frontier models in favor of on-device LiteRT/Ollama exclusively).**
 
 ## Decision Outcome
 
-Chosen option: **Option 1 — Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + SDK Local Runtimes**, because it maximizes reasoning quality per quota unit using zero-glue native AGY primitives while deterministically guaranteeing zero `2026-11-30` sunset breakage and preserving an official offline/local escape hatch in Python SDK pipelines.
+Chosen option: **Option 1 — Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + Local Embedding Plane** *(with SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available in `google-antigravity==0.1.24`, not adopted)*, because it maximizes reasoning quality per quota unit using zero-glue native AGY primitives while deterministically guaranteeing zero `2026-11-30` sunset breakage and dedicating local Apple Silicon GPU strictly to embeddings.
 
 Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-28`, Artificial Analysis `II v5.0.2` / `CAI`, strictly post-Nov-30 compliant):
 
@@ -69,10 +69,10 @@ Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-2
 
 ### Consequences
 
-- **Good:** Eliminates `2026-11-30` hard breakage across interactive sessions, headless `agy -p` jobs, and SDK scripts; captures native dual-model cost/latency savings via `Orchestrator` without maintaining routing code; enables cross-model adversarial review (Gemini 4 vs. Claude 5.5) under unified AGY auth; provides first-class offline vision + KV-cached inference via `LiteRTAgentConfig`.
+- **Good:** Eliminates `2026-11-30` hard breakage across interactive sessions, headless `agy -p` jobs, and SDK scripts; captures native dual-model cost/latency savings via `Orchestrator` without maintaining routing code; enables cross-model adversarial review (Gemini 4 vs. Claude 5.5) under unified AGY auth; dedicates Apple Silicon unified memory cleanly to local embeddings (`Ollama`/`MLX`/`XERJ`) while keeping SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available (not adopted) if an offline bot trigger arises.
 - **Good:** Explicit model pinning in SDK `LocalAgentConfig(model="gemini-4-hydrogen")` immunizes automated pipelines against historical SDK default drift (`3.5 → 3.6 → 3.7 → 3.8 → gemini-4-hydrogen` across `v0.1.0`–`v0.1.24`).
 - **Bad:** Paid frontier models (`Gemini 4 Neon`, `Carbon`, `Claude 5.5`) and `Orchestrator` are unavailable on Free/Plus tiers (Free accounts are bounded to `Gemini 4 Hydrogen` post-Nov-30), and Gemini Enterprise restricts `Orchestrator` to Carbon (High) + Hydrogen (High).
-- **Bad:** AGY's hosted roster does not include commercial OpenAI GPT/o-series models (open-weights `GPT-OSS-120b` is now absent from AGY following the effective `2026-11-30` sunset); workflows requiring commercial OpenAI models must run at `L6` via `openai-agents` or locally via `LocalOpenAIAgentConfig`.
+- **Bad:** AGY's hosted roster does not include commercial OpenAI GPT/o-series models (open-weights `GPT-OSS-120b` is now absent from AGY following the effective `2026-11-30` sunset); workflows requiring commercial OpenAI models must run at `L6` via `openai-agents` or via an admitted local loopback runtime *(SDK `LocalOpenAIAgentConfig` remains available in `google-antigravity==0.1.24`, not adopted)*.
 - **Neutral:** Enterprise-only legacy models (`Gemini 4 Argon`, `Gemini 3.8 Flash`, `Gemini 3.7 Flash`, `3.6 Flash`, `3.1 Pro`) remain accessible solely for legacy Gemini Enterprise compatibility and are banned from all greenfield active slots.
 
 ### Confirmation
@@ -103,7 +103,7 @@ python3 scripts/verify_manifest.py --verify
 
 ## Pros and Cons of the Options
 
-### Option 1: Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + SDK Local Runtimes
+### Option 1: Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Local Embedding Plane
 
 - **Pro:** Zero custom routing code (passes the 5-Question Zero-Self-Invention Gate cleanly: upstream feature exists natively, 0 wrapper LOC, exact version/model pins, clean install, removes legacy pins).
 - **Pro:** Native thinking-effort budgeting (`low`/`medium`/`high`/`xhigh`/`max`), mid-turn model switching (`App v2.35.2`–`v2.36.0`), and SDK `RetryConfig` / `Retry-After` handling out of the box.
@@ -137,8 +137,8 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
 
 - Live AGY Models & Effective `2026-11-30` Sunset Notice: `https://antigravity.google/docs/models.md` & `https://antigravity.google/docs/enterprise.md`
 - Live AGY Plans & Quota Rules: `https://antigravity.google/docs/plans.md`
-- Live AGY SDK Local Models (`LiteRTAgentConfig`, `LocalOpenAIAgentConfig`): `https://antigravity.google/docs/sdk/local-models.md`
+- Live AGY SDK Local Models (`LiteRTAgentConfig`, `LocalOpenAIAgentConfig` — available in SDK, not adopted; pins pruned `2026-12-05`): `https://antigravity.google/docs/sdk/local-models.md`
 - Live AGY Changelog (Gemini 4 launches & SDK `0.1.24`): `https://antigravity.google/docs/changelog.md`
 - PyPI `google-antigravity==0.1.24`: `https://pypi.org/project/google-antigravity/0.1.24/`
-- PyPI `litert-lm==0.20.0`: `https://pypi.org/project/litert-lm/0.20.0/`
+- PyPI `litert-lm==0.20.0` (historical/pruned `2026-12-05`): `https://pypi.org/project/litert-lm/0.20.0/`
 - Repository Cross-References: [`../clean-install-registry.md`](../clean-install-registry.md), [`../convergence-stack.md`](../convergence-stack.md), [`../manifest-guide.md`](../manifest-guide.md).

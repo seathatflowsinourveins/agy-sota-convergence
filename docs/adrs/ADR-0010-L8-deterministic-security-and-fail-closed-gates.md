@@ -94,7 +94,7 @@ python3 scripts/verify_manifest.py --verify
 ### Option 3: Custom Proxy / Hand-Rolled RBAC & Secret-Scanning Middleware
 
 - **Good:** Full control over bespoke policy syntax.
-- **Bad:** Fails the **Zero-Self-Invention falsification gate** on every axis: duplicates AGY's native permission engine, duplicates `gitleaks`/`trivy`/`osv-scanner`/`ast-grep`, introduces maintenance drift on every AGY tool-schema release, and widens the trusted computing base. **Rejected.**
+- **Bad:** Fails the **Zero-Self-Invention falsification gate** on every axis: duplicates AGY's native permission engine, duplicates `gitleaks`/`osv-scanner`/`ast-grep` (and `trivy` in `noesis`), introduces maintenance drift on every AGY tool-schema release, and widens the trusted computing base. **Rejected.**
 
 ### Option 4: Fail-Open Shell-Script Hooks + Unisolated Personal Chrome with `Always Allow` JavaScript
 

@@ -50,8 +50,8 @@ Canonical surface routing contract at `L2` (live-verified `2026-12-02` unless no
 
 ### Consequences
 
-- **Good:** Eliminates "IDE vs. CLI vs. CI drift" by converging all surfaces onto `.agents/` (workspace) and native `~/.agents/skills/` discovery (introduced in App `v2.36.0`, live on App `2.37.0` + CLI `v1.5.22` + Claude/Codex/OpenCode/Pi AAIF parity, eliminating manual App/CLI skill symlinks).
-- **Good:** Native `agy acp` (strictly the subcommand `agy acp`, with no `--acp` flag) and `opencode acp` future-proof editor workflows across JetBrains, Zed, Xcode, Android Studio, and ACP v2 Preview clients without vendor lock-in; `codex app-server` + `codex@openai-codex v1.0.6` supersede `codex mcp-server` (absent in `0.172.0`) cleanly.
+- **Good:** Eliminates "IDE vs. CLI vs. CI drift" by converging all surfaces onto `.agents/` (workspace) and native `~/.agents/skills/` discovery (introduced in App `v2.36.0`, live on App `2.37.0` + CLI `v1.5.22` + Claude/Codex/Pi AAIF parity, eliminating manual App/CLI skill symlinks; deferred external peer OpenCode remains AAIF-compatible).
+- **Good:** Native `agy acp` (strictly the subcommand `agy acp`, with no `--acp` flag; external deferred peer `opencode acp` also speaks ACP) future-proofs editor workflows across JetBrains, Zed, Xcode, Android Studio, and ACP v2 Preview clients without vendor lock-in; `codex app-server` + `codex@openai-codex v1.0.6` supersede `codex mcp-server` (absent in `0.172.0`) cleanly.
 - **Good:** Prevents enterprise deployment blockers by explicitly routing Gemini Enterprise / Google Cloud teams to App, CLI, and the 7 IDE Extensions rather than standalone Antigravity IDE.
 - **Bad:** Certain rich UI features remain App-only (`MCP Apps` `ui://` iframe rendering, Sidecars, built-in visual browser, full-page Voice Mode), requiring plain-text `content` fallbacks in MCP tools consumed by CLI/IDE surfaces.
 - **Bad:** Upstream `changelog.md` can lag GitHub CLI releases by several patches (`v1.5.16` vs `v1.5.22` pinned), requiring teams to monitor GitHub Releases (`google-antigravity/antigravity-cli`) and PyPI (`google-antigravity`) directly for exact pins.

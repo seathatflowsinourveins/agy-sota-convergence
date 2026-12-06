@@ -6273,6 +6273,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         dep_groups = pyproject.get("dependency-groups", {})
+        opt_deps = pyproject.get("project", {}).get("optional-dependencies", {})
         self.assertNotIn("local-ml", dep_groups)
         self.assertIn("dbos==3.7.0", dep_groups.get("cloud", []))
         self.assertIn("pydantic-ai==2.77.0", dep_groups.get("cloud", []))
@@ -6282,6 +6283,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ]
         for group_specs in dep_groups.values():
             all_py_specs.extend(str(s).strip() for s in group_specs)
+        for opt_specs in opt_deps.values():
+            all_py_specs.extend(str(s).strip() for s in opt_specs)
         py_pin_count = len(all_py_specs)
         self.assertEqual(py_pin_count, 16)
         normalized_py_names = {
@@ -6300,6 +6303,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "google-adk",
             "langgraph",
             "agent-framework",
+            "agent-framework-core",
             "strands-agents",
             "graphiti-core",
             "letta",
@@ -6313,13 +6317,24 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 msg=f"Pruned Python pin reintroduced in pyproject.toml: {pruned_pkg}",
             )
 
-        # Automated manifest ownership/count parity against clean-install-registry.md, UPSTREAM.md & pyproject.toml
+        # Dynamic count parity against clean-install-registry.md, UPSTREAM.md & parsed pyproject.toml
         registry_md = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
         upstream_md = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
         upstream_rows = [ln for ln in upstream_md.splitlines() if ln.startswith("| **L")]
         self.assertEqual(len(entries), len(upstream_rows))
-        self.assertIn(f", {len(entries)} Entries)", registry_md.replace("`", ""))
-        self.assertIn(f"`{py_pin_count}` exact Python pins total", registry_md)
+        m_reg_hdr = re.search(
+            r"## 2\. Master Clean Upstream Install Registry \([^)]*,\s*`?(\d+)`?\s*Entries\)",
+            registry_md,
+        )
+        self.assertIsNotNone(
+            m_reg_hdr, msg="Missing Section 2 entry count in clean-install-registry.md"
+        )
+        assert m_reg_hdr is not None
+        self.assertEqual(int(m_reg_hdr.group(1)), len(entries))
+        m_reg_py = re.search(r"`(\d+)` exact Python pins total", registry_md)
+        self.assertIsNotNone(m_reg_py, msg="Missing Python pin count in clean-install-registry.md")
+        assert m_reg_py is not None
+        self.assertEqual(int(m_reg_py.group(1)), py_pin_count)
         self.assertNotIn("while `1.5.25` fails Gates #18/#19", registry_md)
 
         # Split docs/clean-install-registry.md Section 2 by layer headings to check single-owner placement
@@ -6346,32 +6361,211 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("`dspy`", layer_sections["L9"])
         self.assertNotIn("| **`gepa`**", layer_sections["L9"])
 
+        # Dynamic count checks inside manifest gates & saturation exit criteria
         layers_by_id = {layer["id"]: layer for layer in manifest["layers"]}
-        l4_local = "\n".join(layers_by_id["L4"]["canonical_upstream_local"])
-        l5_local = "\n".join(layers_by_id["L5"]["canonical_upstream_local"])
         l6_gate = layers_by_id["L6"]["verification_gate"]
         l9_gate = layers_by_id["L9"]["verification_gate"]
         l10_gate = layers_by_id["L10"]["verification_gate"]
         exit_criteria = "\n".join(manifest["saturation_proof"]["exit_gate_criteria"])
 
-        self.assertNotIn("Tier 5 DBOS/Restate/Temporal", l4_local)
-        self.assertIn("Tier 5 DBOS 3.7.0", l4_local)
-        self.assertIn("owned exclusively by L4", l5_local)
-        self.assertNotIn("dbos/langgraph/pydantic-ai", l6_gate)
-        self.assertIn("`dbos==3.7.0` / `pydantic-ai==2.77.0`", l6_gate)
-        self.assertNotIn("DSPy, and GEPA are pinned", l9_gate)
-        self.assertIn("`dspy.GEPA`", l9_gate)
+        m_l10_py = re.search(r"(\d+)/(\d+)\s+`pyproject\.toml`\s+Python pins", l10_gate)
+        self.assertIsNotNone(m_l10_py, msg="L10 verification_gate missing pyproject.toml pin count")
+        assert m_l10_py is not None
+        self.assertEqual(
+            (int(m_l10_py.group(1)), int(m_l10_py.group(2))), (py_pin_count, py_pin_count)
+        )
+        m_c1_pins = re.findall(
+            r"\b(\d+)\s+(?:active\s+consumer-backed\s+|verified\s+registry\s+)?(?:package\s+)?pins\b",
+            exit_criteria,
+        )
+        self.assertTrue(m_c1_pins, msg="C1 missing package pins count")
+        for count_str in m_c1_pins:
+            self.assertEqual(int(count_str), len(entries), msg=f"Stale C1 pin count: {count_str}")
+        m_c6_up = re.search(r"UPSTREAM\.md\s+(\d+)/(\d+)", exit_criteria)
+        self.assertIsNotNone(m_c6_up)
+        assert m_c6_up is not None
+        self.assertEqual(
+            (int(m_c6_up.group(1)), int(m_c6_up.group(2))), (len(entries), len(entries))
+        )
+        m_c6_py = re.search(
+            r"\b(\d+)/(\d+)\s+exact normalized\s+\(name,version\)\s+pyproject\.toml", exit_criteria
+        )
+        self.assertIsNotNone(m_c6_py)
+        assert m_c6_py is not None
+        self.assertEqual(
+            (int(m_c6_py.group(1)), int(m_c6_py.group(2))), (py_pin_count, py_pin_count)
+        )
         self.assertIn("`actionlint`", l9_gate)
-        self.assertIn(f"{py_pin_count}/{py_pin_count} `pyproject.toml` Python pins", l10_gate)
-        self.assertNotIn("19/19", l10_gate)
         self.assertIn("prek run actionlint --all-files", l10_gate)
-        self.assertIn(f"{len(entries)} active consumer-backed package pins", exit_criteria)
-        self.assertNotIn("65 package pins", exit_criteria)
+        self.assertNotIn("langgraph", l6_gate.split("pruned")[0].lower())
 
+        # Name-based policy regression scan across all current-policy manifest fields, 12 ADRs, and active guides
+        pruned_ci_re = re.compile(
+            r"\b(temporalio|restate[-_]sdk|langgraph|google[-_]adk|"
+            r"agent[-_]framework(?:[-_]core)?|strands[-_]agents|mastra|"
+            r"e2b|daytona|cloudflare/sandbox|wrangler|litert[-_]lm|"
+            r"localopenaiagentconfig|a2a-sdk|graphiti(?:-core)?|"
+            r"letta(?:-client)?|mem0(?:ai)?|trivy|l2_ext_acp_editors|opencode)\b",
+            re.IGNORECASE,
+        )
+        pruned_cs_re = re.compile(
+            r"\b(Temporal|Restate|Google ADK|Microsoft Agent Framework|MAF|Strands|Modal|LiteRT)\b"
+        )
+        historical_label_re = re.compile(
+            r"\b(pruned|retired|deferred|historical|adopt-on-trigger|watch note|unpinned|"
+            r"not adopted|excluded|defer_exclude|banned|noesis|omits|excluding|excludes|"
+            r"rejected|available|external peer)\b",
+            re.IGNORECASE,
+        )
+
+        def assert_pruned_labeled(label: str, text: str) -> None:
+            for segment in re.split(r"(?:->|\.\s|\n)", text):
+                for rx in (pruned_ci_re, pruned_cs_re):
+                    for m in rx.finditer(segment):
+                        window = segment[max(0, m.start() - 160) : m.end() + 160]
+                        self.assertRegex(
+                            window,
+                            historical_label_re,
+                            msg=f"Unlabeled pruned/retired tool {m.group(0)!r} in {label}: {window!r}",
+                        )
+            # Standalone GEPA check (outside dspy.GEPA / transitive wheel spec / arXiv citation)
+            stripped_gepa = re.sub(
+                r"dspy\.GEPA|gepa>=0\.1\.4,<0\.2|dspy\.teleprompt\.gepa\.gepa|GEPA study|GEPA \(",
+                "",
+                text,
+            )
+            for segment in re.split(r"(?:->|\.\s|\n)", stripped_gepa):
+                for m in re.finditer(r"\bgepa\b", segment, re.IGNORECASE):
+                    window = segment[max(0, m.start() - 160) : m.end() + 160]
+                    self.assertRegex(
+                        window,
+                        re.compile(
+                            r"\b(pruned|retired|transitive|redundant|noesis)\b", re.IGNORECASE
+                        ),
+                        msg=f"Unlabeled direct GEPA reference in {label}: {window!r}",
+                    )
+
+        for layer in manifest["layers"]:
+            lid = layer["id"]
+            for field in (
+                "canonical_upstream_local",
+                "canonical_upstream_cloud",
+                "forbidden_self_invention",
+            ):
+                for idx, item in enumerate(layer[field]):
+                    assert_pruned_labeled(f"manifest.layers[{lid}].{field}[{idx}]", item)
+                    if lid == "L5" and "bifrost" in item.lower():
+                        self.assertIn("owned exclusively by L4", item)
+                    if "promptfoo" in item.lower():
+                        self.assertRegex(
+                            item,
+                            re.compile(r"conditional|2026-12-09|Dec 9", re.IGNORECASE),
+                            msg=f"Unconditional Promptfoo in {lid}.{field}[{idx}]: {item!r}",
+                        )
+            assert_pruned_labeled(
+                f"manifest.layers[{lid}].verification_gate", layer["verification_gate"]
+            )
+            if "promptfoo" in layer["verification_gate"].lower():
+                self.assertRegex(
+                    layer["verification_gate"],
+                    re.compile(r"conditional|2026-12-09|Dec 9", re.IGNORECASE),
+                )
+
+        for st in manifest["compounding_flywheel"]["stages"]:
+            sid = st["id"]
+            for idx, item in enumerate(st["upstream_complements"]):
+                assert_pruned_labeled(f"manifest.flywheel[{sid}].upstream_complements[{idx}]", item)
+                if "promptfoo" in item.lower():
+                    self.assertRegex(
+                        item, re.compile(r"conditional|2026-12-09|Dec 9", re.IGNORECASE)
+                    )
+            assert_pruned_labeled(f"manifest.flywheel[{sid}].gate_condition", st["gate_condition"])
+
+        for sn in manifest["deprecations_and_sunsets"]["sunsets"]:
+            for field in ("replacement", "migration_action"):
+                assert_pruned_labeled(f"manifest.sunsets[{sn['id']}].{field}", sn[field])
+
+        for idx, item in enumerate(manifest["clean_install_registry"]["isolation_standards"]):
+            assert_pruned_labeled(f"manifest.isolation_standards[{idx}]", item)
+        for entry in manifest["clean_install_registry"]["entries"]:
+            assert_pruned_labeled(
+                f"manifest.entries[{entry['id']}].adapter_boundary", entry["adapter_boundary"]
+            )
+            if entry["id"] == "l9_promptfoo":
+                self.assertRegex(entry["adapter_boundary"], re.compile(r"2026-12-09|Dec 9"))
+
+        for idx, item in enumerate(manifest["saturation_proof"]["exit_gate_criteria"]):
+            assert_pruned_labeled(f"manifest.exit_gate_criteria[{idx}]", item)
+        for idx, item in enumerate(manifest["saturation_proof"]["residual_user_delegated_checks"]):
+            assert_pruned_labeled(f"manifest.residual_user_delegated_checks[{idx}]", item)
+
+        decisions_by_id = {
+            d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]
+        }
+        self.assertEqual(decisions_by_id["opencode"]["decision"], "defer_exclude")
+        for did, dec in decisions_by_id.items():
+            if did in ("opencode", "orca"):
+                continue
+            assert_pruned_labeled(
+                f"manifest.rationale[{did}].convergence_rationale", dec["convergence_rationale"]
+            )
+            for idx, item in enumerate(dec["verified_gaps_or_risks"]):
+                assert_pruned_labeled(
+                    f"manifest.rationale[{did}].verified_gaps_or_risks[{idx}]", item
+                )
+
+        # All 12 ADR chosen options and ADR-0009 Option 1 pros must not adopt pruned tools
+        for adr_path in sorted((REPO_ROOT / "docs/adrs").glob("ADR-*.md")):
+            adr_text = adr_path.read_text(encoding="utf-8")
+            for ln in adr_text.splitlines():
+                if "(Chosen):" in ln:
+                    assert_pruned_labeled(f"{adr_path.name}:chosen_option", ln)
         adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
             encoding="utf-8"
         )
         self.assertNotIn("adopts pinned upstream `graphiti-core==0.32.1`", adr9)
+
+        # Active narrative guide sections
+        landscape = (REPO_ROOT / "docs/agy-harness-frameworks-and-full-landscape.md").read_text(
+            encoding="utf-8"
+        )
+        for ln in landscape.splitlines():
+            if re.match(r"^\|\s*\*\*(P[1-6]\s+—|9|10|12)\*\*", ln):
+                assert_pruned_labeled("landscape_table", ln)
+                if "promptfoo" in ln.lower():
+                    self.assertRegex(ln, re.compile(r"conditional|2026-12-09|Dec 9", re.IGNORECASE))
+            if ln.startswith("| **OpenCode** |"):
+                self.assertIn("Defer / Exclude", ln)
+                self.assertNotIn("Adopt Peer", ln)
+
+        surfaces = (REPO_ROOT / "docs/agy-surfaces-and-changelogs.md").read_text(encoding="utf-8")
+        for ln in surfaces.splitlines():
+            if ln.startswith("| **AutoGen & Semantic Kernel"):
+                assert_pruned_labeled("agy-surfaces-and-changelogs:autogen", ln)
+
+        flywheel_doc = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
+        for ln in flywheel_doc.splitlines():
+            if ln.startswith("| **4. Evaluate & Gate**"):
+                self.assertRegex(ln, re.compile(r"conditional|2026-12-09|Dec 9", re.IGNORECASE))
+            if ln.startswith("| **6. Consolidate**"):
+                assert_pruned_labeled("compounding-flywheel:stage6", ln)
+
+        # Restored historical 51428f5a transcript in docs/manifest-guide.md must remain byte-identical to signed base
+        guide_md = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
+        m_hist = re.search(
+            r"### 4\.2 Historical Signed-Main Baseline Transcript.*?```text\n(.*?)```",
+            guide_md,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(
+            m_hist, msg="Missing historical 51428f5a transcript block in docs/manifest-guide.md"
+        )
+        assert m_hist is not None
+        self.assertEqual(
+            hashlib.sha256(m_hist.group(1).encode("utf-8")).hexdigest(),
+            "af2f6e50add99913337c8b444301e5632bf0bb9ea959239c2a40788e278ab316",
+            msg="Historical 51428f5a verification transcript in docs/manifest-guide.md was altered",
+        )
 
         mise_tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))["tools"]
         self.assertEqual(mise_tools.get("actionlint"), "1.7.12")
@@ -6393,12 +6587,52 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(local_hooks["actionlint"]["entry"], "actionlint")
         self.assertIs(local_hooks["actionlint"].get("pass_filenames"), False)
 
+        # Executable command assertions (commenting out either gate must fail)
         check_sh = (REPO_ROOT / "scripts/check.sh").read_text(encoding="utf-8")
-        ci_wf = (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml").read_text(
-            encoding="utf-8"
+        stage9 = check_sh.split('echo "=== [9/15]', 1)[1].split('echo "=== [10/15]', 1)[0]
+        stage9_exec_lines = [
+            re.sub(r"\s+#.*$", "", ln.strip())
+            for ln in stage9.splitlines()
+            if ln.strip() and not ln.strip().startswith("#")
+        ]
+        self.assertIn(
+            "prek run actionlint --all-files",
+            stage9_exec_lines,
+            msg=f"Stage 9 in scripts/check.sh missing uncommented actionlint gate: {stage9_exec_lines!r}",
         )
-        self.assertIn("prek run actionlint --all-files", check_sh)
-        self.assertIn("prek run actionlint --all-files", ci_wf)
+
+        ci_wf_lines = (
+            (REPO_ROOT / ".github/workflows/sota-convergence-gates.yml")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
+        ci_exec_run_cmds: list[str] = []
+        i = 0
+        while i < len(ci_wf_lines):
+            raw = ci_wf_lines[i]
+            m_run = re.match(r"^(\s*)run:\s*(.*)$", raw)
+            if m_run:
+                indent_len = len(m_run.group(1))
+                val = m_run.group(2).strip()
+                if val in ("|", "|-", "|+", ">", ">-", ">+"):
+                    i += 1
+                    while i < len(ci_wf_lines):
+                        sub = ci_wf_lines[i]
+                        if sub.strip() and (len(sub) - len(sub.lstrip(" "))) <= indent_len:
+                            break
+                        s = sub.strip()
+                        if s and not s.startswith("#"):
+                            ci_exec_run_cmds.append(re.sub(r"\s+#.*$", "", s))
+                        i += 1
+                    continue
+                elif val and not val.startswith("#"):
+                    ci_exec_run_cmds.append(re.sub(r"\s+#.*$", "", val))
+            i += 1
+        self.assertIn(
+            "prek run actionlint --all-files",
+            ci_exec_run_cmds,
+            msg="CI workflow missing uncommented `run: prek run actionlint --all-files` step",
+        )
 
         # Passing and failing controls (both untracked and tracked) for actionlint via prek in an isolated git repo
         prek_bin = shutil.which("prek")
