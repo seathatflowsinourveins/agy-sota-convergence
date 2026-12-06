@@ -57,7 +57,8 @@ verify_sim_json() {
   local report_dir="$1"
   local model_label="$2"
   local expected_skills="${3:-${#SKILL_DIRS[@]}}"
-  python3 - "$report_dir" "$model_label" "$expected_skills" <<'PY'
+  local allow_medium="${4:-false}"
+  python3 - "$report_dir" "$model_label" "$expected_skills" "$allow_medium" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -92,7 +93,9 @@ for sev_key in ("critical", "high", "medium", "low"):
         )
     sev_vals[sev_key] = parsed_cnt
 
-bad = sev_vals["critical"] + sev_vals["high"] + sev_vals["medium"]
+bad = sev_vals["critical"] + sev_vals["high"]
+if sys.argv[4:] != ["advisory-medium"]:
+    bad += sev_vals["medium"]
 if "incomplete_scans" not in data or not isinstance(data["incomplete_scans"], list) or data["incomplete_scans"] != []:
     sys.exit(
         f"[ERROR] {model_label}: similarity report 'incomplete_scans' must be present and equal to [], "
@@ -624,8 +627,136 @@ print(
 PY
 }
 
+validate_skill_datasets() {
+  local tier3_probe=ready tier3_rc=0 skill_dir
+  if [[ -n "${CI:-}" ]]; then
+    skillevaluator health-check --tier 3 --json >"$TMP_DIR/tier3.json" 2>"$TMP_DIR/tier3.err" || tier3_rc=$?
+    tier3_probe="$(python3 - "$TMP_DIR" "$tier3_rc" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root, rc = Path(sys.argv[1]), int(sys.argv[2])
+missing = {
+    "check": "Tier 3 extra",
+    "status": "fail",
+    "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
+}
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate health-check field")
+    return result
+
+def keyless_readiness(checks):
+    # SkillEvaluator 1.2.1 emits these four rows when no LLM provider is configured.
+    # Match the complete diagnostics: the same labels also report configuration and import errors.
+    rows = {row["check"]: (row["status"], row["detail"]) for row in checks}
+    docker = rows.pop("docker prerequisite", None)
+    return len(checks) == 4 and rows == {
+        "CLI package": ("pass", "skillevaluator 1.2.1"),
+        "Public LLM provider": ("fail", """No provider is configured.
+
+For NVIDIA Build, set:
+  export SKILL_EVAL_LLM_PROVIDER=nv_build
+  export NVIDIA_API_KEY='your-api-key'
+  Get a key: https://build.nvidia.com
+
+Other SKILL_EVAL_LLM_PROVIDER values and their keys:
+  openai     -> OPENAI_API_KEY
+  anthropic  -> ANTHROPIC_API_KEY
+
+More providers and setup options:
+  https://docs.nvidia.com/skills/skillevaluator/configuration"""),
+        "Harbor agents": ("warn", "automatic selection requires a configured provider"),
+    } and docker in {
+        ("pass", "ready"),
+        ("fail", "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"),
+        ("fail", "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."),
+    }
+
+def classify(data):
+    checks, status = data["tiers"][0]["checks"], data["status"]
+    expected = {
+        "schema_version": 1, "command": "health-check", "status": status,
+        "tiers": [{"tier": "3", "status": status, "checks": checks}],
+    }
+    if type(data["schema_version"]) is not int or data != expected:
+        return "malformed report"
+    if not isinstance(checks, list) or not checks or not all(
+        isinstance(row, dict) and row.keys() == missing.keys()
+        and all(isinstance(value, str) for value in row.values()) and row["check"]
+        for row in checks
+    ):
+        return "malformed report"
+    # The pinned CLI reports the worst row status and exits 1 exactly when a row fails.
+    rank = ("pass", "warn", "fail")
+    if status != max((row["status"] for row in checks), key=rank.index):
+        return "malformed report"
+    if rc != int(status == "fail"):
+        return "process failure"
+    if rc == 0:
+        return "ready"
+    if checks == [missing]:
+        return "missing"
+    if keyless_readiness(checks):
+        return "keyless"
+
+    # Render only local labels, once each, even for repeated or unrecognized upstream names.
+    known = (
+        "Tier 3 extra", "CLI package", "Public LLM provider", "Agent model plan",
+        "Agent runtime credential", "Codex runtime credential", "Claude Code runtime credential",
+        "OpenCode runtime credential", "Harbor agents", "docker prerequisite",
+    )
+    failed = {row["check"] for row in checks if row["status"] == "fail"}
+    labels = [name for name in known if name in failed]
+    if failed.difference(known):
+        labels.append("unrecognized check")
+    return "failed checks: " + ", ".join(labels)
+
+if rc not in (0, 1) or (rc == 1 and (root / "tier3.err").stat().st_size):
+    state = "process failure"
+else:
+    try:
+        state = classify(json.loads((root / "tier3.json").read_bytes(), object_pairs_hook=unique_fields))
+    except (IndexError, KeyError, RecursionError, TypeError, ValueError):
+        state = "malformed report"
+print(state)
+PY
+  )"
+  fi
+  if [[ "$tier3_probe" == missing ]]; then
+    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.2.1" >&2
+    return "$tier3_rc"
+  else
+    if [[ "$tier3_probe" == keyless ]]; then
+      echo "CI runner with Tier 3 installed and no live provider: running strict static validation (health-check exit 1)"
+    elif [[ "$tier3_probe" != ready ]]; then
+      echo "[ERROR] Tier 3 health-check (exit $tier3_rc): $tier3_probe" >&2
+    fi
+    for skill_dir in "${SKILL_DIRS[@]}"; do
+      skillevaluator tier3 validate "$skill_dir" --strict
+    done
+    if [[ "$tier3_probe" != ready && "$tier3_probe" != keyless ]]; then
+      return "$((tier3_rc == 0 ? 1 : tier3_rc))"
+    fi
+    echo "skillevaluator tier3 validate --strict: PASS (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills)"
+  fi
+}
+
 if [[ $# -gt 0 ]]; then
   case "$1" in
+    --validate-skill-datasets)
+      TMP_DIR="$(mktemp -d)"
+      trap 'rm -rf "$TMP_DIR"' EXIT
+      validate_skill_datasets
+      exit 0
+      ;;
+    --evaluate-skill-inventory)
+      shift
+      exec python3 scripts/evaluate_skills.py "$@" "${SKILL_DIRS[@]}"
+      ;;
     --verify-ollama-models)
       shift
       verify_ollama_models "$@"
@@ -726,122 +857,7 @@ for skill_dir in "${SKILL_DIRS[@]}"; do
 done
 
 echo "=== [11/15] SkillEvaluator Tier 3 Strict evals/evals.json Gate (4/4 skills) ==="
-tier3_probe=ready
-tier3_rc=0
-if [[ -n "${CI:-}" ]]; then
-  skillevaluator health-check --tier 3 --json >"$TMP_DIR/tier3.json" 2>"$TMP_DIR/tier3.err" || tier3_rc=$?
-  tier3_probe="$(python3 - "$TMP_DIR" "$tier3_rc" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-root, rc = Path(sys.argv[1]), int(sys.argv[2])
-missing = {
-    "check": "Tier 3 extra",
-    "status": "fail",
-    "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
-}
-
-def unique_fields(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("duplicate health-check field")
-    return result
-
-def keyless_readiness(checks):
-    # SkillEvaluator 1.2.1 emits these four rows when no LLM provider is configured.
-    # Match the complete diagnostics: the same labels also report configuration and import errors.
-    rows = {row["check"]: (row["status"], row["detail"]) for row in checks}
-    docker = rows.pop("docker prerequisite", None)
-    return len(checks) == 4 and rows == {
-        "CLI package": ("pass", "skillevaluator 1.2.1"),
-        "Public LLM provider": ("fail", """No provider is configured.
-
-For NVIDIA Build, set:
-  export SKILL_EVAL_LLM_PROVIDER=nv_build
-  export NVIDIA_API_KEY='your-api-key'
-  Get a key: https://build.nvidia.com
-
-Other SKILL_EVAL_LLM_PROVIDER values and their keys:
-  openai     -> OPENAI_API_KEY
-  anthropic  -> ANTHROPIC_API_KEY
-
-More providers and setup options:
-  https://docs.nvidia.com/skills/skillevaluator/configuration"""),
-        "Harbor agents": ("warn", "automatic selection requires a configured provider"),
-    } and docker in {
-        ("pass", "ready"),
-        ("fail", "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"),
-        ("fail", "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."),
-    }
-
-def classify(data):
-    checks, status = data["tiers"][0]["checks"], data["status"]
-    expected = {
-        "schema_version": 1, "command": "health-check", "status": status,
-        "tiers": [{"tier": "3", "status": status, "checks": checks}],
-    }
-    if type(data["schema_version"]) is not int or data != expected:
-        return "malformed report"
-    if not isinstance(checks, list) or not checks or not all(
-        isinstance(row, dict) and row.keys() == missing.keys()
-        and all(isinstance(value, str) for value in row.values()) and row["check"]
-        for row in checks
-    ):
-        return "malformed report"
-    # The pinned CLI reports the worst row status and exits 1 exactly when a row fails.
-    rank = ("pass", "warn", "fail")
-    if status != max((row["status"] for row in checks), key=rank.index):
-        return "malformed report"
-    if rc != int(status == "fail"):
-        return "process failure"
-    if rc == 0:
-        return "ready"
-    if checks == [missing]:
-        return "missing"
-    if keyless_readiness(checks):
-        return "keyless"
-
-    # Render only local labels, once each, even for repeated or unrecognized upstream names.
-    known = (
-        "Tier 3 extra", "CLI package", "Public LLM provider", "Agent model plan",
-        "Agent runtime credential", "Codex runtime credential", "Claude Code runtime credential",
-        "OpenCode runtime credential", "Harbor agents", "docker prerequisite",
-    )
-    failed = {row["check"] for row in checks if row["status"] == "fail"}
-    labels = [name for name in known if name in failed]
-    if failed.difference(known):
-        labels.append("unrecognized check")
-    return "failed checks: " + ", ".join(labels)
-
-if rc not in (0, 1) or (rc == 1 and (root / "tier3.err").stat().st_size):
-    state = "process failure"
-else:
-    try:
-        state = classify(json.loads((root / "tier3.json").read_bytes(), object_pairs_hook=unique_fields))
-    except (IndexError, KeyError, RecursionError, TypeError, ValueError):
-        state = "malformed report"
-print(state)
-PY
-)"
-fi
-if [[ "$tier3_probe" == missing ]]; then
-  SKIPPED=$((SKIPPED + 1))
-  echo "CI runner without skillevaluator[tier3] extra: skipped strict Tier 3 dataset validation (health-check exit 1, Gate [18] & unittest evals.json contract passed)"
-else
-  if [[ "$tier3_probe" == keyless ]]; then
-    echo "CI runner with Tier 3 installed and no live provider: running strict static validation (health-check exit 1)"
-  elif [[ "$tier3_probe" != ready ]]; then
-    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): $tier3_probe" >&2
-  fi
-  for skill_dir in "${SKILL_DIRS[@]}"; do
-    skillevaluator tier3 validate "$skill_dir" --strict
-  done
-  if [[ "$tier3_probe" != ready && "$tier3_probe" != keyless ]]; then
-    exit "$((tier3_rc == 0 ? 1 : tier3_rc))"
-  fi
-  echo "skillevaluator tier3 validate --strict: PASS (4/4 skills)"
-fi
+validate_skill_datasets
 
 echo "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check (4/4 skills) ==="
 if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags -o "$TMP_DIR/ollama_tags.json" 2>/dev/null; then

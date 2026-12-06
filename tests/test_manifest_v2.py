@@ -1477,6 +1477,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 skipped_manifests: object = 0,
                 include_coverage: bool = True,
                 medium: int = 0,
+                high: int = 0,
                 res_passed: bool = True,
             ) -> dict[str, Any]:
                 details: list[dict[str, Any]] = []
@@ -1496,7 +1497,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     "total_errors": 0,
                     "total_skipped": 0,
                     "incomplete_scans": [],
-                    "severity_counts": {"critical": 0, "high": 0, "medium": medium, "low": 0},
+                    "severity_counts": {"critical": 0, "high": high, "medium": medium, "low": 0},
                     "results": [
                         {
                             "validator": "Similarity Check",
@@ -1540,6 +1541,30 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     self.assertEqual(proc.returncode, want_rc, msg=proc.stderr or proc.stdout)
                     if want_err:
                         self.assertIn(want_err, proc.stderr)
+
+            for report, expected in (
+                (_make_sim_report(selected=10, indexed=10, medium=4), 0),
+                (_make_sim_report(selected=10, indexed=10, medium=4, high=1), 1),
+                (_make_sim_report(selected=10, indexed=9, medium=4), 1),
+            ):
+                rdir = tmp / "portable-similarity"
+                rdir.mkdir(exist_ok=True)
+                (rdir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+                proc = subprocess.run(
+                    [
+                        "bash",
+                        str(REPO_ROOT / "scripts/check.sh"),
+                        "--verify-sim-json",
+                        str(rdir),
+                        "bge-small",
+                        "10",
+                        "advisory-medium",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, expected, msg=proc.stderr)
 
     def test_33_gate12_verify_sim_json_rejects_missing_or_malformed_severity_counts(self) -> None:
         check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
@@ -6711,7 +6736,7 @@ class TestTier3Gate(unittest.TestCase):
     def test_gate11_probe_validation_and_accounting(self) -> None:
         script = (REPO_ROOT / "scripts/check.sh").read_text()
         skills = script[script.index("SKILL_DIRS=(") : script.index("REQUIRED_OLLAMA_MODELS=")]
-        gate = script[script.index('echo "=== [11/15]') : script.index('echo "=== [12/15]')]
+        gate = script[script.index("validate_skill_datasets()") : script.index("if [[ $# -gt 0")]
         fixture = """
 skillevaluator() {
   echo "$*" >> "$TMP_DIR/calls"
@@ -6837,7 +6862,7 @@ SKIPPED=2
         )
         cases = (
             # CI, report, probe exit, stderr, strict exit, gate exit, calls, final skips, diagnostic
-            ("1", absent, 1, "", 7, 0, probe, 3, ""),
+            ("1", absent, 1, "", 7, 1, probe, None, "install skillevaluator[tier3]==1.2.1"),
             ("1", healthy, 0, "", 0, 0, probe + strict, 2, ""),
             ("1", healthy, 0, "", 7, 7, probe + strict[:1], None, ""),
             ("1", warning, 0, canary, 0, 0, probe + strict, 2, ""),
@@ -6888,7 +6913,10 @@ SKIPPED=2
                             "-euo",
                             "pipefail",
                             "-c",
-                            skills + fixture + gate + 'echo "skips=$SKIPPED"',
+                            skills
+                            + fixture
+                            + gate
+                            + 'validate_skill_datasets\necho "skips=$SKIPPED"',
                         ],
                         env={
                             "PATH": os.environ["PATH"],
@@ -8946,6 +8974,430 @@ class TestUpstreamLifecycle(unittest.TestCase):
                 "zizmor==1.33.1:",
             ],
         )
+
+
+class TestEvaluateSkills(unittest.TestCase):
+    @staticmethod
+    def _load_module():
+        mod_path = REPO_ROOT / "scripts" / "evaluate_skills.py"
+        spec = importlib.util.spec_from_file_location("evaluate_skills_under_test", mod_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @staticmethod
+    def _run_tier1_fixture(
+        module,
+        name: str,
+        expected: int,
+        inspected: int,
+        *,
+        partial: bool,
+        total_skipped: object = 0,
+        omit_total_skipped: bool = False,
+        eval_stderr: str = "",
+        scan_stderr: str = "",
+        write_report: bool = True,
+        version: str = "1.2.1",
+        scanner_version: str = "2.13.6",
+        high: int = 0,
+        critical: int = 0,
+        kept_issues: int = 0,
+        eval_rc: int | None = None,
+        scan_rc: int | None = None,
+        ledger_exceptions: list[dict[str, str]] | None = None,
+        extra_results: list[dict[str, object]] | None = None,
+    ) -> tuple[bool, str, str, dict[str, object]]:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / name).mkdir()
+            (work / "skills" / name).mkdir(parents=True)
+            results_list: list[dict[str, object]] = [
+                {
+                    "validator": "Security Scan",
+                    "passed": not partial,
+                    "skipped": False,
+                    "scanners": {"skillspector": scanner_version},
+                    "skillspector_applicability": {"kept_issues": kept_issues},
+                    "legacy": {
+                        "errors": ["skillspector reports incomplete analysis (status 'partial')"]
+                        if partial
+                        else []
+                    },
+                }
+            ]
+            if extra_results:
+                results_list.extend(extra_results)
+            rep: dict[str, object] = {
+                "version": version,
+                "overall_status": "incomplete" if partial else "passed",
+                "overall_passed": not partial,
+                "total_errors": 1 if partial else 0,
+                "incomplete_scans": ["skillspector"] if partial else [],
+                "severity_counts": {"critical": critical, "high": high, "medium": 0, "low": 0},
+                "results": results_list,
+            }
+            if not omit_total_skipped:
+                rep["total_skipped"] = total_skipped
+            if write_report:
+                (work / name / "skillevaluator-tier1.json").write_text(
+                    json.dumps(rep), encoding="utf-8"
+                )
+            exceptions = (
+                ledger_exceptions
+                if ledger_exceptions is not None
+                else [
+                    {"reason_code": "static_parse_limit"}
+                    for _ in range(max(0, expected - inspected))
+                ]
+            )
+            scan_out = json.dumps(
+                {
+                    "analysis_completeness": {
+                        "status": "partial" if partial else "complete",
+                        "total_components": expected,
+                        "fully_inspected_files": inspected,
+                        "entirely_uninspected_files": 0,
+                        "partially_inspected_files": expected - inspected,
+                        "execution_successful": True,
+                        "ledger_exceptions": exceptions,
+                    }
+                }
+            )
+            resolved_eval_rc = (
+                eval_rc if eval_rc is not None else (1 if partial else (0 if write_report else 2))
+            )
+            resolved_scan_rc = scan_rc if scan_rc is not None else (0 if write_report else 1)
+            calls = [
+                subprocess.CompletedProcess(
+                    args=["skillevaluator"],
+                    returncode=resolved_eval_rc,
+                    stdout="",
+                    stderr=eval_stderr,
+                ),
+                subprocess.CompletedProcess(
+                    args=["skillspector"],
+                    returncode=resolved_scan_rc,
+                    stdout=scan_out if write_report else "",
+                    stderr=scan_stderr,
+                ),
+            ]
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.object(module.subprocess, "run", side_effect=calls) as mrun,
+                contextlib.redirect_stdout(out_buf),
+                contextlib.redirect_stderr(err_buf),
+            ):
+                ok = module.tier1(work, name, expected)
+            first_kwargs = dict(mrun.call_args_list[0].kwargs)
+            return ok, out_buf.getvalue(), err_buf.getvalue(), first_kwargs
+
+    def test_tier1_enforces_zero_total_skipped_on_passed_and_known_partial(self) -> None:
+        module = self._load_module()
+        for name, expected, inspected, partial in (
+            ("sota-convergence-audit", 2, 2, False),
+            ("security-audit", 20, 16, True),
+            ("systematic-debugging", 6, 5, True),
+        ):
+            ok, out, err, kwargs = self._run_tier1_fixture(
+                module, name, expected, inspected, partial=partial, total_skipped=0
+            )
+            self.assertTrue(ok, msg=f"{name}: {out}{err}")
+            self.assertEqual(err, "", msg=f"{name} emitted unexpected stderr: {err!r}")
+            self.assertTrue(kwargs.get("capture_output"))
+            self.assertNotEqual(kwargs.get("stderr"), subprocess.DEVNULL)
+            for bad_skipped, omit in ((1, False), (False, False), (None, True)):
+                ok_bad, _out_bad, err_bad, _ = self._run_tier1_fixture(
+                    module,
+                    name,
+                    expected,
+                    inspected,
+                    partial=partial,
+                    total_skipped=bad_skipped,
+                    omit_total_skipped=omit,
+                )
+                self.assertFalse(ok_bad, msg=f"{name} accepted total_skipped={bad_skipped!r}")
+                self.assertIn(f"[DIAG] Tier 1 {name}:", err_bad)
+
+    def test_tier1_emits_bounded_failure_diagnostics(self) -> None:
+        module = self._load_module()
+        ok, out, err, kwargs = self._run_tier1_fixture(
+            module,
+            "broken-skill",
+            2,
+            0,
+            partial=False,
+            write_report=False,
+            eval_stderr="skillevaluator exploded on schema",
+            scan_stderr="skillspector crashed",
+        )
+        self.assertFalse(ok)
+        self.assertTrue(kwargs.get("capture_output"))
+        self.assertIn("Tier 1 broken-skill: ERROR;", out)
+        self.assertIn("[DIAG] Tier 1 broken-skill:", err)
+        self.assertIn("skillevaluator exploded on schema", err)
+        self.assertIn("skillspector crashed", err)
+
+    def test_direct_empty_repo_skills_and_prerequisites_fail_closed(self) -> None:
+        module = self._load_module()
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaisesRegex(ValueError, "at least one repository skill path"):
+                module.stage_skills(Path(td), [])
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "evaluate_skills.py")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("at least one repository skill path is required", proc.stderr)
+
+        with mock.patch.object(
+            module.shutil,
+            "which",
+            side_effect=lambda exe: "/usr/bin/x" if exe == "skillevaluator" else None,
+        ):
+            with self.assertRaisesRegex(ValueError, "missing required executable.*skillspector"):
+                module.check_prerequisites()
+
+        with (
+            mock.patch.object(module.shutil, "which", return_value="/usr/bin/ok"),
+            mock.patch.object(
+                module.socket,
+                "create_connection",
+                side_effect=ConnectionRefusedError("refused"),
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "local bge-small embedding server"):
+                module.check_prerequisites()
+
+        with (
+            mock.patch.object(module.shutil, "which", return_value="/usr/bin/ok"),
+            mock.patch.object(
+                module.socket,
+                "create_connection",
+                return_value=contextlib.nullcontext(),
+            ) as mconn,
+        ):
+            module.check_prerequisites()
+            mconn.assert_called_once_with(("127.0.0.1", 18085), timeout=2)
+
+    def test_tier1_enforces_severities_pins_returns_and_exact_partial_bounds(self) -> None:
+        module = self._load_module()
+        rejections = (
+            (
+                "high_finding",
+                "sota-convergence-audit",
+                self._run_tier1_fixture(
+                    module, "sota-convergence-audit", 2, 2, partial=False, high=1
+                ),
+            ),
+            (
+                "critical_finding",
+                "sota-convergence-audit",
+                self._run_tier1_fixture(
+                    module, "sota-convergence-audit", 2, 2, partial=False, critical=1
+                ),
+            ),
+            (
+                "wrong_scanner_pin",
+                "sota-convergence-audit",
+                self._run_tier1_fixture(
+                    module, "sota-convergence-audit", 2, 2, partial=False, scanner_version="2.13.5"
+                ),
+            ),
+            (
+                "wrong_eval_version",
+                "sota-convergence-audit",
+                self._run_tier1_fixture(
+                    module, "sota-convergence-audit", 2, 2, partial=False, version="1.2.0"
+                ),
+            ),
+            (
+                "wrong_eval_rc_passed",
+                "sota-convergence-audit",
+                self._run_tier1_fixture(
+                    module, "sota-convergence-audit", 2, 2, partial=False, eval_rc=1
+                ),
+            ),
+            (
+                "wrong_scan_rc",
+                "sota-convergence-audit",
+                self._run_tier1_fixture(
+                    module, "sota-convergence-audit", 2, 2, partial=False, scan_rc=2
+                ),
+            ),
+            (
+                "partial_drifted_bounds",
+                "security-audit",
+                self._run_tier1_fixture(module, "security-audit", 20, 15, partial=True),
+            ),
+            (
+                "partial_ledger_mismatch",
+                "security-audit",
+                self._run_tier1_fixture(
+                    module,
+                    "security-audit",
+                    20,
+                    16,
+                    partial=True,
+                    ledger_exceptions=[{"reason_code": "static_parse_limit"}] * 3,
+                ),
+            ),
+            (
+                "partial_kept_issues",
+                "security-audit",
+                self._run_tier1_fixture(
+                    module, "security-audit", 20, 16, partial=True, kept_issues=1
+                ),
+            ),
+            (
+                "partial_unlisted_skill",
+                "test-driven-development",
+                self._run_tier1_fixture(module, "test-driven-development", 2, 1, partial=True),
+            ),
+        )
+        for label, name, (ok, _out, err, _) in rejections:
+            with self.subTest(case=label):
+                self.assertFalse(ok, msg=f"{label} unexpectedly passed")
+                self.assertIn(f"[DIAG] Tier 1 {name}:", err)
+
+    def test_tier1_structured_and_ticker_filtered_diagnostics(self) -> None:
+        module = self._load_module()
+        ticker = "\n".join(
+            f"[{i}/11] check{i} ...\n[{i}/11] check{i} done in 0.1s (ok)" for i in range(1, 11)
+        )
+        self.assertGreater(len(ticker), 400)
+        secret_canary = "CANARY-SECRET-DO-NOT-PRINT-99182"
+        ok, _out, err, _ = self._run_tier1_fixture(
+            module,
+            "bad-skill",
+            1,
+            1,
+            partial=False,
+            high=1,
+            eval_rc=1,
+            eval_stderr=ticker + "\nError: Tier 1 checks failed or were incomplete\n",
+            extra_results=[
+                {
+                    "validator": "Schema & Repository Governance",
+                    "passed": False,
+                    "skipped": False,
+                    "findings": [
+                        {
+                            "severity": "high",
+                            "check_name": "frontmatter_format",
+                            "message": f"raw content containing {secret_canary}",
+                        }
+                    ],
+                }
+            ],
+        )
+        self.assertFalse(ok)
+        self.assertIn("Schema & Repository Governance(high:frontmatter_format)", err)
+        self.assertNotIn(secret_canary, err)
+        self.assertNotIn("[1/11] check1", err)
+
+        ok2, _out2, err2, _ = self._run_tier1_fixture(
+            module,
+            "crashed-skill",
+            1,
+            0,
+            partial=False,
+            write_report=False,
+            eval_stderr=ticker + "\nError: Invalid value for PATH\n",
+        )
+        self.assertFalse(ok2)
+        self.assertIn("Error: Invalid value for PATH", err2)
+        self.assertNotIn("[1/11] check1", err2)
+
+    def test_stage_skills_rejects_duplicate_names_and_upstream_oid_mismatch(self) -> None:
+        import tarfile
+
+        module = self._load_module()
+        adr_rows = [
+            match.groups()
+            for line in module.ADR.read_text(encoding="utf-8").splitlines()
+            if (match := module.PIN_ROW.fullmatch(line)) and match.group(3) == "tree"
+        ]
+        oid_by_name = {row[0]: row[5] for row in adr_rows}
+
+        def fake_run(cmd, **kwargs):
+            if "archive" in cmd:
+                out_flag = next(arg for arg in cmd if arg.startswith("--output="))
+                tar_path = Path(out_flag.split("=", 1)[1])
+                with tarfile.open(tar_path, "w") as tf:
+                    info = tarfile.TarInfo("SKILL.md")
+                    payload = b"---\nname: stub\ndescription: stub\n---\n"
+                    info.size = len(payload)
+                    tf.addfile(info, io.BytesIO(payload))
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo_a = tmp / "a" / "dup-skill"
+            repo_b = tmp / "b" / "dup-skill"
+            for d in (repo_a, repo_b):
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text("---\nname: dup-skill\n---\n", encoding="utf-8")
+
+            # 1. Upstream tree OID mismatch fails closed
+            work_oid = tmp / "work-oid"
+            work_oid.mkdir()
+            with (
+                mock.patch.object(module.subprocess, "run", side_effect=fake_run),
+                mock.patch.object(module.subprocess, "check_output", return_value="0" * 40 + "\n"),
+            ):
+                with self.assertRaisesRegex(ValueError, "tree does not match ADR-0009"):
+                    module.stage_skills(work_oid, [str(repo_a)])
+
+            # 2. Duplicate staged skill name fails closed
+            def matching_oid(cmd, **kwargs):
+                spec = cmd[-1]
+                sname = spec.split(":skills/", 1)[1]
+                return oid_by_name[sname] + "\n"
+
+            work_dup = tmp / "work-dup"
+            work_dup.mkdir()
+            with (
+                mock.patch.object(module.subprocess, "run", side_effect=fake_run),
+                mock.patch.object(module.subprocess, "check_output", side_effect=matching_oid),
+            ):
+                with self.assertRaisesRegex(ValueError, "duplicate staged skill name"):
+                    module.stage_skills(work_dup, [str(repo_a), str(repo_b)])
+
+    def test_main_runs_prerequisites_and_requires_all_tier1_and_tier2_pass(self) -> None:
+        module = self._load_module()
+        # 1. main() invokes check_prerequisites() before stage_skills()
+        with (
+            mock.patch.object(module.sys, "argv", ["evaluate_skills.py", "repo-skill"]),
+            mock.patch.object(
+                module, "check_prerequisites", side_effect=ValueError("missing prereq")
+            ) as mpre,
+            mock.patch.object(module, "stage_skills") as mstage,
+            contextlib.redirect_stderr(io.StringIO()) as err_buf,
+        ):
+            self.assertEqual(module.main(), 1)
+            mpre.assert_called_once()
+            mstage.assert_not_called()
+            self.assertIn("missing prereq", err_buf.getvalue())
+
+        # 2. all(results) and comparison_passed aggregation (1 failing Tier 1 must fail overall)
+        for t1_outcomes, t2_outcome, expected_rc in (
+            ([True, False], True, 1),
+            ([True, True], False, 1),
+            ([True, True], True, 0),
+        ):
+            with self.subTest(t1=t1_outcomes, t2=t2_outcome):
+                with (
+                    mock.patch.object(module.sys, "argv", ["evaluate_skills.py", "repo-skill"]),
+                    mock.patch.object(module, "check_prerequisites"),
+                    mock.patch.object(module, "stage_skills", return_value={"s1": 1, "s2": 1}),
+                    mock.patch.object(module, "tier1", side_effect=t1_outcomes),
+                    mock.patch.object(module, "tier2", return_value=t2_outcome),
+                ):
+                    self.assertEqual(module.main(), expected_rc)
 
 
 @contextlib.contextmanager

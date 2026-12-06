@@ -40,7 +40,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
    - No recurring lifecycle check covers the `11` dependency-group pins that CI never fetches directly (`16` total in `pyproject.toml`, `5` of which also run via `uvx` plus `ast-grep-cli`), the `10` `mise.toml` tools that `jdx/mise-action` installs (`trivy` replaced by `actionlint`), the remaining reference-only manifest pins, or transitive downloads. Dated upstream readings of those remain observations, not gates.
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
-   - `skillevaluator==1.2.1` (`tier1 --no-llm` keyless quality & security gate, Grade `A`)
+   - `skillevaluator[tier2,tier3]==1.2.1` + `skillspector==2.13.6` (hosted Tier 1 `--no-llm` and pinned CPU `bge-small` Tier 2 across `10` governed skills plus `4/4` strict Tier 3 dataset validations)
    - `ruff==0.17.6`, `ty==0.0.113`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
 8. **Repository Governance Metadata:** Every repository ships `.github/CODEOWNERS`, `.github/dependabot.yml` (weekly `uv` + `github-actions`, `open-pull-requests-limit: 5`), and `.github/pull_request_template.md`.
 
@@ -61,7 +61,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator` (`4/4` skills), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.2.1` + `skillspector==2.13.6` (`10` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `4/4` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
@@ -94,15 +94,21 @@ jobs:
 
 ### Local Parity Verification
 
-The hosted convergence workflow runs the stdlib suite, including Gate 11 regression cases with a fixture CLI. It runs the real SkillEvaluator Tier 1 checks and invokes the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
+The hosted convergence workflow runs the stdlib suite, including Gate 11 regression cases, and invokes the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
+
+Hosted skill CI runs SkillEvaluator `1.2.1` with the `tier2` and `tier3` extras plus `skillspector==2.13.6` in a disposable Python 3.13 environment. It validates repository datasets with `CI=1 bash scripts/check.sh --validate-skill-datasets`, then runs `bash scripts/check.sh --evaluate-skill-inventory` against the four repository skills and six global skill trees pinned in [ADR-0009](adrs/ADR-0009-L7-tri-layer-compounding-memory.md#more-information). Running `bash scripts/check.sh --evaluate-skill-inventory` standalone requires `skillevaluator[tier2,tier3]==1.2.1` and `skillspector==2.13.6` on `PATH`, GitHub fetch access for the six pinned upstream trees, and the pinned `bge-small` OpenAI-compatible embedding server listening on `http://127.0.0.1:18085/v1` (missing prerequisites fail fast before network fetches). The three Orca stubs are provider-owned. Provider-internal and off-repo domain-specific skills stay on their respective routes.
+
+The Tier 1 output records the evaluator exit, scanner exit and inspected file count for each skill. The two existing SkillSpector bounds on the immutable `security-audit` and `systematic-debugging` trees remain explicit incomplete results. The gate permits those two reviewed gaps at exactly 16/20 and 5/6 files with the existing finding baseline. Other scanner errors, new incompleteness and high or critical findings fail the gate. The reported exceptions carry no publication evidence.
+
+Hosted Tier 2 compares descriptions using the pinned CPU BGE model served by llama.cpp on loopback. It requires every staged `SKILL.md` to be selected and indexed, zero skipped or incomplete scans and zero high or critical matches. Medium matches appear in the CI log with both skill names and scores. Local Tier 2 continues to use its two calibrated Ollama models.
 
 Run `bash scripts/check.sh` locally for all 15 stages. With `CI` unset, Gate 11 runs `skillevaluator tier3 validate "$skill_dir" --strict` for each of the four skills. With `CI` set, it also checks the exit status and JSON from SkillEvaluator 1.2.1's `health-check --tier 3 --json`.
 
 - With the Tier 3 extra installed, a healthy probe proceeds to strict validation. The pinned CLI can also exit 1 because no live LLM provider is configured. Gate 11 recognizes the four-row report for this case when Docker is ready, its executable is absent, or its daemon is stopped. It runs all four static validators and stops on the first validator failure.
-- When the sole reported failure is the pinned missing-extra diagnostic, with exit 1 and empty stderr, Gate 11 counts exactly one skip.
+- When the sole reported failure is the pinned missing-extra diagnostic, Gate 11 prints the required pinned install specification and exits 1.
 - An unrelated probe failure, an unexplained additional error, or a malformed report fails the gate even when the static validators pass.
 
-The full harness reports `12/15 executed, 3/15 skipped (CI)` when Gate 11 skips the missing extra, Gate 12 cannot reach local Ollama, Gate 15 cannot find `agy`, and all other stages pass. At the earlier `9b895a8` baseline, the missing-extra probe exited 1, the text matcher exited 0, and Bash `pipefail` made their pipeline exit 1. That version attempted strict validation and failed on the missing Harbor import.
+On the December 5 signed baseline `3e75fef1`, the missing-extra probe exited 1, Gate 11 counted one skip, and a disposable run with local Ollama available and no `agy` on its PATH reported `13/15 executed, 2/15 skipped (CI)` and exited 0. With the fix, Gate 11 stops the same shell entry with exit 1.
 
 ```bash
 # Run the repository's 15-stage shell harness
