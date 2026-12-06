@@ -1,6 +1,6 @@
 # AGY SOTA Convergence Portal
 
-Welcome to the **Google Antigravity (AGY 2.0) SOTA Convergence & Compounding Engineering** documentation portal (`as-of 2026-12-05`).
+Welcome to the **Google Antigravity (AGY 2.0) SOTA Convergence & Compounding Engineering** documentation portal (`as-of 2026-12-06`, Lean Layer-A V1 `v1.0.0-20261206` release candidate).
 
 This portal publishes a strictly disjoint **11-layer upstream-only architecture (`L0`–`L10`)**, governed by **12 bounded MADR 4.0.0 ADRs**, backed by **38 live-verified consumer-backed package pins** (`UPSTREAM.md` + `upstream-map.toml`), paired with **native Orca multi-hour compounding automations** (`compounding_flywheel.multi_hour_cadence` across 6 declared cycles [2026-12-05: `#5`/`#6` enabled on the headless Noesis-WSL-SOTA runtime; no Mac automation with the 4 declared Mac cycle names] + minimal upstream-parsed `orca.yaml` [3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`]), packaged as a **zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`)**, hardened by **two repository workflows (`zizmor` + `actionlint` via `prek`) and the reusable organization practice gate**, and sealed via tamper-evident SHA-256 `manifest/compounding_manifest.v2.json` (`v3.4.6`, schema `2.3.0`, 18 automated gates).
 
@@ -40,7 +40,7 @@ Browse the full indexed summary in the [ADR Catalog (`docs/adrs/CATALOG.md`)](ad
 | [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md) | `L6` | Sole durable engine (`DBOS 3.7.0`) + `PydanticAI v2` + conditional vendor SDKs (`openai-agents`/`claude-agent-sdk`) |
 | [ADR-0009](adrs/ADR-0009-L7-tri-layer-compounding-memory.md) | `L7` | Tri-layer memory: procedural (`AGENTS.md`/`SKILL.md` `9/9`/`/learn`), episodic (transcripts/handoffs), semantic MCP (`xerj`/`codebase-memory-mcp`) |
 | [ADR-0010](adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md) | `L8` | `Deny > Ask > Allow`, fail-closed `PreToolUse` hooks, AST/secret/supply-chain CI gates (`ruff`/`ty`/`gitleaks`/`zizmor`/`actionlint` via `prek`) |
-| [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md) | `L9` | `SkillEvaluator` Tiers 1–3, `inspect-ai` + `harbor`, conditional `promptfoo` (Dec 9), `dspy` (`dspy.GEPA`) & single-owner `marimo` |
+| [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md) | `L9` | `SkillEvaluator` Tiers 1–3, `inspect-ai` + `harbor`, `promptfoo` (Noesis CI wired), `dspy` (`dspy.GEPA`) & single-owner `marimo` |
 | [ADR-0012](adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md) | `L10` | OTel GenAI semantic tracing (incl. native SDK), provenance/hygiene auditing & 18-gate SHA-256 manifest governance |
 
 ---

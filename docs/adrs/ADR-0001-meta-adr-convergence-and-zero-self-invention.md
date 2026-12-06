@@ -3,7 +3,7 @@ id: ADR-0001
 layer: META
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-05)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-06)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -37,7 +37,7 @@ Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`
 ### Consequences
 
 * Good, because every architectural layer (`L0`–`L10`) has **exactly one** authoritative MADR 4.0.0 ADR whose byte-level SHA-256 digest is sealed inside `manifest/compounding_manifest.v2.json` and checked against the exact `docs/adrs/ADR-*.md` disk set in Gate `[11]`, making silent drift, rogue `ADR-0013` creation, or unauthorized edits fail CI immediately (`exit 1`).
-* Good, because the **5-Question Zero-Self-Invention Falsification Gate** (Upstream Existence, Thin-Adapter SLOC Ratchet vs. Scoped Governance Verifiers, Pin/Provenance, Clean-Install-Without-Fork, Delete-to-Add & Fitness Proof) eliminates subjective debates over custom glue vs. upstream adoption and applies `delete_to_add_policy` to both the upstream registry (`38` consumer-backed pins after pruning `28` zero-consumer entries and adding `actionlint 1.7.12` on `2026-12-05`) and the governance code itself (zero net governance bloat).
+* Good, because the **5-Question Zero-Self-Invention Falsification Gate** (Upstream Existence, Thin-Adapter SLOC Ratchet vs. Scoped Governance Verifiers, Pin/Provenance, Clean-Install-Without-Fork, Delete-to-Add & Fitness Proof) eliminates subjective debates over custom glue vs. upstream adoption and applies `delete_to_add_policy` to both the upstream registry (`38` consumer-backed pins after pruning `28` zero-consumer entries and adding `actionlint 1.7.12` on `2026-12-05`, re-verified with `0` additional removals under the Lean `2026-12-06` Layer-A V1 `v1.0.0-20261206` release candidate via `MAC-RELEASE-HYGIENE` `70/e8365`) and the governance code itself (zero net governance bloat).
 * Good, because Git-checked Markdown files (`docs/adrs/ADR-0001..0012.md`) remain the single source of truth (`SSOT`) rendered directly by `Zensical` (`0.1.4`) and indexed directly by `XERJ` (`v1.0.0-rc.105` Candle neural `thenlper/gte-small`), while `codebase-memory-mcp` (`0.12.1` `manage_adr`) maintains an optional index-stored ADR mirror inside CBM's graph database (separate from Git Markdown).
 * Bad, because every legitimate architectural update requires updating the corresponding ADR, syncing pinned versions/hashes, and running `--seal` + double `--verify` before merge.
 * Neutral, because historical superseded rationale lives in Git commit history rather than multiplying active ADR files past `N = 12`.
