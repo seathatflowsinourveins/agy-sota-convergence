@@ -28,7 +28,7 @@ High-velocity AI coding without a gated compounding loop accelerates repository 
 flowchart LR
     S1["1. Capture (Traces, /learn, Review & CI Fails)"] --> S2["2. Distill (Structured Delta / Proposal)"]
     S2 --> S3["3. Deduplicate & Conflict-Check (Tier 2 + Temporal)"]
-    S3 --> S4["4. Evaluate & Gate (Tier 1-3, Harbor, Promptfoo [cond. Dec 9])"]
+    S3 --> S4["4. Evaluate & Gate (Tier 1-3, Harbor, Promptfoo [Noesis CI wired])"]
     S4 -- "Reject / Regress" --> S2
     S4 -- "Pass (>=70, 0 HIGH/CRIT, Lift >=+0.05)" --> S5["5. Promote & Escalate (Rule -> Skill -> Hook/AST)"]
     S5 --> S6["6. Consolidate (Sleep-Time / Bi-Temporal Sync)"]
@@ -41,7 +41,7 @@ flowchart LR
 | **1. Capture** | `capture` | Record failed-vs-fixed evidence with `t_valid`, commit SHA, and model/harness version; zero secrets logged. |
 | **2. Distill** | `distill` | Classify into minimal non-discoverable invariant (`AGENTS.md`/Rule) vs. procedure (`SKILL.md`) vs. hard gate (`Hook`/AST); strip boilerplate repo maps. |
 | **3. Deduplicate** | `deduplicate` | Run `skillevaluator similarity-check` (Tier 2 embeddings); patch existing artifacts over creating duplicates; bi-temporally invalidate (`t_invalid`) superseded facts. |
-| **4. Evaluate & Gate** | `evaluate_gate` | Require `SkillEvaluator` Tier 1 `>= 70` & `0` HIGH/CRIT, blocking Tier 3 (`skillevaluator validate <skill> --tiers 1,3 --block-on-agent-eval --n-attempts 3` / `publication_status == "pass"`, all 5 dims `>= 0.50` & `skill_lift >= +0.05` with `"expected_skill": null` negative case), `agy plugin validate --strict`, and conditional `promptfoo@0.126.0` red-teaming *(conditional keep through `2026-12-09` pending Noesis JEV T4 acceptance; reference-only, not wired in CI or `check.sh`)*. |
+| **4. Evaluate & Gate** | `evaluate_gate` | Require `SkillEvaluator` Tier 1 `>= 70` & `0` HIGH/CRIT, blocking Tier 3 (`skillevaluator validate <skill> --tiers 1,3 --block-on-agent-eval --n-attempts 3` / `publication_status == "pass"`, all 5 dims `>= 0.50` & `skill_lift >= +0.05` with `"expected_skill": null` negative case), `agy plugin validate --strict`, and `promptfoo@0.126.0` red-teaming *(wired in signed Noesis CI via `noesis#265` / `8bb7ad60`, satisfying the prior `2026-12-09` conditional-keep deadline; reference-only in Layer-A, not wired in CI or `check.sh`)*. |
 | **5. Promote & Escalate** | `promote_escalate` | **Escalation Ladder:** `Chat -> Minimal Rule -> Progressive Skill -> Fail-Closed PreToolUse Hook / AST Lint / CI Test` (delete superseded prose upon escalation!). |
 | **6. Consolidate** | `consolidate_memory` | Reconcile episodic traces into local MCP memory (`xerj` `/_memory/{ns}`) and structural AST/ADR graphs (`codebase-memory-mcp`) offline via doc-gardening jobs *(`graphiti-core`, `letta`, and `mem0ai` pruned `2026-12-05` to unpinned adopt-on-trigger watch notes)*. |
 | **7. Prune & GC Ratchet** | `prune_gc_ratchet` | Enforce `AGENTS.md <= 45L / 1,600c`, `rule_file_max_bytes: 24000`, `rules_aggregate_budget_tokens: 20000`, `mcp_eager_max_tools: 3` (project-wide), `delete_to_add_policy: true`, and `scripts/verify_manifest.py --verify`. |
