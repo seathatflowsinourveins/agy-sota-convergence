@@ -25,6 +25,7 @@ import time
 import tomllib
 import unittest
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -9616,6 +9617,29 @@ class TestHostedSkillWorkflow(unittest.TestCase):
     ALLOWED_STEP_KEYS = frozenset(
         {"name", "id", "run", "shell", "working-directory", "timeout-minutes"}
     )
+    ALLOWED_PR_FILTER_KEYS = frozenset(
+        {"branches", "branches-ignore", "paths", "paths-ignore", "types"}
+    )
+    WORKFLOW_REL_PATH = ".github/workflows/sota-convergence-gates.yml"
+    VERIFY_JOB_NAME = "18-Gate Manifest, Unit Tests, Static & Security Checks"
+    ORDINARY_PR_BASE_BRANCH = "main"
+    ORDINARY_PR_ACTIVITY_TYPES = frozenset({"opened", "synchronize", "reopened"})
+    REQUIRED_SKILL_GATE_PATHS = (
+        ".github/workflows/sota-convergence-gates.yml",
+        ".agents/skills/sota-convergence-audit/SKILL.md",
+        "plugins/agy-sota-practice/skills/sota-practice-audit/SKILL.md",
+        "plugins/agy-sota-practice/skills/sota-practice-audit/evals/trigger_evals.json",
+        "scripts/check.sh",
+        "scripts/evaluate_skills.py",
+        "tests/test_manifest_v2.py",
+    )
+    # Recorded hosted PR execution (run 47676206163 / job 146166516732): 335s full job,
+    # 135s unittest step, 163s governed skill step. docs/github-sota-workflows.md:33
+    # requires explicit per-job timeout-minutes <= 15; checked-in workflow sets 15m job
+    # budget with no shorter step override. The local stubbed runner uses a separate 30s timeout.
+    MIN_VERIFY_JOB_TIMEOUT_MINUTES = 10.0
+    MAX_VERIFY_JOB_TIMEOUT_MINUTES = 15.0
+    MIN_SKILL_STEP_TIMEOUT_MINUTES = 5.0
 
     @staticmethod
     def _parse_yaml_scalar(raw: str, *, context: str) -> str:
@@ -9776,22 +9800,54 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             )
             is_block_scalar = bool(re.fullmatch(r"[|>][+-]?[1-9]?", val_no_comment))
             children: list[str] = []
+            block_scalar_indent: int | None = None
             i += 1
             while i < len(lines):
                 nxt = lines[i]
                 nxt_stripped = nxt.strip()
-                if not nxt_stripped:
-                    children.append(nxt)
-                    i += 1
-                    continue
-                nxt_indent = len(nxt) - len(nxt.lstrip(" "))
-                if nxt_stripped.startswith("#"):
-                    if is_block_scalar or nxt_indent > expected_indent:
+                if is_block_scalar:
+                    if not nxt_stripped:
                         children.append(nxt)
                         i += 1
                         continue
-                    if nxt_indent <= expected_indent:
+                    nxt_indent = len(nxt) - len(nxt.lstrip(" "))
+                    if block_scalar_indent is None:
+                        if nxt_indent > expected_indent:
+                            block_scalar_indent = nxt_indent
+                            children.append(nxt)
+                            i += 1
+                            continue
                         break
+                    if nxt_indent >= block_scalar_indent:
+                        children.append(nxt)
+                        i += 1
+                        continue
+                    break
+                if not nxt_stripped or nxt_stripped.startswith("#"):
+                    # YAML 1.2.2 §6.6: blank lines and comments (including column-zero comments)
+                    # do not terminate a block mapping when an indented child follows.
+                    look = i + 1
+                    while look < len(lines):
+                        cand = lines[look].strip()
+                        if cand and not cand.startswith("#"):
+                            break
+                        look += 1
+                    if look >= len(lines):
+                        break
+                    look_line = lines[look]
+                    look_indent = len(look_line) - len(look_line.lstrip(" "))
+                    look_stripped = look_line.strip()
+                    continues_child = look_indent > expected_indent or (
+                        not val_no_comment
+                        and look_indent == expected_indent
+                        and (look_stripped == "-" or look_stripped.startswith("- "))
+                    )
+                    if continues_child:
+                        children.extend(lines[i:look])
+                        i = look
+                        continue
+                    break
+                nxt_indent = len(nxt) - len(nxt.lstrip(" "))
                 if nxt_indent > expected_indent:
                     children.append(nxt)
                     i += 1
@@ -9809,6 +9865,485 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 break
             mapping[key] = (val, children)
         return mapping
+
+    @classmethod
+    def _parse_yaml_string_list(
+        cls,
+        raw_val: str,
+        child_lines: list[str],
+        *,
+        context: str,
+    ) -> list[str]:
+        """Parse a YAML flow sequence (`[a, b]`) or block sequence (`- a`) of scalar strings."""
+        val_s = raw_val.strip()
+        if val_s.startswith("["):
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in child_lines):
+                raise ValueError(f"{context}: unexpected nested lines after flow sequence")
+            items: list[str] = []
+            buf: list[str] = []
+            in_quote: str | None = None
+            escaped = False
+            closed_idx: int | None = None
+            idx = 1
+            while idx < len(val_s):
+                ch = val_s[idx]
+                if in_quote == '"':
+                    buf.append(ch)
+                    if escaped:
+                        escaped = False
+                    elif ch == "\\":
+                        escaped = True
+                    elif ch == '"':
+                        in_quote = None
+                elif in_quote == "'":
+                    buf.append(ch)
+                    if ch == "'":
+                        if idx + 1 < len(val_s) and val_s[idx + 1] == "'":
+                            buf.append("'")
+                            idx += 2
+                            continue
+                        in_quote = None
+                else:
+                    if ch in {'"', "'"}:
+                        in_quote = ch
+                        buf.append(ch)
+                    elif ch in {"[", "{", "}"}:
+                        raise ValueError(
+                            f"{context}: nested flow collection not allowed in {raw_val!r}"
+                        )
+                    elif ch == ",":
+                        token = "".join(buf).strip()
+                        if not token:
+                            raise ValueError(
+                                f"{context}: empty element in flow sequence {raw_val!r}"
+                            )
+                        items.append(cls._parse_yaml_scalar(token, context=context))
+                        buf = []
+                    elif ch == "]":
+                        token = "".join(buf).strip()
+                        if token:
+                            items.append(cls._parse_yaml_scalar(token, context=context))
+                        elif items:
+                            raise ValueError(
+                                f"{context}: trailing comma in flow sequence {raw_val!r}"
+                            )
+                        closed_idx = idx
+                        break
+                    else:
+                        buf.append(ch)
+                idx += 1
+            if closed_idx is None:
+                raise ValueError(f"{context}: unterminated flow sequence {raw_val!r}")
+            tail = val_s[closed_idx + 1 :].strip()
+            if tail and not tail.startswith("#"):
+                raise ValueError(f"{context}: trailing tokens after flow sequence {raw_val!r}")
+            return items
+
+        val_clean = re.split(r"\s+#", val_s, maxsplit=1)[0].strip() if val_s else ""
+        if val_clean:
+            raise ValueError(f"{context}: expected YAML sequence, got {raw_val!r}")
+        non_empty = [ln for ln in child_lines if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            return []
+        dash_indent = len(non_empty[0]) - len(non_empty[0].lstrip(" "))
+        items = []
+        for ln in non_empty:
+            indent = len(ln) - len(ln.lstrip(" "))
+            if indent != dash_indent or not ln[dash_indent:].startswith("- "):
+                raise ValueError(f"{context}: expected block sequence item '- ', got {ln!r}")
+            item_raw = ln[dash_indent + 2 :].strip()
+            if not item_raw:
+                raise ValueError(f"{context}: empty block sequence item at {ln!r}")
+            items.append(cls._parse_yaml_scalar(item_raw, context=context))
+        return items
+
+    @staticmethod
+    def _gh_glob_match(
+        pattern: str, value: str, *, context: str = "workflow.on.pull_request"
+    ) -> bool:
+        """Match a supported GitHub Actions filter glob (`*`, `**`, `**/`) fail-closed.
+
+        GitHub Actions defines `?` and `+` as repetition of the preceding character (e.g.,
+        `*.jsx?` matches both `page.js` and `page.jsx`), plus `[...]` character classes, `{...}`
+        expansions, and `\\` escapes. Those unsupported filter operators are narrowly rejected
+        rather than approximated.
+        """
+        if any(ch in pattern for ch in ("?", "+", "[", "]", "{", "}", "\\", "!")):
+            raise ValueError(
+                f"{context}: unsupported glob metacharacter in filter pattern {pattern!r}"
+            )
+        regex_parts: list[str] = ["^"]
+        i = 0
+        n = len(pattern)
+        while i < n:
+            ch = pattern[i]
+            if ch == "*":
+                if i + 1 < n and pattern[i + 1] == "*":
+                    if i + 2 < n and pattern[i + 2] == "/":
+                        regex_parts.append("(?:.*/)?")
+                        i += 3
+                        continue
+                    regex_parts.append(".*")
+                    i += 2
+                    continue
+                regex_parts.append("[^/]*")
+            else:
+                regex_parts.append(re.escape(ch))
+            i += 1
+        regex_parts.append("$")
+        return re.fullmatch("".join(regex_parts), value) is not None
+
+    @classmethod
+    def _gh_filter_matches(
+        cls,
+        patterns: list[str],
+        value: str,
+        *,
+        context: str = "workflow.on.pull_request",
+    ) -> bool:
+        """Evaluate ordered GitHub Actions include and `!` negation patterns."""
+        matched = False
+        for pat in patterns:
+            if pat.startswith("!"):
+                if cls._gh_glob_match(pat[1:], value, context=context):
+                    matched = False
+            elif cls._gh_glob_match(pat, value, context=context):
+                matched = True
+        return matched
+
+    @classmethod
+    def _parse_workflow_pull_request_trigger(
+        cls,
+        on_val: str,
+        on_children: list[str],
+    ) -> dict[str, Any]:
+        """Parse workflow `on:` and verify ordinary `pull_request` coverage for main and skill-gate files."""
+        val_s = on_val.strip()
+        if val_s.startswith("["):
+            events = cls._parse_yaml_string_list(on_val, on_children, context="workflow.on")
+            if "pull_request" not in events:
+                raise ValueError(
+                    f"workflow.on does not subscribe to ordinary 'pull_request' event: {events!r}"
+                )
+            return {
+                "form": "flow_list",
+                "events": events,
+                "covers_ordinary_pr": True,
+                "filters": {},
+            }
+
+        val_clean = (
+            re.split(r"\s+#", val_s, maxsplit=1)[0].strip()
+            if val_s and val_s[0] not in {'"', "'"}
+            else val_s
+        )
+        if val_clean:
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in on_children):
+                raise ValueError("workflow.on: unexpected nested lines after scalar trigger")
+            event = cls._parse_yaml_scalar(on_val, context="workflow.on")
+            if event != "pull_request":
+                raise ValueError(
+                    f"workflow.on does not subscribe to ordinary 'pull_request' event (got {event!r})"
+                )
+            return {
+                "form": "scalar",
+                "events": [event],
+                "covers_ordinary_pr": True,
+                "filters": {},
+            }
+
+        non_empty = [ln for ln in on_children if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            raise ValueError(
+                "workflow.on is empty; must subscribe to ordinary 'pull_request' event"
+            )
+        first = non_empty[0]
+        first_indent = len(first) - len(first.lstrip(" "))
+        if first[first_indent:].startswith("- "):
+            events = cls._parse_yaml_string_list("", on_children, context="workflow.on")
+            if "pull_request" not in events:
+                raise ValueError(
+                    f"workflow.on does not subscribe to ordinary 'pull_request' event: {events!r}"
+                )
+            return {
+                "form": "block_list",
+                "events": events,
+                "covers_ordinary_pr": True,
+                "filters": {},
+            }
+
+        on_map = cls._parse_block_mapping(
+            on_children, expected_indent=first_indent, context="workflow.on"
+        )
+        if "pull_request" not in on_map:
+            raise ValueError(
+                f"workflow.on does not subscribe to ordinary 'pull_request' event "
+                f"(found {sorted(on_map)!r})"
+            )
+        pr_val, pr_children = on_map["pull_request"]
+        pr_val_s = pr_val.strip()
+        pr_val_clean = (
+            re.split(r"\s+#", pr_val_s, maxsplit=1)[0].strip()
+            if pr_val_s and pr_val_s[0] not in {'"', "'"}
+            else pr_val_s
+        )
+        pr_non_empty = [ln for ln in pr_children if ln.strip() and not ln.lstrip().startswith("#")]
+        if pr_val_clean in {"", "null", "~", "{}"}:
+            if pr_val_clean and pr_non_empty:
+                raise ValueError(
+                    "workflow.on.pull_request: unexpected nested lines after inline empty/null value"
+                )
+            if not pr_non_empty:
+                return {
+                    "form": "mapping",
+                    "events": sorted(on_map),
+                    "covers_ordinary_pr": True,
+                    "filters": {},
+                }
+        else:
+            raise ValueError(
+                f"workflow.on.pull_request: inline/flow YAML form not allowed: {pr_val!r}"
+            )
+
+        pr_indent = len(pr_non_empty[0]) - len(pr_non_empty[0].lstrip(" "))
+        pr_map = cls._parse_block_mapping(
+            pr_children, expected_indent=pr_indent, context="workflow.on.pull_request"
+        )
+        unknown_pr = set(pr_map) - cls.ALLOWED_PR_FILTER_KEYS
+        if unknown_pr:
+            raise ValueError(
+                f"workflow.on.pull_request: unrecognized filter key(s) {sorted(unknown_pr)!r}"
+            )
+        if "branches" in pr_map and "branches-ignore" in pr_map:
+            raise ValueError(
+                "workflow.on.pull_request: cannot combine 'branches' and 'branches-ignore'"
+            )
+        if "paths" in pr_map and "paths-ignore" in pr_map:
+            raise ValueError("workflow.on.pull_request: cannot combine 'paths' and 'paths-ignore'")
+
+        parsed_filters: dict[str, list[str]] = {}
+        for fk, (f_val, f_children) in pr_map.items():
+            parsed_filters[fk] = cls._parse_yaml_string_list(
+                f_val, f_children, context=f"workflow.on.pull_request.{fk}"
+            )
+
+        if "types" in parsed_filters:
+            missing_types = sorted(cls.ORDINARY_PR_ACTIVITY_TYPES - set(parsed_filters["types"]))
+            if missing_types:
+                raise ValueError(
+                    f"workflow.on.pull_request.types omits ordinary PR activity type(s) "
+                    f"{missing_types!r}: {parsed_filters['types']!r}"
+                )
+
+        if "branches" in parsed_filters:
+            pats = parsed_filters["branches"]
+            if not pats or not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches must include a positive pattern: {pats!r}"
+                )
+            if not cls._gh_filter_matches(
+                pats, cls.ORDINARY_PR_BASE_BRANCH, context="workflow.on.pull_request.branches"
+            ):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches excludes base branch "
+                    f"{cls.ORDINARY_PR_BASE_BRANCH!r}: {pats!r}"
+                )
+        if "branches-ignore" in parsed_filters:
+            pats = parsed_filters["branches-ignore"]
+            if pats and not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches-ignore must include a positive pattern: {pats!r}"
+                )
+            if pats and cls._gh_filter_matches(
+                pats,
+                cls.ORDINARY_PR_BASE_BRANCH,
+                context="workflow.on.pull_request.branches-ignore",
+            ):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches-ignore ignores base branch "
+                    f"{cls.ORDINARY_PR_BASE_BRANCH!r}: {pats!r}"
+                )
+
+        if "paths" in parsed_filters:
+            pats = parsed_filters["paths"]
+            if not pats or not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.paths must include a positive pattern: {pats!r}"
+                )
+            uncovered = [
+                p
+                for p in cls.REQUIRED_SKILL_GATE_PATHS
+                if not cls._gh_filter_matches(pats, p, context="workflow.on.pull_request.paths")
+            ]
+            if uncovered:
+                raise ValueError(
+                    f"workflow.on.pull_request.paths excludes required skill-gate path(s) "
+                    f"{uncovered!r}: {pats!r}"
+                )
+        if "paths-ignore" in parsed_filters:
+            pats = parsed_filters["paths-ignore"]
+            if pats and not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.paths-ignore must include a positive pattern: {pats!r}"
+                )
+            ignored = [
+                p
+                for p in cls.REQUIRED_SKILL_GATE_PATHS
+                if pats
+                and cls._gh_filter_matches(pats, p, context="workflow.on.pull_request.paths-ignore")
+            ]
+            if ignored:
+                raise ValueError(
+                    f"workflow.on.pull_request.paths-ignore ignores required skill-gate path(s) "
+                    f"{ignored!r}: {pats!r}"
+                )
+
+        return {
+            "form": "mapping",
+            "events": sorted(on_map),
+            "covers_ordinary_pr": True,
+            "filters": parsed_filters,
+        }
+
+    @classmethod
+    def _parse_timeout_minutes(
+        cls,
+        raw_val: str,
+        child_lines: list[str],
+        *,
+        context: str,
+    ) -> float:
+        """Parse a positive literal timeout-minutes number; reject expressions and non-positive values."""
+        if any(ln.strip() and not ln.lstrip().startswith("#") for ln in child_lines):
+            raise ValueError(f"{context}: expected scalar number, got nested block")
+        scalar = cls._parse_yaml_scalar(raw_val, context=context)
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", scalar):
+            raise ValueError(
+                f"{context}: expected positive literal timeout-minutes number, got {scalar!r}"
+            )
+        minutes = float(scalar)
+        if minutes <= 0:
+            raise ValueError(f"{context}: timeout-minutes must be > 0, got {minutes!r}")
+        return minutes
+
+    @staticmethod
+    def _parse_iso_utc(raw: Any, *, context: str) -> datetime:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError(f"{context}: missing ISO-8601 UTC timestamp")
+        text = raw.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            dt = datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(f"{context}: invalid ISO-8601 timestamp {raw!r}: {exc}") from None
+        if dt.tzinfo is None:
+            raise ValueError(f"{context}: timestamp must include timezone offset: {raw!r}")
+        return dt
+
+    @classmethod
+    def _verify_hosted_pr_step_reachability(
+        cls,
+        run_record: dict[str, Any],
+        *,
+        expected_workflow_path: str | None = None,
+        expected_job_name: str | None = None,
+        expected_step_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Verify an inert GitHub Actions PR run/job record proves the target step executed and succeeded.
+
+        Local unit tests deliberately do not execute or interpret preceding workflow shell steps.
+        Runtime reachability through preceding steps (including detecting an earlier failing step
+        that skips the target step via GitHub Actions' implicit `success()` condition) is enforced
+        by validating the actual ordinary PR run's step execution record.
+        """
+        wf_path = expected_workflow_path or cls.WORKFLOW_REL_PATH
+        job_name = expected_job_name or cls.VERIFY_JOB_NAME
+        step_name = expected_step_name or cls.STEP_NAME
+
+        if run_record.get("event") != "pull_request":
+            raise ValueError(
+                f"hosted reachability requires ordinary 'pull_request' event, got {run_record.get('event')!r}"
+            )
+        if run_record.get("path") != wf_path:
+            raise ValueError(
+                f"hosted reachability workflow path mismatch: expected {wf_path!r}, got {run_record.get('path')!r}"
+            )
+        if run_record.get("status") != "completed" or run_record.get("conclusion") != "success":
+            raise ValueError(
+                f"hosted PR run not completed/success: status={run_record.get('status')!r}, "
+                f"conclusion={run_record.get('conclusion')!r}"
+            )
+
+        jobs = run_record.get("jobs")
+        if not isinstance(jobs, list) or not jobs:
+            raise ValueError("hosted PR run record missing jobs list")
+        matching_jobs = [j for j in jobs if isinstance(j, dict) and j.get("name") == job_name]
+        if len(matching_jobs) != 1:
+            raise ValueError(
+                f"hosted PR run must contain exactly 1 {job_name!r} job, found {len(matching_jobs)}"
+            )
+        job = matching_jobs[0]
+        if job.get("status") != "completed" or job.get("conclusion") != "success":
+            raise ValueError(
+                f"target job {job_name!r} not completed/success: status={job.get('status')!r}, "
+                f"conclusion={job.get('conclusion')!r}"
+            )
+        job_started = cls._parse_iso_utc(job.get("started_at"), context="job.started_at")
+        job_completed = cls._parse_iso_utc(job.get("completed_at"), context="job.completed_at")
+        if job_completed < job_started:
+            raise ValueError("target job completed_at precedes started_at")
+
+        steps = job.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError(f"target job {job_name!r} missing steps list")
+        matching_steps = [s for s in steps if isinstance(s, dict) and s.get("name") == step_name]
+        if len(matching_steps) != 1:
+            raise ValueError(
+                f"target job must contain exactly 1 {step_name!r} step, found {len(matching_steps)}"
+            )
+        target = matching_steps[0]
+        target_num = target.get("number")
+        if not isinstance(target_num, int) or isinstance(target_num, bool) or target_num < 1:
+            raise ValueError(f"target step has invalid step number {target_num!r}")
+
+        preceding_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and isinstance(s.get("number"), int)
+            and not isinstance(s.get("number"), bool)
+            and s["number"] < target_num
+        ]
+        for prev in preceding_steps:
+            if prev.get("status") != "completed" or prev.get("conclusion") != "success":
+                raise ValueError(
+                    f"preceding step #{prev.get('number')} ({prev.get('name')!r}) did not succeed: "
+                    f"status={prev.get('status')!r}, conclusion={prev.get('conclusion')!r}"
+                )
+
+        if target.get("status") != "completed" or target.get("conclusion") != "success":
+            raise ValueError(
+                f"target step {step_name!r} did not execute and succeed: "
+                f"status={target.get('status')!r}, conclusion={target.get('conclusion')!r}"
+            )
+        step_started = cls._parse_iso_utc(
+            target.get("started_at"), context="target_step.started_at"
+        )
+        step_completed = cls._parse_iso_utc(
+            target.get("completed_at"), context="target_step.completed_at"
+        )
+        if step_completed < step_started:
+            raise ValueError("target step completed_at precedes started_at")
+        if step_started < job_started or step_completed > job_completed:
+            raise ValueError("target step execution window falls outside enclosing job timestamps")
+
+        return {
+            "job_duration_seconds": (job_completed - job_started).total_seconds(),
+            "step_duration_seconds": (step_completed - step_started).total_seconds(),
+            "step_number": target_num,
+            "preceding_steps_succeeded": len(preceding_steps),
+        }
 
     @classmethod
     def _dedent_literal_block(cls, indicator: str, child_lines: list[str], *, context: str) -> str:
@@ -9928,19 +10463,23 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         return parsed_steps
 
     @classmethod
-    def _extract_verify_skill_step(cls, workflow_text: str) -> dict[str, str]:
+    def _extract_verify_skill_step(cls, workflow_text: str) -> dict[str, Any]:
         """Strictly parse workflow, job, and step scopes for the active skill-evaluation step.
 
-        Scans all sibling keys before and after `steps:`, normalizes quoted YAML keys/scalars,
-        resolves effective `shell` and `working-directory` across workflow/job/step scopes,
-        and fails closed on `if`, `continue-on-error`, flow/anchor syntax, duplicate keys, or
-        unrecognized execution-affecting fields.
+        Verifies ordinary `pull_request` event coverage (branch/path/activity-type scope),
+        bounded adequate job and step `timeout-minutes` budgets, all sibling keys before and after
+        `steps:`, quoted YAML keys/scalars, and effective `shell` / `working-directory` across
+        workflow/job/step scopes, failing closed on `if`, `continue-on-error`, flow/anchor syntax,
+        duplicate keys, or unrecognized execution-affecting fields.
         """
         lines = workflow_text.splitlines()
         top_map = cls._parse_block_mapping(lines, expected_indent=0, context="workflow")
         unknown_top = set(top_map) - cls.ALLOWED_TOP_KEYS
         if unknown_top:
             raise ValueError(f"workflow: unrecognized top-level key(s) {sorted(unknown_top)!r}")
+        if "on" not in top_map:
+            raise ValueError("workflow missing top-level 'on' trigger")
+        pull_request_scope = cls._parse_workflow_pull_request_trigger(*top_map["on"])
         if "jobs" not in top_map:
             raise ValueError("workflow missing top-level jobs mapping")
 
@@ -9998,6 +10537,22 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         if runs_on != "ubuntu-latest":
             raise ValueError(f"jobs.verify.runs-on must be 'ubuntu-latest', got {runs_on!r}")
 
+        if "timeout-minutes" not in verify_map:
+            raise ValueError("jobs.verify missing explicit timeout-minutes budget")
+        job_timeout_minutes = cls._parse_timeout_minutes(
+            *verify_map["timeout-minutes"], context="jobs.verify.timeout-minutes"
+        )
+        if job_timeout_minutes < cls.MIN_VERIFY_JOB_TIMEOUT_MINUTES:
+            raise ValueError(
+                f"jobs.verify.timeout-minutes ({job_timeout_minutes:g}m) is below the maintained "
+                f"minimum execution budget ({cls.MIN_VERIFY_JOB_TIMEOUT_MINUTES:g}m)"
+            )
+        if job_timeout_minutes > cls.MAX_VERIFY_JOB_TIMEOUT_MINUTES:
+            raise ValueError(
+                f"jobs.verify.timeout-minutes ({job_timeout_minutes:g}m) exceeds the maintained "
+                f"maximum execution budget ({cls.MAX_VERIFY_JOB_TIMEOUT_MINUTES:g}m)"
+            )
+
         job_defaults = (
             cls._parse_defaults_run(*verify_map["defaults"], scope="jobs.verify")
             if "defaults" in verify_map
@@ -10010,8 +10565,8 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         if steps_val and re.split(r"\s+#", steps_val, maxsplit=1)[0].strip():
             raise ValueError(f"jobs.verify.steps: inline/flow YAML form not allowed: {steps_val!r}")
 
-        matched: list[dict[str, str]] = []
-        for step_map in cls._parse_steps_sequence(steps_children):
+        matched: list[dict[str, Any]] = []
+        for step_idx, step_map in enumerate(cls._parse_steps_sequence(steps_children)):
             if "name" not in step_map:
                 continue
             step_name = cls._parse_yaml_scalar(step_map["name"][0], context="step.name")
@@ -10054,6 +10609,22 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 if any(ln.strip() and not ln.lstrip().startswith("#") for ln in w_children):
                     raise ValueError("target step.working-directory must be a scalar")
                 step_wd = cls._parse_yaml_scalar(w_val, context="target step.working-directory")
+            step_timeout_minutes: float | None = None
+            if "timeout-minutes" in step_map:
+                step_timeout_minutes = cls._parse_timeout_minutes(
+                    *step_map["timeout-minutes"], context="target step.timeout-minutes"
+                )
+            effective_step_timeout_minutes = (
+                min(job_timeout_minutes, step_timeout_minutes)
+                if step_timeout_minutes is not None
+                else job_timeout_minutes
+            )
+            if effective_step_timeout_minutes < cls.MIN_SKILL_STEP_TIMEOUT_MINUTES:
+                raise ValueError(
+                    f"target step effective timeout-minutes ({effective_step_timeout_minutes:g}m) "
+                    f"is below the maintained minimum skill-gate execution budget "
+                    f"({cls.MIN_SKILL_STEP_TIMEOUT_MINUTES:g}m)"
+                )
 
             effective_shell = (
                 step_shell or job_defaults.get("shell") or wf_defaults.get("shell") or "bash"
@@ -10071,6 +10642,12 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                     "shell": effective_shell,
                     "working_directory": effective_wd,
                     "runs_on": runs_on,
+                    "pull_request_scope": pull_request_scope,
+                    "job_timeout_minutes": job_timeout_minutes,
+                    "step_timeout_minutes": step_timeout_minutes,
+                    "effective_step_timeout_minutes": effective_step_timeout_minutes,
+                    "step_index": step_idx,
+                    "preceding_step_count": step_idx,
                 }
             )
 
@@ -10083,7 +10660,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
 
     def _run_hosted_skill_step(
         self,
-        step_spec: dict[str, str],
+        step_spec: dict[str, Any],
         *,
         dataset_rc: int = 0,
         inventory_rc: int = 0,
@@ -10292,6 +10869,8 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 },
                 capture_output=True,
                 text=True,
+                # Local stubbed double timeout only; hosted runner budgets (`timeout-minutes`)
+                # are verified separately by `_extract_verify_skill_step`.
                 timeout=30,
             )
             events = (
@@ -10338,6 +10917,35 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         """Real hosted CI step executes both check.sh entry points with pinned digests, service config & fail-closed exits."""
         workflow_text = CI_WORKFLOW.read_text(encoding="utf-8")
         step_spec = self._extract_verify_skill_step(workflow_text)
+        self.assertTrue(
+            step_spec["pull_request_scope"]["covers_ordinary_pr"],
+            msg=f"hosted skill workflow must cover ordinary pull_request events: {step_spec['pull_request_scope']!r}",
+        )
+        self.assertGreaterEqual(
+            step_spec["job_timeout_minutes"],
+            self.MIN_VERIFY_JOB_TIMEOUT_MINUTES,
+            msg=f"jobs.verify timeout-minutes below maintained budget: {step_spec['job_timeout_minutes']!r}",
+        )
+        self.assertLessEqual(
+            step_spec["job_timeout_minutes"],
+            self.MAX_VERIFY_JOB_TIMEOUT_MINUTES,
+            msg=(
+                "jobs.verify timeout-minutes exceeds signed <=15m workflow contract "
+                f"(docs/github-sota-workflows.md:33): {step_spec['job_timeout_minutes']!r}"
+            ),
+        )
+        self.assertGreaterEqual(
+            step_spec["effective_step_timeout_minutes"],
+            self.MIN_SKILL_STEP_TIMEOUT_MINUTES,
+            msg=(
+                "hosted skill step effective timeout-minutes below maintained budget: "
+                f"{step_spec['effective_step_timeout_minutes']!r}"
+            ),
+        )
+        self.assertIsNone(
+            step_spec["step_timeout_minutes"],
+            msg=f"checked-in skill step should not cap below job budget: {step_spec['step_timeout_minutes']!r}",
+        )
         self.assertEqual(step_spec["runs_on"], "ubuntu-latest")
         self.assertEqual(
             step_spec["shell"],
@@ -10505,108 +11113,396 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             self.assertTrue(cleaned_inv)
 
     def test_workflow_extractor_rejects_comments_disabled_and_unrelated_steps(self) -> None:
-        """Workflow extractor rejects comments, unrelated jobs, post-steps conditions, quoted keys, bad runner/flow YAML & resolves shell/working-directory across scopes."""
+        """Workflow extractor enforces PR trigger scope, job/step budgets, conditions, quoted keys, runner/flow YAML & shell/cwd resolution."""
+        base_on = "on:\n  push:\n    branches: [main]\n  pull_request:\n"
         base_step = (
             f"      - name: {self.STEP_NAME}\n"
             "        run: |\n"
             "          set -euo pipefail\n"
             "          bash scripts/check.sh --validate-skill-datasets\n"
         )
-        base_verify = f"jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n{base_step}"
+        base_verify_body = (
+            "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+            f"{base_step}"
+        )
+        base_verify = base_on + base_verify_body
 
         reject_cases = (
             (
                 "commented_out",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      # - name: {self.STEP_NAME}\n"
                 "      #   run: bash scripts/check.sh --validate-skill-datasets\n"
                 "      - name: Unrelated\n        run: echo ok\n",
+                r"expected exactly 1 active",
             ),
             (
                 "unrelated_job",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 "      - name: Unrelated\n        run: echo ok\n"
-                f"  other:\n    runs-on: ubuntu-latest\n    steps:\n{base_step}",
+                f"  other:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n{base_step}",
+                r"expected exactly 1 active",
             ),
             (
                 "step_disabled_if",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        if: false\n        run: |\n"
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'if'",
             ),
             (
                 "step_double_quoted_if",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f'      - name: {self.STEP_NAME}\n        "if": false\n        run: |\n'
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'if'",
             ),
             (
                 "step_single_quoted_if",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        'if': false\n        run: |\n"
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'if'",
             ),
             (
                 "step_continue_on_error",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        continue-on-error: true\n        run: |\n"
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'continue-on-error'",
             ),
             (
                 "step_quoted_continue_on_error",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f'      - name: {self.STEP_NAME}\n        "continue-on-error": true\n        run: |\n'
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'continue-on-error'",
             ),
             (
                 "job_if_after_steps",
                 base_verify + "    if: github.event_name == 'push'\n",
+                r"jobs\.verify must not declare 'if'",
             ),
             (
                 "job_quoted_if_after_steps",
                 base_verify + "    \"if\": github.event_name == 'push'\n",
+                r"jobs\.verify must not declare 'if'",
             ),
             (
                 "job_continue_on_error_after_steps",
                 base_verify + "    continue-on-error: true\n",
+                r"jobs\.verify must not declare 'continue-on-error'",
             ),
             (
                 "non_ubuntu_runner",
                 base_verify.replace("runs-on: ubuntu-latest", "runs-on: windows-latest"),
+                r"runs-on must be 'ubuntu-latest'",
             ),
             (
                 "flow_defaults_rejected",
-                "defaults: {run: {shell: sh}}\n" + base_verify,
+                base_on + "defaults: {run: {shell: sh}}\n" + base_verify_body,
+                r"inline/flow YAML form not allowed",
             ),
             (
                 "unrecognized_step_key_rejected",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        mystery-gate: true\n        run: |\n"
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"unrecognized execution-affecting key",
             ),
             (
                 "duplicate_step_key_rejected",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        shell: bash\n        shell: sh\n        run: |\n"
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"duplicate YAML key 'shell'",
             ),
             (
                 "step_env_override_rejected",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f'      - name: {self.STEP_NAME}\n        env:\n          CI: ""\n        run: |\n'
                 "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"unrecognized execution-affecting key",
+            ),
+            (
+                "missing_on_trigger",
+                base_verify_body,
+                r"missing top-level 'on' trigger",
+            ),
+            (
+                "absent_pull_request_event",
+                "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "pull_request_target_not_ordinary_pr",
+                "on:\n  pull_request_target:\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "on_scalar_push_only",
+                "on: push\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "on_flow_list_without_pr",
+                "on: [push, workflow_dispatch]\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "on_block_list_without_pr",
+                "on:\n  - push\n  - workflow_dispatch\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "pr_branches_excludes_main",
+                "on:\n  pull_request:\n    branches: [release]\n" + base_verify_body,
+                r"branches excludes base branch 'main'",
+            ),
+            (
+                "pr_branches_negates_main",
+                "on:\n  pull_request:\n    branches: ['**', '!main']\n" + base_verify_body,
+                r"branches excludes base branch 'main'",
+            ),
+            (
+                "pr_branches_ignore_main",
+                "on:\n  pull_request:\n    branches-ignore: [main]\n" + base_verify_body,
+                r"branches-ignore ignores base branch 'main'",
+            ),
+            (
+                "pr_paths_docs_only",
+                "on:\n  pull_request:\n    paths:\n      - 'docs/**'\n" + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_omits_tests",
+                "on:\n  pull_request:\n    paths: ['scripts/**', '.github/**']\n"
+                + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_omits_governed_skill",
+                "on:\n  pull_request:\n    paths: ['.github/**', 'scripts/**', 'tests/**']\n"
+                + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_governed_skill",
+                "on:\n  pull_request:\n    paths-ignore:\n      - 'plugins/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_tests",
+                "on:\n  pull_request:\n    paths-ignore:\n      - 'tests/**'\n" + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_workflow",
+                "on:\n  pull_request:\n    paths-ignore: ['.github/**']\n" + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_unsupported_glob_question_quantifier_rejected",
+                "on:\n  pull_request:\n    paths: ['*.jsx?']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_unsupported_glob_plus_quantifier_rejected",
+                "on:\n  pull_request:\n    branches: ['main+']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_unsupported_glob_char_class_rejected",
+                "on:\n  pull_request:\n    branches: ['[m]ain']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_unsupported_glob_brace_rejected",
+                "on:\n  pull_request:\n    paths: ['{scripts,tests}/**']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_types_labeled_only",
+                "on:\n  pull_request:\n    types: [labeled]\n" + base_verify_body,
+                r"types omits ordinary PR activity type",
+            ),
+            (
+                "pr_types_omits_synchronize",
+                "on:\n  pull_request:\n    types: [opened, reopened]\n" + base_verify_body,
+                r"types omits ordinary PR activity type",
+            ),
+            (
+                "pr_conflicting_branches_and_ignore",
+                "on:\n  pull_request:\n    branches: [main]\n    branches-ignore: [release]\n"
+                + base_verify_body,
+                r"cannot combine 'branches' and 'branches-ignore'",
+            ),
+            (
+                "pr_inline_flow_mapping_rejected",
+                "on:\n  pull_request: {branches: [release]}\n" + base_verify_body,
+                r"inline/flow YAML form not allowed",
+            ),
+            (
+                "missing_job_timeout",
+                base_verify.replace("    timeout-minutes: 15\n", "", 1),
+                r"missing explicit timeout-minutes budget",
+            ),
+            (
+                "job_timeout_1m_inadequate",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 1", 1),
+                r"below the maintained minimum execution budget",
+            ),
+            (
+                "job_timeout_9m_inadequate",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 9", 1),
+                r"below the maintained minimum execution budget",
+            ),
+            (
+                "job_timeout_16m_over_signed_contract",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 16", 1),
+                r"exceeds the maintained maximum execution budget",
+            ),
+            (
+                "job_timeout_30m_over_signed_contract",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 30", 1),
+                r"exceeds the maintained maximum execution budget",
+            ),
+            (
+                "job_timeout_zero_rejected",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 0", 1),
+                r"timeout-minutes must be > 0",
+            ),
+            (
+                "job_timeout_expression_rejected",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: ${{ 15 }}", 1),
+                r"expected positive literal timeout-minutes number",
+            ),
+            (
+                "step_timeout_1m_inadequate",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 1\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"effective timeout-minutes .* below the maintained minimum skill-gate",
+            ),
+            (
+                "step_quoted_timeout_4m_inadequate",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "timeout-minutes": 4\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"effective timeout-minutes .* below the maintained minimum skill-gate",
+            ),
+            (
+                "combined_inadequate_job_and_step_budgets",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 1\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 1\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"below the maintained minimum execution budget",
+            ),
+            (
+                "combined_absent_pr_and_inadequate_budgets",
+                "on:\n  push:\n    branches: [main]\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 1\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 1\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"does not subscribe to ordinary 'pull_request' event",
             ),
         )
-        for label, bad_yaml in reject_cases:
+        for label, bad_yaml, err_pattern in reject_cases:
             with self.subTest(reject_case=label):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, err_pattern):
                     self._extract_verify_skill_step(bad_yaml)
+
+        # Representative positive PR event and job/step time-budget fixtures
+        positive_trigger_budget_cases = (
+            (
+                "on_scalar_pr_with_inherited_15m",
+                "on: pull_request\n" + base_verify_body,
+                "scalar",
+                15.0,
+                None,
+                15.0,
+            ),
+            (
+                "on_flow_list_pr_with_step_cap_6m",
+                "on: [push, pull_request]\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 12\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 6\n        run: |\n"
+                "          set -euo pipefail\n",
+                "flow_list",
+                12.0,
+                6.0,
+                6.0,
+            ),
+            (
+                "on_block_list_pr_same_indent",
+                "on:\n- push\n- pull_request\n" + base_verify_body,
+                "block_list",
+                15.0,
+                None,
+                15.0,
+            ),
+            (
+                "on_pr_scoped_to_main_and_ignoring_only_docs",
+                "on:\n  pull_request:\n    branches: [main]\n    paths-ignore:\n      - 'docs/**'\n"
+                "    types: [opened, synchronize, reopened]\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10\n        run: |\n"
+                "          set -euo pipefail\n",
+                "mapping",
+                15.0,
+                10.0,
+                10.0,
+            ),
+            (
+                "on_pr_negated_paths_still_covers_skill_gates",
+                "on:\n  pull_request:\n    branches-ignore: ['release/*']\n"
+                "    paths: ['**', '!docs/**']\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 14 # <= 15m contract\n"
+                "    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 20\n        run: |\n"
+                "          set -euo pipefail\n",
+                "mapping",
+                14.0,
+                20.0,
+                14.0,
+            ),
+        )
+        for (
+            label,
+            wf_yaml,
+            exp_form,
+            exp_job_m,
+            exp_step_m,
+            exp_eff_m,
+        ) in positive_trigger_budget_cases:
+            with self.subTest(positive_trigger_budget=label):
+                spec = self._extract_verify_skill_step(wf_yaml)
+                self.assertTrue(spec["pull_request_scope"]["covers_ordinary_pr"])
+                self.assertEqual(spec["pull_request_scope"]["form"], exp_form)
+                self.assertEqual(spec["job_timeout_minutes"], exp_job_m)
+                self.assertEqual(spec["step_timeout_minutes"], exp_step_m)
+                self.assertEqual(spec["effective_step_timeout_minutes"], exp_eff_m)
 
         # Effective shell & working-directory resolution across workflow, job (pre/post steps), and step scopes
         scope_cases = (
             (
                 "step_shell_sh",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n        shell: sh\n        run: |\n"
                 "          set -euo pipefail\n",
                 "sh",
@@ -10614,7 +11510,8 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             ),
             (
                 "step_quoted_shell_python",
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f'      - name: {self.STEP_NAME}\n        "shell": "python"\n        run: |\n'
                 "          set -euo pipefail\n",
                 "python",
@@ -10622,7 +11519,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             ),
             (
                 "workflow_defaults_shell_sh",
-                "defaults:\n  run:\n    shell: sh\n" + base_verify,
+                base_on + "defaults:\n  run:\n    shell: sh\n" + base_verify_body,
                 "sh",
                 ".",
             ),
@@ -10634,8 +11531,8 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             ),
             (
                 "step_overrides_job_and_workflow_defaults",
-                "defaults:\n  run:\n    shell: sh\n    working-directory: docs\n"
-                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                base_on + "defaults:\n  run:\n    shell: sh\n    working-directory: docs\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
                 f"      - name: {self.STEP_NAME}\n"
                 "        shell: bash\n"
                 "        working-directory: .\n"
@@ -10668,6 +11565,276 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             )
             self.assertNotEqual(proc_wd.returncode, 0)
             self.assertIn("scripts/check.sh", proc_wd.stderr)
+
+    def test_workflow_parser_preserves_interstitial_comments_and_hash_content(self) -> None:
+        """Column-zero and indented YAML comments between jobs/steps/keys preserve identical extraction and literal `#` content."""
+        workflow_text = CI_WORKFLOW.read_text(encoding="utf-8")
+        baseline = self._extract_verify_skill_step(workflow_text)
+
+        # Confirm literal script body retains both shell comments and `#` inside URL fragment data.
+        self.assertIn(
+            "# Keep the evaluator release in the existing upstream lifecycle gate.",
+            baseline["script"],
+        )
+        self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, baseline["script"])
+        self.assertIn("#sha256=", baseline["script"])
+
+        target_job_marker = "\n  canonical-agy-practice:\n"
+        self.assertIn(target_job_marker, workflow_text)
+        target_step_marker = f"\n      - name: {self.STEP_NAME}\n"
+        self.assertIn(target_step_marker, workflow_text)
+
+        benign_variants = (
+            (
+                "col0_comment_between_jobs",
+                workflow_text.replace(
+                    target_job_marker,
+                    "\n# Benign column-zero comment between verify and canonical-agy-practice.\n"
+                    "  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+            (
+                "indented_comment_between_jobs",
+                workflow_text.replace(
+                    target_job_marker,
+                    "\n  # Benign indented comment between jobs.\n  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+            (
+                "col0_comment_before_target_step",
+                workflow_text.replace(
+                    target_step_marker,
+                    "\n# Benign column-zero comment before governed skill step.\n"
+                    f"      - name: {self.STEP_NAME}\n",
+                    1,
+                ),
+            ),
+            (
+                "col0_comments_across_on_job_and_jobs",
+                workflow_text.replace(
+                    "\n  pull_request:\n",
+                    "\n# Column-zero comment inside on:\n  pull_request:\n",
+                    1,
+                )
+                .replace(
+                    "\n    timeout-minutes: 15\n",
+                    "\n# Column-zero comment inside jobs.verify:\n    timeout-minutes: 15\n",
+                    1,
+                )
+                .replace(
+                    target_job_marker,
+                    "\n# Column-zero comment between jobs.\n  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+            (
+                "col0_comment_after_target_step_before_sibling_step",
+                workflow_text.replace(
+                    target_job_marker,
+                    "\n# Column-zero comment after target literal block scalar.\n"
+                    "      - name: Trailing benign step\n"
+                    "        run: echo ok\n"
+                    "\n# Column-zero comment before sibling job.\n"
+                    "  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+        )
+        for label, variant_yaml in benign_variants:
+            with self.subTest(comment_variant=label):
+                parsed = self._extract_verify_skill_step(variant_yaml)
+                self.assertEqual(
+                    parsed["script"].encode("utf-8"), baseline["script"].encode("utf-8")
+                )
+                self.assertEqual(parsed["shell"], baseline["shell"])
+                self.assertEqual(parsed["working_directory"], baseline["working_directory"])
+                self.assertEqual(parsed["runs_on"], baseline["runs_on"])
+                self.assertEqual(parsed["job_timeout_minutes"], baseline["job_timeout_minutes"])
+                self.assertEqual(parsed["step_timeout_minutes"], baseline["step_timeout_minutes"])
+                self.assertEqual(
+                    parsed["effective_step_timeout_minutes"],
+                    baseline["effective_step_timeout_minutes"],
+                )
+                self.assertEqual(parsed["pull_request_scope"], baseline["pull_request_scope"])
+
+        # Data containing `#` in quoted and unquoted scalars keeps intended content, while invalid
+        # indentation after a column-zero comment still fails closed.
+        self.assertEqual(self._parse_yaml_scalar('"Step #1"', context="test"), "Step #1")
+        self.assertEqual(
+            self._parse_yaml_scalar("'url#sha256=abc'", context="test"), "url#sha256=abc"
+        )
+        self.assertEqual(
+            self._parse_yaml_scalar("pkg#fragment # trailing comment", context="test"),
+            "pkg#fragment",
+        )
+        bad_indent_after_comment = workflow_text.replace(
+            target_job_marker,
+            "\n# Column-zero comment before misindented sibling.\n   canonical-agy-practice:\n",
+            1,
+        )
+        with self.assertRaises(ValueError):
+            self._extract_verify_skill_step(bad_indent_after_comment)
+
+    def test_hosted_pr_step_reachability_contract(self) -> None:
+        """Data-only hosted PR reachability verifier proves named target step ran and succeeded, rejecting earlier-step failures and green-sibling masks."""
+
+        def _make_pr_run() -> dict[str, Any]:
+            return {
+                "event": "pull_request",
+                "path": self.WORKFLOW_REL_PATH,
+                "status": "completed",
+                "conclusion": "success",
+                "jobs": [
+                    {
+                        "name": self.VERIFY_JOB_NAME,
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-06T16:58:02Z",
+                        "completed_at": "2026-12-06T17:03:37Z",
+                        "steps": [
+                            {
+                                "number": 1,
+                                "name": "Set up job",
+                                "status": "completed",
+                                "conclusion": "success",
+                                "started_at": "2026-12-06T16:58:02Z",
+                                "completed_at": "2026-12-06T16:58:04Z",
+                            },
+                            {
+                                "number": 9,
+                                "name": "Run stdlib unittest suite (zero-skip, >=109 tests, Gate 2 parity)",
+                                "status": "completed",
+                                "conclusion": "success",
+                                "started_at": "2026-12-06T16:58:18Z",
+                                "completed_at": "2026-12-06T17:00:33Z",
+                            },
+                            {
+                                "number": 21,
+                                "name": "Validate Zensical TOML and build docs portal strictly (temp-staged)",
+                                "status": "completed",
+                                "conclusion": "success",
+                                "started_at": "2026-12-06T17:00:45Z",
+                                "completed_at": "2026-12-06T17:00:47Z",
+                            },
+                            {
+                                "number": 22,
+                                "name": self.STEP_NAME,
+                                "status": "completed",
+                                "conclusion": "success",
+                                "started_at": "2026-12-06T17:00:47Z",
+                                "completed_at": "2026-12-06T17:03:30Z",
+                            },
+                            {
+                                "number": 45,
+                                "name": "Complete job",
+                                "status": "completed",
+                                "conclusion": "success",
+                                "started_at": "2026-12-06T17:03:32Z",
+                                "completed_at": "2026-12-06T17:03:32Z",
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Canonical Org AGY SOTA Practice Gate / AGY SOTA Practice & Supply-Chain Gate",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-06T16:58:03Z",
+                        "completed_at": "2026-12-06T16:58:20Z",
+                        "steps": [
+                            {
+                                "number": 1,
+                                "name": "Set up job",
+                                "status": "completed",
+                                "conclusion": "success",
+                                "started_at": "2026-12-06T16:58:04Z",
+                                "completed_at": "2026-12-06T16:58:06Z",
+                            }
+                        ],
+                    },
+                ],
+            }
+
+        summary = self._verify_hosted_pr_step_reachability(_make_pr_run())
+        self.assertEqual(summary["job_duration_seconds"], 335.0)
+        self.assertEqual(summary["step_duration_seconds"], 163.0)
+        self.assertEqual(summary["step_number"], 22)
+        self.assertEqual(summary["preceding_steps_succeeded"], 3)
+
+        # Control 1 (preceding step failure boundary, e.g. earlier `run: exit 1` skips target step).
+        prev_fail_skipped = _make_pr_run()
+        prev_fail_skipped["conclusion"] = "failure"
+        prev_fail_skipped["jobs"][0]["conclusion"] = "failure"
+        prev_fail_skipped["jobs"][0]["steps"].insert(
+            3,
+            {
+                "number": 21,
+                "name": "Preceding failure control",
+                "status": "completed",
+                "conclusion": "failure",
+                "started_at": "2026-12-06T17:00:47Z",
+                "completed_at": "2026-12-06T17:00:47Z",
+            },
+        )
+        prev_fail_skipped["jobs"][0]["steps"][4]["conclusion"] = "skipped"
+        prev_fail_skipped["jobs"][0]["steps"][4]["started_at"] = None
+        prev_fail_skipped["jobs"][0]["steps"][4]["completed_at"] = None
+
+        # Control 2: Preceding step failed even if job/target claims success (continue-on-error / forced if).
+        prev_fail_forced = _make_pr_run()
+        prev_fail_forced["jobs"][0]["steps"][2]["conclusion"] = "failure"
+
+        # Control 3: Green sibling job only, verify job omitted.
+        sibling_only = _make_pr_run()
+        sibling_only["jobs"] = [sibling_only["jobs"][1]]
+
+        # Control 4: Target step skipped inside an otherwise green verify job.
+        target_skipped = _make_pr_run()
+        target_skipped["jobs"][0]["steps"][3]["conclusion"] = "skipped"
+        target_skipped["jobs"][0]["steps"][3]["started_at"] = None
+        target_skipped["jobs"][0]["steps"][3]["completed_at"] = None
+
+        # Control 5: Target step failed or cancelled.
+        target_failed = _make_pr_run()
+        target_failed["jobs"][0]["steps"][3]["conclusion"] = "failure"
+
+        # Control 6: Target step missing completion timestamp.
+        missing_ts = _make_pr_run()
+        missing_ts["jobs"][0]["steps"][3]["completed_at"] = None
+
+        # Control 7: Target step inverted timestamps.
+        inverted_ts = _make_pr_run()
+        inverted_ts["jobs"][0]["steps"][3]["started_at"] = "2026-12-06T17:03:30Z"
+        inverted_ts["jobs"][0]["steps"][3]["completed_at"] = "2026-12-06T17:00:47Z"
+
+        # Control 8: Target step absent from verify steps.
+        missing_step = _make_pr_run()
+        missing_step["jobs"][0]["steps"].pop(3)
+
+        # Control 9: Non-PR event (push) cannot satisfy ordinary PR reachability.
+        push_event = _make_pr_run()
+        push_event["event"] = "push"
+
+        negative_reachability_cases = (
+            ("preceding_step_failed_skips_target", prev_fail_skipped, r"not completed/success"),
+            (
+                "preceding_step_failed_even_if_target_forced",
+                prev_fail_forced,
+                r"preceding step .* did not succeed",
+            ),
+            ("green_sibling_job_only", sibling_only, r"must contain exactly 1 .* job, found 0"),
+            ("target_step_skipped_in_green_job", target_skipped, r"did not execute and succeed"),
+            ("target_step_failed", target_failed, r"did not execute and succeed"),
+            ("target_step_missing_completed_at", missing_ts, r"missing ISO-8601 UTC timestamp"),
+            ("target_step_inverted_timestamps", inverted_ts, r"completed_at precedes started_at"),
+            ("target_step_absent", missing_step, r"must contain exactly 1 .* step, found 0"),
+            ("push_event_not_pr", push_event, r"requires ordinary 'pull_request' event"),
+        )
+        for label, payload, err_pattern in negative_reachability_cases:
+            with self.subTest(reachability_control=label):
+                with self.assertRaisesRegex(ValueError, err_pattern):
+                    self._verify_hosted_pr_step_reachability(payload)
 
 
 class TestEvaluateSkills(unittest.TestCase):
