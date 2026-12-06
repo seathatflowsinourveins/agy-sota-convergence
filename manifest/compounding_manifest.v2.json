@@ -3,7 +3,7 @@
     "manifest_id": "agy-sota-compounding-convergence-manifest",
     "manifest_version": "3.4.6",
     "schema_version": "2.3.0",
-    "as_of_date": "2026-12-05",
+    "as_of_date": "2026-12-06",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -394,7 +394,7 @@
         "backend_typed_agent_application_frameworks"
       ],
       "canonical_upstream_local": [
-        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite) + PydanticAI v2 (pydantic-ai==2.77.0, DBOSDurability); marimo deduplicated exclusively to L9",
+        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.77.0, DBOSDurability); marimo deduplicated exclusively to L9",
         "AGY App v2.35.1+ restart auto-resume and google-antigravity SDK LocalAgentConfig(save_dir, conversation_id >= 32 chars [A-Za-z0-9-])"
       ],
       "canonical_upstream_cloud": [
@@ -489,7 +489,7 @@
       ],
       "canonical_upstream_cloud": [
         "Inspect AI (UK AISI & Meridian Labs) + Harbor (`inspect_harbor`) isolated verifier containers (pinned, not executed by CI or check.sh)",
-        "Promptfoo (`0.126.0`, CONDITIONAL KEEP through 2026-12-09 for JEV T4 multi-backend matrix & planted-news red-team; prune if T4 not wired in CI by Dec 9; pinned, not executed by CI or check.sh)",
+        "Promptfoo (`0.126.0`, wired in signed Noesis CI via noesis#265 at 8bb7ad60 [run 47601896416], satisfying the prior 2026-12-09 conditional-keep deadline early; pinned, not executed by CI or check.sh in Layer-A)",
         "Audited benchmarks: Terminal-Bench 4.1.0, SWE-bench Pro Public V2 (642 tasks), SkillsBench",
         "DSPy (`3.5.0`, providing verified `dspy.GEPA` on Python <3.15; standalone `gepa` pin pruned 2026-12-05; `arXiv:2507.19457`; pinned, not executed by CI or check.sh)"
       ],
@@ -498,11 +498,11 @@
         "Adversarial verifier container isolation preventing agent access to grading harness or git history"
       ],
       "forbidden_self_invention": [
-        "Custom ad-hoc LLM-as-judge eval scripts duplicating Inspect AI, Harbor, conditional Promptfoo (through 2026-12-09 pending Noesis JEV T4 acceptance), or SkillEvaluator",
+        "Custom ad-hoc LLM-as-judge eval scripts duplicating Inspect AI, Harbor, Promptfoo (wired in Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), or SkillEvaluator",
         "Evaluating or reporting results against retired/contaminated SWE-bench Verified",
         "Using `--max-cases 1` smoke runs or static Grade A scores alone as publication evidence"
       ],
-      "verification_gate": "CI runs pinned SkillEvaluator 1.2.1 Tier 1 and Tier 2 across ten governed skills, with two documented Tier 1 inspection gaps and zero high or critical findings (CI enforces 70), and strict Tier 3 dataset validation across four repository skills, double 18-gate `scripts/verify_manifest.py --verify`, stdlib unittests (>= MIN_UNITTESTS, 0 skipped), and static/security gates (`ast-grep`, `ruff`, `ty`, `shellcheck`, `gitleaks`, `syft`->`osv-scanner`, `zizmor`, `actionlint` via `prek`, `zensical`). Local-only (`scripts/check.sh`) additionally runs `agy plugin validate --strict --json` and both calibrated local Ollama Tier-2 similarity checks. Each JSON report must cover 4 selected, 4 indexed, 0 skipped, no incomplete scans and 0 medium/high/critical findings. Promptfoo (conditional keep through 2026-12-09), Inspect AI, Harbor, and DSPy (`dspy==3.5.0`, providing verified `dspy.GEPA` via transitive wheel requirement `gepa>=0.1.4,<0.2` on Python <3.15; standalone `gepa` pin pruned 2026-12-05) are pinned reference-only (not wired in CI or check.sh)."
+      "verification_gate": "CI runs pinned SkillEvaluator 1.2.1 Tier 1 and Tier 2 across ten governed skills, with two documented Tier 1 inspection gaps and zero high or critical findings (CI enforces 70), and strict Tier 3 dataset validation across four repository skills, double 18-gate `scripts/verify_manifest.py --verify`, stdlib unittests (>= MIN_UNITTESTS, 0 skipped), and static/security gates (`ast-grep`, `ruff`, `ty`, `shellcheck`, `gitleaks`, `syft`->`osv-scanner`, `zizmor`, `actionlint` via `prek`, `zensical`). Local-only (`scripts/check.sh`) additionally runs `agy plugin validate --strict --json` and both calibrated local Ollama Tier-2 similarity checks. Each JSON report must cover 4 selected, 4 indexed, 0 skipped, no incomplete scans and 0 medium/high/critical findings. Promptfoo (wired in signed Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), Inspect AI, Harbor, and DSPy (`dspy==3.5.0`, providing verified `dspy.GEPA` via transitive wheel requirement `gepa>=0.1.4,<0.2` on Python <3.15; standalone `gepa` pin pruned 2026-12-05) are pinned reference-only (not wired in CI or check.sh)."
     },
     {
       "id": "L10",
@@ -712,7 +712,7 @@
         ],
         "upstream_complements": [
           "OpenTelemetry GenAI spans (SDK `v0.1.5+` and backend frameworks)",
-          "Inspect AI / Harbor / conditional Promptfoo (through 2026-12-09 pending Noesis JEV T4 acceptance) failure trajectories"
+          "Inspect AI / Harbor / Promptfoo (0.126.0, wired in signed Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline) failure trajectories"
         ],
         "inputs": [
           "Agent execution traces",
@@ -776,7 +776,7 @@
         ],
         "upstream_complements": [
           "SkillEvaluator Tier 1 (quality/security/PII/rubric) & Tier 3 (Harbor Docker A/B Skill Lift)",
-          "Inspect AI + Harbor isolated containers & conditional Promptfoo (0.126.0, through 2026-12-09 pending Noesis JEV T4 acceptance) security red-teaming"
+          "Inspect AI + Harbor isolated containers & Promptfoo (0.126.0, wired in signed Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline) security red-teaming"
         ],
         "inputs": [
           "Deduplicated skill, plugin, hook, or harness change",
@@ -1304,7 +1304,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "d10fb12fb8d8d9a4b476f279c16b81bd5bffd5396781ab4ad6f72448500ebbc7"
+        "sha256": "65e4dbc96716e3b574638401d62d15ad3d5f99ca9e1aef229afa550e343d5b8c"
       },
       {
         "id": "ADR-0002",
@@ -1324,7 +1324,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "892c3badafc7a65f1f0c491441a2388557a7b43ec934585f6227a9aadb4de4cc"
+        "sha256": "447f7436b38a1398b2b17590ed01c1edaed3d1ba824256ab8cf0ba464eeb560f"
       },
       {
         "id": "ADR-0004",
@@ -1354,7 +1354,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "0fc74a98f8957edeb5b4236ec56a88fb7045865bef8700cf6f373df05b2949f7"
+        "sha256": "2af9c06bcd00a55b87c6d7abab827923a67e20def615d0c76edabd88618933bb"
       },
       {
         "id": "ADR-0007",
@@ -1364,7 +1364,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "8cff5bbbde1c42116f3f1c1a56b8ec9f1bab84a0ad80e0cefc157867f2d6eddb"
+        "sha256": "4c3acea2876ab26589bcb099038852fd6452b421a52f6698673a2a88e5b4168d"
       },
       {
         "id": "ADR-0008",
@@ -1374,7 +1374,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "b633cee01c3cff462e44192095ba953cddaad791afa7bdf53a6faa6db47b72b9"
+        "sha256": "d38486dd566ae542383bba0b40d255c25b951d57636cad5683f36430f629019d"
       },
       {
         "id": "ADR-0009",
@@ -1404,7 +1404,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "b005e40c35a988e6b3f1e0a801f98ae01df1bafb4fb8eaeb64659337f7a3ea15"
+        "sha256": "ca69adce33756f6eed094c94ce4f36fdab47d0741247a87a87892d2197e3012f"
       },
       {
         "id": "ADR-0012",
@@ -1414,13 +1414,13 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "329d373dfc5a85af358478b16ea49d35c4b7ba2277dbe7c8a4f190b9f3728fa4"
+        "sha256": "9ad16be96ed912024cecd6eb255990b73166956179c0d2cb6031c1fd1ecd62bb"
       }
     ]
   },
   "clean_install_registry": {
     "registry_doc": "docs/clean-install-registry.md",
-    "verified_date": "2026-12-05",
+    "verified_date": "2026-12-06",
     "isolation_standards": [
       "Zero global pip install: manage Python packages via uv (0.13.10) locked project environments (uv add <pkg>==<ver>, plus committed uv.lock on projects with third-party runtime deps) or isolated tools (uv tool install <pkg>==<ver>)",
       "Exact pinning & lockfiles: Node/TS packages pinned with --save-exact and restored via npm ci; CLI/security binaries pinned via mise (2026.11.14) in repo-scoped mise.toml",
@@ -1767,7 +1767,7 @@
         "pinned_version": "0.126.0",
         "install_command": "npm install --save-exact --save-dev promptfoo@0.126.0",
         "verify_command": "npx -y promptfoo@0.126.0 --version",
-        "adapter_boundary": "CONDITIONAL KEEP through 2026-12-09 for JEV T4 multi-backend matrix and planted-news red-team (prune if T4 is not wired into CI by Dec 9); pinned, not executed by CI or check.sh",
+        "adapter_boundary": "Wired in signed Noesis CI (seathatflowsinourveins/noesis#265 at 8bb7ad60, run 47601896416, evals/t4_promptfoo/), satisfying the prior 2026-12-09 conditional-keep deadline early; pinned, not executed by CI or check.sh in Layer-A",
         "official_url": "https://promptfoo.dev"
       },
       {
@@ -1851,7 +1851,7 @@
   },
   "saturation_proof": {
     "saturation_status": "saturated",
-    "verified_as_of_date": "2026-12-05",
+    "verified_as_of_date": "2026-12-06",
     "zero_self_invention_verified": true,
     "unresolved_contradictions": 0,
     "unverified_claims": 0,
@@ -1993,7 +1993,8 @@
       "Workstation CLI version status and deferred tool adoption (user-owned; Orca source updated 2026-12-04, other observations dated 2026-12-02): (1) Mac Orca 1.4.287 passed signed host acceptance on 2026-12-03 and was still the observed darwin CLI/app at 01:26:05 UTC on December 4. The ready Mac runtime and graph still served 1.4.287 at 02:13 UTC. At 04:26:12 UTC the owner verified the installed darwin CLI/app 1.4.288 and ready graph. Real selection and end-to-end new bot and worker admission await host acceptance. After the earlier win32 CLI/app 1.4.287 measurement with a signed desktop, the native Windows CLI/app ran win32 1.4.288 by 01:39 UTC on December 4. The separately staged installer was never launched. The WSL GUI recovered ready on linux 1.4.285 and returned an authenticated WSL-to-Mac routing challenge, which establishes peer transport only. Separate headless WSL was last measured on linux 1.4.285. The isolated 1.4.288 control qualifies no deployed WSL route. Linux-native account dispatch stays held. The saved managed route named an absent distro and returned remote_runtime_unavailable (exit 1). Its caller, serving runtime and account selection remain unqualified. The win32 CLI/app 1.4.285 distro path has fixture coverage only; (2) `ty` `0.0.115` published 2026-11-30 and verified clean (`uvx ty==0.0.115 check`), but adoption is deferred: the registry pin, `pyproject.toml`, CI, and skill pins all stay at `0.0.113` while the Mac global `mise` config exact-pins `ty` `0.0.113`; (3) Claude Code `2.1.333` published to npm 2026-11-30 (and `2.1.334` on 2026-12-01) while the workstation CLI stays at `2.1.332`, so every workstation Claude Code CLI reference keeps `2.1.332` until the local CLI updates (the adopted npm `@anthropic-ai/claude-agent-sdk` `0.3.333` ships its own bundled Claude Code `2.1.333` binary and is outside this workstation hold, while the Python `claude-agent-sdk` `0.2.189` still bundles Claude Code `2.1.332`, so by default the TypeScript SDK channel runs `2.1.333` and the Python SDK channel and the workstation CLI run `2.1.332`); `agy` `1.5.22` is live on Mac and adopted early across pins per owner decision Item #72 (`2026-12-02`, superseding the `2026-12-09` cooldown hold; user-owned `~/.config/mise/config.toml` sync remains outside agent mutation scope); (4) the ACP Registry lists `antigravity-acp` `1.5.2` (ACP Registry listing 2026-11-21), whose `darwin-aarch64` archive matched the `sha256` in the registry descriptor at commit `e29b5bf3` and whose extracted agent reported `agentInfo` version `1.5.2` to a sandboxed ACP initialize request, but no ACP-capable editor (JetBrains IDE, Zed, Xcode or Android Studio) and no `antigravity-acp` agent is installed on the Mac; the former `l2_ext_acp_editors` registry row was pruned on 2026-12-05 (ACP retained as a protocol note via `agy acp`), and adoption of `antigravity-acp` `1.5.2` remains deferred until an editor installation is confirmed",
       "Orca 1.4.288 host-wide MCP registry audit (Mac owner, carried forward from 2026-12-02): verify Orca's host-wide MCP registry (`orca mcp`, injected into new agent sessions on the host) contains strictly domain-neutral servers (`0` domain-specific/broker MCPs) and never leaks saved environment secrets via `orca mcp env <id>` (the tagged `orca mcp list --environment local --json` returns server metadata)",
       "XERJ v1.0.0-rc.105 host feedback opt-out confirmation (user-owned; Decision D3 resolved 2026-12-02): license-based adoption hold removed under owner Decision D3 (upstream tools/repos are evaluated and audited strictly on engineering quality and SOTA-ness of the repo itself, with zero unneeded license friction; prebuilt `xerj v1.0.0-rc.105` release binary adopted directly with purely technical note that format 4/5 release binaries and format 3 source builds are not interchangeable across rebuilds); remaining user-owned privacy/egress check: confirm host `mcp_config.json` (outside agent read boundaries) configures `xerj mcp --disable-feedback` or `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports",
-      "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, enables a WebMCP bridge by default, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day with no reason given upstream; upstream re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose npm publish attempt failed and re-run has not completed; advancing the pin is deferred to maintainer review"
+      "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, enables a WebMCP bridge by default, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day with no reason given upstream; upstream re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose npm publish attempt failed and re-run has not completed; advancing the pin is deferred to maintainer review",
+      "Lean 2026-12-06 Layer-A V1 (`v1.0.0-20261206` release candidate) publishing, tag-signing & V1.1+ research boundary: based directly on signed main `5cbcf62d0651af6a53b34be6ec39a5f5b0142749` (PR #64, tree `f5ed1ca22fe22901cbef044ae548e748a13d05cb`); `MAC-RELEASE-HYGIENE` `70/e8365` (`v1-foundation-consumer-evidence.zip`, `100,434` B, SHA-256 `5001ecd7c272ec4cc02954606fef50f3f83d6a02210e88956992d56e6867f9fe`) confirmed `0` additional removals across `38/38` verified consumer-backed pins (`16` optional Python group pins), isolated post-commit SQLite crash/restart PASS on `dbos==3.7.0` + `pydantic-ai==2.77.0` (`DBOSDurability`), and offline official SDK probes (`0` paid calls). Canonical hosted docs publish via GitHub Actions `SOTA Docs Portal Build` artifact `agy-sota-convergence-docs` (GitHub Pages disabled HTTP 404; verified `5cbcf62d` baseline run `47631839378`, artifact `15979478705`, `756,780` B, `sha256:ab581aa405550971b8ded87807889dfa2a406df600fd7a08bc7d58e4654f6fe4`). Publishing annotated `refs/tags/v1.0.0-20261206` remains blocked until the reviewed V1 PR lands on qualified signed main, GitHub public-key enrollment (`251/e8380`) completes for Owner `251/e8349`'s delegated signing-only Mac release-signer custodian (`SHA256:YWl2Sxc0xsxPyp7egpFwFi+Dg/WnTqLNUhR7Q8Oaq2I`), and both the signed annotated tag object and peeled landed main commit SHA are independently verified (`0` premature tags). Deferred to `V1.1+`: live `dspy.GEPA` reflection trials, `skillevaluator 1.3.1`/`1.4.0` cooldown promotion, live paid paired A/B comparisons (`0` measured paired model lift in V1), isolated `inspect-scout 0.7.0` post-Dec-8 evaluation, `ADR-0008` durability beyond post-commit single-host SQLite restart (uncommitted external-effect crashes, cross-host/production durability, and deferred `langgraph`/`google-adk` persistent-recovery holds), and AGY `1.5.25` first-request schema measurement (`79/e6226`)"
     ]
   },
   "runtime_convergence_rationale": {
@@ -2387,6 +2388,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "904faf35b7b7ff3b042392cea240977dbd60fb107bf8a23d653e179e20809b60"
+    "sha256": "eaaa61f48e24b1372caeff2df0f50bf7be26d7ecad064d402d4b62b3394d53f3"
   }
 }
