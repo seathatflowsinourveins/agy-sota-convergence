@@ -1324,7 +1324,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "36fd0707c2c3309125654a2bf567c2e61ce3684ac97e828ae6652cec64f60fa9"
+        "sha256": "f4f6771eb714fafab97b36af162f139386c16ecc839fddfeccf35d600ab322bf"
       },
       {
         "id": "ADR-0004",
@@ -1364,7 +1364,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "9effc6938ed0dff6b964ca06b51f2f71053505e1d49adb1fb9722f59b6deb379"
+        "sha256": "02478111f0c63dbbcb4d72ced926857e4e8512a71a1675a4d146186a32f44ecf"
       },
       {
         "id": "ADR-0008",
@@ -1374,7 +1374,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "e39e1fada40c04a17a2c15c249395c7950bd79714c53ac5fe3b7721dfeebc1c6"
+        "sha256": "d3ededa14c1c1f426aaab41a0117314499d783c790e9e7c3039287823a477326"
       },
       {
         "id": "ADR-0009",
@@ -1384,7 +1384,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "8ac59de324075627e73f5c3d55b03a1a2adb2f47f1d2404f3915175f32fb7f17"
+        "sha256": "54c3f662ce56cd8ca61b264c108d8ab97816a094e0d59bbc960efe10da33b7dd"
       },
       {
         "id": "ADR-0010",
@@ -1404,7 +1404,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "ff9d5bacaf962bd304be596b16ffbfc8dbfe1c171002b07f90a2b322ac92b6dc"
+        "sha256": "e3c15d6bf7f1b6b406a000f096f266b6209137b9a35db354dd932b08b8dfe29c"
       },
       {
         "id": "ADR-0012",
@@ -1414,7 +1414,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "bfbc667c71be28a697dbf6e42a73b538b5944e146e2a0f70400726bfd618e11d"
+        "sha256": "7365be90828af6354b88da71385a3aec6925fed7106c371c97eef666ed788b13"
       }
     ]
   },
@@ -2387,6 +2387,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "94a7915e00aebdbd7606d75d40cb9c003d431773035f95ed7038a0844b818010"
+    "sha256": "a7d673e2d8f620063126d9fecb7a477d29695d2ed0a9ee0a87336346a4e38a48"
   }
 }
