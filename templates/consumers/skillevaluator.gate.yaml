@@ -1,0 +1,33 @@
+# Drop-in V1.1 SkillEvaluator Gate Consumer (ADR-0011)
+# Pin: skillevaluator==1.2.1 (cooldown preserved; 1.3.1 clears 2026-12-08)
+# Role: Sole skill quality, security/PII, dedup, and A/B skill-lift gate.
+# Dependency note: skillevaluator==1.2.1 tier3 pulls harbor[gke]==0.25.0 and mcp<2,>=1.30.0.
+
+tool: skillevaluator
+pinned_version: "1.2.1"
+install_command: 'uv tool install --python 3.13 "skillevaluator[tier2,tier3]==1.2.1"'
+tier3_dependency_disclosure:
+  harbor_pin: "harbor[gke]==0.25.0"
+  mcp_range: "mcp<2,>=1.30.0"
+
+gates:
+  tier1_keyless:
+    command: "skillevaluator tier1 <skill-dir> --no-llm --output-dir <tmp-dir>"
+    min_score: 70
+    max_high_or_critical: 0
+  tier2_local_ollama:
+    endpoint: "http://127.0.0.1:11434/v1"
+    models:
+      - model: "nemotron-3.5-embed:8b-q8_0"
+        threshold: 0.75
+      - model: "embeddinggemma-2:740m-mxfp8"
+        threshold: 0.88
+  tier3_dataset_contract:
+    command: "skillevaluator tier3 validate <skill-dir> --strict"
+    min_cases: 10
+    min_negative_cases: 2
+  tier3_promotion_ab:
+    command: "skillevaluator validate <skill-dir> --tiers 1,3 --block-on-agent-eval --n-attempts 3"
+    min_dimension_score: 0.50
+    min_skill_lift: 0.05
+    required_publication_status: "pass"

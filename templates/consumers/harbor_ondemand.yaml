@@ -1,0 +1,16 @@
+# Drop-in V1.1 Harbor On-Demand Container Benchmark Consumer (ADR-0011)
+# Pin: harbor==0.27.0 (cooldown preserved; 0.28.0 clears 2026-12-10)
+# Role: On-demand isolated containerized benchmark runs only (excluded from main install & default CI).
+# Invoke: uv run --no-project --python 3.13 --with harbor==0.27.0 harbor run -d terminal-bench/terminal-bench@4.1.0
+
+tool: harbor
+pinned_version: "0.27.0"
+invocation_policy: on_demand_only
+include_in_main_install: false
+include_in_default_ci: false
+environment:
+  isolation: ephemeral_verifier_container
+  verifier_writable_by_agent: false
+  git_log_exposed_to_agent: false
+reference_suite: "terminal-bench/terminal-bench@4.1.0"
+inspect_bridge: "inspect-harbor==1.0.0"
