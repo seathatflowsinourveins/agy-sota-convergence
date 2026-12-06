@@ -16,13 +16,18 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import time
 import tomllib
 import unittest
 from collections import Counter
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -6732,7 +6737,165 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertIn("[expression]", combined_fail)
 
 
+def _write_executable(path: Path, body: str) -> None:
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _write_recording_mktemp(bin_dir: Path, scratch_root: Path, log_path: Path) -> None:
+    """Install a recording `mktemp -d` double that creates dirs under scratch_root and logs each path."""
+    _write_executable(
+        bin_dir / "mktemp",
+        (
+            f"#!{sys.executable}\n"
+            "import sys, tempfile\n"
+            "from pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "if '-d' not in args:\n"
+            "    raise SystemExit(2)\n"
+            f"created = tempfile.mkdtemp(dir={str(scratch_root)!r}, prefix='recorded-tmp-')\n"
+            f"with open({str(log_path)!r}, 'a', encoding='utf-8') as fh:\n"
+            "    fh.write(created + '\\n')\n"
+            "print(created)\n"
+        ),
+    )
+
+
+def _prepare_isolated_cli_bin(
+    bin_dir: Path,
+    *,
+    utilities: tuple[str, ...] = ("dirname",),
+    include_python: bool = True,
+) -> None:
+    """Populate bin_dir with an isolated Python launcher and explicit POSIX utilities only."""
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    if include_python:
+        _write_executable(
+            bin_dir / "python3",
+            f'#!/bin/sh\nexec "{sys.executable}" "$@"\n',
+        )
+    for util in utilities:
+        resolved = shutil.which(util)
+        if resolved is None:
+            for fallback in ("/usr/bin", "/bin"):
+                cand = Path(fallback) / util
+                if cand.is_file():
+                    resolved = str(cand)
+                    break
+        assert resolved is not None, f"required POSIX utility {util!r} not found"
+        link = bin_dir / util
+        if not link.exists():
+            link.symlink_to(resolved)
+
+
 class TestTier3Gate(unittest.TestCase):
+    @staticmethod
+    def _expected_skill_dirs() -> list[str]:
+        return [
+            ".agents/skills/sota-convergence-audit",
+            "plugins/agy-sota-practice/skills/sota-practice-audit",
+            "plugins/agy-sota-practice/skills/adr-madr4-review",
+            "plugins/agy-sota-practice/skills/cross-session-handoff",
+        ]
+
+    @staticmethod
+    def _tier3_report(status: str, *checks: dict[str, str]) -> str:
+        return json.dumps(
+            {
+                "schema_version": 1,
+                "command": "health-check",
+                "tiers": [{"tier": "3", "status": status, "checks": list(checks)}],
+                "status": status,
+            }
+        )
+
+    @staticmethod
+    def _tier3_check_rows() -> dict[str, dict[str, str]]:
+        other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
+        return {
+            "missing": {
+                "check": "Tier 3 extra",
+                "status": "fail",
+                "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
+            },
+            "other": other,
+            # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
+            "package": {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"},
+            "provider": {
+                "check": "Public LLM provider",
+                "status": "fail",
+                "detail": (
+                    "No provider is configured.\n\nFor NVIDIA Build, set:\n"
+                    "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
+                    "  Get a key: https://build.nvidia.com\n\n"
+                    "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
+                    "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
+                    "More providers and setup options:\n"
+                    "  https://docs.nvidia.com/skills/skillevaluator/configuration"
+                ),
+            },
+            "agents": {
+                "check": "Harbor agents",
+                "status": "warn",
+                "detail": "automatic selection requires a configured provider",
+            },
+            "docker_missing": other
+            | {
+                "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"
+            },
+            "docker_stopped": other
+            | {
+                "detail": "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."
+            },
+            "docker_ready": other | {"status": "pass", "detail": "ready"},
+        }
+
+    @classmethod
+    def _tier3_fixtures(cls) -> dict[str, str]:
+        rows = cls._tier3_check_rows()
+        return {
+            "healthy": cls._tier3_report("pass", rows["package"]),
+            "keyless": cls._tier3_report(
+                "fail", rows["package"], rows["provider"], rows["agents"], rows["docker_missing"]
+            ),
+            "keyless_dup": cls._tier3_report(
+                "fail",
+                rows["package"],
+                rows["package"],
+                rows["provider"],
+                rows["agents"],
+                rows["docker_missing"],
+            ),
+            "missing": cls._tier3_report("fail", rows["missing"]),
+            "unexpected": cls._tier3_report("fail", rows["other"]),
+        }
+
+    @staticmethod
+    def _write_skillevaluator_stub(
+        bin_dir: Path, calls_log: Path, *, handle_tier1: bool = False
+    ) -> None:
+        tier1_arm = "  tier1) exit 0 ;;\n" if handle_tier1 else ""
+        _write_executable(
+            bin_dir / "skillevaluator",
+            (
+                "#!/bin/sh\n"
+                'case "$1" in\n'
+                f"{tier1_arm}"
+                "  health-check)\n"
+                f'    echo "$*" >> "{calls_log}"\n'
+                '    printf "%s\\n" "$REPORT"\n'
+                '    exit "${PROBE_RC:-0}"\n'
+                "    ;;\n"
+                "  tier3)\n"
+                f'    echo "$*" >> "{calls_log}"\n'
+                '    if [ "$*" = "$FAIL_CALL" ]; then exit "${VALIDATE_RC:-0}"; fi\n'
+                "    exit 0\n"
+                "    ;;\n"
+                "  *) exit 99 ;;\n"
+                "esac\n"
+            ),
+        )
+
     def test_gate11_probe_validation_and_accounting(self) -> None:
         script = (REPO_ROOT / "scripts/check.sh").read_text()
         skills = script[script.index("SKILL_DIRS=(") : script.index("REQUIRED_OLLAMA_MODELS=")]
@@ -6749,58 +6912,17 @@ skillevaluator() {
 SKIPPED=2
 """
         probe = ["health-check --tier 3 --json"]
-        strict = [
-            f"tier3 validate {path} --strict"
-            for path in (
-                ".agents/skills/sota-convergence-audit",
-                "plugins/agy-sota-practice/skills/sota-practice-audit",
-                "plugins/agy-sota-practice/skills/adr-madr4-review",
-                "plugins/agy-sota-practice/skills/cross-session-handoff",
-            )
-        ]
-        missing = {
-            "check": "Tier 3 extra",
-            "status": "fail",
-            "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
-        }
-        other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
-        # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
-        package = {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"}
-        provider = {
-            "check": "Public LLM provider",
-            "status": "fail",
-            "detail": (
-                "No provider is configured.\n\nFor NVIDIA Build, set:\n"
-                "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
-                "  Get a key: https://build.nvidia.com\n\n"
-                "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
-                "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
-                "More providers and setup options:\n"
-                "  https://docs.nvidia.com/skills/skillevaluator/configuration"
-            ),
-        }
-        agents = {
-            "check": "Harbor agents",
-            "status": "warn",
-            "detail": "automatic selection requires a configured provider",
-        }
-        docker_missing = other | {
-            "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"
-        }
-        docker_stopped = other | {
-            "detail": "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."
-        }
-        docker_ready = other | {"status": "pass", "detail": "ready"}
-
-        def report(status: str, *checks: dict[str, str]) -> str:
-            return json.dumps(
-                {
-                    "schema_version": 1,
-                    "command": "health-check",
-                    "tiers": [{"tier": "3", "status": status, "checks": checks}],
-                    "status": status,
-                }
-            )
+        strict = [f"tier3 validate {path} --strict" for path in self._expected_skill_dirs()]
+        rows = self._tier3_check_rows()
+        missing = rows["missing"]
+        other = rows["other"]
+        package = rows["package"]
+        provider = rows["provider"]
+        agents = rows["agents"]
+        docker_missing = rows["docker_missing"]
+        docker_stopped = rows["docker_stopped"]
+        docker_ready = rows["docker_ready"]
+        report = self._tier3_report
 
         absent = report("fail", missing)
         keyless = report("fail", package, provider, agents, docker_missing)
@@ -6820,6 +6942,11 @@ SKIPPED=2
             (keyless.replace("No provider is configured.", canary + "-detail"), provider_docker),
             (report("fail", package, provider, agents, other), provider_docker),
             (report("fail", package, provider, agents, docker_missing, other), provider_docker),
+            (report("fail", package, provider, agents, other, docker_missing), provider_docker),
+            (
+                report("fail", package, package, provider, agents, docker_missing),
+                provider_docker,
+            ),
             (report("fail", provider, agents, docker_missing), provider_docker),
             (
                 report("fail", other | {"check": canary + "-name"}),
@@ -6848,10 +6975,12 @@ SKIPPED=2
             absent.replace('"schema_version": 1', '"schema_version": true'),
             keyless.replace('"tier": "3"', '"tier": "2"'),
             keyless.replace('"status": "fail"', '"status": "warn"', 1),
+            report("fail"),
             report("fail", package),
             *(report("fail", package, row, agents, docker_missing) for row in bad_keyless_rows),
         )
         malformed_ready = (
+            report("pass"),
             report("pass", {"status": "pass", "detail": "no check name"}),
             report("pass", {"check": "CLI package", "status": "pass"}),
             healthy.replace('"detail": "skillevaluator 1.2.1"', '"detail": null'),
@@ -6936,11 +7065,496 @@ SKIPPED=2
                     self.assertEqual((Path(temp) / "calls").read_text().splitlines(), calls)
                     if skips is not None:
                         self.assertIn(f"skips={skips}", proc.stdout.splitlines())
+                        self.assertIn(
+                            "skillevaluator tier3 validate --strict: PASS (4/4 skills)",
+                            proc.stdout,
+                        )
                     else:
                         self.assertNotIn("skips=", proc.stdout)
+                    if ci and stdout in keyless_reports and expected == 0:
+                        self.assertIn(
+                            "CI runner with Tier 3 installed and no live provider: running strict static validation (health-check exit 1)",
+                            proc.stdout,
+                        )
                     self.assertNotIn(canary, proc.stdout + proc.stderr)
                     diagnostic = f"[ERROR] Tier 3 health-check (exit {rc}): {reason}\n"
                     self.assertEqual(proc.stderr, diagnostic if reason else "")
+
+    def test_validate_skill_datasets_cli_entry_point(self) -> None:
+        """Real `bash scripts/check.sh --validate-skill-datasets` enforces probe, strict loop, exit codes & exact temp cleanup."""
+        fixtures = self._tier3_fixtures()
+        expected_skills = self._expected_skill_dirs()
+        strict_calls = [f"tier3 validate {d} --strict" for d in expected_skills]
+        probe_call = ["health-check --tier 3 --json"]
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bin_dir = root / "bin"
+            _prepare_isolated_cli_bin(bin_dir, utilities=())
+            calls_log = root / "skillevaluator.calls"
+            mktemp_log = root / "mktemp.log"
+            self._write_skillevaluator_stub(bin_dir, calls_log, handle_tier1=False)
+            cases = (
+                (
+                    "ci_healthy",
+                    "1",
+                    fixtures["healthy"],
+                    0,
+                    "",
+                    0,
+                    0,
+                    probe_call + strict_calls,
+                    "",
+                ),
+                (
+                    "ci_keyless",
+                    "1",
+                    fixtures["keyless"],
+                    1,
+                    "",
+                    0,
+                    0,
+                    probe_call + strict_calls,
+                    "",
+                ),
+                (
+                    "ci_missing_extra",
+                    "1",
+                    fixtures["missing"],
+                    1,
+                    "",
+                    0,
+                    1,
+                    probe_call,
+                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.2.1",
+                ),
+                (
+                    "ci_keyless_duplicate_row",
+                    "1",
+                    fixtures["keyless_dup"],
+                    1,
+                    "",
+                    0,
+                    1,
+                    probe_call + strict_calls,
+                    "[ERROR] Tier 3 health-check (exit 1): failed checks: Public LLM provider, docker prerequisite",
+                ),
+                (
+                    "ci_unexpected_fail",
+                    "1",
+                    fixtures["unexpected"],
+                    1,
+                    "",
+                    0,
+                    1,
+                    probe_call + strict_calls,
+                    "[ERROR] Tier 3 health-check (exit 1): failed checks: docker prerequisite",
+                ),
+                (
+                    "ci_strict_failure_propagates",
+                    "1",
+                    fixtures["keyless"],
+                    1,
+                    strict_calls[1],
+                    7,
+                    7,
+                    probe_call + strict_calls[:2],
+                    "",
+                ),
+                ("local_pass", "", fixtures["missing"], 1, "", 0, 0, strict_calls, ""),
+                (
+                    "local_strict_failure_propagates",
+                    "",
+                    fixtures["missing"],
+                    1,
+                    strict_calls[2],
+                    9,
+                    9,
+                    strict_calls[:3],
+                    "",
+                ),
+            )
+            for label, ci, rep, probe_rc, fail_call, val_rc, exp_rc, exp_calls, exp_err in cases:
+                with self.subTest(case=label):
+                    calls_log.unlink(missing_ok=True)
+                    mktemp_log.unlink(missing_ok=True)
+                    scratch_tmp = root / f"tmp-{label}"
+                    scratch_tmp.mkdir()
+                    _write_recording_mktemp(bin_dir, scratch_tmp, mktemp_log)
+                    proc = subprocess.run(
+                        [
+                            "bash",
+                            str(REPO_ROOT / "scripts" / "check.sh"),
+                            "--validate-skill-datasets",
+                        ],
+                        env={
+                            "PATH": f"{bin_dir}:/usr/bin:/bin",
+                            "CI": ci,
+                            "REPORT": rep,
+                            "PROBE_RC": str(probe_rc),
+                            "FAIL_CALL": fail_call,
+                            "VALIDATE_RC": str(val_rc),
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(proc.returncode, exp_rc, proc.stdout + proc.stderr)
+                    self.assertEqual(calls_log.read_text(encoding="utf-8").splitlines(), exp_calls)
+                    self.assertNotIn("=== [1/15]", proc.stdout)
+                    if exp_rc == 0:
+                        self.assertIn(
+                            "skillevaluator tier3 validate --strict: PASS (4/4 skills)",
+                            proc.stdout,
+                        )
+                    if exp_err:
+                        self.assertIn(exp_err, proc.stderr)
+                    else:
+                        self.assertEqual(proc.stderr, "")
+                    self.assertTrue(
+                        mktemp_log.is_file(),
+                        msg=f"{label}: --validate-skill-datasets never invoked mktemp -d",
+                    )
+                    created_dirs = [
+                        Path(ln)
+                        for ln in mktemp_log.read_text(encoding="utf-8").splitlines()
+                        if ln.strip()
+                    ]
+                    self.assertEqual(
+                        len(created_dirs),
+                        1,
+                        msg=f"{label}: expected 1 recorded TMP_DIR, got {created_dirs!r}",
+                    )
+                    self.assertTrue(
+                        created_dirs[0].resolve(strict=False).is_relative_to(scratch_tmp.resolve()),
+                        msg=f"{label}: recorded TMP_DIR escaped scratch root: {created_dirs[0]}",
+                    )
+                    self.assertFalse(
+                        created_dirs[0].exists(),
+                        msg=f"{label}: --validate-skill-datasets leaked recorded TMP_DIR {created_dirs[0]}",
+                    )
+                    self.assertEqual(
+                        list(scratch_tmp.iterdir()),
+                        [],
+                        msg=f"{label}: --validate-skill-datasets left files in scratch_tmp",
+                    )
+
+            bad = subprocess.run(
+                ["bash", str(REPO_ROOT / "scripts" / "check.sh"), "--unknown-gate-flag"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(bad.returncode, 2)
+            self.assertIn("Unknown argument to scripts/check.sh: --unknown-gate-flag", bad.stderr)
+
+    def test_evaluate_skill_inventory_cli_entry_point(self) -> None:
+        """Real `bash scripts/check.sh --evaluate-skill-inventory` preserves arg boundaries, passes exact SKILL_DIRS & isolates missing-tool checks."""
+        expected_skills = self._expected_skill_dirs()
+        bash_bin = shutil.which("bash") or "/bin/bash"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            record = root / "python3.json"
+            _write_executable(
+                bin_dir / "python3",
+                (
+                    f"#!{sys.executable}\n"
+                    "import json, os, sys\n"
+                    "from pathlib import Path\n"
+                    f"Path({str(record)!r}).write_text(\n"
+                    "    json.dumps({'cwd': os.getcwd(), 'argv': sys.argv[1:]}),\n"
+                    "    encoding='utf-8',\n"
+                    ")\n"
+                    "raise SystemExit(int(os.environ.get('FAKE_EVAL_RC', '0')))\n"
+                ),
+            )
+            for extra_args, fake_rc in (
+                ([], 0),
+                ([], 1),
+                ([], 17),
+                (["--extra-sentinel", "val"], 0),
+                (["--extra-sentinel", "two words with spaces", "arg three"], 0),
+            ):
+                with self.subTest(extra_args=extra_args, fake_rc=fake_rc):
+                    record.unlink(missing_ok=True)
+                    proc = subprocess.run(
+                        [
+                            bash_bin,
+                            str(REPO_ROOT / "scripts" / "check.sh"),
+                            "--evaluate-skill-inventory",
+                            *extra_args,
+                        ],
+                        cwd=root,
+                        env={
+                            "PATH": f"{bin_dir}:/usr/bin:/bin",
+                            "FAKE_EVAL_RC": str(fake_rc),
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(proc.returncode, fake_rc, proc.stdout + proc.stderr)
+                    data = json.loads(record.read_text(encoding="utf-8"))
+                    self.assertEqual(Path(data["cwd"]).resolve(), REPO_ROOT.resolve())
+                    self.assertEqual(
+                        data["argv"],
+                        ["scripts/evaluate_skills.py", *extra_args, *expected_skills],
+                    )
+
+            # Isolated missing-tool checks: PATH contains ONLY an explicit Python launcher and required
+            # shell utilities (never sys.executable's directory or /usr/bin), so co-located host binaries
+            # cannot leak in and evaluate_skills.py fails at the missing-executable branch before TCP checks.
+            for case_label, present_tools, expected_missing in (
+                ("both_missing", (), ("skillevaluator", "skillspector")),
+                ("skillspector_missing", ("skillevaluator",), ("skillspector",)),
+                ("skillevaluator_missing", ("skillspector",), ("skillevaluator",)),
+            ):
+                with self.subTest(missing_tool_case=case_label):
+                    isolated_bin = root / f"isolated-{case_label}"
+                    _prepare_isolated_cli_bin(isolated_bin, utilities=("dirname",))
+                    for present in present_tools:
+                        _write_executable(isolated_bin / present, "#!/bin/sh\nexit 0\n")
+                    real_proc = subprocess.run(
+                        [
+                            bash_bin,
+                            str(REPO_ROOT / "scripts" / "check.sh"),
+                            "--evaluate-skill-inventory",
+                        ],
+                        env={"PATH": str(isolated_bin)},
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(real_proc.returncode, 1, real_proc.stdout + real_proc.stderr)
+                    self.assertIn("missing required executable", real_proc.stderr)
+                    for tool_name in expected_missing:
+                        self.assertIn(tool_name, real_proc.stderr)
+                    self.assertNotIn("local bge-small embedding server", real_proc.stderr)
+
+    def test_normal_check_sh_gate11_invokes_dataset_validation_and_propagates_failure(self) -> None:
+        """Real normal `bash scripts/check.sh` executes Gate 11, enforces fail-closed exit, and keeps SKIPPED accurate."""
+        fixtures = self._tier3_fixtures()
+        expected_skills = self._expected_skill_dirs()
+        strict_calls = [f"tier3 validate {d} --strict" for d in expected_skills]
+        probe_call = ["health-check --tier 3 --json"]
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            calls_log = root / "gate11.calls"
+
+            # Stub python3 only for Gates 1-3 scripts while delegating inline `-` helpers to real Python.
+            _write_executable(
+                bin_dir / "python3",
+                (
+                    f"#!{sys.executable}\n"
+                    "import os, sys\n"
+                    "args = sys.argv[1:]\n"
+                    "if args and args[0] == 'scripts/verify_manifest.py':\n"
+                    "    raise SystemExit(0)\n"
+                    "if len(args) >= 2 and args[0] == '-m' and args[1] == 'unittest':\n"
+                    "    print('Ran 109 tests in 0.001s\\n\\nOK')\n"
+                    "    raise SystemExit(0)\n"
+                    "if args and args[0] == 'scripts/audit_ecosystem_hygiene.py':\n"
+                    "    raise SystemExit(0)\n"
+                    f"os.execv({sys.executable!r}, [{sys.executable!r}, *args])\n"
+                ),
+            )
+            for tool in (
+                "ast-grep",
+                "ruff",
+                "ty",
+                "shellcheck",
+                "gitleaks",
+                "zizmor",
+                "prek",
+                "zensical",
+            ):
+                _write_executable(bin_dir / tool, "#!/bin/sh\nexit 0\n")
+            # Stub curl so Gate 12 never queries host Ollama: skips in CI=1, stops right after Gate 11 locally.
+            _write_executable(bin_dir / "curl", "#!/bin/sh\nexit 7\n")
+            # Faithful minimal syft + osv-scanner stubs so Gate 13 completes cleanly in CI=1 runs.
+            _write_executable(
+                bin_dir / "syft",
+                (
+                    f"#!{sys.executable}\n"
+                    "import json, re, sys\n"
+                    "from pathlib import Path\n"
+                    "target = sys.argv[1]\n"
+                    "outs = {}\n"
+                    "i = 2\n"
+                    "while i < len(sys.argv):\n"
+                    "    if sys.argv[i] == '-o' and i + 1 < len(sys.argv):\n"
+                    "        fmt, path = sys.argv[i + 1].split('=', 1)\n"
+                    "        outs[fmt] = Path(path)\n"
+                    "        i += 2\n"
+                    "    else:\n"
+                    "        i += 1\n"
+                    "if target == 'dir:.':\n"
+                    '    uses_re = re.compile(r"^\\s*(?:-\\s*)?uses:\\s*[\'\\"]?([^\'\\"\\s#]+)[\'\\"]?(?:\\s*#\\s*(.+?))?\\s*$")\n'
+                    "    cdx, arts = [], []\n"
+                    "    for wf in sorted(Path('.github/workflows').glob('*.y*ml')):\n"
+                    "        for ln in wf.read_text(encoding='utf-8').splitlines():\n"
+                    "            m = uses_re.match(ln)\n"
+                    "            if not m:\n"
+                    "                continue\n"
+                    "            t = m.group(1).strip()\n"
+                    "            if t.startswith('./') or t.startswith('docker://'):\n"
+                    "                continue\n"
+                    "            act, sha = t.split('@', 1)\n"
+                    "            segs = act.split('/')\n"
+                    "            purl = f'pkg:github/{segs[0]}/{segs[1]}@{sha}#{\"/\".join(segs[2:])}' if len(segs) > 2 else f'pkg:github/{act}@{sha}'\n"
+                    "            cdx.append({'purl': purl})\n"
+                    "            meta = {'value': f'{act}@{sha}'}\n"
+                    "            if m.group(2) and m.group(2).strip():\n"
+                    "                meta['comment'] = m.group(2).strip()\n"
+                    "            arts.append({'type': 'github-action', 'purl': purl, 'metadata': meta, 'locations': [{'path': f'/.github/workflows/{wf.name}'}]})\n"
+                    "    if 'cyclonedx-json' in outs:\n"
+                    "        outs['cyclonedx-json'].write_text(json.dumps({'components': cdx}), encoding='utf-8')\n"
+                    "    if 'syft-json' in outs:\n"
+                    "        outs['syft-json'].write_text(json.dumps({'artifacts': arts}), encoding='utf-8')\n"
+                    "elif target.startswith('file:'):\n"
+                    "    pin_re = re.compile(r'^([A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9._,-]+\\])?==([^\\s,;*]+)$')\n"
+                    "    comps = []\n"
+                    "    for ln in Path(target[5:]).read_text(encoding='utf-8').splitlines():\n"
+                    "        m = pin_re.match(ln.strip())\n"
+                    "        if m:\n"
+                    "            comps.append({'name': m.group(1), 'version': m.group(2), 'purl': f'pkg:pypi/{m.group(1)}@{m.group(2)}'})\n"
+                    "    if 'cyclonedx-json' in outs:\n"
+                    "        outs['cyclonedx-json'].write_text(json.dumps({'components': comps}), encoding='utf-8')\n"
+                ),
+            )
+            _write_executable(
+                bin_dir / "osv-scanner",
+                (
+                    f"#!{sys.executable}\n"
+                    "import json, re, sys\n"
+                    "from pathlib import Path\n"
+                    "lock_args = [sys.argv[i + 1] for i in range(len(sys.argv) - 1) if sys.argv[i] == '-L']\n"
+                    "sbom = json.loads(Path(lock_args[0]).read_text(encoding='utf-8'))\n"
+                    "purls = sorted({c['purl'] for c in sbom.get('components', []) if str(c.get('purl', '')).startswith('pkg:github/')})\n"
+                    "pin_re = re.compile(r'^([A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9._,-]+\\])?==([^\\s,;*]+)$')\n"
+                    "py_pkgs = []\n"
+                    "for ln in Path(lock_args[1]).read_text(encoding='utf-8').splitlines():\n"
+                    "    m = pin_re.match(ln.strip())\n"
+                    "    if m:\n"
+                    "        py_pkgs.append({'package': {'name': m.group(1), 'version': m.group(2)}, 'vulnerabilities': []})\n"
+                    "print(json.dumps({'results': [\n"
+                    "    {'source': {'type': 'sbom'}, 'packages': [{'package': {'purl': p}, 'vulnerabilities': []} for p in purls]},\n"
+                    "    {'source': {'type': 'lockfile'}, 'packages': py_pkgs},\n"
+                    "]}))\n"
+                ),
+            )
+            self._write_skillevaluator_stub(bin_dir, calls_log, handle_tier1=True)
+
+            cases = (
+                (
+                    "ci_keyless_completes_without_gate11_skip",
+                    "1",
+                    fixtures["keyless"],
+                    1,
+                    "",
+                    0,
+                    0,
+                    probe_call + strict_calls,
+                    "=== CHECKS PASSED (13/15 executed, 2/15 skipped (CI)) ===",
+                    "",
+                ),
+                (
+                    "ci_missing_extra_aborts_at_gate11",
+                    "1",
+                    fixtures["missing"],
+                    1,
+                    "",
+                    0,
+                    1,
+                    probe_call,
+                    "",
+                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.2.1",
+                ),
+                (
+                    "ci_strict_validation_failure_aborts_at_gate11",
+                    "1",
+                    fixtures["keyless"],
+                    1,
+                    strict_calls[1],
+                    7,
+                    7,
+                    probe_call + strict_calls[:2],
+                    "",
+                    "",
+                ),
+                (
+                    "local_gate11_passes_and_advances_to_gate12",
+                    "",
+                    fixtures["missing"],
+                    1,
+                    "",
+                    0,
+                    1,
+                    strict_calls,
+                    "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check",
+                    "Local Ollama http://127.0.0.1:11434 unavailable",
+                ),
+                (
+                    "local_gate11_failure_aborts_before_gate12",
+                    "",
+                    fixtures["missing"],
+                    1,
+                    strict_calls[0],
+                    7,
+                    7,
+                    strict_calls[:1],
+                    "",
+                    "",
+                ),
+            )
+            for (
+                label,
+                ci,
+                rep,
+                probe_rc,
+                fail_call,
+                val_rc,
+                exp_rc,
+                exp_calls,
+                exp_out,
+                exp_err,
+            ) in cases:
+                with self.subTest(case=label):
+                    calls_log.unlink(missing_ok=True)
+                    proc = subprocess.run(
+                        ["bash", str(REPO_ROOT / "scripts" / "check.sh")],
+                        env={
+                            "PATH": f"{bin_dir}:/usr/bin:/bin",
+                            "HOME": str(root / "empty-home"),
+                            "CI": ci,
+                            "REPORT": rep,
+                            "PROBE_RC": str(probe_rc),
+                            "FAIL_CALL": fail_call,
+                            "VALIDATE_RC": str(val_rc),
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(proc.returncode, exp_rc, proc.stdout + proc.stderr)
+                    self.assertIn("=== [11/15] SkillEvaluator Tier 3", proc.stdout)
+                    self.assertEqual(calls_log.read_text(encoding="utf-8").splitlines(), exp_calls)
+                    if exp_out:
+                        self.assertIn(exp_out, proc.stdout)
+                    if exp_err:
+                        self.assertIn(exp_err, proc.stderr)
+                    if "aborts" in label:
+                        self.assertNotIn("=== [12/15]", proc.stdout)
+                    else:
+                        self.assertIn(
+                            "skillevaluator tier3 validate --strict: PASS (4/4 skills)",
+                            proc.stdout,
+                        )
 
 
 class TestGate13SyftAliasPath(unittest.TestCase):
@@ -8976,7 +9590,3101 @@ class TestUpstreamLifecycle(unittest.TestCase):
         )
 
 
+class TestHostedSkillWorkflow(unittest.TestCase):
+    """Executable regression tests for the hosted skill dataset and inventory step in CI."""
+
+    STEP_NAME = "Evaluate the governed skill inventory and validate evaluation datasets"
+    EXPECTED_SKILLSPECTOR_WHEEL = (
+        "https://github.com/NVIDIA/SkillSpector/releases/download/v2.13.6/"
+        "skillspector-2.13.6-py3-none-any.whl"
+        "#sha256=e7b46c55e726405b2a068d375d1ee8e799e15d86f3fc05f84feb5ba962198b15"
+    )
+    EXPECTED_LLAMA_URL = (
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13019/"
+        "llama-b13019-bin-ubuntu-x64.tar.gz"
+    )
+    EXPECTED_MODEL_URL = (
+        "https://huggingface.co/ggml-org/models/resolve/"
+        "499bc8821c6b12b4e53c5bffcb21ec206f212d81/bert-bge-small/ggml-model-f16.gguf"
+    )
+    EXPECTED_LLAMA_SHA256 = "f9f088c9ec75e5a6efbd601edaabba8007d047ceba416d02200c9d02c5812c16"
+    EXPECTED_MODEL_SHA256 = "f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999"
+
+    ALLOWED_TOP_KEYS = frozenset(
+        {"name", "run-name", "on", "permissions", "concurrency", "defaults", "jobs"}
+    )
+    ALLOWED_JOB_KEYS = frozenset(
+        {"name", "runs-on", "timeout-minutes", "permissions", "defaults", "steps"}
+    )
+    ALLOWED_STEP_KEYS = frozenset(
+        {"name", "id", "run", "shell", "working-directory", "timeout-minutes"}
+    )
+    ALLOWED_PR_FILTER_KEYS = frozenset(
+        {"branches", "branches-ignore", "paths", "paths-ignore", "types"}
+    )
+    WORKFLOW_REL_PATH = ".github/workflows/sota-convergence-gates.yml"
+    VERIFY_JOB_NAME = "18-Gate Manifest, Unit Tests, Static & Security Checks"
+    ORDINARY_PR_BASE_BRANCH = "main"
+    ORDINARY_PR_ACTIVITY_TYPES = frozenset({"opened", "synchronize", "reopened"})
+    YAML_CORE_NULL_SPELLINGS = frozenset({"", "null", "Null", "NULL", "~"})
+    _ARCHIVE_IGNORED_PARTS = frozenset({"__pycache__", ".git"})
+    _ARCHIVE_IGNORED_SUFFIXES = (".pyc", ".pyo", ".swp", ".tmp", ".bak", ".orig")
+    # Recorded hosted PR execution (run 47676206163 / job 146166516732: 335s job, 135s
+    # unittest, 163s skill gate; run 47684510478 / job 146192913729: 325s job, 163s skill
+    # gate). docs/github-sota-workflows.md:33 requires explicit per-job timeout-minutes <= 15;
+    # checked-in workflow sets 15m job budget with no shorter step override. The local stubbed
+    # runner uses a separate 30s subprocess limit.
+    MIN_VERIFY_JOB_TIMEOUT_MINUTES = 10.0
+    MAX_VERIFY_JOB_TIMEOUT_MINUTES = 15.0
+    MIN_SKILL_STEP_TIMEOUT_MINUTES = 5
+
+    @staticmethod
+    def _parse_check_sh_skill_dirs(repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
+        """Parse the maintained SKILL_DIRS array directly from scripts/check.sh."""
+        check_sh = repo_root / "scripts" / "check.sh"
+        text = check_sh.read_text(encoding="utf-8")
+        match = re.search(r"(?ms)^SKILL_DIRS=\((.*?)\n\)", text)
+        if match is None:
+            raise ValueError(f"{check_sh}: missing SKILL_DIRS=(...) declaration")
+        entries: list[str] = []
+        for raw in shlex.split(match.group(1), comments=True):
+            norm = Path(raw.rstrip("/")).as_posix()
+            if not norm or norm.startswith("/") or ".." in Path(norm).parts:
+                raise ValueError(f"{check_sh}: invalid SKILL_DIRS entry {raw!r}")
+            if norm in entries:
+                raise ValueError(f"{check_sh}: duplicate SKILL_DIRS entry {norm!r}")
+            entries.append(norm)
+        if not entries:
+            raise ValueError(f"{check_sh}: empty SKILL_DIRS declaration")
+        return tuple(entries)
+
+    @staticmethod
+    def _parse_evaluate_skills_support_paths(repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
+        """Extract repository support paths referenced by scripts/evaluate_skills.py (ADR, BASELINE)."""
+        eval_py = repo_root / "scripts" / "evaluate_skills.py"
+        text = eval_py.read_text(encoding="utf-8")
+        paths: list[str] = []
+        for const_name in ("ADR", "BASELINE"):
+            match = re.search(rf'(?m)^{const_name}\s*=\s*ROOT\s*/\s*["\']([^"\']+)["\']\s*$', text)
+            if match is None:
+                raise ValueError(f"{eval_py}: missing {const_name} = ROOT / '...' declaration")
+            rel = Path(match.group(1)).as_posix()
+            if rel.startswith("/") or ".." in Path(rel).parts:
+                raise ValueError(f"{eval_py}: invalid {const_name} path {rel!r}")
+            paths.append(rel)
+        return tuple(paths)
+
+    @classmethod
+    def _required_skill_gate_paths(cls, repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
+        """Derive all tracked skill files and gate supporting inputs from the maintained revision.
+
+        Uses `git ls-files -z` whenever repository git metadata is readable so untracked scratch
+        files are never included, with a deterministic clean source-archive walk fallback when
+        `.git` is absent or inaccessible (e.g. clean `git archive` tarballs or sandboxed worktrees).
+        """
+        skill_dirs = cls._parse_check_sh_skill_dirs(repo_root)
+        support_files = (
+            cls.WORKFLOW_REL_PATH,
+            "scripts/check.sh",
+            "scripts/evaluate_skills.py",
+            *cls._parse_evaluate_skills_support_paths(repo_root),
+            "tests/test_manifest_v2.py",
+        )
+        targets = (*skill_dirs, *support_files)
+        discovered: set[str] = set()
+        used_git = False
+        if (repo_root / ".git").exists():
+            git_bin = shutil.which("git")
+            if git_bin is not None:
+                proc = subprocess.run(
+                    [git_bin, "-C", str(repo_root), "ls-files", "-z", "--", *targets],
+                    capture_output=True,
+                    timeout=10,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    used_git = True
+                    for raw_path in proc.stdout.decode("utf-8").split("\0"):
+                        if not raw_path:
+                            continue
+                        rel = Path(raw_path).as_posix()
+                        if (repo_root / rel).is_file():
+                            discovered.add(rel)
+
+        if not used_git:
+            for rel_dir in skill_dirs:
+                dir_path = repo_root / rel_dir
+                if not dir_path.is_dir():
+                    raise ValueError(f"maintained skill directory missing: {rel_dir!r}")
+                for item in sorted(dir_path.rglob("*")):
+                    if not item.is_file() or item.is_symlink():
+                        continue
+                    rel = item.relative_to(repo_root).as_posix()
+                    parts = Path(rel).parts
+                    if any(p in cls._ARCHIVE_IGNORED_PARTS for p in parts):
+                        continue
+                    if item.name == ".DS_Store" or item.name.endswith(
+                        cls._ARCHIVE_IGNORED_SUFFIXES
+                    ):
+                        continue
+                    discovered.add(rel)
+            for rel_file in support_files:
+                file_path = repo_root / rel_file
+                if not file_path.is_file() or file_path.is_symlink():
+                    raise ValueError(f"maintained skill-gate support file missing: {rel_file!r}")
+                discovered.add(Path(rel_file).as_posix())
+
+        for rel_dir in skill_dirs:
+            for req in (f"{rel_dir}/SKILL.md", f"{rel_dir}/evals/evals.json"):
+                if req not in discovered:
+                    raise ValueError(
+                        f"maintained skill directory {rel_dir!r} missing required tracked input {req!r}"
+                    )
+        for rel_file in support_files:
+            if rel_file not in discovered:
+                raise ValueError(f"missing required tracked skill-gate support input {rel_file!r}")
+
+        return tuple(sorted(discovered))
+
+    @staticmethod
+    def _parse_yaml_scalar(raw: str, *, context: str) -> str:
+        """Parse an unquoted, single-quoted, or double-quoted YAML scalar fail-closed."""
+        s = raw.strip()
+        if not s:
+            return ""
+        if s[0] in {"{", "[", "&", "*", "!", "?", "%", "@", "`"}:
+            raise ValueError(f"{context}: unsupported YAML syntax {s!r}")
+        if s[0] == '"':
+            i = 1
+            escaped = False
+            while i < len(s):
+                ch = s[i]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    break
+                i += 1
+            if i >= len(s) or s[i] != '"':
+                raise ValueError(f"{context}: unterminated double-quoted scalar {s!r}")
+            tail = s[i + 1 :].strip()
+            if tail and not tail.startswith("#"):
+                raise ValueError(f"{context}: trailing tokens after quoted scalar {s!r}")
+            try:
+                parsed = json.loads(s[: i + 1])
+            except ValueError as exc:
+                raise ValueError(f"{context}: invalid double-quoted scalar {s!r}: {exc}") from None
+            if not isinstance(parsed, str):
+                raise ValueError(f"{context}: expected string scalar, got {parsed!r}")
+            return parsed
+        if s[0] == "'":
+            i = 1
+            chars: list[str] = []
+            closed = False
+            while i < len(s):
+                if s[i] == "'":
+                    if i + 1 < len(s) and s[i + 1] == "'":
+                        chars.append("'")
+                        i += 2
+                        continue
+                    closed = True
+                    i += 1
+                    break
+                chars.append(s[i])
+                i += 1
+            if not closed:
+                raise ValueError(f"{context}: unterminated single-quoted scalar {s!r}")
+            tail = s[i:].strip()
+            if tail and not tail.startswith("#"):
+                raise ValueError(f"{context}: trailing tokens after quoted scalar {s!r}")
+            return "".join(chars)
+        # Unquoted scalar: strip trailing comment only when preceded by whitespace.
+        out = re.split(r"\s+#", s, maxsplit=1)[0].strip()
+        if out.startswith(("|", ">")) or out in {"|", "|-", "|+", ">", ">-", ">+"}:
+            raise ValueError(f"{context}: unexpected block scalar indicator {out!r}")
+        return out
+
+    @classmethod
+    def _split_yaml_mapping_line(cls, text: str, *, context: str) -> tuple[str, str]:
+        """Split a YAML `key: value` line with support for quoted keys; reject complex/merge keys."""
+        s = text.strip()
+        if not s or s.startswith(("?", "-", "&", "*", "!")):
+            raise ValueError(f"{context}: unsupported YAML mapping entry {s!r}")
+        if s[0] == '"':
+            i = 1
+            escaped = False
+            while i < len(s):
+                if escaped:
+                    escaped = False
+                elif s[i] == "\\":
+                    escaped = True
+                elif s[i] == '"':
+                    break
+                i += 1
+            if i >= len(s) or s[i] != '"':
+                raise ValueError(f"{context}: unterminated double-quoted key {s!r}")
+            raw_key = s[: i + 1]
+            rest = s[i + 1 :].lstrip(" \t")
+            if not rest.startswith(":"):
+                raise ValueError(f"{context}: missing ':' after key {raw_key!r}")
+            after = rest[1:]
+            if after and after[0] not in {" ", "\t"}:
+                raise ValueError(f"{context}: malformed ':' separator after key {raw_key!r}")
+            key = cls._parse_yaml_scalar(raw_key, context=context)
+            val = after.strip()
+        elif s[0] == "'":
+            i = 1
+            closed = False
+            while i < len(s):
+                if s[i] == "'":
+                    if i + 1 < len(s) and s[i + 1] == "'":
+                        i += 2
+                        continue
+                    closed = True
+                    i += 1
+                    break
+                i += 1
+            if not closed:
+                raise ValueError(f"{context}: unterminated single-quoted key {s!r}")
+            raw_key = s[:i]
+            rest = s[i:].lstrip(" \t")
+            if not rest.startswith(":"):
+                raise ValueError(f"{context}: missing ':' after key {raw_key!r}")
+            after = rest[1:]
+            if after and after[0] not in {" ", "\t"}:
+                raise ValueError(f"{context}: malformed ':' separator after key {raw_key!r}")
+            key = cls._parse_yaml_scalar(raw_key, context=context)
+            val = after.strip()
+        else:
+            colon = re.search(r":(?=\s|$)", s)
+            if colon is None:
+                raise ValueError(f"{context}: expected 'key: value' mapping entry, got {s!r}")
+            raw_key = s[: colon.start()].strip()
+            if raw_key == "<<":
+                raise ValueError(f"{context}: YAML merge key '<<' is not supported")
+            key = cls._parse_yaml_scalar(raw_key, context=context)
+            val = s[colon.end() :].strip()
+        if not key:
+            raise ValueError(f"{context}: empty YAML key in {s!r}")
+        return key, val
+
+    @classmethod
+    def _parse_block_mapping(
+        cls,
+        lines: list[str],
+        *,
+        expected_indent: int,
+        context: str,
+    ) -> dict[str, tuple[str, list[str]]]:
+        """Parse all sibling keys at expected_indent, preserving child blocks and rejecting duplicates."""
+        mapping: dict[str, tuple[str, list[str]]] = {}
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                i += 1
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if indent < expected_indent:
+                raise ValueError(
+                    f"{context}: unexpected dedent ({indent} < {expected_indent}) at {line!r}"
+                )
+            if indent > expected_indent:
+                raise ValueError(
+                    f"{context}: unexpected extra indent ({indent} > {expected_indent}) at {line!r}"
+                )
+            key, val = cls._split_yaml_mapping_line(stripped, context=context)
+            if key in mapping:
+                raise ValueError(f"{context}: duplicate YAML key {key!r}")
+            val_no_comment = (
+                re.split(r"\s+#", val, maxsplit=1)[0].strip()
+                if val and val[0] not in {'"', "'"}
+                else val
+            )
+            is_block_scalar = bool(re.fullmatch(r"[|>][+-]?[1-9]?", val_no_comment))
+            children: list[str] = []
+            block_scalar_indent: int | None = None
+            i += 1
+            while i < len(lines):
+                nxt = lines[i]
+                nxt_stripped = nxt.strip()
+                if is_block_scalar:
+                    if not nxt_stripped:
+                        children.append(nxt)
+                        i += 1
+                        continue
+                    nxt_indent = len(nxt) - len(nxt.lstrip(" "))
+                    if block_scalar_indent is None:
+                        if nxt_indent > expected_indent:
+                            block_scalar_indent = nxt_indent
+                            children.append(nxt)
+                            i += 1
+                            continue
+                        break
+                    if nxt_indent >= block_scalar_indent:
+                        children.append(nxt)
+                        i += 1
+                        continue
+                    break
+                if not nxt_stripped or nxt_stripped.startswith("#"):
+                    # YAML 1.2.2 §6.6: blank lines and comments (including column-zero comments)
+                    # do not terminate a block mapping when an indented child follows.
+                    look = i + 1
+                    while look < len(lines):
+                        cand = lines[look].strip()
+                        if cand and not cand.startswith("#"):
+                            break
+                        look += 1
+                    if look >= len(lines):
+                        break
+                    look_line = lines[look]
+                    look_indent = len(look_line) - len(look_line.lstrip(" "))
+                    look_stripped = look_line.strip()
+                    continues_child = look_indent > expected_indent or (
+                        not val_no_comment
+                        and look_indent == expected_indent
+                        and (look_stripped == "-" or look_stripped.startswith("- "))
+                    )
+                    if continues_child:
+                        children.extend(lines[i:look])
+                        i = look
+                        continue
+                    break
+                nxt_indent = len(nxt) - len(nxt.lstrip(" "))
+                if nxt_indent > expected_indent:
+                    children.append(nxt)
+                    i += 1
+                    continue
+                # YAML allows sequence items (`- ...`) at the same indent as their parent mapping key.
+                if (
+                    not is_block_scalar
+                    and not val_no_comment
+                    and nxt_indent == expected_indent
+                    and (nxt_stripped == "-" or nxt_stripped.startswith("- "))
+                ):
+                    children.append(nxt)
+                    i += 1
+                    continue
+                break
+            mapping[key] = (val, children)
+        return mapping
+
+    @classmethod
+    def _parse_yaml_string_list(
+        cls,
+        raw_val: str,
+        child_lines: list[str],
+        *,
+        context: str,
+    ) -> list[str]:
+        """Parse a YAML flow sequence (`[a, b]`) or block sequence (`- a`) of scalar strings."""
+        val_s = raw_val.strip()
+        if val_s.startswith("["):
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in child_lines):
+                raise ValueError(f"{context}: unexpected nested lines after flow sequence")
+            items: list[str] = []
+            buf: list[str] = []
+            in_quote: str | None = None
+            escaped = False
+            closed_idx: int | None = None
+            idx = 1
+            while idx < len(val_s):
+                ch = val_s[idx]
+                if in_quote == '"':
+                    buf.append(ch)
+                    if escaped:
+                        escaped = False
+                    elif ch == "\\":
+                        escaped = True
+                    elif ch == '"':
+                        in_quote = None
+                elif in_quote == "'":
+                    buf.append(ch)
+                    if ch == "'":
+                        if idx + 1 < len(val_s) and val_s[idx + 1] == "'":
+                            buf.append("'")
+                            idx += 2
+                            continue
+                        in_quote = None
+                else:
+                    if ch in {'"', "'"}:
+                        in_quote = ch
+                        buf.append(ch)
+                    elif ch in {"[", "{", "}"}:
+                        raise ValueError(
+                            f"{context}: nested flow collection not allowed in {raw_val!r}"
+                        )
+                    elif ch == ",":
+                        token = "".join(buf).strip()
+                        if not token:
+                            raise ValueError(
+                                f"{context}: empty element in flow sequence {raw_val!r}"
+                            )
+                        items.append(cls._parse_yaml_scalar(token, context=context))
+                        buf = []
+                    elif ch == "]":
+                        token = "".join(buf).strip()
+                        if token:
+                            items.append(cls._parse_yaml_scalar(token, context=context))
+                        closed_idx = idx
+                        break
+                    else:
+                        buf.append(ch)
+                idx += 1
+            if closed_idx is None:
+                raise ValueError(f"{context}: unterminated flow sequence {raw_val!r}")
+            tail = val_s[closed_idx + 1 :].strip()
+            if tail and not tail.startswith("#"):
+                raise ValueError(f"{context}: trailing tokens after flow sequence {raw_val!r}")
+            return items
+
+        val_clean = re.split(r"\s+#", val_s, maxsplit=1)[0].strip() if val_s else ""
+        if val_clean:
+            raise ValueError(f"{context}: expected YAML sequence, got {raw_val!r}")
+        non_empty = [ln for ln in child_lines if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            return []
+        dash_indent = len(non_empty[0]) - len(non_empty[0].lstrip(" "))
+        items = []
+        for ln in non_empty:
+            indent = len(ln) - len(ln.lstrip(" "))
+            if indent != dash_indent or not ln[dash_indent:].startswith("- "):
+                raise ValueError(f"{context}: expected block sequence item '- ', got {ln!r}")
+            item_raw = ln[dash_indent + 2 :].strip()
+            if not item_raw:
+                raise ValueError(f"{context}: empty block sequence item at {ln!r}")
+            items.append(cls._parse_yaml_scalar(item_raw, context=context))
+        return items
+
+    @staticmethod
+    def _gh_glob_match(
+        pattern: str, value: str, *, context: str = "workflow.on.pull_request"
+    ) -> bool:
+        """Match a supported GitHub Actions filter glob (`*`, `**`, `**/`) fail-closed.
+
+        GitHub Actions defines `?` and `+` as repetition of the preceding character (e.g.,
+        `*.jsx?` matches both `page.js` and `page.jsx`), plus `[...]` character classes, `{...}`
+        expansions, and `\\` escapes. Those unsupported filter operators are narrowly rejected
+        rather than approximated.
+        """
+        if any(ch in pattern for ch in ("?", "+", "[", "]", "{", "}", "\\", "!")):
+            raise ValueError(
+                f"{context}: unsupported glob metacharacter in filter pattern {pattern!r}"
+            )
+        regex_parts: list[str] = ["^"]
+        i = 0
+        n = len(pattern)
+        while i < n:
+            ch = pattern[i]
+            if ch == "*":
+                if i + 1 < n and pattern[i + 1] == "*":
+                    if i + 2 < n and pattern[i + 2] == "/":
+                        regex_parts.append("(?:.*/)?")
+                        i += 3
+                        continue
+                    regex_parts.append(".*")
+                    i += 2
+                    continue
+                regex_parts.append("[^/]*")
+            else:
+                regex_parts.append(re.escape(ch))
+            i += 1
+        regex_parts.append("$")
+        return re.fullmatch("".join(regex_parts), value) is not None
+
+    @classmethod
+    def _gh_filter_matches(
+        cls,
+        patterns: list[str],
+        value: str,
+        *,
+        context: str = "workflow.on.pull_request",
+    ) -> bool:
+        """Evaluate ordered GitHub Actions include and `!` negation patterns."""
+        matched = False
+        for pat in patterns:
+            if pat.startswith("!"):
+                if cls._gh_glob_match(pat[1:], value, context=context):
+                    matched = False
+            elif cls._gh_glob_match(pat, value, context=context):
+                matched = True
+        return matched
+
+    @classmethod
+    def _parse_workflow_pull_request_trigger(
+        cls,
+        on_val: str,
+        on_children: list[str],
+        *,
+        required_paths: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
+        """Parse workflow `on:` and verify ordinary `pull_request` coverage for main and skill-gate files."""
+        gate_paths = (
+            tuple(required_paths)
+            if required_paths is not None
+            else cls._required_skill_gate_paths(REPO_ROOT)
+        )
+        if not gate_paths:
+            raise ValueError(
+                "workflow.on.pull_request: required skill-gate path inventory is empty"
+            )
+        val_s = on_val.strip()
+        if val_s.startswith("["):
+            events = cls._parse_yaml_string_list(on_val, on_children, context="workflow.on")
+            if "pull_request" not in events:
+                raise ValueError(
+                    f"workflow.on does not subscribe to ordinary 'pull_request' event: {events!r}"
+                )
+            return {
+                "form": "flow_list",
+                "events": events,
+                "covers_ordinary_pr": True,
+                "filters": {},
+            }
+
+        val_clean = (
+            re.split(r"\s+#", val_s, maxsplit=1)[0].strip()
+            if val_s and val_s[0] not in {'"', "'"}
+            else val_s
+        )
+        if val_clean:
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in on_children):
+                raise ValueError("workflow.on: unexpected nested lines after scalar trigger")
+            event = cls._parse_yaml_scalar(on_val, context="workflow.on")
+            if event != "pull_request":
+                raise ValueError(
+                    f"workflow.on does not subscribe to ordinary 'pull_request' event (got {event!r})"
+                )
+            return {
+                "form": "scalar",
+                "events": [event],
+                "covers_ordinary_pr": True,
+                "filters": {},
+            }
+
+        non_empty = [ln for ln in on_children if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            raise ValueError(
+                "workflow.on is empty; must subscribe to ordinary 'pull_request' event"
+            )
+        first = non_empty[0]
+        first_indent = len(first) - len(first.lstrip(" "))
+        if first[first_indent:].startswith("- "):
+            events = cls._parse_yaml_string_list("", on_children, context="workflow.on")
+            if "pull_request" not in events:
+                raise ValueError(
+                    f"workflow.on does not subscribe to ordinary 'pull_request' event: {events!r}"
+                )
+            return {
+                "form": "block_list",
+                "events": events,
+                "covers_ordinary_pr": True,
+                "filters": {},
+            }
+
+        on_map = cls._parse_block_mapping(
+            on_children, expected_indent=first_indent, context="workflow.on"
+        )
+        if "pull_request" not in on_map:
+            raise ValueError(
+                f"workflow.on does not subscribe to ordinary 'pull_request' event "
+                f"(found {sorted(on_map)!r})"
+            )
+        pr_val, pr_children = on_map["pull_request"]
+        pr_val_s = pr_val.strip()
+        pr_val_clean = (
+            re.split(r"\s+#", pr_val_s, maxsplit=1)[0].strip()
+            if pr_val_s and pr_val_s[0] not in {'"', "'"}
+            else pr_val_s
+        )
+        pr_non_empty = [ln for ln in pr_children if ln.strip() and not ln.lstrip().startswith("#")]
+        is_unrestricted_pr_value = pr_val_clean in cls.YAML_CORE_NULL_SPELLINGS or bool(
+            re.fullmatch(r"\{\s*\}", pr_val_clean)
+        )
+        if is_unrestricted_pr_value:
+            if pr_val_clean and pr_non_empty:
+                raise ValueError(
+                    "workflow.on.pull_request: unexpected nested lines after inline empty/null value"
+                )
+            if not pr_non_empty:
+                return {
+                    "form": "mapping",
+                    "events": sorted(on_map),
+                    "covers_ordinary_pr": True,
+                    "filters": {},
+                }
+        else:
+            raise ValueError(
+                f"workflow.on.pull_request: inline/flow YAML form not allowed: {pr_val!r}"
+            )
+
+        pr_indent = len(pr_non_empty[0]) - len(pr_non_empty[0].lstrip(" "))
+        pr_map = cls._parse_block_mapping(
+            pr_children, expected_indent=pr_indent, context="workflow.on.pull_request"
+        )
+        unknown_pr = set(pr_map) - cls.ALLOWED_PR_FILTER_KEYS
+        if unknown_pr:
+            raise ValueError(
+                f"workflow.on.pull_request: unrecognized filter key(s) {sorted(unknown_pr)!r}"
+            )
+        if "branches" in pr_map and "branches-ignore" in pr_map:
+            raise ValueError(
+                "workflow.on.pull_request: cannot combine 'branches' and 'branches-ignore'"
+            )
+        if "paths" in pr_map and "paths-ignore" in pr_map:
+            raise ValueError("workflow.on.pull_request: cannot combine 'paths' and 'paths-ignore'")
+
+        parsed_filters: dict[str, list[str]] = {}
+        for fk, (f_val, f_children) in pr_map.items():
+            parsed_filters[fk] = cls._parse_yaml_string_list(
+                f_val, f_children, context=f"workflow.on.pull_request.{fk}"
+            )
+
+        if "types" in parsed_filters:
+            missing_types = sorted(cls.ORDINARY_PR_ACTIVITY_TYPES - set(parsed_filters["types"]))
+            if missing_types:
+                raise ValueError(
+                    f"workflow.on.pull_request.types omits ordinary PR activity type(s) "
+                    f"{missing_types!r}: {parsed_filters['types']!r}"
+                )
+
+        if "branches" in parsed_filters:
+            pats = parsed_filters["branches"]
+            if not pats or not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches must include a positive pattern: {pats!r}"
+                )
+            if not cls._gh_filter_matches(
+                pats, cls.ORDINARY_PR_BASE_BRANCH, context="workflow.on.pull_request.branches"
+            ):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches excludes base branch "
+                    f"{cls.ORDINARY_PR_BASE_BRANCH!r}: {pats!r}"
+                )
+        if "branches-ignore" in parsed_filters:
+            pats = parsed_filters["branches-ignore"]
+            if pats and not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches-ignore must include a positive pattern: {pats!r}"
+                )
+            if pats and cls._gh_filter_matches(
+                pats,
+                cls.ORDINARY_PR_BASE_BRANCH,
+                context="workflow.on.pull_request.branches-ignore",
+            ):
+                raise ValueError(
+                    f"workflow.on.pull_request.branches-ignore ignores base branch "
+                    f"{cls.ORDINARY_PR_BASE_BRANCH!r}: {pats!r}"
+                )
+
+        if "paths" in parsed_filters:
+            pats = parsed_filters["paths"]
+            if not pats or not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.paths must include a positive pattern: {pats!r}"
+                )
+            uncovered = [
+                p
+                for p in gate_paths
+                if not cls._gh_filter_matches(pats, p, context="workflow.on.pull_request.paths")
+            ]
+            if uncovered:
+                raise ValueError(
+                    f"workflow.on.pull_request.paths excludes required skill-gate path(s) "
+                    f"{uncovered!r}: {pats!r}"
+                )
+        if "paths-ignore" in parsed_filters:
+            pats = parsed_filters["paths-ignore"]
+            if pats and not any(not p.startswith("!") for p in pats):
+                raise ValueError(
+                    f"workflow.on.pull_request.paths-ignore must include a positive pattern: {pats!r}"
+                )
+            ignored = [
+                p
+                for p in gate_paths
+                if pats
+                and cls._gh_filter_matches(pats, p, context="workflow.on.pull_request.paths-ignore")
+            ]
+            if ignored:
+                raise ValueError(
+                    f"workflow.on.pull_request.paths-ignore ignores required skill-gate path(s) "
+                    f"{ignored!r}: {pats!r}"
+                )
+
+        return {
+            "form": "mapping",
+            "events": sorted(on_map),
+            "covers_ordinary_pr": True,
+            "filters": parsed_filters,
+        }
+
+    @classmethod
+    def _parse_timeout_minutes(
+        cls,
+        raw_val: str,
+        child_lines: list[str],
+        *,
+        context: str,
+        integer_only: bool = False,
+    ) -> int | float:
+        """Parse an unquoted positive YAML timeout-minutes number; reject strings, expressions, and non-integer step minutes."""
+        if any(ln.strip() and not ln.lstrip().startswith("#") for ln in child_lines):
+            raise ValueError(f"{context}: expected scalar number, got nested block")
+        s = raw_val.strip()
+        if not s:
+            raise ValueError(f"{context}: empty timeout-minutes value")
+        if s[0] in {'"', "'"}:
+            raise ValueError(
+                f"{context}: expected unquoted YAML number, got quoted string {raw_val!r}"
+            )
+        token = re.split(r"\s+#", s, maxsplit=1)[0].strip()
+        if integer_only:
+            if not re.fullmatch(r"[0-9]+", token):
+                raise ValueError(
+                    f"{context}: expected positive YAML integer for steps.timeout-minutes, got {token!r}"
+                )
+            minutes_int = int(token)
+            if minutes_int <= 0:
+                raise ValueError(f"{context}: timeout-minutes must be > 0, got {minutes_int!r}")
+            return minutes_int
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", token):
+            raise ValueError(
+                f"{context}: expected positive literal timeout-minutes number, got {token!r}"
+            )
+        minutes: int | float = int(token) if token.isdigit() else float(token)
+        if minutes <= 0:
+            raise ValueError(f"{context}: timeout-minutes must be > 0, got {minutes!r}")
+        return minutes
+
+    @staticmethod
+    def _require_exact_pos_int(raw: Any, *, context: str) -> int:
+        if type(raw) is not int or raw < 1:
+            raise ValueError(f"{context}: expected positive integer, got {raw!r}")
+        return raw
+
+    @staticmethod
+    def _require_sha40(raw: Any, *, context: str) -> str:
+        if not isinstance(raw, str) or not re.fullmatch(r"[0-9a-f]{40}", raw):
+            raise ValueError(f"{context}: expected 40-char lowercase hex SHA, got {raw!r}")
+        return raw
+
+    @staticmethod
+    def _parse_iso_utc(raw: Any, *, context: str) -> datetime:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError(f"{context}: missing ISO-8601 UTC timestamp")
+        text = raw.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            dt = datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(f"{context}: invalid ISO-8601 timestamp {raw!r}: {exc}") from None
+        if dt.tzinfo is None:
+            raise ValueError(f"{context}: timestamp must include timezone offset: {raw!r}")
+        return dt
+
+    @classmethod
+    def _verify_hosted_pr_step_reachability(
+        cls,
+        run_record: dict[str, Any],
+        *,
+        expected_pr_number: int,
+        expected_base_ref: str,
+        expected_base_sha: str,
+        expected_head_sha: str,
+        expected_run_id: int,
+        expected_run_attempt: int,
+        expected_job_id: int,
+        expected_preceding_workflow_steps: Sequence[str],
+        expected_workflow_path: str | None = None,
+        expected_job_name: str | None = None,
+        expected_step_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Verify an inert GitHub Actions PR run/job record against independently bound PR/run/job identity and ordered predecessor steps.
+
+        Local unit tests deliberately do not execute or interpret preceding workflow shell steps.
+        Runtime reachability through preceding steps (including detecting erased, renumbered,
+        reordered, or failing predecessors and skipped targets) is enforced against the real
+        GitHub Actions API schema while retaining legitimate post-job cleanup step numbering.
+        """
+        exp_pr = cls._require_exact_pos_int(expected_pr_number, context="expected_pr_number")
+        exp_run_id = cls._require_exact_pos_int(expected_run_id, context="expected_run_id")
+        exp_attempt = cls._require_exact_pos_int(
+            expected_run_attempt, context="expected_run_attempt"
+        )
+        exp_job_id = cls._require_exact_pos_int(expected_job_id, context="expected_job_id")
+        exp_base_sha = cls._require_sha40(expected_base_sha, context="expected_base_sha")
+        exp_head_sha = cls._require_sha40(expected_head_sha, context="expected_head_sha")
+        if not isinstance(expected_base_ref, str) or not expected_base_ref.strip():
+            raise ValueError(
+                f"expected_base_ref must be a non-empty string, got {expected_base_ref!r}"
+            )
+        wf_path = expected_workflow_path or cls.WORKFLOW_REL_PATH
+        job_name = expected_job_name or cls.VERIFY_JOB_NAME
+        step_name = expected_step_name or cls.STEP_NAME
+        wf_expected = list(expected_preceding_workflow_steps)
+        if not wf_expected or any(not isinstance(s, str) or not s.strip() for s in wf_expected):
+            raise ValueError(
+                "expected_preceding_workflow_steps must be a non-empty sequence of step names"
+            )
+
+        if not isinstance(run_record, dict):
+            raise ValueError("hosted PR run record must be a mapping")
+        run_id = cls._require_exact_pos_int(run_record.get("id"), context="run.id")
+        if run_id != exp_run_id:
+            raise ValueError(f"hosted run ID mismatch: expected {exp_run_id}, got {run_id}")
+        run_attempt = cls._require_exact_pos_int(
+            run_record.get("run_attempt"), context="run.run_attempt"
+        )
+        if run_attempt != exp_attempt:
+            raise ValueError(
+                f"hosted run_attempt mismatch: expected {exp_attempt}, got {run_attempt}"
+            )
+        run_head_sha = cls._require_sha40(run_record.get("head_sha"), context="run.head_sha")
+        if run_head_sha != exp_head_sha:
+            raise ValueError(
+                f"hosted run head_sha mismatch: expected {exp_head_sha}, got {run_head_sha}"
+            )
+        if run_record.get("event") != "pull_request":
+            raise ValueError(
+                f"hosted reachability requires ordinary 'pull_request' event, got {run_record.get('event')!r}"
+            )
+        if run_record.get("path") != wf_path:
+            raise ValueError(
+                f"hosted reachability workflow path mismatch: expected {wf_path!r}, got {run_record.get('path')!r}"
+            )
+        if run_record.get("status") != "completed" or run_record.get("conclusion") != "success":
+            raise ValueError(
+                f"hosted PR run not completed/success: status={run_record.get('status')!r}, "
+                f"conclusion={run_record.get('conclusion')!r}"
+            )
+
+        prs = run_record.get("pull_requests")
+        if not isinstance(prs, list) or not prs:
+            raise ValueError("hosted PR run record missing pull_requests list")
+        matched_prs: list[dict[str, Any]] = []
+        for idx, pr_entry in enumerate(prs):
+            if not isinstance(pr_entry, dict):
+                raise ValueError(f"run.pull_requests[{idx}] must be a mapping")
+            pr_num = cls._require_exact_pos_int(
+                pr_entry.get("number"), context=f"run.pull_requests[{idx}].number"
+            )
+            if pr_num == exp_pr:
+                matched_prs.append(pr_entry)
+        if len(matched_prs) != 1:
+            raise ValueError(
+                f"hosted PR run must bind exactly 1 PR #{exp_pr}, found {len(matched_prs)}"
+            )
+        pr_meta = matched_prs[0]
+        pr_base = pr_meta.get("base")
+        pr_head = pr_meta.get("head")
+        if not isinstance(pr_base, dict) or not isinstance(pr_head, dict):
+            raise ValueError("hosted PR association missing base/head mappings")
+        if pr_base.get("ref") != expected_base_ref:
+            raise ValueError(
+                f"hosted PR base.ref mismatch: expected {expected_base_ref!r}, got {pr_base.get('ref')!r}"
+            )
+        pr_base_sha = cls._require_sha40(pr_base.get("sha"), context="pull_request.base.sha")
+        if pr_base_sha != exp_base_sha:
+            raise ValueError(
+                f"hosted PR base.sha mismatch: expected {exp_base_sha}, got {pr_base_sha}"
+            )
+        pr_head_sha = cls._require_sha40(pr_head.get("sha"), context="pull_request.head.sha")
+        if pr_head_sha != exp_head_sha:
+            raise ValueError(
+                f"hosted PR head.sha mismatch: expected {exp_head_sha}, got {pr_head_sha}"
+            )
+
+        jobs = run_record.get("jobs")
+        if not isinstance(jobs, list) or not jobs:
+            raise ValueError("hosted PR run record missing jobs list")
+        for idx, j in enumerate(jobs):
+            if not isinstance(j, dict):
+                raise ValueError(f"run.jobs[{idx}] must be a mapping")
+        matching_jobs = [j for j in jobs if j.get("name") == job_name]
+        if len(matching_jobs) != 1:
+            raise ValueError(
+                f"hosted PR run must contain exactly 1 {job_name!r} job, found {len(matching_jobs)}"
+            )
+        job = matching_jobs[0]
+        job_id = cls._require_exact_pos_int(job.get("id"), context="job.id")
+        if job_id != exp_job_id:
+            raise ValueError(f"target job id mismatch: expected {exp_job_id}, got {job_id}")
+        job_run_id = cls._require_exact_pos_int(job.get("run_id"), context="job.run_id")
+        if job_run_id != exp_run_id:
+            raise ValueError(f"target job run_id mismatch: expected {exp_run_id}, got {job_run_id}")
+        job_attempt = cls._require_exact_pos_int(job.get("run_attempt"), context="job.run_attempt")
+        if job_attempt != exp_attempt:
+            raise ValueError(
+                f"target job run_attempt mismatch: expected {exp_attempt}, got {job_attempt}"
+            )
+        job_head_sha = cls._require_sha40(job.get("head_sha"), context="job.head_sha")
+        if job_head_sha != exp_head_sha:
+            raise ValueError(
+                f"target job head_sha mismatch: expected {exp_head_sha}, got {job_head_sha}"
+            )
+        if job.get("status") != "completed" or job.get("conclusion") != "success":
+            raise ValueError(
+                f"target job {job_name!r} not completed/success: status={job.get('status')!r}, "
+                f"conclusion={job.get('conclusion')!r}"
+            )
+        job_started = cls._parse_iso_utc(job.get("started_at"), context="job.started_at")
+        job_completed = cls._parse_iso_utc(job.get("completed_at"), context="job.completed_at")
+        if job_completed < job_started:
+            raise ValueError("target job completed_at precedes started_at")
+
+        steps = job.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError(f"target job {job_name!r} missing steps list")
+        prev_num: int | None = None
+        target_indices: list[int] = []
+        for idx, step in enumerate(steps):
+            if not isinstance(step, dict):
+                raise ValueError(f"job.steps[{idx}] must be a mapping")
+            num = cls._require_exact_pos_int(step.get("number"), context=f"job.steps[{idx}].number")
+            sname = step.get("name")
+            if not isinstance(sname, str) or not sname.strip():
+                raise ValueError(f"job.steps[{idx}].name must be a non-empty string")
+            if prev_num is not None and num <= prev_num:
+                raise ValueError(
+                    f"job.steps numbers must be strictly increasing: #{num} after #{prev_num}"
+                )
+            prev_num = num
+            if sname == step_name:
+                target_indices.append(idx)
+
+        if len(target_indices) != 1:
+            raise ValueError(
+                f"target job must contain exactly 1 {step_name!r} step, found {len(target_indices)}"
+            )
+        target_idx = target_indices[0]
+        target = steps[target_idx]
+        target_num = target["number"]
+        prefix = steps[: target_idx + 1]
+        post_steps = steps[target_idx + 1 :]
+
+        prefix_nums = [s["number"] for s in prefix]
+        expected_prefix_nums = list(range(1, target_num + 1))
+        if prefix_nums != expected_prefix_nums:
+            raise ValueError(
+                f"incomplete or non-contiguous step sequence before target #{target_num}: "
+                f"got {prefix_nums!r}, expected 1..{target_num}"
+            )
+        if prefix[0]["name"] != "Set up job":
+            raise ValueError(f"step #1 must be 'Set up job', got {prefix[0]['name']!r}")
+
+        wf_cursor = 0
+        seen_pre_hooks: set[str] = set()
+        for prev_step in prefix[1:-1]:
+            pname = prev_step["name"]
+            if wf_cursor < len(wf_expected) and pname == wf_expected[wf_cursor]:
+                wf_cursor += 1
+                continue
+            if (
+                pname.startswith("Pre ")
+                and pname[4:] in wf_expected[wf_cursor:]
+                and pname not in seen_pre_hooks
+            ):
+                seen_pre_hooks.add(pname)
+                continue
+            expected_hint = (
+                f"expected workflow step {wf_expected[wf_cursor]!r}"
+                if wf_cursor < len(wf_expected)
+                else "no further workflow predecessors expected"
+            )
+            raise ValueError(
+                f"unexpected or out-of-order preceding step #{prev_step['number']} ({pname!r}); "
+                f"{expected_hint}"
+            )
+        if wf_cursor != len(wf_expected):
+            raise ValueError(
+                f"missing expected preceding workflow step(s): {wf_expected[wf_cursor:]!r}"
+            )
+
+        prev_completed: datetime | None = None
+        target_started: datetime | None = None
+        target_completed: datetime | None = None
+        for step in prefix:
+            s_num = step["number"]
+            s_name = step["name"]
+            if step.get("status") != "completed" or step.get("conclusion") != "success":
+                role = "target step" if s_num == target_num else f"preceding step #{s_num}"
+                raise ValueError(
+                    f"{role} ({s_name!r}) did not execute and succeed: "
+                    f"status={step.get('status')!r}, conclusion={step.get('conclusion')!r}"
+                )
+            s_started = cls._parse_iso_utc(
+                step.get("started_at"), context=f"step #{s_num}.started_at"
+            )
+            s_completed = cls._parse_iso_utc(
+                step.get("completed_at"), context=f"step #{s_num}.completed_at"
+            )
+            if s_completed < s_started:
+                raise ValueError(f"step #{s_num} ({s_name!r}) completed_at precedes started_at")
+            if s_started < job_started or s_completed > job_completed:
+                raise ValueError(
+                    f"step #{s_num} ({s_name!r}) execution window falls outside enclosing job timestamps"
+                )
+            if prev_completed is not None and s_started < prev_completed:
+                raise ValueError(
+                    f"step #{s_num} ({s_name!r}) started_at precedes prior step completed_at"
+                )
+            prev_completed = s_completed
+            if s_num == target_num:
+                target_started = s_started
+                target_completed = s_completed
+
+        assert target_started is not None and target_completed is not None
+        # Retain legitimate GitHub post-job cleanup step numbering (e.g. #40..#45 after #22),
+        # while still validating timestamp ordering and job bounds on post-target steps.
+        post_prev_completed = target_completed
+        for post in post_steps:
+            p_num = post["number"]
+            p_started = cls._parse_iso_utc(
+                post.get("started_at"), context=f"post step #{p_num}.started_at"
+            )
+            p_completed = cls._parse_iso_utc(
+                post.get("completed_at"), context=f"post step #{p_num}.completed_at"
+            )
+            if p_completed < p_started:
+                raise ValueError(f"post step #{p_num} completed_at precedes started_at")
+            if p_started < post_prev_completed or p_completed > job_completed:
+                raise ValueError(
+                    f"post step #{p_num} execution window violates job/post-target timestamp bounds"
+                )
+            post_prev_completed = p_completed
+
+        return {
+            "run_id": run_id,
+            "run_attempt": run_attempt,
+            "pr_number": exp_pr,
+            "job_id": job_id,
+            "job_duration_seconds": (job_completed - job_started).total_seconds(),
+            "step_duration_seconds": (target_completed - target_started).total_seconds(),
+            "step_number": target_num,
+            "preceding_steps_succeeded": len(prefix) - 1,
+            "post_step_numbers": [s["number"] for s in post_steps],
+        }
+
+    @classmethod
+    def _dedent_literal_block(cls, indicator: str, child_lines: list[str], *, context: str) -> str:
+        clean_ind = re.split(r"\s+#", indicator, maxsplit=1)[0].strip()
+        if clean_ind not in {"|", "|-", "|+"}:
+            raise ValueError(f"{context}: unsupported block scalar indicator {indicator!r}")
+        block_indent: int | None = None
+        for ln in child_lines:
+            if ln.strip():
+                block_indent = len(ln) - len(ln.lstrip(" "))
+                break
+        if block_indent is None:
+            return ""
+        out: list[str] = []
+        for ln in child_lines:
+            if not ln.strip():
+                out.append("")
+            else:
+                if len(ln) - len(ln.lstrip(" ")) < block_indent:
+                    raise ValueError(f"{context}: malformed block scalar indentation at {ln!r}")
+                out.append(ln[block_indent:])
+        while out and out[-1] == "" and clean_ind != "|+":
+            out.pop()
+        return "\n".join(out)
+
+    @classmethod
+    def _parse_defaults_run(
+        cls,
+        val: str,
+        child_lines: list[str],
+        *,
+        scope: str,
+    ) -> dict[str, str]:
+        val_clean = re.split(r"\s+#", val, maxsplit=1)[0].strip() if val else ""
+        if val_clean:
+            raise ValueError(f"{scope}.defaults: inline/flow YAML form not allowed: {val!r}")
+        non_empty = [ln for ln in child_lines if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            return {}
+        d_indent = len(non_empty[0]) - len(non_empty[0].lstrip(" "))
+        d_map = cls._parse_block_mapping(
+            child_lines, expected_indent=d_indent, context=f"{scope}.defaults"
+        )
+        unknown_d = set(d_map) - {"run"}
+        if unknown_d:
+            raise ValueError(f"{scope}.defaults: unrecognized key(s) {sorted(unknown_d)!r}")
+        if "run" not in d_map:
+            return {}
+        run_val, run_children = d_map["run"]
+        run_val_clean = re.split(r"\s+#", run_val, maxsplit=1)[0].strip() if run_val else ""
+        if run_val_clean:
+            raise ValueError(
+                f"{scope}.defaults.run: inline/flow YAML form not allowed: {run_val!r}"
+            )
+        run_non_empty = [
+            ln for ln in run_children if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not run_non_empty:
+            return {}
+        r_indent = len(run_non_empty[0]) - len(run_non_empty[0].lstrip(" "))
+        r_map = cls._parse_block_mapping(
+            run_children, expected_indent=r_indent, context=f"{scope}.defaults.run"
+        )
+        unknown_r = set(r_map) - {"shell", "working-directory"}
+        if unknown_r:
+            raise ValueError(f"{scope}.defaults.run: unrecognized key(s) {sorted(unknown_r)!r}")
+        resolved: dict[str, str] = {}
+        for k, (raw_v, sub_children) in r_map.items():
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in sub_children):
+                raise ValueError(f"{scope}.defaults.run.{k}: expected scalar, got nested block")
+            resolved[k] = cls._parse_yaml_scalar(raw_v, context=f"{scope}.defaults.run.{k}")
+        return resolved
+
+    @classmethod
+    def _parse_steps_sequence(cls, step_lines: list[str]) -> list[dict[str, tuple[str, list[str]]]]:
+        non_empty = [ln for ln in step_lines if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            return []
+        first = non_empty[0]
+        dash_indent = len(first) - len(first.lstrip(" "))
+        if not first[dash_indent:].startswith("- "):
+            raise ValueError(f"jobs.verify.steps: expected sequence item '- ', got {first!r}")
+        blocks: list[list[str]] = []
+        current: list[str] | None = None
+        for ln in step_lines:
+            stripped = ln.strip()
+            if not stripped or stripped.startswith("#"):
+                if current is not None:
+                    current.append(ln)
+                continue
+            indent = len(ln) - len(ln.lstrip(" "))
+            if indent < dash_indent:
+                raise ValueError(f"jobs.verify.steps: unexpected dedent at {ln!r}")
+            if indent == dash_indent:
+                if not ln[dash_indent:].startswith("- "):
+                    raise ValueError(f"jobs.verify.steps: expected '- ' item, got {ln!r}")
+                if current is not None:
+                    blocks.append(current)
+                current = [ln]
+            elif current is not None:
+                current.append(ln)
+        if current is not None:
+            blocks.append(current)
+
+        parsed_steps: list[dict[str, tuple[str, list[str]]]] = []
+        for idx, blk in enumerate(blocks):
+            head = blk[0]
+            after_dash = head[dash_indent + 2 :]
+            extra_ws = len(after_dash) - len(after_dash.lstrip(" "))
+            key_indent = dash_indent + 2 + extra_ws
+            normalized = [(" " * key_indent) + after_dash.lstrip(" "), *blk[1:]]
+            parsed_steps.append(
+                cls._parse_block_mapping(
+                    normalized, expected_indent=key_indent, context=f"jobs.verify.steps[{idx}]"
+                )
+            )
+        return parsed_steps
+
+    @classmethod
+    def _extract_verify_skill_step(
+        cls,
+        workflow_text: str,
+        *,
+        required_paths: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
+        """Strictly parse workflow, job, and step scopes for the active skill-evaluation step.
+
+        Verifies ordinary `pull_request` event coverage (branch/path/activity-type scope),
+        bounded adequate job and step `timeout-minutes` budgets, all sibling keys before and after
+        `steps:`, quoted YAML keys/scalars, and effective `shell` / `working-directory` across
+        workflow/job/step scopes, failing closed on `if`, `continue-on-error`, flow/anchor syntax,
+        duplicate keys, or unrecognized execution-affecting fields.
+        """
+        lines = workflow_text.splitlines()
+        top_map = cls._parse_block_mapping(lines, expected_indent=0, context="workflow")
+        unknown_top = set(top_map) - cls.ALLOWED_TOP_KEYS
+        if unknown_top:
+            raise ValueError(f"workflow: unrecognized top-level key(s) {sorted(unknown_top)!r}")
+        if "on" not in top_map:
+            raise ValueError("workflow missing top-level 'on' trigger")
+        pull_request_scope = cls._parse_workflow_pull_request_trigger(
+            *top_map["on"], required_paths=required_paths
+        )
+        if "jobs" not in top_map:
+            raise ValueError("workflow missing top-level jobs mapping")
+
+        wf_defaults = (
+            cls._parse_defaults_run(*top_map["defaults"], scope="workflow")
+            if "defaults" in top_map
+            else {}
+        )
+
+        jobs_val, jobs_children = top_map["jobs"]
+        if jobs_val and re.split(r"\s+#", jobs_val, maxsplit=1)[0].strip():
+            raise ValueError(f"workflow.jobs: inline/flow YAML form not allowed: {jobs_val!r}")
+        job_non_empty = [
+            ln for ln in jobs_children if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not job_non_empty:
+            raise ValueError("workflow missing jobs.verify")
+        job_name_indent = len(job_non_empty[0]) - len(job_non_empty[0].lstrip(" "))
+        jobs_map = cls._parse_block_mapping(
+            jobs_children, expected_indent=job_name_indent, context="workflow.jobs"
+        )
+        if "verify" not in jobs_map:
+            raise ValueError("workflow missing jobs.verify")
+
+        verify_val, verify_children = jobs_map["verify"]
+        if verify_val and re.split(r"\s+#", verify_val, maxsplit=1)[0].strip():
+            raise ValueError(f"jobs.verify: inline/flow YAML form not allowed: {verify_val!r}")
+        v_non_empty = [
+            ln for ln in verify_children if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not v_non_empty:
+            raise ValueError("jobs.verify is empty")
+        v_indent = len(v_non_empty[0]) - len(v_non_empty[0].lstrip(" "))
+        verify_map = cls._parse_block_mapping(
+            verify_children, expected_indent=v_indent, context="jobs.verify"
+        )
+
+        # Inspect ALL job keys (whether declared before OR after `steps:`).
+        for forbidden in ("if", "continue-on-error"):
+            if forbidden in verify_map:
+                raise ValueError(
+                    f"jobs.verify must not declare {forbidden!r}: {verify_map[forbidden][0]!r}"
+                )
+        unknown_job = set(verify_map) - cls.ALLOWED_JOB_KEYS
+        if unknown_job:
+            raise ValueError(
+                f"jobs.verify: unrecognized execution-affecting key(s) {sorted(unknown_job)!r}"
+            )
+        if "runs-on" not in verify_map:
+            raise ValueError("jobs.verify missing runs-on")
+        runs_on_val, runs_on_children = verify_map["runs-on"]
+        if any(ln.strip() and not ln.lstrip().startswith("#") for ln in runs_on_children):
+            raise ValueError("jobs.verify.runs-on must be a scalar runner label")
+        runs_on = cls._parse_yaml_scalar(runs_on_val, context="jobs.verify.runs-on")
+        if runs_on != "ubuntu-latest":
+            raise ValueError(f"jobs.verify.runs-on must be 'ubuntu-latest', got {runs_on!r}")
+
+        if "timeout-minutes" not in verify_map:
+            raise ValueError("jobs.verify missing explicit timeout-minutes budget")
+        job_timeout_minutes = cls._parse_timeout_minutes(
+            *verify_map["timeout-minutes"], context="jobs.verify.timeout-minutes"
+        )
+        if job_timeout_minutes < cls.MIN_VERIFY_JOB_TIMEOUT_MINUTES:
+            raise ValueError(
+                f"jobs.verify.timeout-minutes ({job_timeout_minutes:g}m) is below the maintained "
+                f"minimum execution budget ({cls.MIN_VERIFY_JOB_TIMEOUT_MINUTES:g}m)"
+            )
+        if job_timeout_minutes > cls.MAX_VERIFY_JOB_TIMEOUT_MINUTES:
+            raise ValueError(
+                f"jobs.verify.timeout-minutes ({job_timeout_minutes:g}m) exceeds the maintained "
+                f"maximum execution budget ({cls.MAX_VERIFY_JOB_TIMEOUT_MINUTES:g}m)"
+            )
+
+        job_defaults = (
+            cls._parse_defaults_run(*verify_map["defaults"], scope="jobs.verify")
+            if "defaults" in verify_map
+            else {}
+        )
+
+        if "steps" not in verify_map:
+            raise ValueError("jobs.verify missing steps list")
+        steps_val, steps_children = verify_map["steps"]
+        if steps_val and re.split(r"\s+#", steps_val, maxsplit=1)[0].strip():
+            raise ValueError(f"jobs.verify.steps: inline/flow YAML form not allowed: {steps_val!r}")
+
+        matched: list[dict[str, Any]] = []
+        preceding_step_names: list[str] = []
+        for step_idx, step_map in enumerate(cls._parse_steps_sequence(steps_children)):
+            if "name" not in step_map:
+                if not matched:
+                    preceding_step_names.append("")
+                continue
+            step_name = cls._parse_yaml_scalar(step_map["name"][0], context="step.name")
+            if step_name != cls.STEP_NAME:
+                if not matched:
+                    preceding_step_names.append(step_name)
+                continue
+            for forbidden in ("if", "continue-on-error"):
+                if forbidden in step_map:
+                    raise ValueError(
+                        f"target step must not declare {forbidden!r}: {step_map[forbidden][0]!r}"
+                    )
+            unknown_step = set(step_map) - cls.ALLOWED_STEP_KEYS
+            if unknown_step:
+                raise ValueError(
+                    f"target step: unrecognized execution-affecting key(s) {sorted(unknown_step)!r}"
+                )
+            if "run" not in step_map:
+                raise ValueError("target step missing executable run body")
+            run_val, run_children = step_map["run"]
+            run_ind = re.split(r"\s+#", run_val, maxsplit=1)[0].strip() if run_val else ""
+            if run_ind.startswith(("|", ">")):
+                run_script = cls._dedent_literal_block(
+                    run_val, run_children, context="target step.run"
+                )
+            else:
+                if any(ln.strip() and not ln.lstrip().startswith("#") for ln in run_children):
+                    raise ValueError("target step.run: unexpected nested block without '|'")
+                run_script = cls._parse_yaml_scalar(run_val, context="target step.run")
+            if not run_script.strip():
+                raise ValueError("target step missing executable run body")
+
+            step_shell = ""
+            if "shell" in step_map:
+                s_val, s_children = step_map["shell"]
+                if any(ln.strip() and not ln.lstrip().startswith("#") for ln in s_children):
+                    raise ValueError("target step.shell must be a scalar")
+                step_shell = cls._parse_yaml_scalar(s_val, context="target step.shell")
+            step_wd = ""
+            if "working-directory" in step_map:
+                w_val, w_children = step_map["working-directory"]
+                if any(ln.strip() and not ln.lstrip().startswith("#") for ln in w_children):
+                    raise ValueError("target step.working-directory must be a scalar")
+                step_wd = cls._parse_yaml_scalar(w_val, context="target step.working-directory")
+            step_timeout_minutes: int | None = None
+            if "timeout-minutes" in step_map:
+                parsed_step_timeout = cls._parse_timeout_minutes(
+                    *step_map["timeout-minutes"],
+                    context="target step.timeout-minutes",
+                    integer_only=True,
+                )
+                assert isinstance(parsed_step_timeout, int)
+                step_timeout_minutes = parsed_step_timeout
+            effective_step_timeout_minutes: int | float = (
+                min(job_timeout_minutes, step_timeout_minutes)
+                if step_timeout_minutes is not None
+                else job_timeout_minutes
+            )
+            if effective_step_timeout_minutes < cls.MIN_SKILL_STEP_TIMEOUT_MINUTES:
+                raise ValueError(
+                    f"target step effective timeout-minutes ({effective_step_timeout_minutes:g}m) "
+                    f"is below the maintained minimum skill-gate execution budget "
+                    f"({cls.MIN_SKILL_STEP_TIMEOUT_MINUTES:g}m)"
+                )
+
+            effective_shell = (
+                step_shell or job_defaults.get("shell") or wf_defaults.get("shell") or "bash"
+            )
+            effective_wd_raw = (
+                step_wd
+                or job_defaults.get("working-directory")
+                or wf_defaults.get("working-directory")
+                or "."
+            )
+            effective_wd = "." if effective_wd_raw in {"", ".", "./"} else effective_wd_raw
+            matched.append(
+                {
+                    "script": run_script,
+                    "shell": effective_shell,
+                    "working_directory": effective_wd,
+                    "runs_on": runs_on,
+                    "pull_request_scope": pull_request_scope,
+                    "job_timeout_minutes": job_timeout_minutes,
+                    "step_timeout_minutes": step_timeout_minutes,
+                    "effective_step_timeout_minutes": effective_step_timeout_minutes,
+                    "step_index": step_idx,
+                    "preceding_step_count": step_idx,
+                    "preceding_step_names": tuple(preceding_step_names),
+                }
+            )
+
+        if len(matched) != 1:
+            raise ValueError(
+                f"expected exactly 1 active {cls.STEP_NAME!r} step in jobs.verify.steps, "
+                f"found {len(matched)}"
+            )
+        return matched[0]
+
+    def _run_hosted_skill_step(
+        self,
+        step_spec: dict[str, Any],
+        *,
+        dataset_rc: int = 0,
+        inventory_rc: int = 0,
+        fail_sha256: bool = False,
+        llama_crash: bool = False,
+        fail_health: bool = False,
+        create_extra_dirs: tuple[str, ...] = (),
+    ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]], dict[str, Any] | None, bool]:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = root / "repo"
+            (repo / "scripts").mkdir(parents=True)
+            for rel_dir in create_extra_dirs:
+                (repo / rel_dir).mkdir(parents=True, exist_ok=True)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            scratch_tmp = root / "tmp"
+            scratch_tmp.mkdir()
+            mktemp_log = root / "mktemp.log"
+            events_log = root / "events.jsonl"
+            llama_meta = root / "llama.json"
+
+            _write_recording_mktemp(bin_dir, scratch_tmp, mktemp_log)
+
+            # Fake llama-server script packaged inside downloaded llama.tar.gz.
+            llama_server_script = (
+                f"#!{sys.executable}\n"
+                "import json, os, signal, sys, time\n"
+                "from pathlib import Path\n"
+                f"meta = Path({str(llama_meta)!r})\n"
+                "tmp = meta.with_suffix('.tmp')\n"
+                "tmp.write_text(json.dumps({'pid': os.getpid(), 'argv': sys.argv[1:]}), encoding='utf-8')\n"
+                "tmp.replace(meta)\n"
+                "if os.environ.get('LLAMA_CRASH') == '1':\n"
+                "    raise SystemExit(1)\n"
+                "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+                "time.sleep(30)\n"
+            )
+
+            _write_executable(
+                bin_dir / "uvx",
+                (
+                    f"#!{sys.executable}\n"
+                    "import json, sys\n"
+                    f"with open({str(events_log)!r}, 'a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps({'cmd': 'uvx', 'args': sys.argv[1:]}) + '\\n')\n"
+                ),
+            )
+            _write_executable(
+                bin_dir / "uv",
+                (
+                    f"#!{sys.executable}\n"
+                    "import json, sys\n"
+                    "from pathlib import Path\n"
+                    "args = sys.argv[1:]\n"
+                    f"with open({str(events_log)!r}, 'a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps({'cmd': 'uv', 'args': args}) + '\\n')\n"
+                    "if args and args[0] == 'venv':\n"
+                    "    vbin = Path(args[-1]) / 'bin'\n"
+                    "    vbin.mkdir(parents=True, exist_ok=True)\n"
+                    "    py = vbin / 'python'\n"
+                    "    py.write_text('#!/bin/sh\\nexit 0\\n', encoding='utf-8')\n"
+                    "    py.chmod(0o755)\n"
+                    "elif len(args) >= 2 and args[0] == 'pip' and args[1] == 'install':\n"
+                    "    py_idx = args.index('--python') + 1\n"
+                    "    vbin = Path(args[py_idx]).parent\n"
+                    "    for exe in ('skillevaluator', 'skillspector'):\n"
+                    "        p = vbin / exe\n"
+                    "        p.write_text('#!/bin/sh\\nexit 0\\n', encoding='utf-8')\n"
+                    "        p.chmod(0o755)\n"
+                ),
+            )
+            _write_executable(
+                bin_dir / "curl",
+                (
+                    f"#!{sys.executable}\n"
+                    "import io, json, os, sys, tarfile, time\n"
+                    "from pathlib import Path\n"
+                    "args = sys.argv[1:]\n"
+                    "url = next((a for a in args if a.startswith('http://') or a.startswith('https://')), '')\n"
+                    "out = args[args.index('--output') + 1] if '--output' in args else None\n"
+                    "if out is not None:\n"
+                    "    out_p = Path(out)\n"
+                    "    if out_p.name == 'llama.tar.gz':\n"
+                    "        with tarfile.open(out_p, 'w:gz') as tf:\n"
+                    f"            data = {llama_server_script!r}.encode('utf-8')\n"
+                    "            info = tarfile.TarInfo('llama-b13019/llama-server')\n"
+                    "            info.size = len(data)\n"
+                    "            info.mode = 0o755\n"
+                    "            tf.addfile(info, io.BytesIO(data))\n"
+                    "    else:\n"
+                    "        out_p.write_bytes(b'GGUF-FIXTURE-MODEL')\n"
+                    f"    with open({str(events_log)!r}, 'a', encoding='utf-8') as fh:\n"
+                    "        fh.write(json.dumps({'cmd': 'curl', 'kind': 'download', 'url': url, 'output': out, 'args': args}) + '\\n')\n"
+                    "else:\n"
+                    f"    meta = Path({str(llama_meta)!r})\n"
+                    "    deadline = time.monotonic() + 3.0\n"
+                    "    while not meta.is_file() and time.monotonic() < deadline:\n"
+                    "        time.sleep(0.01)\n"
+                    "    if os.environ.get('LLAMA_CRASH') == '1' and meta.is_file():\n"
+                    "        pid = json.loads(meta.read_text(encoding='utf-8'))['pid']\n"
+                    "        end = time.monotonic() + 2.0\n"
+                    "        while time.monotonic() < end:\n"
+                    "            try:\n"
+                    "                os.kill(pid, 0)\n"
+                    "            except ProcessLookupError:\n"
+                    "                break\n"
+                    "            time.sleep(0.01)\n"
+                    f"    with open({str(events_log)!r}, 'a', encoding='utf-8') as fh:\n"
+                    "        fh.write(json.dumps({'cmd': 'curl', 'kind': 'health', 'url': url, 'args': args, 'llama_started': meta.is_file()}) + '\\n')\n"
+                    "    if os.environ.get('FAIL_HEALTH') == '1':\n"
+                    "        raise SystemExit(7)\n"
+                ),
+            )
+            _write_executable(
+                bin_dir / "sha256sum",
+                (
+                    f"#!{sys.executable}\n"
+                    "import json, os, sys\n"
+                    "from pathlib import Path\n"
+                    "entries, existing = {}, {}\n"
+                    "for line in sys.stdin.read().splitlines():\n"
+                    "    s = line.strip()\n"
+                    "    if not s:\n"
+                    "        continue\n"
+                    "    digest, name = s.split(None, 1)\n"
+                    "    entries[name.strip()] = digest.strip()\n"
+                    "    existing[name.strip()] = Path(name.strip()).is_file()\n"
+                    f"with open({str(events_log)!r}, 'a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps({'cmd': 'sha256sum', 'args': sys.argv[1:], 'entries': entries, 'existing': existing}) + '\\n')\n"
+                    "if os.environ.get('FAIL_SHA256') == '1':\n"
+                    "    raise SystemExit(1)\n"
+                ),
+            )
+            fake_check_py = root / "fake_check.py"
+            fake_check_py.write_text(
+                (
+                    "import json, os, shutil, sys\n"
+                    "from pathlib import Path\n"
+                    "args = sys.argv[1:]\n"
+                    "llama_alive = False\n"
+                    f"meta = Path({str(llama_meta)!r})\n"
+                    "if meta.is_file():\n"
+                    "    pid = json.loads(meta.read_text(encoding='utf-8'))['pid']\n"
+                    "    try:\n"
+                    "        os.kill(pid, 0)\n"
+                    "        llama_alive = True\n"
+                    "    except ProcessLookupError:\n"
+                    "        llama_alive = False\n"
+                    f"with open({str(events_log)!r}, 'a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps({\n"
+                    "        'cmd': 'check.sh',\n"
+                    "        'args': args,\n"
+                    "        'skillevaluator': shutil.which('skillevaluator'),\n"
+                    "        'skillspector': shutil.which('skillspector'),\n"
+                    "        'llama_alive': llama_alive,\n"
+                    "    }) + '\\n')\n"
+                    "if args == ['--validate-skill-datasets']:\n"
+                    "    raise SystemExit(int(os.environ.get('DATASET_RC', '0')))\n"
+                    "if args == ['--evaluate-skill-inventory']:\n"
+                    "    raise SystemExit(int(os.environ.get('INVENTORY_RC', '0')))\n"
+                    "raise SystemExit(99)\n"
+                ),
+                encoding="utf-8",
+            )
+            _write_executable(
+                repo / "scripts" / "check.sh",
+                f'#!/bin/sh\nexec "{sys.executable}" "{fake_check_py}" "$@"\n',
+            )
+
+            script_file = root / "hosted_step.script"
+            script_file.write_text(step_spec["script"] + "\n", encoding="utf-8")
+            shell = step_spec["shell"]
+            if shell == "bash":
+                runner_cmd = [
+                    "/bin/bash",
+                    "--noprofile",
+                    "--norc",
+                    "-eo",
+                    "pipefail",
+                    str(script_file),
+                ]
+            elif shell == "sh":
+                runner_cmd = ["/bin/sh", "-e", str(script_file)]
+            elif shell == "python":
+                runner_cmd = [sys.executable, str(script_file)]
+            else:
+                raise ValueError(f"unsupported effective step shell: {shell!r}")
+
+            run_cwd = (repo / step_spec["working_directory"]).resolve()
+            if not run_cwd.is_relative_to(repo.resolve()) or not run_cwd.is_dir():
+                raise ValueError(
+                    f"invalid effective working-directory {step_spec['working_directory']!r}"
+                )
+
+            proc = subprocess.run(
+                runner_cmd,
+                cwd=run_cwd,
+                env={
+                    "PATH": f"{bin_dir}:/usr/bin:/bin",
+                    "DATASET_RC": str(dataset_rc),
+                    "INVENTORY_RC": str(inventory_rc),
+                    "FAIL_SHA256": "1" if fail_sha256 else "0",
+                    "LLAMA_CRASH": "1" if llama_crash else "0",
+                    "FAIL_HEALTH": "1" if fail_health else "0",
+                },
+                capture_output=True,
+                text=True,
+                # Local stubbed double timeout only; hosted runner budgets (`timeout-minutes`)
+                # are verified separately by `_extract_verify_skill_step`.
+                timeout=30,
+            )
+            events = (
+                [json.loads(line) for line in events_log.read_text(encoding="utf-8").splitlines()]
+                if events_log.is_file()
+                else []
+            )
+            llama_info = (
+                json.loads(llama_meta.read_text(encoding="utf-8")) if llama_meta.is_file() else None
+            )
+            if llama_info is not None:
+                # Confirm the EXIT cleanup trap terminated llama-server cleanly.
+                deadline = time.monotonic() + 2.0
+                still_alive = True
+                while time.monotonic() < deadline:
+                    try:
+                        os.kill(int(llama_info["pid"]), 0)
+                    except ProcessLookupError:
+                        still_alive = False
+                        break
+                    time.sleep(0.01)
+                self.assertFalse(
+                    still_alive,
+                    msg=f"workflow EXIT trap failed to terminate llama-server pid {llama_info['pid']}",
+                )
+            recorded_tmps = (
+                [
+                    Path(ln)
+                    for ln in mktemp_log.read_text(encoding="utf-8").splitlines()
+                    if ln.strip()
+                ]
+                if mktemp_log.is_file()
+                else []
+            )
+            tmp_cleaned = (
+                len(recorded_tmps) == 1
+                and recorded_tmps[0].resolve(strict=False).is_relative_to(scratch_tmp.resolve())
+                and not recorded_tmps[0].exists()
+                and list(scratch_tmp.iterdir()) == []
+            )
+            return proc, events, llama_info, tmp_cleaned
+
+    def test_hosted_skill_step_executes_both_gates_with_pinned_artifacts_and_service(self) -> None:
+        """Real hosted CI step executes both check.sh entry points with pinned digests, service config & fail-closed exits."""
+        workflow_text = CI_WORKFLOW.read_text(encoding="utf-8")
+        step_spec = self._extract_verify_skill_step(workflow_text)
+        self.assertTrue(
+            step_spec["pull_request_scope"]["covers_ordinary_pr"],
+            msg=f"hosted skill workflow must cover ordinary pull_request events: {step_spec['pull_request_scope']!r}",
+        )
+        self.assertGreaterEqual(
+            step_spec["job_timeout_minutes"],
+            self.MIN_VERIFY_JOB_TIMEOUT_MINUTES,
+            msg=f"jobs.verify timeout-minutes below maintained budget: {step_spec['job_timeout_minutes']!r}",
+        )
+        self.assertLessEqual(
+            step_spec["job_timeout_minutes"],
+            self.MAX_VERIFY_JOB_TIMEOUT_MINUTES,
+            msg=(
+                "jobs.verify timeout-minutes exceeds signed <=15m workflow contract "
+                f"(docs/github-sota-workflows.md:33): {step_spec['job_timeout_minutes']!r}"
+            ),
+        )
+        self.assertGreaterEqual(
+            step_spec["effective_step_timeout_minutes"],
+            self.MIN_SKILL_STEP_TIMEOUT_MINUTES,
+            msg=(
+                "hosted skill step effective timeout-minutes below maintained budget: "
+                f"{step_spec['effective_step_timeout_minutes']!r}"
+            ),
+        )
+        self.assertIsNone(
+            step_spec["step_timeout_minutes"],
+            msg=f"checked-in skill step should not cap below job budget: {step_spec['step_timeout_minutes']!r}",
+        )
+        self.assertEqual(step_spec["runs_on"], "ubuntu-latest")
+        self.assertEqual(
+            step_spec["shell"],
+            "bash",
+            msg=f"hosted skill step must execute under bash, got {step_spec['shell']!r}",
+        )
+        self.assertEqual(
+            step_spec["working_directory"],
+            ".",
+            msg=f"hosted skill step must execute at repo root, got {step_spec['working_directory']!r}",
+        )
+        eval_mod = TestEvaluateSkills._load_module()
+
+        proc, events, llama_info, tmp_cleaned = self._run_hosted_skill_step(step_spec)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(tmp_cleaned, msg="hosted step EXIT trap leaked recorded tmp_dir")
+        self.assertIsNotNone(llama_info, msg="hosted step never launched extracted llama-server")
+        assert llama_info is not None
+
+        # 1. Verify exact execution sequence at points of use
+        uvx_ev = [e for e in events if e["cmd"] == "uvx"]
+        self.assertEqual(
+            [e["args"] for e in uvx_ev],
+            [["--python", "3.13", "skillevaluator==1.2.1", "--version"]],
+        )
+        uv_venv = [e for e in events if e["cmd"] == "uv" and e["args"][:1] == ["venv"]]
+        self.assertEqual(len(uv_venv), 1)
+        self.assertEqual(uv_venv[0]["args"][:3], ["venv", "--python", "3.13"])
+        self.assertTrue(uv_venv[0]["args"][3].endswith("/venv"))
+        uv_pip = [e for e in events if e["cmd"] == "uv" and e["args"][:2] == ["pip", "install"]]
+        self.assertEqual(len(uv_pip), 1)
+        install_args = uv_pip[0]["args"]
+        self.assertTrue(
+            install_args[install_args.index("--python") + 1].endswith("/venv/bin/python")
+        )
+        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", install_args)
+        self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, install_args)
+
+        check_events = [e for e in events if e["cmd"] == "check.sh"]
+        self.assertEqual(
+            [e["args"] for e in check_events],
+            [["--validate-skill-datasets"], ["--evaluate-skill-inventory"]],
+        )
+        dataset_ev, inventory_ev = check_events
+        self.assertTrue(
+            str(dataset_ev["skillevaluator"]).endswith("/venv/bin/skillevaluator"),
+            msg=f"dataset gate did not see venv PATH: {dataset_ev!r}",
+        )
+        self.assertTrue(
+            str(inventory_ev["skillevaluator"]).endswith("/venv/bin/skillevaluator"),
+            msg=f"inventory gate did not see venv PATH: {inventory_ev!r}",
+        )
+        self.assertTrue(
+            inventory_ev["llama_alive"],
+            msg="llama-server was not running when --evaluate-skill-inventory executed",
+        )
+
+        # 2. Verify llama.cpp and bge-small URLs and SHA-256 pins at sha256sum --check point of use
+        downloads = [e for e in events if e["cmd"] == "curl" and e["kind"] == "download"]
+        self.assertEqual(
+            [d["url"] for d in downloads],
+            [self.EXPECTED_LLAMA_URL, self.EXPECTED_MODEL_URL],
+        )
+        for dl in downloads:
+            self.assertIn("--fail", dl["args"])
+            self.assertIn("--location", dl["args"])
+
+        sha_events = [e for e in events if e["cmd"] == "sha256sum"]
+        self.assertEqual(len(sha_events), 1)
+        self.assertIn("--check", sha_events[0]["args"])
+        self.assertEqual(
+            sha_events[0]["entries"],
+            {
+                "llama.tar.gz": self.EXPECTED_LLAMA_SHA256,
+                "bge-small.gguf": self.EXPECTED_MODEL_SHA256,
+            },
+        )
+        self.assertEqual(
+            sha_events[0]["existing"],
+            {"llama.tar.gz": True, "bge-small.gguf": True},
+        )
+
+        # 3. Verify llama-server flags and health probe match evaluate_skills.py embedding contract
+        argv = llama_info["argv"]
+        self.assertIn("--model", argv)
+        self.assertTrue(argv[argv.index("--model") + 1].endswith("/bge-small.gguf"))
+        self.assertEqual(argv[argv.index("--alias") + 1], "bge-small")
+        self.assertEqual(argv[argv.index("--host") + 1], eval_mod.EMBEDDING_HOST)
+        self.assertEqual(argv[argv.index("--port") + 1], str(eval_mod.EMBEDDING_PORT))
+        self.assertIn("--embeddings", argv)
+        self.assertEqual(argv[argv.index("--pooling") + 1], "cls")
+        self.assertEqual(argv[argv.index("-ngl") + 1], "0")
+        self.assertEqual(argv[argv.index("-c") + 1], "512")
+        self.assertEqual(argv[argv.index("-np") + 1], "1")
+
+        health_events = [e for e in events if e["cmd"] == "curl" and e["kind"] == "health"]
+        self.assertEqual(len(health_events), 1)
+        self.assertEqual(
+            health_events[0]["url"],
+            f"http://{eval_mod.EMBEDDING_HOST}:{eval_mod.EMBEDDING_PORT}/health",
+        )
+        self.assertIn("--fail", health_events[0]["args"])
+        self.assertTrue(health_events[0]["llama_started"])
+
+        # Order invariant: install -> validate-datasets -> sha256sum -> health -> evaluate-inventory
+        idx_install = events.index(uv_pip[0])
+        idx_dataset = events.index(dataset_ev)
+        idx_sha = events.index(sha_events[0])
+        idx_health = events.index(health_events[0])
+        idx_inventory = events.index(inventory_ev)
+        self.assertTrue(idx_install < idx_dataset < idx_sha < idx_health < idx_inventory)
+
+        # 4. Fail-closed propagation for dataset failure, digest mismatch, crashed server, health failure & inventory failure
+        with self.subTest(failure="dataset_gate_failure"):
+            p_ds, ev_ds, llama_ds, cleaned_ds = self._run_hosted_skill_step(
+                step_spec, dataset_rc=19
+            )
+            self.assertEqual(p_ds.returncode, 19)
+            self.assertTrue(cleaned_ds)
+            self.assertIsNone(llama_ds)
+            self.assertEqual(
+                [e["args"] for e in ev_ds if e["cmd"] == "check.sh"],
+                [["--validate-skill-datasets"]],
+            )
+
+        with self.subTest(failure="sha256_mismatch_aborts_before_launch"):
+            p_sha, ev_sha, llama_sha, cleaned_sha = self._run_hosted_skill_step(
+                step_spec, fail_sha256=True
+            )
+            self.assertNotEqual(p_sha.returncode, 0)
+            self.assertTrue(cleaned_sha)
+            self.assertIsNone(llama_sha)
+            self.assertNotIn(
+                ["--evaluate-skill-inventory"],
+                [e["args"] for e in ev_sha if e["cmd"] == "check.sh"],
+            )
+
+        with self.subTest(failure="llama_early_exit_caught_by_kill_0"):
+            p_crash, ev_crash, _llama_crash, cleaned_crash = self._run_hosted_skill_step(
+                step_spec, llama_crash=True
+            )
+            self.assertNotEqual(p_crash.returncode, 0)
+            self.assertTrue(cleaned_crash)
+            self.assertNotIn(
+                ["--evaluate-skill-inventory"],
+                [e["args"] for e in ev_crash if e["cmd"] == "check.sh"],
+            )
+
+        with self.subTest(failure="health_probe_failure_aborts_before_inventory"):
+            p_hlth, ev_hlth, _llama_hlth, cleaned_hlth = self._run_hosted_skill_step(
+                step_spec, fail_health=True
+            )
+            self.assertEqual(p_hlth.returncode, 7)
+            self.assertTrue(cleaned_hlth)
+            self.assertNotIn(
+                ["--evaluate-skill-inventory"],
+                [e["args"] for e in ev_hlth if e["cmd"] == "check.sh"],
+            )
+
+        with self.subTest(failure="inventory_gate_failure_propagates"):
+            p_inv, _ev_inv, _llama_inv, cleaned_inv = self._run_hosted_skill_step(
+                step_spec, inventory_rc=23
+            )
+            self.assertEqual(p_inv.returncode, 23)
+            self.assertTrue(cleaned_inv)
+
+    def test_workflow_extractor_rejects_comments_disabled_and_unrelated_steps(self) -> None:
+        """Workflow extractor enforces PR trigger scope, job/step budgets, conditions, quoted keys, runner/flow YAML & shell/cwd resolution."""
+        base_on = "on:\n  push:\n    branches: [main]\n  pull_request:\n"
+        base_step = (
+            f"      - name: {self.STEP_NAME}\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            "          bash scripts/check.sh --validate-skill-datasets\n"
+        )
+        base_verify_body = (
+            "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+            f"{base_step}"
+        )
+        base_verify = base_on + base_verify_body
+
+        reject_cases = (
+            (
+                "commented_out",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      # - name: {self.STEP_NAME}\n"
+                "      #   run: bash scripts/check.sh --validate-skill-datasets\n"
+                "      - name: Unrelated\n        run: echo ok\n",
+                r"expected exactly 1 active",
+            ),
+            (
+                "unrelated_job",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                "      - name: Unrelated\n        run: echo ok\n"
+                f"  other:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n{base_step}",
+                r"expected exactly 1 active",
+            ),
+            (
+                "step_disabled_if",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        if: false\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'if'",
+            ),
+            (
+                "step_double_quoted_if",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "if": false\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'if'",
+            ),
+            (
+                "step_single_quoted_if",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        'if': false\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'if'",
+            ),
+            (
+                "step_continue_on_error",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        continue-on-error: true\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'continue-on-error'",
+            ),
+            (
+                "step_quoted_continue_on_error",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "continue-on-error": true\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"target step must not declare 'continue-on-error'",
+            ),
+            (
+                "job_if_after_steps",
+                base_verify + "    if: github.event_name == 'push'\n",
+                r"jobs\.verify must not declare 'if'",
+            ),
+            (
+                "job_quoted_if_after_steps",
+                base_verify + "    \"if\": github.event_name == 'push'\n",
+                r"jobs\.verify must not declare 'if'",
+            ),
+            (
+                "job_continue_on_error_after_steps",
+                base_verify + "    continue-on-error: true\n",
+                r"jobs\.verify must not declare 'continue-on-error'",
+            ),
+            (
+                "non_ubuntu_runner",
+                base_verify.replace("runs-on: ubuntu-latest", "runs-on: windows-latest"),
+                r"runs-on must be 'ubuntu-latest'",
+            ),
+            (
+                "flow_defaults_rejected",
+                base_on + "defaults: {run: {shell: sh}}\n" + base_verify_body,
+                r"inline/flow YAML form not allowed",
+            ),
+            (
+                "unrecognized_step_key_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        mystery-gate: true\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"unrecognized execution-affecting key",
+            ),
+            (
+                "duplicate_step_key_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        shell: bash\n        shell: sh\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"duplicate YAML key 'shell'",
+            ),
+            (
+                "step_env_override_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        env:\n          CI: ""\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"unrecognized execution-affecting key",
+            ),
+            (
+                "missing_on_trigger",
+                base_verify_body,
+                r"missing top-level 'on' trigger",
+            ),
+            (
+                "absent_pull_request_event",
+                "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "pull_request_target_not_ordinary_pr",
+                "on:\n  pull_request_target:\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "on_scalar_push_only",
+                "on: push\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "on_flow_list_without_pr",
+                "on: [push, workflow_dispatch]\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "on_block_list_without_pr",
+                "on:\n  - push\n  - workflow_dispatch\n" + base_verify_body,
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+            (
+                "pr_branches_excludes_main",
+                "on:\n  pull_request:\n    branches: [release]\n" + base_verify_body,
+                r"branches excludes base branch 'main'",
+            ),
+            (
+                "pr_branches_negates_main",
+                "on:\n  pull_request:\n    branches: ['**', '!main']\n" + base_verify_body,
+                r"branches excludes base branch 'main'",
+            ),
+            (
+                "pr_branches_ignore_main",
+                "on:\n  pull_request:\n    branches-ignore: [main]\n" + base_verify_body,
+                r"branches-ignore ignores base branch 'main'",
+            ),
+            (
+                "pr_paths_docs_only",
+                "on:\n  pull_request:\n    paths:\n      - 'docs/**'\n" + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_omits_tests",
+                "on:\n  pull_request:\n    paths: ['scripts/**', '.github/**']\n"
+                + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_restricted_to_former_7_samples",
+                "on:\n  pull_request:\n    paths:\n"
+                "      - '.github/workflows/sota-convergence-gates.yml'\n"
+                "      - '.agents/skills/sota-convergence-audit/SKILL.md'\n"
+                "      - 'plugins/agy-sota-practice/skills/sota-practice-audit/SKILL.md'\n"
+                "      - 'plugins/agy-sota-practice/skills/sota-practice-audit/evals/trigger_evals.json'\n"
+                "      - 'scripts/check.sh'\n"
+                "      - 'scripts/evaluate_skills.py'\n"
+                "      - 'tests/test_manifest_v2.py'\n" + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_adr_madr4_review",
+                "on:\n  pull_request:\n    paths-ignore:\n"
+                "      - 'plugins/agy-sota-practice/skills/adr-madr4-review/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_cross_session_handoff",
+                "on:\n  pull_request:\n    paths-ignore:\n"
+                "      - 'plugins/agy-sota-practice/skills/cross-session-handoff/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_real_datasets",
+                "on:\n  pull_request:\n    paths-ignore:\n      - '**/evals/evals.json'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_docs_drops_adr0009",
+                "on:\n  pull_request:\n    paths-ignore:\n      - 'docs/**'\n" + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_baseline_template",
+                "on:\n  pull_request:\n    paths-ignore:\n      - '.agents/templates/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_omits_governed_skill",
+                "on:\n  pull_request:\n    paths: ['.github/**', 'scripts/**', 'tests/**']\n"
+                + base_verify_body,
+                r"paths excludes required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_governed_skill",
+                "on:\n  pull_request:\n    paths-ignore:\n      - 'plugins/**'\n"
+                + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_tests",
+                "on:\n  pull_request:\n    paths-ignore:\n      - 'tests/**'\n" + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_paths_ignore_workflow",
+                "on:\n  pull_request:\n    paths-ignore: ['.github/**']\n" + base_verify_body,
+                r"paths-ignore ignores required skill-gate path",
+            ),
+            (
+                "pr_unsupported_glob_question_quantifier_rejected",
+                "on:\n  pull_request:\n    paths: ['*.jsx?']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_unsupported_glob_plus_quantifier_rejected",
+                "on:\n  pull_request:\n    branches: ['main+']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_unsupported_glob_char_class_rejected",
+                "on:\n  pull_request:\n    branches: ['[m]ain']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_unsupported_glob_brace_rejected",
+                "on:\n  pull_request:\n    paths: ['{scripts,tests}/**']\n" + base_verify_body,
+                r"unsupported glob metacharacter",
+            ),
+            (
+                "pr_types_labeled_only",
+                "on:\n  pull_request:\n    types: [labeled]\n" + base_verify_body,
+                r"types omits ordinary PR activity type",
+            ),
+            (
+                "pr_types_omits_synchronize",
+                "on:\n  pull_request:\n    types: [opened, reopened]\n" + base_verify_body,
+                r"types omits ordinary PR activity type",
+            ),
+            (
+                "pr_conflicting_branches_and_ignore",
+                "on:\n  pull_request:\n    branches: [main]\n    branches-ignore: [release]\n"
+                + base_verify_body,
+                r"cannot combine 'branches' and 'branches-ignore'",
+            ),
+            (
+                "pr_inline_flow_mapping_rejected",
+                "on:\n  pull_request: {branches: [release]}\n" + base_verify_body,
+                r"inline/flow YAML form not allowed",
+            ),
+            (
+                "missing_job_timeout",
+                base_verify.replace("    timeout-minutes: 15\n", "", 1),
+                r"missing explicit timeout-minutes budget",
+            ),
+            (
+                "job_timeout_1m_inadequate",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 1", 1),
+                r"below the maintained minimum execution budget",
+            ),
+            (
+                "job_timeout_9m_inadequate",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 9", 1),
+                r"below the maintained minimum execution budget",
+            ),
+            (
+                "job_timeout_16m_over_signed_contract",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 16", 1),
+                r"exceeds the maintained maximum execution budget",
+            ),
+            (
+                "job_timeout_30m_over_signed_contract",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 30", 1),
+                r"exceeds the maintained maximum execution budget",
+            ),
+            (
+                "job_timeout_zero_rejected",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: 0", 1),
+                r"timeout-minutes must be > 0",
+            ),
+            (
+                "job_timeout_expression_rejected",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: ${{ 15 }}", 1),
+                r"expected positive literal timeout-minutes number",
+            ),
+            (
+                "job_timeout_double_quoted_str_rejected",
+                base_verify.replace("timeout-minutes: 15", 'timeout-minutes: "15"', 1),
+                r"expected unquoted YAML number, got quoted string",
+            ),
+            (
+                "job_timeout_single_quoted_str_rejected",
+                base_verify.replace("timeout-minutes: 15", "timeout-minutes: '15'", 1),
+                r"expected unquoted YAML number, got quoted string",
+            ),
+            (
+                "step_timeout_double_quoted_str_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        timeout-minutes: "10"\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"expected unquoted YAML number, got quoted string",
+            ),
+            (
+                "step_timeout_float_10_5_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10.5\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"expected positive YAML integer for steps\.timeout-minutes",
+            ),
+            (
+                "step_timeout_float_10_0_rejected",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10.0\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"expected positive YAML integer for steps\.timeout-minutes",
+            ),
+            (
+                "step_timeout_1m_inadequate",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 1\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"effective timeout-minutes .* below the maintained minimum skill-gate",
+            ),
+            (
+                "step_quoted_timeout_4m_inadequate",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "timeout-minutes": 4\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"effective timeout-minutes .* below the maintained minimum skill-gate",
+            ),
+            (
+                "combined_inadequate_job_and_step_budgets",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 1\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 1\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"below the maintained minimum execution budget",
+            ),
+            (
+                "combined_absent_pr_and_inadequate_budgets",
+                "on:\n  push:\n    branches: [main]\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 1\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 1\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+                r"does not subscribe to ordinary 'pull_request' event",
+            ),
+        )
+        for label, bad_yaml, err_pattern in reject_cases:
+            with self.subTest(reject_case=label):
+                with self.assertRaisesRegex(ValueError, err_pattern):
+                    self._extract_verify_skill_step(bad_yaml)
+
+        # Representative positive PR event and job/step time-budget fixtures
+        positive_trigger_budget_cases = (
+            (
+                "on_scalar_pr_with_inherited_15m",
+                "on: pull_request\n" + base_verify_body,
+                "scalar",
+                15.0,
+                None,
+                15.0,
+            ),
+            (
+                "on_flow_list_pr_with_step_cap_6m",
+                "on: [push, pull_request]\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 12\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 6\n        run: |\n"
+                "          set -euo pipefail\n",
+                "flow_list",
+                12.0,
+                6.0,
+                6.0,
+            ),
+            (
+                "on_block_list_pr_same_indent",
+                "on:\n- push\n- pull_request\n" + base_verify_body,
+                "block_list",
+                15.0,
+                None,
+                15.0,
+            ),
+            (
+                "on_pr_scoped_to_main_and_ignoring_only_readme",
+                "on:\n  pull_request:\n    branches: [main,]\n    paths-ignore:\n      - 'README.md'\n"
+                "    types: [opened, synchronize, reopened,]\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 10\n        run: |\n"
+                "          set -euo pipefail\n",
+                "mapping",
+                15,
+                10,
+                10,
+            ),
+            (
+                "on_pr_negated_paths_still_covers_skill_gates",
+                "on:\n  pull_request:\n    branches-ignore: ['release/*']\n"
+                "    paths: ['**', '!docs/clean-install-registry.md']\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 12.5 # <= 15m contract\n"
+                "    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        timeout-minutes: 15\n        run: |\n"
+                "          set -euo pipefail\n",
+                "mapping",
+                12.5,
+                15,
+                12.5,
+            ),
+            (
+                "on_pr_explicit_full_coverage_paths_filter",
+                "on:\n  pull_request:\n    paths:\n"
+                "      - '.github/workflows/**'\n"
+                "      - '.agents/**'\n"
+                "      - 'plugins/**'\n"
+                "      - 'scripts/**'\n"
+                "      - 'tests/**'\n"
+                "      - 'docs/adrs/**'\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        run: |\n"
+                "          set -euo pipefail\n",
+                "mapping",
+                15,
+                None,
+                15,
+            ),
+        )
+        for (
+            label,
+            wf_yaml,
+            exp_form,
+            exp_job_m,
+            exp_step_m,
+            exp_eff_m,
+        ) in positive_trigger_budget_cases:
+            with self.subTest(positive_trigger_budget=label):
+                spec = self._extract_verify_skill_step(wf_yaml)
+                self.assertTrue(spec["pull_request_scope"]["covers_ordinary_pr"])
+                self.assertEqual(spec["pull_request_scope"]["form"], exp_form)
+                self.assertEqual(spec["job_timeout_minutes"], exp_job_m)
+                self.assertEqual(spec["step_timeout_minutes"], exp_step_m)
+                self.assertEqual(spec["effective_step_timeout_minutes"], exp_eff_m)
+
+        # Effective shell & working-directory resolution across workflow, job (pre/post steps), and step scopes
+        scope_cases = (
+            (
+                "step_shell_sh",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        shell: sh\n        run: |\n"
+                "          set -euo pipefail\n",
+                "sh",
+                ".",
+            ),
+            (
+                "step_quoted_shell_python",
+                base_on
+                + "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "shell": "python"\n        run: |\n'
+                "          set -euo pipefail\n",
+                "python",
+                ".",
+            ),
+            (
+                "workflow_defaults_shell_sh",
+                base_on + "defaults:\n  run:\n    shell: sh\n" + base_verify_body,
+                "sh",
+                ".",
+            ),
+            (
+                "job_defaults_after_steps_wd_docs",
+                base_verify + "    defaults:\n      run:\n        working-directory: docs\n",
+                "bash",
+                "docs",
+            ),
+            (
+                "step_overrides_job_and_workflow_defaults",
+                base_on + "defaults:\n  run:\n    shell: sh\n    working-directory: docs\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n"
+                "        shell: bash\n"
+                "        working-directory: .\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "    defaults:\n      run:\n        shell: python\n        working-directory: scripts\n",
+                "bash",
+                ".",
+            ),
+        )
+        for label, wf_yaml, exp_shell, exp_wd in scope_cases:
+            with self.subTest(scope_case=label):
+                spec = self._extract_verify_skill_step(wf_yaml)
+                self.assertEqual(spec["shell"], exp_shell)
+                self.assertEqual(spec["working_directory"], exp_wd)
+
+        # Verify runner actually honors effective shell & working-directory (non-bash/wrong-cwd fail honestly)
+        real_spec = self._extract_verify_skill_step(CI_WORKFLOW.read_text(encoding="utf-8"))
+        with self.subTest(runner_effect="python_shell_syntax_error"):
+            proc_py, _ev, _llama, _clean = self._run_hosted_skill_step(
+                {**real_spec, "shell": "python"}
+            )
+            self.assertNotEqual(proc_py.returncode, 0)
+            self.assertIn("SyntaxError", proc_py.stderr)
+
+        with self.subTest(runner_effect="wrong_working_directory_fails"):
+            proc_wd, _ev, _llama, _clean = self._run_hosted_skill_step(
+                {**real_spec, "working_directory": "docs"},
+                create_extra_dirs=("docs",),
+            )
+            self.assertNotEqual(proc_wd.returncode, 0)
+            self.assertIn("scripts/check.sh", proc_wd.stderr)
+
+    def test_workflow_parser_preserves_interstitial_comments_and_hash_content(self) -> None:
+        """Column-zero and indented YAML comments between jobs/steps/keys preserve identical extraction and literal `#` content."""
+        workflow_text = CI_WORKFLOW.read_text(encoding="utf-8")
+        baseline = self._extract_verify_skill_step(workflow_text)
+
+        # Confirm literal script body retains both shell comments and `#` inside URL fragment data.
+        self.assertIn(
+            "# Keep the evaluator release in the existing upstream lifecycle gate.",
+            baseline["script"],
+        )
+        self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, baseline["script"])
+        self.assertIn("#sha256=", baseline["script"])
+
+        target_job_marker = "\n  canonical-agy-practice:\n"
+        self.assertIn(target_job_marker, workflow_text)
+        target_step_marker = f"\n      - name: {self.STEP_NAME}\n"
+        self.assertIn(target_step_marker, workflow_text)
+
+        benign_variants = (
+            (
+                "col0_comment_between_jobs",
+                workflow_text.replace(
+                    target_job_marker,
+                    "\n# Benign column-zero comment between verify and canonical-agy-practice.\n"
+                    "  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+            (
+                "indented_comment_between_jobs",
+                workflow_text.replace(
+                    target_job_marker,
+                    "\n  # Benign indented comment between jobs.\n  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+            (
+                "col0_comment_before_target_step",
+                workflow_text.replace(
+                    target_step_marker,
+                    "\n# Benign column-zero comment before governed skill step.\n"
+                    f"      - name: {self.STEP_NAME}\n",
+                    1,
+                ),
+            ),
+            (
+                "col0_comments_across_on_job_and_jobs",
+                workflow_text.replace(
+                    "\n  pull_request:\n",
+                    "\n# Column-zero comment inside on:\n  pull_request:\n",
+                    1,
+                )
+                .replace(
+                    "\n    timeout-minutes: 15\n",
+                    "\n# Column-zero comment inside jobs.verify:\n    timeout-minutes: 15\n",
+                    1,
+                )
+                .replace(
+                    target_job_marker,
+                    "\n# Column-zero comment between jobs.\n  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+            (
+                "col0_comment_after_target_step_before_sibling_step",
+                workflow_text.replace(
+                    target_job_marker,
+                    "\n# Column-zero comment after target literal block scalar.\n"
+                    "      - name: Trailing benign step\n"
+                    "        run: echo ok\n"
+                    "\n# Column-zero comment before sibling job.\n"
+                    "  canonical-agy-practice:\n",
+                    1,
+                ),
+            ),
+        )
+        for label, variant_yaml in benign_variants:
+            with self.subTest(comment_variant=label):
+                parsed = self._extract_verify_skill_step(variant_yaml)
+                self.assertEqual(
+                    parsed["script"].encode("utf-8"), baseline["script"].encode("utf-8")
+                )
+                self.assertEqual(parsed["shell"], baseline["shell"])
+                self.assertEqual(parsed["working_directory"], baseline["working_directory"])
+                self.assertEqual(parsed["runs_on"], baseline["runs_on"])
+                self.assertEqual(parsed["job_timeout_minutes"], baseline["job_timeout_minutes"])
+                self.assertEqual(parsed["step_timeout_minutes"], baseline["step_timeout_minutes"])
+                self.assertEqual(
+                    parsed["effective_step_timeout_minutes"],
+                    baseline["effective_step_timeout_minutes"],
+                )
+                self.assertEqual(parsed["pull_request_scope"], baseline["pull_request_scope"])
+
+        # Data containing `#` in quoted and unquoted scalars keeps intended content, while invalid
+        # indentation after a column-zero comment still fails closed.
+        self.assertEqual(self._parse_yaml_scalar('"Step #1"', context="test"), "Step #1")
+        self.assertEqual(
+            self._parse_yaml_scalar("'url#sha256=abc'", context="test"), "url#sha256=abc"
+        )
+        self.assertEqual(
+            self._parse_yaml_scalar("pkg#fragment # trailing comment", context="test"),
+            "pkg#fragment",
+        )
+        bad_indent_after_comment = workflow_text.replace(
+            target_job_marker,
+            "\n# Column-zero comment before misindented sibling.\n   canonical-agy-practice:\n",
+            1,
+        )
+        with self.assertRaises(ValueError):
+            self._extract_verify_skill_step(bad_indent_after_comment)
+
+    def test_tracked_skill_gate_path_discovery_and_actionlint_yaml_parity(self) -> None:
+        """Skill-gate path discovery derives tracked inputs from scripts/check.sh cleanly in git & source-archive layouts; parser matches pinned Actionlint 1.7.12 on timeout types, YAML 1.2 nulls, and flow commas."""
+        # 1. Verify live revision discovery covers all 4 maintained skill dirs (SKILL.md + evals/evals.json)
+        #    and supporting gate inputs, matching scripts/check.sh and scripts/evaluate_skills.py.
+        skill_dirs = self._parse_check_sh_skill_dirs(REPO_ROOT)
+        self.assertEqual(list(skill_dirs), TestTier3Gate._expected_skill_dirs())
+        eval_mod = TestEvaluateSkills._load_module()
+        discovered = self._required_skill_gate_paths(REPO_ROOT)
+        for rel_dir in skill_dirs:
+            self.assertIn(f"{rel_dir}/SKILL.md", discovered)
+            self.assertIn(f"{rel_dir}/evals/evals.json", discovered)
+        for supporting in (
+            self.WORKFLOW_REL_PATH,
+            "scripts/check.sh",
+            "scripts/evaluate_skills.py",
+            eval_mod.ADR.relative_to(REPO_ROOT).as_posix(),
+            eval_mod.BASELINE.relative_to(REPO_ROOT).as_posix(),
+            "tests/test_manifest_v2.py",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py",
+            "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py",
+        ):
+            self.assertIn(supporting, discovered)
+        self.assertFalse(any(p.endswith("trigger_evals.json") for p in discovered))
+        for rel in discovered:
+            self.assertTrue((REPO_ROOT / rel).is_file(), msg=f"discovered path missing: {rel}")
+
+        # 2. Verify git checkout excludes untracked files while clean source-archive fallback works without .git.
+        git_bin = shutil.which("git")
+        self.assertIsNotNone(git_bin, msg="git must be available on PATH")
+        assert git_bin is not None
+        with tempfile.TemporaryDirectory(prefix="skill_paths_discovery_") as td:
+            root = Path(td)
+            archive_root = root / "archive"
+            git_root = root / "git_repo"
+            for rel in discovered:
+                for base in (archive_root, git_root):
+                    dst = base / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(REPO_ROOT / rel, dst)
+
+            # Clean source archive (no .git directory) yields the identical maintained path set.
+            archive_paths = self._required_skill_gate_paths(archive_root)
+            self.assertEqual(archive_paths, discovered)
+
+            # Real git checkout with an untracked scratch file inside a maintained skill dir ignores it.
+            subprocess.run([git_bin, "init", "-q", str(git_root)], check=True)
+            subprocess.run([git_bin, "-C", str(git_root), "add", "."], check=True)
+            untracked = (
+                git_root / "plugins/agy-sota-practice/skills/adr-madr4-review/untracked-scratch.md"
+            )
+            untracked.write_text("scratch\n", encoding="utf-8")
+            git_paths = self._required_skill_gate_paths(git_root)
+            self.assertEqual(git_paths, discovered)
+            self.assertNotIn(
+                "plugins/agy-sota-practice/skills/adr-madr4-review/untracked-scratch.md",
+                git_paths,
+            )
+
+        # 3. Pinned Actionlint 1.7.12 parity for timeout types, YAML 1.2 Core Null spellings,
+        #    and optional trailing flow-sequence commas.
+        actionlint_bin = shutil.which("actionlint")
+        self.assertIsNotNone(actionlint_bin, msg="pinned actionlint must be available on PATH")
+        assert actionlint_bin is not None
+        ver_out = subprocess.check_output([actionlint_bin, "-version"], text=True)
+        self.assertIn("1.7.12", ver_out)
+
+        wf_template = (
+            "name: Test\n"
+            "{on_block}"
+            "jobs:\n"
+            "  verify:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    timeout-minutes: {job_timeout}\n"
+            "    steps:\n"
+            f"      - name: {self.STEP_NAME}\n"
+            "{step_extra}"
+            "        run: |\n"
+            "          echo ok\n"
+        )
+        default_on = "on:\n  pull_request:\n"
+        # (label, on_block, job_timeout, step_extra, actionlint_accepts, extractor_accepts)
+        parity_cases = (
+            ("job_int_15", default_on, "15", "", True, True),
+            ("job_float_12_5", default_on, "12.5", "", True, True),
+            ("job_quoted_double_15", default_on, '"15"', "", False, False),
+            ("job_quoted_single_15", default_on, "'15'", "", False, False),
+            ("job_zero", default_on, "0", "", False, False),
+            ("job_over_signed_15m_cap", default_on, "16", "", True, False),
+            ("step_int_10", default_on, "15", "        timeout-minutes: 10\n", True, True),
+            (
+                "step_quoted_double_10",
+                default_on,
+                "15",
+                '        timeout-minutes: "10"\n',
+                False,
+                False,
+            ),
+            (
+                "step_quoted_single_10",
+                default_on,
+                "15",
+                "        timeout-minutes: '10'\n",
+                False,
+                False,
+            ),
+            ("step_zero", default_on, "15", "        timeout-minutes: 0\n", False, False),
+            # GitHub's steps.timeout-minutes contract requires positive integers; Actionlint accepts floats.
+            (
+                "step_float_10_5_github_int_rule",
+                default_on,
+                "15",
+                "        timeout-minutes: 10.5\n",
+                True,
+                False,
+            ),
+            (
+                "step_float_10_0_github_int_rule",
+                default_on,
+                "15",
+                "        timeout-minutes: 10.0\n",
+                True,
+                False,
+            ),
+            # YAML 1.2 Core Schema §10.2.1.1 Null spellings & empty mapping on pull_request
+            ("pr_null_lower", "on:\n  pull_request: null\n", "15", "", True, True),
+            ("pr_Null_title", "on:\n  pull_request: Null\n", "15", "", True, True),
+            ("pr_NULL_upper", "on:\n  pull_request: NULL\n", "15", "", True, True),
+            ("pr_tilde", "on:\n  pull_request: ~\n", "15", "", True, True),
+            ("pr_empty_map", "on:\n  pull_request: {}\n", "15", "", True, True),
+            ("pr_quoted_null_rejected", 'on:\n  pull_request: "null"\n', "15", "", False, False),
+            ("pr_mixed_case_nUlL_rejected", "on:\n  pull_request: nUlL\n", "15", "", False, False),
+            # YAML 1.2.2 §7.4.1 optional trailing flow-sequence comma vs invalid empty elements
+            ("on_flow_trailing_comma", "on: [push, pull_request,]\n", "15", "", True, True),
+            (
+                "branches_flow_trailing_comma",
+                "on:\n  pull_request:\n    branches: [main,]\n",
+                "15",
+                "",
+                True,
+                True,
+            ),
+            (
+                "on_flow_double_comma_rejected",
+                "on: [push,, pull_request]\n",
+                "15",
+                "",
+                False,
+                False,
+            ),
+            (
+                "branches_only_comma_rejected",
+                "on:\n  pull_request:\n    branches: [,]\n",
+                "15",
+                "",
+                False,
+                False,
+            ),
+            (
+                "branches_empty_list_rejected",
+                "on:\n  pull_request:\n    branches: []\n",
+                "15",
+                "",
+                False,
+                False,
+            ),
+        )
+        with tempfile.TemporaryDirectory(prefix="actionlint_yaml_parity_") as td:
+            for (
+                label,
+                on_block,
+                job_timeout,
+                step_extra,
+                exp_actionlint_ok,
+                exp_extractor_ok,
+            ) in parity_cases:
+                with self.subTest(yaml_parity=label):
+                    yaml_text = wf_template.format(
+                        on_block=on_block, job_timeout=job_timeout, step_extra=step_extra
+                    )
+                    wf_file = Path(td) / f"{label}.yml"
+                    wf_file.write_text(yaml_text, encoding="utf-8")
+                    al_proc = subprocess.run(
+                        [actionlint_bin, str(wf_file)],
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(
+                        al_proc.returncode == 0,
+                        exp_actionlint_ok,
+                        msg=f"{label}: actionlint rc={al_proc.returncode}: {al_proc.stdout}{al_proc.stderr}",
+                    )
+                    if exp_extractor_ok:
+                        spec = self._extract_verify_skill_step(yaml_text)
+                        self.assertTrue(spec["pull_request_scope"]["covers_ordinary_pr"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            self._extract_verify_skill_step(yaml_text)
+
+    def test_hosted_pr_step_reachability_contract(self) -> None:
+        """Data-only hosted PR reachability verifier binds independent PR/base/head/run/attempt/job identity and ordered complete predecessors through step 22 while retaining post-job #40..#45 numbering."""
+        real_spec = self._extract_verify_skill_step(CI_WORKFLOW.read_text(encoding="utf-8"))
+        self.assertGreater(len(real_spec["preceding_step_names"]), 0)
+        self.assertTrue(all(isinstance(s, str) and s for s in real_spec["preceding_step_names"]))
+
+        # Exact ordered workflow predecessors for the frozen public GitHub record (run 47684510478 /
+        # job 146192913729, head 80ec618c), bound independently outside the record under test so
+        # this data-only contract stays decoupled from future benign workflow step additions.
+        expected_preceding_wf = (
+            "Harden runner egress telemetry",
+            "Checkout repository",
+            "Set up Python 3.12",
+            "Set up uv",
+            "Set up mise pinned CLI tools",
+            "Verify sealed manifest (18/18 gates, double determinism run)",
+            "Run stdlib unittest suite (zero-skip, >=109 tests, Gate 2 parity)",
+            "Run zero-secret ecosystem hygiene audit (Gate 3 parity)",
+            "Run ast-grep structural ban scan",
+            "Run Ruff lint and format checks",
+            "Run ty static type checker",
+            "Run ShellCheck on repository shell scripts",
+            "Run Gitleaks secret scan (git history + working tree)",
+            "Generate Syft CycloneDX SBOM + pyproject.toml Python pins and scan with OSV-Scanner",
+            "Run Zizmor GitHub Actions security audit (--strict-collection, all workflows)",
+            "Run actionlint workflow syntax check via prek",
+            "Check pinned Actions against their official upstreams (zizmor online audits)",
+            "Check live lifecycle of pinned Actions and exact uvx tools (GitHub and PyPI APIs)",
+            "Validate Zensical TOML and build docs portal strictly (temp-staged)",
+        )
+
+        # Public, field-limited GitHub Actions PR run record modeled verbatim on run 47684510478 /
+        # job 146192913729 (PR #65, base main 9e4c3e3a, head 80ec618c, attempt 1, 21 predecessors
+        # through target step 22, legitimate post-job cleanup steps 40..45, and sibling job 146192913887).
+        expected_binding: dict[str, Any] = {
+            "expected_pr_number": 65,
+            "expected_base_ref": "main",
+            "expected_base_sha": "9e4c3e3aa46668dd32c0f9e14f3b9ce798a2dc06",
+            "expected_head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+            "expected_run_id": 47684510478,
+            "expected_run_attempt": 1,
+            "expected_job_id": 146192913729,
+            "expected_preceding_workflow_steps": expected_preceding_wf,
+        }
+
+        def _step(num: int, name: str, start: str, end: str) -> dict[str, Any]:
+            return {
+                "name": name,
+                "status": "completed",
+                "conclusion": "success",
+                "number": num,
+                "started_at": f"2026-12-06T{start}Z",
+                "completed_at": f"2026-12-06T{end}Z",
+            }
+
+        def _make_pr_run() -> dict[str, Any]:
+            return {
+                "id": 47684510478,
+                "run_attempt": 1,
+                "event": "pull_request",
+                "head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+                "path": self.WORKFLOW_REL_PATH,
+                "status": "completed",
+                "conclusion": "success",
+                "pull_requests": [
+                    {
+                        "number": 65,
+                        "base": {
+                            "ref": "main",
+                            "sha": "9e4c3e3aa46668dd32c0f9e14f3b9ce798a2dc06",
+                        },
+                        "head": {
+                            "ref": "test/agy-pr63-regression-gates",
+                            "sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+                        },
+                    }
+                ],
+                "jobs": [
+                    {
+                        "id": 146192913729,
+                        "run_id": 47684510478,
+                        "run_attempt": 1,
+                        "head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+                        "name": self.VERIFY_JOB_NAME,
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-06T18:19:19Z",
+                        "completed_at": "2026-12-06T18:24:44Z",
+                        "steps": [
+                            _step(1, "Set up job", "18:19:19", "18:19:21"),
+                            _step(2, "Pre Harden runner egress telemetry", "18:19:21", "18:19:26"),
+                            _step(3, expected_preceding_wf[0], "18:19:26", "18:19:26"),
+                            _step(4, expected_preceding_wf[1], "18:19:26", "18:19:27"),
+                            _step(5, expected_preceding_wf[2], "18:19:27", "18:19:27"),
+                            _step(6, expected_preceding_wf[3], "18:19:27", "18:19:32"),
+                            _step(7, expected_preceding_wf[4], "18:19:32", "18:19:34"),
+                            _step(8, expected_preceding_wf[5], "18:19:34", "18:19:35"),
+                            _step(9, expected_preceding_wf[6], "18:19:35", "18:21:41"),
+                            _step(10, expected_preceding_wf[7], "18:21:41", "18:21:41"),
+                            _step(11, expected_preceding_wf[8], "18:21:41", "18:21:41"),
+                            _step(12, expected_preceding_wf[9], "18:21:41", "18:21:41"),
+                            _step(13, expected_preceding_wf[10], "18:21:41", "18:21:42"),
+                            _step(14, expected_preceding_wf[11], "18:21:42", "18:21:42"),
+                            _step(15, expected_preceding_wf[12], "18:21:42", "18:21:43"),
+                            _step(16, expected_preceding_wf[13], "18:21:43", "18:21:45"),
+                            _step(17, expected_preceding_wf[14], "18:21:45", "18:21:46"),
+                            _step(18, expected_preceding_wf[15], "18:21:46", "18:21:46"),
+                            _step(19, expected_preceding_wf[16], "18:21:46", "18:21:47"),
+                            _step(20, expected_preceding_wf[17], "18:21:47", "18:21:53"),
+                            _step(21, expected_preceding_wf[18], "18:21:53", "18:21:55"),
+                            _step(22, self.STEP_NAME, "18:21:55", "18:24:38"),
+                            _step(40, "Post Set up mise pinned CLI tools", "18:24:38", "18:24:38"),
+                            _step(41, "Post Set up uv", "18:24:38", "18:24:38"),
+                            _step(42, "Post Set up Python 3.12", "18:24:38", "18:24:38"),
+                            _step(43, "Post Checkout repository", "18:24:38", "18:24:39"),
+                            _step(
+                                44, "Post Harden runner egress telemetry", "18:24:39", "18:24:40"
+                            ),
+                            _step(45, "Complete job", "18:24:40", "18:24:40"),
+                        ],
+                    },
+                    {
+                        "id": 146192913887,
+                        "run_id": 47684510478,
+                        "run_attempt": 1,
+                        "head_sha": "80ec618c2ea9a545246dfe33bad56bb093aa6a3d",
+                        "name": "Canonical Org AGY SOTA Practice Gate / AGY SOTA Practice & Supply-Chain Gate",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-06T18:19:19Z",
+                        "completed_at": "2026-12-06T18:19:32Z",
+                        "steps": [_step(1, "Set up job", "18:19:19", "18:19:20")],
+                    },
+                ],
+            }
+
+        summary = self._verify_hosted_pr_step_reachability(_make_pr_run(), **expected_binding)
+        self.assertEqual(summary["run_id"], 47684510478)
+        self.assertEqual(summary["run_attempt"], 1)
+        self.assertEqual(summary["pr_number"], 65)
+        self.assertEqual(summary["job_id"], 146192913729)
+        self.assertEqual(summary["job_duration_seconds"], 325.0)
+        self.assertEqual(summary["step_duration_seconds"], 163.0)
+        self.assertEqual(summary["step_number"], 22)
+        self.assertEqual(summary["preceding_steps_succeeded"], 21)
+        self.assertEqual(summary["post_step_numbers"], [40, 41, 42, 43, 44, 45])
+
+        def _mut(mutator: Any) -> dict[str, Any]:
+            rec = _make_pr_run()
+            mutator(rec)
+            return rec
+
+        def _prev_fail_skipped(rec: dict[str, Any]) -> None:
+            rec["conclusion"] = "failure"
+            rec["jobs"][0]["conclusion"] = "failure"
+            rec["jobs"][0]["steps"][20]["conclusion"] = "failure"
+            rec["jobs"][0]["steps"][21]["conclusion"] = "skipped"
+            rec["jobs"][0]["steps"][21]["started_at"] = None
+            rec["jobs"][0]["steps"][21]["completed_at"] = None
+
+        def _erase_and_renumber(rec: dict[str, Any]) -> None:
+            steps = rec["jobs"][0]["steps"]
+            steps.pop(8)
+            for idx, s in enumerate(steps):
+                if s["number"] <= 22:
+                    s["number"] = idx + 1
+
+        def _swap_predecessors(rec: dict[str, Any]) -> None:
+            steps = rec["jobs"][0]["steps"]
+            steps[7]["name"], steps[8]["name"] = steps[8]["name"], steps[7]["name"]
+
+        negative_reachability_cases = (
+            # Independent identity mismatches
+            (
+                "wrong_run_id",
+                _mut(lambda r: r.__setitem__("id", 99999999999)),
+                r"hosted run ID mismatch",
+            ),
+            (
+                "wrong_run_attempt",
+                _mut(lambda r: r.__setitem__("run_attempt", 2)),
+                r"hosted run_attempt mismatch",
+            ),
+            (
+                "wrong_run_head_sha",
+                _mut(lambda r: r.__setitem__("head_sha", "0" * 40)),
+                r"hosted run head_sha mismatch",
+            ),
+            (
+                "wrong_workflow_path",
+                _mut(lambda r: r.__setitem__("path", ".github/workflows/other.yml")),
+                r"workflow path mismatch",
+            ),
+            (
+                "push_event_not_pr",
+                _mut(lambda r: r.__setitem__("event", "push")),
+                r"requires ordinary 'pull_request' event",
+            ),
+            (
+                "wrong_pr_number",
+                _mut(lambda r: r["pull_requests"][0].__setitem__("number", 99)),
+                r"must bind exactly 1 PR #65",
+            ),
+            (
+                "missing_pull_requests",
+                _mut(lambda r: r.__setitem__("pull_requests", [])),
+                r"missing pull_requests list",
+            ),
+            (
+                "wrong_base_ref",
+                _mut(lambda r: r["pull_requests"][0]["base"].__setitem__("ref", "release")),
+                r"base\.ref mismatch",
+            ),
+            (
+                "wrong_base_sha",
+                _mut(lambda r: r["pull_requests"][0]["base"].__setitem__("sha", "1" * 40)),
+                r"base\.sha mismatch",
+            ),
+            (
+                "wrong_pr_head_sha",
+                _mut(lambda r: r["pull_requests"][0]["head"].__setitem__("sha", "2" * 40)),
+                r"PR head\.sha mismatch",
+            ),
+            (
+                "wrong_job_id",
+                _mut(lambda r: r["jobs"][0].__setitem__("id", 111111111111)),
+                r"target job id mismatch",
+            ),
+            (
+                "wrong_job_run_id",
+                _mut(lambda r: r["jobs"][0].__setitem__("run_id", 11111111111)),
+                r"target job run_id mismatch",
+            ),
+            (
+                "wrong_job_attempt",
+                _mut(lambda r: r["jobs"][0].__setitem__("run_attempt", 2)),
+                r"target job run_attempt mismatch",
+            ),
+            (
+                "wrong_job_head_sha",
+                _mut(lambda r: r["jobs"][0].__setitem__("head_sha", "3" * 40)),
+                r"target job head_sha mismatch",
+            ),
+            (
+                "green_sibling_job_only",
+                _mut(lambda r: r.__setitem__("jobs", [r["jobs"][1]])),
+                r"must contain exactly 1 .* job, found 0",
+            ),
+            # Predecessor completeness, ordering, anti-erasure, anti-renumbering & type checks
+            (
+                "erased_predecessor_step9",
+                _mut(lambda r: r["jobs"][0]["steps"].pop(8)),
+                r"incomplete or non-contiguous step sequence",
+            ),
+            (
+                "erased_and_renumbered_step9",
+                _mut(_erase_and_renumber),
+                r"unexpected or out-of-order preceding step",
+            ),
+            (
+                "reordered_predecessor_steps",
+                _mut(_swap_predecessors),
+                r"unexpected or out-of-order preceding step",
+            ),
+            (
+                "truncated_step_sequence",
+                _mut(
+                    lambda r: r["jobs"][0].__setitem__(
+                        "steps",
+                        [
+                            r["jobs"][0]["steps"][0],
+                            r["jobs"][0]["steps"][20],
+                            r["jobs"][0]["steps"][21],
+                        ],
+                    )
+                ),
+                r"incomplete or non-contiguous step sequence",
+            ),
+            (
+                "step_number_bool_rejected",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", True)),
+                r"expected positive integer",
+            ),
+            (
+                "step_number_str_rejected",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", "21")),
+                r"expected positive integer",
+            ),
+            (
+                "step_number_float_rejected",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", 21.0)),
+                r"expected positive integer",
+            ),
+            (
+                "duplicate_step_number",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("number", 20)),
+                r"must be strictly increasing",
+            ),
+            # Preceding failure, skipped/failed/absent target, and timestamp bounds
+            (
+                "preceding_step_failed_skips_target",
+                _mut(_prev_fail_skipped),
+                r"not completed/success",
+            ),
+            (
+                "preceding_step_failed_even_if_target_forced",
+                _mut(lambda r: r["jobs"][0]["steps"][20].__setitem__("conclusion", "failure")),
+                r"preceding step #21 .* did not execute and succeed",
+            ),
+            (
+                "target_step_skipped_in_green_job",
+                _mut(
+                    lambda r: (
+                        r["jobs"][0]["steps"][21].__setitem__("conclusion", "skipped"),
+                        r["jobs"][0]["steps"][21].__setitem__("started_at", None),
+                        r["jobs"][0]["steps"][21].__setitem__("completed_at", None),
+                    )
+                ),
+                r"target step .* did not execute and succeed",
+            ),
+            (
+                "target_step_failed",
+                _mut(lambda r: r["jobs"][0]["steps"][21].__setitem__("conclusion", "failure")),
+                r"target step .* did not execute and succeed",
+            ),
+            (
+                "target_step_absent",
+                _mut(lambda r: r["jobs"][0]["steps"].pop(21)),
+                r"must contain exactly 1 .* step, found 0",
+            ),
+            (
+                "target_step_missing_completed_at",
+                _mut(lambda r: r["jobs"][0]["steps"][21].__setitem__("completed_at", None)),
+                r"missing ISO-8601 UTC timestamp",
+            ),
+            (
+                "target_step_inverted_timestamps",
+                _mut(
+                    lambda r: (
+                        r["jobs"][0]["steps"][21].__setitem__("started_at", "2026-12-06T18:24:38Z"),
+                        r["jobs"][0]["steps"][21].__setitem__(
+                            "completed_at", "2026-12-06T18:21:55Z"
+                        ),
+                    )
+                ),
+                r"completed_at precedes started_at",
+            ),
+            (
+                "predecessor_ts_overlaps_target",
+                _mut(
+                    lambda r: r["jobs"][0]["steps"][20].__setitem__(
+                        "completed_at", "2026-12-06T18:22:00Z"
+                    )
+                ),
+                r"started_at precedes prior step completed_at",
+            ),
+            (
+                "target_ts_exceeds_job_completed_at",
+                _mut(
+                    lambda r: r["jobs"][0]["steps"][21].__setitem__(
+                        "completed_at", "2026-12-06T18:24:50Z"
+                    )
+                ),
+                r"outside enclosing job timestamps",
+            ),
+        )
+        for label, payload, err_pattern in negative_reachability_cases:
+            with self.subTest(reachability_control=label):
+                with self.assertRaisesRegex(ValueError, err_pattern):
+                    self._verify_hosted_pr_step_reachability(payload, **expected_binding)
+
+
 class TestEvaluateSkills(unittest.TestCase):
+    _UNSET: Any = object()
+
     @staticmethod
     def _load_module():
         mod_path = REPO_ROOT / "scripts" / "evaluate_skills.py"
@@ -8986,8 +12694,9 @@ class TestEvaluateSkills(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    @staticmethod
-    def _run_tier1_fixture(
+    @classmethod
+    def _run_tier1_fixture_detailed(
+        cls,
         module,
         name: str,
         expected: int,
@@ -8996,6 +12705,7 @@ class TestEvaluateSkills(unittest.TestCase):
         partial: bool,
         total_skipped: object = 0,
         omit_total_skipped: bool = False,
+        eval_stdout: str = "",
         eval_stderr: str = "",
         scan_stderr: str = "",
         write_report: bool = True,
@@ -9008,33 +12718,65 @@ class TestEvaluateSkills(unittest.TestCase):
         scan_rc: int | None = None,
         ledger_exceptions: list[dict[str, str]] | None = None,
         extra_results: list[dict[str, object]] | None = None,
-    ) -> tuple[bool, str, str, dict[str, object]]:
+        coverage_status: str | None = None,
+        total_components: int | None = None,
+        entirely_uninspected: int = 0,
+        partially_inspected: int | None = None,
+        execution_successful: object = True,
+        overall_status: str | None = None,
+        overall_passed: object = _UNSET,
+        total_errors: object = _UNSET,
+        incomplete_scans: list[str] | None = None,
+        legacy_errors: list[str] | None = None,
+        include_security_row: bool = True,
+        raw_scan_stdout: str | None = None,
+    ) -> tuple[bool, str, str, dict[str, object], list[list[str]]]:
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             (work / name).mkdir()
             (work / "skills" / name).mkdir(parents=True)
-            results_list: list[dict[str, object]] = [
-                {
-                    "validator": "Security Scan",
-                    "passed": not partial,
-                    "skipped": False,
-                    "scanners": {"skillspector": scanner_version},
-                    "skillspector_applicability": {"kept_issues": kept_issues},
-                    "legacy": {
-                        "errors": ["skillspector reports incomplete analysis (status 'partial')"]
-                        if partial
-                        else []
-                    },
-                }
-            ]
+            results_list: list[dict[str, object]] = []
+            if include_security_row:
+                results_list.append(
+                    {
+                        "validator": "Security Scan",
+                        "passed": not partial,
+                        "skipped": False,
+                        "scanners": {"skillspector": scanner_version},
+                        "skillspector_applicability": {"kept_issues": kept_issues},
+                        "legacy": {
+                            "errors": (
+                                legacy_errors
+                                if legacy_errors is not None
+                                else (
+                                    ["skillspector reports incomplete analysis (status 'partial')"]
+                                    if partial
+                                    else []
+                                )
+                            )
+                        },
+                    }
+                )
             if extra_results:
                 results_list.extend(extra_results)
             rep: dict[str, object] = {
                 "version": version,
-                "overall_status": "incomplete" if partial else "passed",
-                "overall_passed": not partial,
-                "total_errors": 1 if partial else 0,
-                "incomplete_scans": ["skillspector"] if partial else [],
+                "overall_status": (
+                    overall_status
+                    if overall_status is not None
+                    else ("incomplete" if partial else "passed")
+                ),
+                "overall_passed": (
+                    (not partial) if overall_passed is cls._UNSET else overall_passed
+                ),
+                "total_errors": (1 if partial else 0)
+                if total_errors is cls._UNSET
+                else total_errors,
+                "incomplete_scans": (
+                    incomplete_scans
+                    if incomplete_scans is not None
+                    else (["skillspector"] if partial else [])
+                ),
                 "severity_counts": {"critical": critical, "high": high, "medium": 0, "low": 0},
                 "results": results_list,
             }
@@ -9052,18 +12794,32 @@ class TestEvaluateSkills(unittest.TestCase):
                     for _ in range(max(0, expected - inspected))
                 ]
             )
-            scan_out = json.dumps(
-                {
-                    "analysis_completeness": {
-                        "status": "partial" if partial else "complete",
-                        "total_components": expected,
-                        "fully_inspected_files": inspected,
-                        "entirely_uninspected_files": 0,
-                        "partially_inspected_files": expected - inspected,
-                        "execution_successful": True,
-                        "ledger_exceptions": exceptions,
+            scan_out = (
+                raw_scan_stdout
+                if raw_scan_stdout is not None
+                else json.dumps(
+                    {
+                        "analysis_completeness": {
+                            "status": (
+                                coverage_status
+                                if coverage_status is not None
+                                else ("partial" if partial else "complete")
+                            ),
+                            "total_components": (
+                                expected if total_components is None else total_components
+                            ),
+                            "fully_inspected_files": inspected,
+                            "entirely_uninspected_files": entirely_uninspected,
+                            "partially_inspected_files": (
+                                expected - inspected
+                                if partially_inspected is None
+                                else partially_inspected
+                            ),
+                            "execution_successful": execution_successful,
+                            "ledger_exceptions": exceptions,
+                        }
                     }
-                }
+                )
             )
             resolved_eval_rc = (
                 eval_rc if eval_rc is not None else (1 if partial else (0 if write_report else 2))
@@ -9073,13 +12829,13 @@ class TestEvaluateSkills(unittest.TestCase):
                 subprocess.CompletedProcess(
                     args=["skillevaluator"],
                     returncode=resolved_eval_rc,
-                    stdout="",
+                    stdout=eval_stdout,
                     stderr=eval_stderr,
                 ),
                 subprocess.CompletedProcess(
                     args=["skillspector"],
                     returncode=resolved_scan_rc,
-                    stdout=scan_out if write_report else "",
+                    stdout=scan_out if write_report or raw_scan_stdout is not None else "",
                     stderr=scan_stderr,
                 ),
             ]
@@ -9091,7 +12847,22 @@ class TestEvaluateSkills(unittest.TestCase):
             ):
                 ok = module.tier1(work, name, expected)
             first_kwargs = dict(mrun.call_args_list[0].kwargs)
-            return ok, out_buf.getvalue(), err_buf.getvalue(), first_kwargs
+            invoked_cmds = [list(c.args[0]) for c in mrun.call_args_list]
+            return ok, out_buf.getvalue(), err_buf.getvalue(), first_kwargs, invoked_cmds
+
+    @classmethod
+    def _run_tier1_fixture(
+        cls,
+        module,
+        name: str,
+        expected: int,
+        inspected: int,
+        **kwargs: Any,
+    ) -> tuple[bool, str, str, dict[str, object]]:
+        ok, out, err, first_kwargs, _cmds = cls._run_tier1_fixture_detailed(
+            module, name, expected, inspected, **kwargs
+        )
+        return ok, out, err, first_kwargs
 
     def test_tier1_enforces_zero_total_skipped_on_passed_and_known_partial(self) -> None:
         module = self._load_module()
@@ -9159,6 +12930,20 @@ class TestEvaluateSkills(unittest.TestCase):
             side_effect=lambda exe: "/usr/bin/x" if exe == "skillevaluator" else None,
         ):
             with self.assertRaisesRegex(ValueError, "missing required executable.*skillspector"):
+                module.check_prerequisites()
+
+        with mock.patch.object(
+            module.shutil,
+            "which",
+            side_effect=lambda exe: "/usr/bin/x" if exe == "skillspector" else None,
+        ):
+            with self.assertRaisesRegex(ValueError, "missing required executable.*skillevaluator"):
+                module.check_prerequisites()
+
+        with mock.patch.object(module.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(
+                ValueError, "missing required executable.*skillevaluator, skillspector"
+            ):
                 module.check_prerequisites()
 
         with (
@@ -9398,6 +13183,847 @@ class TestEvaluateSkills(unittest.TestCase):
                     mock.patch.object(module, "tier2", return_value=t2_outcome),
                 ):
                     self.assertEqual(module.main(), expected_rc)
+
+        # 3. main() converts CalledProcessError / KeyError / OSError into fail-closed exit 1
+        for exc in (
+            subprocess.CalledProcessError(128, ["git", "fetch"]),
+            KeyError("ghost-skill"),
+            OSError("disk full"),
+        ):
+            with self.subTest(exc=type(exc).__name__):
+                with (
+                    mock.patch.object(module.sys, "argv", ["evaluate_skills.py", "repo-skill"]),
+                    mock.patch.object(module, "check_prerequisites"),
+                    mock.patch.object(module, "stage_skills", side_effect=exc),
+                    contextlib.redirect_stderr(io.StringIO()) as err_buf,
+                ):
+                    self.assertEqual(module.main(), 1)
+                    self.assertIn("[ERROR] Skill inventory evaluation:", err_buf.getvalue())
+
+    def test_diagnostic_selection_ordering_and_bounds(self) -> None:
+        """Cover _diag_tail bounds/warning-ticker filtering, _failed_validator_summary ordering/caps & _emit_tier1_diag precedence."""
+        module = self._load_module()
+
+        # 1. _diag_tail empty/ticker-only/warning-ticker/exact-limit/tail-truncation bounds
+        self.assertEqual(module._diag_tail(None), "")
+        self.assertEqual(module._diag_tail("   \n\t\n"), "")
+        warning_ticker = (
+            "[1/11] alpha ...\n"
+            "[1/11] alpha done in 0.1s (ok)\n"
+            "[2/11] beta done in 0.4s (ok, 3 warning(s))\n"
+        )
+        self.assertEqual(module._diag_tail(warning_ticker), "")
+        self.assertEqual(
+            module._diag_tail(warning_ticker + "  first line  \n  second line  \n"),
+            "first line second line",
+        )
+        exact_240 = "a" * 240
+        self.assertEqual(module._diag_tail(exact_240), exact_240)
+        head_marker = "HEAD_MUST_BE_DROPPED_"
+        tail_marker = "_TAIL_MUST_SURVIVE"
+        long_text = head_marker + ("x" * 300) + tail_marker
+        truncated = module._diag_tail(long_text)
+        self.assertEqual(len(truncated), 240)
+        self.assertTrue(truncated.startswith("..."))
+        self.assertTrue(truncated.endswith(tail_marker))
+        self.assertNotIn(head_marker, truncated)
+
+        # 2. _failed_validator_summary selection, [skipped], fallback tags, dedup, order & bounds (<=3 tags, <=8 validators)
+        self.assertEqual(module._failed_validator_summary({"results": "not-a-list"}), [])
+        report: dict[str, object] = {
+            "results": [
+                "ignored-non-dict",
+                {"validator": "Passing", "passed": True, "skipped": False},
+                {
+                    "validator": "SkippedPassing",
+                    "passed": True,
+                    "skipped": True,
+                    "findings": [
+                        "ignored-finding",
+                        {"severity": "low", "check_name": "dup_chk"},
+                        {"severity": "low", "check_name": "dup_chk"},
+                        {"severity": "medium", "category": "cat_only"},
+                        {"check_name": "chk_only"},
+                        {"severity": "high", "check_name": "fourth_dropped"},
+                    ],
+                },
+                {
+                    "validator": "",
+                    "passed": False,
+                    "skipped": False,
+                    "findings": [
+                        {"severity": "critical"},
+                        {},
+                    ],
+                },
+                {"validator": "BareFail", "passed": False, "skipped": False, "findings": []},
+                *[
+                    {"validator": f"ExtraFail{i}", "passed": False, "skipped": False}
+                    for i in range(1, 9)
+                ],
+            ]
+        }
+        summary = module._failed_validator_summary(report)
+        self.assertEqual(
+            summary,
+            [
+                "SkippedPassing[skipped](low:dup_chk,medium:cat_only,chk_only)",
+                "unknown(critical)",
+                "BareFail",
+                "ExtraFail1",
+                "ExtraFail2",
+                "ExtraFail3",
+                "ExtraFail4",
+                "ExtraFail5",
+            ],
+        )
+        self.assertEqual(len(summary), 8)
+
+        # 3. _emit_tier1_diag precedence: failed_validators suppresses evaluator_tail, keeps scanner_stderr;
+        # without failed_validators, prefers stderr and falls back to stdout when stderr is empty or ticker-only.
+        eval_with_both = subprocess.CompletedProcess(
+            ["skillevaluator"], 1, stdout="STDOUT_DETAIL", stderr="STDERR_DETAIL"
+        )
+        scan_with_err = subprocess.CompletedProcess(
+            ["skillspector"], 1, stdout="", stderr="SCAN_ERR"
+        )
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            module._emit_tier1_diag(
+                "s",
+                "reason",
+                eval_with_both,
+                scan_with_err,
+                failed_validators=["V1(high:c1)"],
+            )
+        diag_structured = buf.getvalue()
+        self.assertIn("failed_validators=['V1(high:c1)']", diag_structured)
+        self.assertNotIn("evaluator_tail=", diag_structured)
+        self.assertIn("scanner_stderr='SCAN_ERR'", diag_structured)
+
+        # Fallback to stdout when stderr is ticker-only (via real tier1() where all validators passed)
+        ok_fb, _out_fb, err_fb, _kw_fb, _cmds_fb = self._run_tier1_fixture_detailed(
+            module,
+            "stdout-fallback-skill",
+            2,
+            2,
+            partial=False,
+            version="1.2.0",
+            eval_stdout="STDOUT_FALLBACK_REASON",
+            eval_stderr=warning_ticker,
+            scan_stderr="SCANNER_HINT",
+        )
+        self.assertFalse(ok_fb)
+        self.assertIn("evaluator_tail='STDOUT_FALLBACK_REASON'", err_fb)
+        self.assertIn("scanner_stderr='SCANNER_HINT'", err_fb)
+        self.assertNotIn("failed_validators=", err_fb)
+        self.assertNotIn("[2/11]", err_fb)
+
+    def test_tier1_complete_partial_coverage_and_baseline_contracts(self) -> None:
+        """Cover complete/caveats/partial coverage counts, booleans, legacy errors, reason codes & baseline CLI args."""
+        module = self._load_module()
+
+        # 1. Baseline flags: passed for KNOWN_PARTIAL, omitted for non-partial; scan_rc=1 accepted when Tier 1 passes.
+        ok_p, out_p, err_p, _kw_p, cmds_p = self._run_tier1_fixture_detailed(
+            module, "security-audit", 20, 16, partial=True
+        )
+        self.assertTrue(ok_p, out_p + err_p)
+        self.assertIn("INCOMPLETE (documented upstream scan bounds)", out_p)
+        self.assertIn("--skillspector-baseline", cmds_p[0])
+        self.assertIn(str(module.BASELINE), cmds_p[0])
+        self.assertIn("--baseline", cmds_p[1])
+        self.assertIn(str(module.BASELINE), cmds_p[1])
+
+        ok_np, out_np, err_np, _kw_np, cmds_np = self._run_tier1_fixture_detailed(
+            module, "sota-practice-audit", 2, 2, partial=False, scan_rc=1
+        )
+        self.assertTrue(ok_np, out_np + err_np)
+        self.assertEqual(err_np, "")
+        self.assertIn("Tier 1 sota-practice-audit: PASS;", out_np)
+        self.assertNotIn("--skillspector-baseline", cmds_np[0])
+        self.assertNotIn("--baseline", cmds_np[1])
+
+        # 2. complete_with_caveats accepted on passing skill; KNOWN_PARTIAL achieving full inspection passes cleanly.
+        ok_cav, out_cav, err_cav, _kw, _cmds = self._run_tier1_fixture_detailed(
+            module,
+            "sota-convergence-audit",
+            2,
+            2,
+            partial=False,
+            coverage_status="complete_with_caveats",
+        )
+        self.assertTrue(ok_cav, out_cav + err_cav)
+        self.assertIn("Tier 1 sota-convergence-audit: PASS;", out_cav)
+
+        ok_full_kp, out_full_kp, err_full_kp, _kw, _cmds = self._run_tier1_fixture_detailed(
+            module, "security-audit", 20, 20, partial=False
+        )
+        self.assertTrue(ok_full_kp, out_full_kp + err_full_kp)
+        self.assertIn("Tier 1 security-audit: PASS;", out_full_kp)
+
+        # 3. Exhaustive coverage, status, boolean, legacy-error & exception-reason rejections
+        reject_cases: tuple[tuple[str, str, int, int, dict[str, Any]], ...] = (
+            (
+                "total_components_mismatch",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "total_components": 3},
+            ),
+            (
+                "entirely_uninspected_nonzero",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "entirely_uninspected": 1},
+            ),
+            (
+                "partially_inspected_mismatch",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "partially_inspected": 1},
+            ),
+            (
+                "execution_successful_false",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "execution_successful": False},
+            ),
+            (
+                "execution_successful_int_one",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "execution_successful": 1},
+            ),
+            (
+                "passed_bad_coverage_status",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "coverage_status": "partial"},
+            ),
+            (
+                "passed_bad_overall_status",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "overall_status": "failed"},
+            ),
+            (
+                "passed_overall_passed_false",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "overall_passed": False},
+            ),
+            (
+                "passed_overall_passed_int",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "overall_passed": 1},
+            ),
+            (
+                "passed_total_errors_nonzero",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "total_errors": 1},
+            ),
+            (
+                "passed_total_errors_bool",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "total_errors": False},
+            ),
+            (
+                "passed_incomplete_scans_nonempty",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "incomplete_scans": ["skillspector"]},
+            ),
+            (
+                "passed_inspected_less_than_expected",
+                "sota-convergence-audit",
+                2,
+                1,
+                {"partial": False},
+            ),
+            ("partial_eval_rc_zero", "security-audit", 20, 16, {"partial": True, "eval_rc": 0}),
+            (
+                "partial_bad_overall_status",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "overall_status": "failed"},
+            ),
+            (
+                "partial_overall_passed_true",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "overall_passed": True},
+            ),
+            (
+                "partial_total_errors_zero",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "total_errors": 0},
+            ),
+            (
+                "partial_total_errors_bool_true",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "total_errors": True},
+            ),
+            (
+                "partial_incomplete_scans_empty",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "incomplete_scans": []},
+            ),
+            (
+                "partial_coverage_status_complete",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "coverage_status": "complete"},
+            ),
+            (
+                "partial_legacy_errors_empty",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "legacy_errors": []},
+            ),
+            (
+                "partial_legacy_errors_wrong_msg",
+                "security-audit",
+                20,
+                16,
+                {"partial": True, "legacy_errors": ["unrelated scanner failure"]},
+            ),
+            (
+                "partial_non_static_parse_limit_reason",
+                "security-audit",
+                20,
+                16,
+                {
+                    "partial": True,
+                    "ledger_exceptions": [
+                        {"reason_code": "static_parse_limit"},
+                        {"reason_code": "static_parse_limit"},
+                        {"reason_code": "static_parse_limit"},
+                        {"reason_code": "timeout"},
+                    ],
+                },
+            ),
+            ("partial_expected_count_drift", "security-audit", 19, 16, {"partial": True}),
+            ("partial_systematic_debugging_drift", "systematic-debugging", 6, 4, {"partial": True}),
+            (
+                "missing_security_scan_row",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "include_security_row": False},
+            ),
+            (
+                "malformed_scan_json",
+                "sota-convergence-audit",
+                2,
+                2,
+                {"partial": False, "raw_scan_stdout": "{bad json"},
+            ),
+        )
+        for label, sname, exp, insp, opts in reject_cases:
+            with self.subTest(case=label):
+                ok_r, out_r, err_r, _kw_r, _cmds_r = self._run_tier1_fixture_detailed(
+                    module, sname, exp, insp, **opts
+                )
+                self.assertFalse(ok_r, msg=f"{label} unexpectedly passed: {out_r}")
+                self.assertIn(f"Tier 1 {sname}: ERROR;", out_r)
+                self.assertIn(f"[DIAG] Tier 1 {sname}:", err_r)
+
+    def test_stage_skills_archive_repo_policy_and_governed_inventory(self) -> None:
+        """Cover protected(), upstream tar policy, repo-skill policy, 10-skill governed inventory & ADR-0009 table guards."""
+        module = self._load_module()
+
+        # 1. protected() boundary cases (case-insensitive .env* and FORBIDDEN names vs benign lookalikes)
+        for bad_rel in (
+            ".env",
+            ".env.local",
+            ".ENV.prod",
+            "sub/.env.secret",
+            "age.txt",
+            "auth.json",
+            "config.json",
+            "mcp_config.json",
+            "mcp_oauth_tokens.json",
+            "nested/Config.JSON",
+        ):
+            self.assertTrue(module.protected(Path(bad_rel)), msg=f"expected protected: {bad_rel}")
+        for ok_rel in (
+            "SKILL.md",
+            "evals/evals.json",
+            "scripts/helper.py",
+            "environment.md",
+            "my_config.json",
+            "author.txt",
+        ):
+            self.assertFalse(module.protected(Path(ok_rel)), msg=f"unexpected protected: {ok_rel}")
+
+        adr_text = module.ADR.read_text(encoding="utf-8")
+        adr_rows = [
+            match.groups()
+            for line in adr_text.splitlines()
+            if (match := module.PIN_ROW.fullmatch(line)) and match.group(3) == "tree"
+        ]
+        oid_by_name = {row[0]: row[5] for row in adr_rows}
+
+        def matching_oid(cmd: list[str], **_kwargs: Any) -> str:
+            sname = cmd[-1].split(":skills/", 1)[1]
+            return oid_by_name[sname] + "\n"
+
+        def make_archive_runner(
+            *,
+            extra_member_for: tuple[str, Any] | None = None,
+            record_fetches: list[tuple[str, str]] | None = None,
+        ):
+            def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+                if "fetch" in cmd and record_fetches is not None:
+                    record_fetches.append((cmd[-2], cmd[-1]))
+                if "archive" in cmd:
+                    out_flag = next(arg for arg in cmd if arg.startswith("--output="))
+                    tar_path = Path(out_flag.split("=", 1)[1])
+                    skill_name = tar_path.stem
+                    with tarfile.open(tar_path, "w") as tf:
+                        d_info = tarfile.TarInfo("refs")
+                        d_info.type = tarfile.DIRTYPE
+                        tf.addfile(d_info)
+                        for rel_name, body in (
+                            ("SKILL.md", b"---\nname: stub\ndescription: stub\n---\n"),
+                            ("refs/note.md", b"reference\n"),
+                        ):
+                            info = tarfile.TarInfo(rel_name)
+                            info.size = len(body)
+                            tf.addfile(info, io.BytesIO(body))
+                        if extra_member_for and extra_member_for[0] == skill_name:
+                            extra_member_for[1](tf)
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+            return fake_run
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # 2. Full governed 10-skill inventory with real ADR-0009 + 4 real repo skills
+            repo_skill_dirs = [str(REPO_ROOT / d) for d in TestTier3Gate._expected_skill_dirs()]
+            fetches: list[tuple[str, str]] = []
+            extractall_filters: list[object] = []
+            real_extractall = tarfile.TarFile.extractall
+
+            def spy_extractall(self_tar: tarfile.TarFile, *args: Any, **kwargs: Any) -> None:
+                if "filter" in kwargs:
+                    extractall_filters.append(kwargs["filter"])
+                elif len(args) >= 4:
+                    extractall_filters.append(args[3])
+                else:
+                    extractall_filters.append(None)
+                real_extractall(self_tar, *args, **kwargs)
+
+            work_ok = tmp / "work-governed"
+            work_ok.mkdir()
+            out_buf = io.StringIO()
+            with (
+                mock.patch.object(
+                    module.subprocess,
+                    "run",
+                    side_effect=make_archive_runner(record_fetches=fetches),
+                ),
+                mock.patch.object(module.subprocess, "check_output", side_effect=matching_oid),
+                mock.patch.object(tarfile.TarFile, "extractall", spy_extractall),
+                contextlib.redirect_stdout(out_buf),
+            ):
+                staged = module.stage_skills(work_ok, repo_skill_dirs)
+            # Explicit filter="data" must be passed on every upstream extraction independent of Python defaults.
+            self.assertEqual(extractall_filters, ["data"] * 6)
+            # Only 2 distinct (repo, commit) fetches for 6 upstream trees; 3 Orca stubs skipped.
+            self.assertEqual(len(fetches), 2)
+            self.assertEqual(len(staged), 10)
+            self.assertEqual(
+                sorted(staged),
+                [
+                    "adr-madr4-review",
+                    "cross-session-handoff",
+                    "receiving-code-review",
+                    "requesting-code-review",
+                    "security-audit",
+                    "sota-convergence-audit",
+                    "sota-practice-audit",
+                    "systematic-debugging",
+                    "test-driven-development",
+                    "verification-before-completion",
+                ],
+            )
+            for orca_stub in ("orca-cli", "orca-computer-use", "orchestration"):
+                self.assertNotIn(orca_stub, staged)
+                self.assertIn(
+                    f"Inventory {orca_stub}: provider-owned Orca stub", out_buf.getvalue()
+                )
+            # Counts regular files only (excluding subdirectories like `refs/`).
+            self.assertEqual(staged["security-audit"], 2)
+            for rel_dir in TestTier3Gate._expected_skill_dirs():
+                src = REPO_ROOT / rel_dir
+                self.assertEqual(staged[src.name], sum(p.is_file() for p in src.rglob("*")))
+
+            # 3. Upstream tar archive policy: reject symlinks, hardlinks, FIFOs & protected paths
+            def add_symlink(tf: tarfile.TarFile) -> None:
+                ti = tarfile.TarInfo("link.md")
+                ti.type = tarfile.SYMTYPE
+                ti.linkname = "SKILL.md"
+                tf.addfile(ti)
+
+            def add_hardlink(tf: tarfile.TarFile) -> None:
+                ti = tarfile.TarInfo("hard.md")
+                ti.type = tarfile.LNKTYPE
+                ti.linkname = "SKILL.md"
+                tf.addfile(ti)
+
+            def add_fifo(tf: tarfile.TarFile) -> None:
+                ti = tarfile.TarInfo("pipe")
+                ti.type = tarfile.FIFOTYPE
+                tf.addfile(ti)
+
+            def add_protected(rel_path: str):
+                def _adder(tf: tarfile.TarFile) -> None:
+                    ti = tarfile.TarInfo(rel_path)
+                    ti.size = 4
+                    tf.addfile(ti, io.BytesIO(b"nope"))
+
+                return _adder
+
+            valid_repo = tmp / "valid-repo-skill"
+            valid_repo.mkdir()
+            (valid_repo / "SKILL.md").write_text("---\nname: valid\n---\n", encoding="utf-8")
+
+            for label, adder in (
+                ("tar_symlink", add_symlink),
+                ("tar_hardlink", add_hardlink),
+                ("tar_fifo", add_fifo),
+                ("tar_env", add_protected(".env.local")),
+                ("tar_config_json", add_protected("sub/Config.JSON")),
+            ):
+                with self.subTest(archive_case=label):
+                    w = tmp / f"w-{label}"
+                    w.mkdir()
+                    with (
+                        mock.patch.object(
+                            module.subprocess,
+                            "run",
+                            side_effect=make_archive_runner(
+                                extra_member_for=("security-audit", adder)
+                            ),
+                        ),
+                        mock.patch.object(
+                            module.subprocess, "check_output", side_effect=matching_oid
+                        ),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        with self.assertRaisesRegex(
+                            ValueError, "protected or non-regular upstream path"
+                        ):
+                            module.stage_skills(w, [str(valid_repo)])
+
+            # Also verify tar path-traversal member is rejected by data extraction filter (no file escapes stage/name).
+            def add_traversal(tf: tarfile.TarFile) -> None:
+                ti = tarfile.TarInfo("../escape.txt")
+                ti.size = 4
+                tf.addfile(ti, io.BytesIO(b"nope"))
+
+            w_trav = tmp / "w-tar-traversal"
+            w_trav.mkdir()
+            with (
+                mock.patch.object(
+                    module.subprocess,
+                    "run",
+                    side_effect=make_archive_runner(
+                        extra_member_for=("security-audit", add_traversal)
+                    ),
+                ),
+                mock.patch.object(module.subprocess, "check_output", side_effect=matching_oid),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaises((tarfile.TarError, OSError, ValueError)):
+                    module.stage_skills(w_trav, [str(valid_repo)])
+            self.assertFalse((w_trav / "skills" / "escape.txt").exists())
+
+            # 4. Repo-skill policy: missing SKILL.md, dir SKILL.md, symlink, protected paths & upstream collision
+            bad_missing = tmp / "bad-missing"
+            bad_missing.mkdir()
+            (bad_missing / "README.md").write_text("no skill\n", encoding="utf-8")
+
+            bad_skill_dir = tmp / "bad-skill-dir"
+            (bad_skill_dir / "SKILL.md").mkdir(parents=True)
+
+            bad_symlink = tmp / "bad-symlink"
+            bad_symlink.mkdir()
+            (bad_symlink / "SKILL.md").write_text("---\nname: bad\n---\n", encoding="utf-8")
+            (bad_symlink / "alias.md").symlink_to(bad_symlink / "SKILL.md")
+
+            bad_env = tmp / "bad-env"
+            bad_env.mkdir()
+            (bad_env / "SKILL.md").write_text("---\nname: bad\n---\n", encoding="utf-8")
+            (bad_env / ".env.secret").write_text("x=1\n", encoding="utf-8")
+
+            bad_auth = tmp / "bad-auth"
+            (bad_auth / "sub").mkdir(parents=True)
+            (bad_auth / "SKILL.md").write_text("---\nname: bad\n---\n", encoding="utf-8")
+            (bad_auth / "sub" / "Auth.JSON").write_text("{}\n", encoding="utf-8")
+
+            upstream_collide = tmp / "collide" / "security-audit"
+            upstream_collide.mkdir(parents=True)
+            (upstream_collide / "SKILL.md").write_text(
+                "---\nname: collide\n---\n", encoding="utf-8"
+            )
+
+            for label, bad_dir, err_pat in (
+                ("missing_skill_md", bad_missing, "missing SKILL.md or protected or linked path"),
+                ("dir_skill_md", bad_skill_dir, "missing SKILL.md or protected or linked path"),
+                ("repo_symlink", bad_symlink, "missing SKILL.md or protected or linked path"),
+                ("repo_env_file", bad_env, "missing SKILL.md or protected or linked path"),
+                ("repo_auth_json", bad_auth, "missing SKILL.md or protected or linked path"),
+                ("upstream_name_collision", upstream_collide, "duplicate staged skill name"),
+            ):
+                with self.subTest(repo_case=label):
+                    w = tmp / f"w-{label}"
+                    w.mkdir()
+                    with (
+                        mock.patch.object(
+                            module.subprocess, "run", side_effect=make_archive_runner()
+                        ),
+                        mock.patch.object(
+                            module.subprocess, "check_output", side_effect=matching_oid
+                        ),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        with self.assertRaisesRegex(ValueError, err_pat):
+                            module.stage_skills(w, [str(bad_dir)])
+
+            # 5. ADR-0009 provenance table count, distinctness & source classification guards
+            pin_lines = [ln for ln in adr_text.splitlines() if module.PIN_ROW.fullmatch(ln)]
+            self.assertEqual(len(pin_lines), 9)
+            extra_row = (
+                "| [extra-skill](https://github.com/obra/superpowers/tree/"
+                "22f0b463e7a5e579904dd6211a520321035526f7/skills/extra-skill) "
+                "| Skill directory tree | `1111111111111111111111111111111111111111` |"
+            )
+            bad_non_orca_blob = (
+                "| [receiving-code-review](https://github.com/obra/superpowers/blob/"
+                "22f0b463e7a5e579904dd6211a520321035526f7/skills/receiving-code-review/SKILL.md) "
+                "| Installed `SKILL.md` blob | `b5e154fc3ec7a6a0b1e710eebacc2168620cc428` |"
+            )
+            bad_orca_role = pin_lines[-1].replace(
+                "Installed `SKILL.md` blob", "Skill directory tree"
+            )
+            bad_tree_role = pin_lines[0].replace(
+                "Skill directory tree", "Installed `SKILL.md` blob"
+            )
+
+            adr_cases = (
+                ("eight_rows", "\n".join(pin_lines[:8]), "nine distinct global entries"),
+                ("ten_rows", "\n".join([*pin_lines, extra_row]), "nine distinct global entries"),
+                (
+                    "duplicate_row_name",
+                    "\n".join([*pin_lines[:8], pin_lines[0]]),
+                    "nine distinct global entries",
+                ),
+                (
+                    "non_orca_blob",
+                    "\n".join([pin_lines[0], bad_non_orca_blob, *pin_lines[2:]]),
+                    "invalid source classification",
+                ),
+                (
+                    "orca_blob_wrong_role",
+                    "\n".join([*pin_lines[:-1], bad_orca_role]),
+                    "invalid source classification",
+                ),
+                (
+                    "tree_wrong_role",
+                    "\n".join([bad_tree_role, *pin_lines[1:]]),
+                    "invalid source classification",
+                ),
+            )
+            for label, content, err_pat in adr_cases:
+                with self.subTest(adr_case=label):
+                    fake_adr = tmp / f"adr-{label}.md"
+                    fake_adr.write_text(content + "\n", encoding="utf-8")
+                    w = tmp / f"w-adr-{label}"
+                    w.mkdir()
+                    with (
+                        mock.patch.object(module, "ADR", fake_adr),
+                        mock.patch.object(
+                            module.subprocess, "run", side_effect=make_archive_runner()
+                        ),
+                        mock.patch.object(
+                            module.subprocess, "check_output", side_effect=matching_oid
+                        ),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        with self.assertRaisesRegex(ValueError, err_pat):
+                            module.stage_skills(w, [str(valid_repo)])
+
+    def test_tier2_exit_result_threshold_and_verify_sim_json_contract(self) -> None:
+        """Cover tier2() threshold/env/CLI args, real --verify-sim-json integration, exit propagation & match accounting."""
+        module = self._load_module()
+        real_run = subprocess.run
+
+        def run_tier2_fixture(
+            skills: dict[str, int],
+            *,
+            eval_rc: int = 0,
+            overall_passed: bool = True,
+            high: int = 0,
+            critical: int = 0,
+            medium: int = 1,
+            indexed_count: int | None = None,
+            incomplete_scans: list[str] | None = None,
+            findings: list[dict[str, object]] | None = None,
+        ) -> tuple[bool, str, list[list[str]], dict[str, str]]:
+            with tempfile.TemporaryDirectory() as td:
+                work = Path(td)
+                (work / "skills").mkdir()
+                captured_cmds: list[list[str]] = []
+                captured_env: dict[str, str] = {}
+                sim_findings = (
+                    findings
+                    if findings is not None
+                    else [
+                        {
+                            "severity": "medium",
+                            "metadata": {"path_a": "alpha", "path_b": "beta", "score": 0.8193},
+                        }
+                    ]
+                )
+                sim_report = {
+                    "overall_passed": overall_passed,
+                    "total_errors": 0,
+                    "total_skipped": 0,
+                    "incomplete_scans": [] if incomplete_scans is None else incomplete_scans,
+                    "severity_counts": {
+                        "critical": critical,
+                        "high": high,
+                        "medium": medium,
+                        "low": 0,
+                    },
+                    "results": [
+                        {
+                            "validator": "Skill Similarity",
+                            "passed": overall_passed,
+                            "skipped": False,
+                            "findings": sim_findings,
+                            "success_details": [
+                                {
+                                    "check": "collection_coverage",
+                                    "metadata": {
+                                        "selected_count": len(skills),
+                                        "indexed_count": (
+                                            len(skills) if indexed_count is None else indexed_count
+                                        ),
+                                        "skipped_count": 0,
+                                    },
+                                }
+                            ],
+                        }
+                    ],
+                }
+
+                def dispatch_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+                    captured_cmds.append(list(cmd))
+                    if cmd[0] == "skillevaluator":
+                        captured_env.update(kwargs.get("env") or {})
+                        out_dir = Path(cmd[cmd.index("-o") + 1])
+                        out_dir.mkdir(parents=True, exist_ok=True)
+                        (out_dir / "skillevaluator-similarity.json").write_text(
+                            json.dumps(sim_report), encoding="utf-8"
+                        )
+                        return subprocess.CompletedProcess(args=cmd, returncode=eval_rc)
+                    # Execute the real scripts/check.sh --verify-sim-json verifier with active Python >=3.12 on PATH.
+                    verify_env = {
+                        **os.environ,
+                        "PATH": f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}",
+                    }
+                    return real_run(
+                        cmd, cwd=REPO_ROOT, env=verify_env, capture_output=True, text=True, **kwargs
+                    )
+
+                out_buf = io.StringIO()
+                with (
+                    mock.patch.object(module.subprocess, "run", side_effect=dispatch_run),
+                    contextlib.redirect_stdout(out_buf),
+                ):
+                    ok = module.tier2(work, skills)
+                return ok, out_buf.getvalue(), captured_cmds, captured_env
+
+        skills = {"alpha": 2, "beta": 2, "gamma": 1}
+
+        # 1. Healthy pass with advisory-medium finding: verifies CLI flags, env, real --verify-sim-json & match counts
+        ok, out, cmds, env = run_tier2_fixture(skills)
+        self.assertTrue(ok, out)
+        self.assertEqual(len(cmds), 2)
+        eval_cmd, verify_cmd = cmds
+        self.assertEqual(eval_cmd[:2], ["skillevaluator", "similarity-check"])
+        self.assertEqual(eval_cmd[eval_cmd.index("--type") + 1], "skill")
+        self.assertEqual(eval_cmd[eval_cmd.index("--threshold") + 1], "0.75")
+        self.assertEqual(eval_cmd[eval_cmd.index("-r") + 1], "json")
+        self.assertEqual(env["SKILL_EVAL_EMBEDDING_PROVIDER"], "openai-compatible")
+        self.assertEqual(
+            env["SKILL_EVAL_EMBEDDING_BASE_URL"],
+            f"http://{module.EMBEDDING_HOST}:{module.EMBEDDING_PORT}/v1",
+        )
+        self.assertEqual(env["SKILL_EVAL_EMBEDDING_MODEL"], "bge-small")
+        self.assertEqual(env["SKILL_EVAL_EMBEDDING_API_KEY"], "local")
+        self.assertEqual(verify_cmd[:3], ["bash", "scripts/check.sh", "--verify-sim-json"])
+        self.assertEqual(verify_cmd[4:], ["bge-small@0.75", "3", "advisory-medium"])
+        self.assertIn("Tier 2 collection: evaluator_exit=0", out)
+        self.assertIn("Tier 2 medium: alpha / beta; score=0.8193", out)
+        self.assertIn("Tier 2 alpha: indexed=1/1 SKILL.md; matches=1", out)
+        self.assertIn("Tier 2 beta: indexed=1/1 SKILL.md; matches=1", out)
+        self.assertIn("Tier 2 gamma: indexed=1/1 SKILL.md; matches=0", out)
+
+        # 2. Fail-closed rejections: non-zero evaluator rc (even with passing JSON) and verifier rejections
+        bad_tier2_cases: tuple[tuple[str, dict[str, Any]], ...] = (
+            ("evaluator_nonzero_rc_with_valid_json", {"eval_rc": 1}),
+            ("high_finding_rejected_by_verify_sim_json", {"high": 1}),
+            ("critical_finding_rejected_by_verify_sim_json", {"critical": 1}),
+            ("incomplete_coverage_rejected_by_verify_sim_json", {"indexed_count": 2}),
+            ("incomplete_scans_rejected_by_verify_sim_json", {"incomplete_scans": ["similarity"]}),
+            ("overall_passed_false_rejected", {"overall_passed": False}),
+        )
+        for label, opts in bad_tier2_cases:
+            with self.subTest(case=label):
+                ok_bad, out_bad, _cmds_bad, _env_bad = run_tier2_fixture(skills, **opts)
+                self.assertFalse(ok_bad, msg=f"{label} unexpectedly passed: {out_bad}")
+                self.assertIn("Tier 2 collection: ERROR or INCOMPLETE", out_bad)
+
+        # 3. Unknown skill name in similarity finding raises KeyError (fail-closed in main())
+        with self.assertRaises(KeyError):
+            run_tier2_fixture(
+                skills,
+                findings=[
+                    {
+                        "severity": "medium",
+                        "metadata": {"path_a": "alpha", "path_b": "unknown-skill", "score": 0.9},
+                    }
+                ],
+            )
 
 
 @contextlib.contextmanager
