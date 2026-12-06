@@ -6734,7 +6734,165 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertIn("[expression]", combined_fail)
 
 
+def _write_executable(path: Path, body: str) -> None:
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _write_recording_mktemp(bin_dir: Path, scratch_root: Path, log_path: Path) -> None:
+    """Install a recording `mktemp -d` double that creates dirs under scratch_root and logs each path."""
+    _write_executable(
+        bin_dir / "mktemp",
+        (
+            f"#!{sys.executable}\n"
+            "import sys, tempfile\n"
+            "from pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "if '-d' not in args:\n"
+            "    raise SystemExit(2)\n"
+            f"created = tempfile.mkdtemp(dir={str(scratch_root)!r}, prefix='recorded-tmp-')\n"
+            f"with open({str(log_path)!r}, 'a', encoding='utf-8') as fh:\n"
+            "    fh.write(created + '\\n')\n"
+            "print(created)\n"
+        ),
+    )
+
+
+def _prepare_isolated_cli_bin(
+    bin_dir: Path,
+    *,
+    utilities: tuple[str, ...] = ("dirname",),
+    include_python: bool = True,
+) -> None:
+    """Populate bin_dir with an isolated Python launcher and explicit POSIX utilities only."""
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    if include_python:
+        _write_executable(
+            bin_dir / "python3",
+            f'#!/bin/sh\nexec "{sys.executable}" "$@"\n',
+        )
+    for util in utilities:
+        resolved = shutil.which(util)
+        if resolved is None:
+            for fallback in ("/usr/bin", "/bin"):
+                cand = Path(fallback) / util
+                if cand.is_file():
+                    resolved = str(cand)
+                    break
+        assert resolved is not None, f"required POSIX utility {util!r} not found"
+        link = bin_dir / util
+        if not link.exists():
+            link.symlink_to(resolved)
+
+
 class TestTier3Gate(unittest.TestCase):
+    @staticmethod
+    def _expected_skill_dirs() -> list[str]:
+        return [
+            ".agents/skills/sota-convergence-audit",
+            "plugins/agy-sota-practice/skills/sota-practice-audit",
+            "plugins/agy-sota-practice/skills/adr-madr4-review",
+            "plugins/agy-sota-practice/skills/cross-session-handoff",
+        ]
+
+    @staticmethod
+    def _tier3_report(status: str, *checks: dict[str, str]) -> str:
+        return json.dumps(
+            {
+                "schema_version": 1,
+                "command": "health-check",
+                "tiers": [{"tier": "3", "status": status, "checks": list(checks)}],
+                "status": status,
+            }
+        )
+
+    @staticmethod
+    def _tier3_check_rows() -> dict[str, dict[str, str]]:
+        other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
+        return {
+            "missing": {
+                "check": "Tier 3 extra",
+                "status": "fail",
+                "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
+            },
+            "other": other,
+            # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
+            "package": {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"},
+            "provider": {
+                "check": "Public LLM provider",
+                "status": "fail",
+                "detail": (
+                    "No provider is configured.\n\nFor NVIDIA Build, set:\n"
+                    "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
+                    "  Get a key: https://build.nvidia.com\n\n"
+                    "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
+                    "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
+                    "More providers and setup options:\n"
+                    "  https://docs.nvidia.com/skills/skillevaluator/configuration"
+                ),
+            },
+            "agents": {
+                "check": "Harbor agents",
+                "status": "warn",
+                "detail": "automatic selection requires a configured provider",
+            },
+            "docker_missing": other
+            | {
+                "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"
+            },
+            "docker_stopped": other
+            | {
+                "detail": "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."
+            },
+            "docker_ready": other | {"status": "pass", "detail": "ready"},
+        }
+
+    @classmethod
+    def _tier3_fixtures(cls) -> dict[str, str]:
+        rows = cls._tier3_check_rows()
+        return {
+            "healthy": cls._tier3_report("pass", rows["package"]),
+            "keyless": cls._tier3_report(
+                "fail", rows["package"], rows["provider"], rows["agents"], rows["docker_missing"]
+            ),
+            "keyless_dup": cls._tier3_report(
+                "fail",
+                rows["package"],
+                rows["package"],
+                rows["provider"],
+                rows["agents"],
+                rows["docker_missing"],
+            ),
+            "missing": cls._tier3_report("fail", rows["missing"]),
+            "unexpected": cls._tier3_report("fail", rows["other"]),
+        }
+
+    @staticmethod
+    def _write_skillevaluator_stub(
+        bin_dir: Path, calls_log: Path, *, handle_tier1: bool = False
+    ) -> None:
+        tier1_arm = "  tier1) exit 0 ;;\n" if handle_tier1 else ""
+        _write_executable(
+            bin_dir / "skillevaluator",
+            (
+                "#!/bin/sh\n"
+                'case "$1" in\n'
+                f"{tier1_arm}"
+                "  health-check)\n"
+                f'    echo "$*" >> "{calls_log}"\n'
+                '    printf "%s\\n" "$REPORT"\n'
+                '    exit "${PROBE_RC:-0}"\n'
+                "    ;;\n"
+                "  tier3)\n"
+                f'    echo "$*" >> "{calls_log}"\n'
+                '    if [ "$*" = "$FAIL_CALL" ]; then exit "${VALIDATE_RC:-0}"; fi\n'
+                "    exit 0\n"
+                "    ;;\n"
+                "  *) exit 99 ;;\n"
+                "esac\n"
+            ),
+        )
+
     def test_gate11_probe_validation_and_accounting(self) -> None:
         script = (REPO_ROOT / "scripts/check.sh").read_text()
         skills = script[script.index("SKILL_DIRS=(") : script.index("REQUIRED_OLLAMA_MODELS=")]
@@ -6751,58 +6909,17 @@ skillevaluator() {
 SKIPPED=2
 """
         probe = ["health-check --tier 3 --json"]
-        strict = [
-            f"tier3 validate {path} --strict"
-            for path in (
-                ".agents/skills/sota-convergence-audit",
-                "plugins/agy-sota-practice/skills/sota-practice-audit",
-                "plugins/agy-sota-practice/skills/adr-madr4-review",
-                "plugins/agy-sota-practice/skills/cross-session-handoff",
-            )
-        ]
-        missing = {
-            "check": "Tier 3 extra",
-            "status": "fail",
-            "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
-        }
-        other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
-        # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
-        package = {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"}
-        provider = {
-            "check": "Public LLM provider",
-            "status": "fail",
-            "detail": (
-                "No provider is configured.\n\nFor NVIDIA Build, set:\n"
-                "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
-                "  Get a key: https://build.nvidia.com\n\n"
-                "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
-                "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
-                "More providers and setup options:\n"
-                "  https://docs.nvidia.com/skills/skillevaluator/configuration"
-            ),
-        }
-        agents = {
-            "check": "Harbor agents",
-            "status": "warn",
-            "detail": "automatic selection requires a configured provider",
-        }
-        docker_missing = other | {
-            "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'"
-        }
-        docker_stopped = other | {
-            "detail": "Harbor environment 'docker' is not ready: Docker daemon is not running. Please start Docker and try again."
-        }
-        docker_ready = other | {"status": "pass", "detail": "ready"}
-
-        def report(status: str, *checks: dict[str, str]) -> str:
-            return json.dumps(
-                {
-                    "schema_version": 1,
-                    "command": "health-check",
-                    "tiers": [{"tier": "3", "status": status, "checks": checks}],
-                    "status": status,
-                }
-            )
+        strict = [f"tier3 validate {path} --strict" for path in self._expected_skill_dirs()]
+        rows = self._tier3_check_rows()
+        missing = rows["missing"]
+        other = rows["other"]
+        package = rows["package"]
+        provider = rows["provider"]
+        agents = rows["agents"]
+        docker_missing = rows["docker_missing"]
+        docker_stopped = rows["docker_stopped"]
+        docker_ready = rows["docker_ready"]
+        report = self._tier3_report
 
         absent = report("fail", missing)
         keyless = report("fail", package, provider, agents, docker_missing)
@@ -6960,75 +7077,8 @@ SKIPPED=2
                     diagnostic = f"[ERROR] Tier 3 health-check (exit {rc}): {reason}\n"
                     self.assertEqual(proc.stderr, diagnostic if reason else "")
 
-    @staticmethod
-    def _expected_skill_dirs() -> list[str]:
-        return [
-            ".agents/skills/sota-convergence-audit",
-            "plugins/agy-sota-practice/skills/sota-practice-audit",
-            "plugins/agy-sota-practice/skills/adr-madr4-review",
-            "plugins/agy-sota-practice/skills/cross-session-handoff",
-        ]
-
-    @staticmethod
-    def _tier3_report(status: str, *checks: dict[str, str]) -> str:
-        return json.dumps(
-            {
-                "schema_version": 1,
-                "command": "health-check",
-                "tiers": [{"tier": "3", "status": status, "checks": list(checks)}],
-                "status": status,
-            }
-        )
-
-    @classmethod
-    def _tier3_fixtures(cls) -> dict[str, str]:
-        package = {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"}
-        provider = {
-            "check": "Public LLM provider",
-            "status": "fail",
-            "detail": (
-                "No provider is configured.\n\nFor NVIDIA Build, set:\n"
-                "  export SKILL_EVAL_LLM_PROVIDER=nv_build\n  export NVIDIA_API_KEY='your-api-key'\n"
-                "  Get a key: https://build.nvidia.com\n\n"
-                "Other SKILL_EVAL_LLM_PROVIDER values and their keys:\n"
-                "  openai     -> OPENAI_API_KEY\n  anthropic  -> ANTHROPIC_API_KEY\n\n"
-                "More providers and setup options:\n"
-                "  https://docs.nvidia.com/skills/skillevaluator/configuration"
-            ),
-        }
-        agents = {
-            "check": "Harbor agents",
-            "status": "warn",
-            "detail": "automatic selection requires a configured provider",
-        }
-        docker_missing = {
-            "check": "docker prerequisite",
-            "status": "fail",
-            "detail": "Docker Compose v2 is required for Tier 3 Docker mode: [Errno 2] No such file or directory: 'docker'",
-        }
-        missing_extra = {
-            "check": "Tier 3 extra",
-            "status": "fail",
-            "detail": "Tier 3 dependencies are not installed. Install skillevaluator[tier3] and try again.",
-        }
-        other = {"check": "docker prerequisite", "status": "fail", "detail": "unavailable"}
-        return {
-            "healthy": cls._tier3_report("pass", package),
-            "keyless": cls._tier3_report("fail", package, provider, agents, docker_missing),
-            "keyless_dup": cls._tier3_report(
-                "fail", package, package, provider, agents, docker_missing
-            ),
-            "missing": cls._tier3_report("fail", missing_extra),
-            "unexpected": cls._tier3_report("fail", other),
-        }
-
-    @staticmethod
-    def _write_exe(path: Path, body: str) -> None:
-        path.write_text(body, encoding="utf-8")
-        path.chmod(0o755)
-
     def test_validate_skill_datasets_cli_entry_point(self) -> None:
-        """Real `bash scripts/check.sh --validate-skill-datasets` enforces probe, strict loop, exit codes & temp cleanup."""
+        """Real `bash scripts/check.sh --validate-skill-datasets` enforces probe, strict loop, exit codes & exact temp cleanup."""
         fixtures = self._tier3_fixtures()
         expected_skills = self._expected_skill_dirs()
         strict_calls = [f"tier3 validate {d} --strict" for d in expected_skills]
@@ -7037,26 +7087,10 @@ SKIPPED=2
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             bin_dir = root / "bin"
-            bin_dir.mkdir()
+            _prepare_isolated_cli_bin(bin_dir, utilities=())
             calls_log = root / "skillevaluator.calls"
-            self._write_exe(
-                bin_dir / "skillevaluator",
-                (
-                    "#!/bin/sh\n"
-                    f'echo "$*" >> "{calls_log}"\n'
-                    'case "$1" in\n'
-                    "  health-check)\n"
-                    '    printf "%s\\n" "$REPORT"\n'
-                    '    exit "${PROBE_RC:-0}"\n'
-                    "    ;;\n"
-                    "  tier3)\n"
-                    '    if [ "$*" = "$FAIL_CALL" ]; then exit "${VALIDATE_RC:-0}"; fi\n'
-                    "    exit 0\n"
-                    "    ;;\n"
-                    "  *) exit 99 ;;\n"
-                    "esac\n"
-                ),
-            )
+            mktemp_log = root / "mktemp.log"
+            self._write_skillevaluator_stub(bin_dir, calls_log, handle_tier1=False)
             cases = (
                 (
                     "ci_healthy",
@@ -7140,8 +7174,10 @@ SKIPPED=2
             for label, ci, rep, probe_rc, fail_call, val_rc, exp_rc, exp_calls, exp_err in cases:
                 with self.subTest(case=label):
                     calls_log.unlink(missing_ok=True)
+                    mktemp_log.unlink(missing_ok=True)
                     scratch_tmp = root / f"tmp-{label}"
                     scratch_tmp.mkdir()
+                    _write_recording_mktemp(bin_dir, scratch_tmp, mktemp_log)
                     proc = subprocess.run(
                         [
                             "bash",
@@ -7149,8 +7185,7 @@ SKIPPED=2
                             "--validate-skill-datasets",
                         ],
                         env={
-                            "PATH": f"{bin_dir}:{Path(sys.executable).parent}:/usr/bin:/bin",
-                            "TMPDIR": str(scratch_tmp),
+                            "PATH": f"{bin_dir}:/usr/bin:/bin",
                             "CI": ci,
                             "REPORT": rep,
                             "PROBE_RC": str(probe_rc),
@@ -7173,10 +7208,32 @@ SKIPPED=2
                         self.assertIn(exp_err, proc.stderr)
                     else:
                         self.assertEqual(proc.stderr, "")
+                    self.assertTrue(
+                        mktemp_log.is_file(),
+                        msg=f"{label}: --validate-skill-datasets never invoked mktemp -d",
+                    )
+                    created_dirs = [
+                        Path(ln)
+                        for ln in mktemp_log.read_text(encoding="utf-8").splitlines()
+                        if ln.strip()
+                    ]
+                    self.assertEqual(
+                        len(created_dirs),
+                        1,
+                        msg=f"{label}: expected 1 recorded TMP_DIR, got {created_dirs!r}",
+                    )
+                    self.assertTrue(
+                        created_dirs[0].resolve(strict=False).is_relative_to(scratch_tmp.resolve()),
+                        msg=f"{label}: recorded TMP_DIR escaped scratch root: {created_dirs[0]}",
+                    )
+                    self.assertFalse(
+                        created_dirs[0].exists(),
+                        msg=f"{label}: --validate-skill-datasets leaked recorded TMP_DIR {created_dirs[0]}",
+                    )
                     self.assertEqual(
                         list(scratch_tmp.iterdir()),
                         [],
-                        msg=f"{label}: --validate-skill-datasets leaked TMP_DIR",
+                        msg=f"{label}: --validate-skill-datasets left files in scratch_tmp",
                     )
 
             bad = subprocess.run(
@@ -7189,14 +7246,15 @@ SKIPPED=2
             self.assertIn("Unknown argument to scripts/check.sh: --unknown-gate-flag", bad.stderr)
 
     def test_evaluate_skill_inventory_cli_entry_point(self) -> None:
-        """Real `bash scripts/check.sh --evaluate-skill-inventory` passes exact SKILL_DIRS, forwards args, and propagates exit."""
+        """Real `bash scripts/check.sh --evaluate-skill-inventory` preserves arg boundaries, passes exact SKILL_DIRS & isolates missing-tool checks."""
         expected_skills = self._expected_skill_dirs()
+        bash_bin = shutil.which("bash") or "/bin/bash"
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             bin_dir = root / "bin"
             bin_dir.mkdir()
             record = root / "python3.json"
-            self._write_exe(
+            _write_executable(
                 bin_dir / "python3",
                 (
                     f"#!{sys.executable}\n"
@@ -7214,12 +7272,13 @@ SKIPPED=2
                 ([], 1),
                 ([], 17),
                 (["--extra-sentinel", "val"], 0),
+                (["--extra-sentinel", "two words with spaces", "arg three"], 0),
             ):
                 with self.subTest(extra_args=extra_args, fake_rc=fake_rc):
                     record.unlink(missing_ok=True)
                     proc = subprocess.run(
                         [
-                            "bash",
+                            bash_bin,
                             str(REPO_ROOT / "scripts" / "check.sh"),
                             "--evaluate-skill-inventory",
                             *extra_args,
@@ -7241,18 +7300,35 @@ SKIPPED=2
                         ["scripts/evaluate_skills.py", *extra_args, *expected_skills],
                     )
 
-            # Real python3 execution fails closed when evaluator executables are absent from PATH.
-            empty_bin = root / "empty-bin"
-            empty_bin.mkdir()
-            real_proc = subprocess.run(
-                ["bash", str(REPO_ROOT / "scripts" / "check.sh"), "--evaluate-skill-inventory"],
-                env={"PATH": f"{Path(sys.executable).parent}:{empty_bin}:/usr/bin:/bin"},
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            self.assertEqual(real_proc.returncode, 1, real_proc.stdout + real_proc.stderr)
-            self.assertIn("missing required executable", real_proc.stderr)
+            # Isolated missing-tool checks: PATH contains ONLY an explicit Python launcher and required
+            # shell utilities (never sys.executable's directory or /usr/bin), so co-located host binaries
+            # cannot leak in and evaluate_skills.py fails at the missing-executable branch before TCP checks.
+            for case_label, present_tools, expected_missing in (
+                ("both_missing", (), ("skillevaluator", "skillspector")),
+                ("skillspector_missing", ("skillevaluator",), ("skillspector",)),
+                ("skillevaluator_missing", ("skillspector",), ("skillevaluator",)),
+            ):
+                with self.subTest(missing_tool_case=case_label):
+                    isolated_bin = root / f"isolated-{case_label}"
+                    _prepare_isolated_cli_bin(isolated_bin, utilities=("dirname",))
+                    for present in present_tools:
+                        _write_executable(isolated_bin / present, "#!/bin/sh\nexit 0\n")
+                    real_proc = subprocess.run(
+                        [
+                            bash_bin,
+                            str(REPO_ROOT / "scripts" / "check.sh"),
+                            "--evaluate-skill-inventory",
+                        ],
+                        env={"PATH": str(isolated_bin)},
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(real_proc.returncode, 1, real_proc.stdout + real_proc.stderr)
+                    self.assertIn("missing required executable", real_proc.stderr)
+                    for tool_name in expected_missing:
+                        self.assertIn(tool_name, real_proc.stderr)
+                    self.assertNotIn("local bge-small embedding server", real_proc.stderr)
 
     def test_normal_check_sh_gate11_invokes_dataset_validation_and_propagates_failure(self) -> None:
         """Real normal `bash scripts/check.sh` executes Gate 11, enforces fail-closed exit, and keeps SKIPPED accurate."""
@@ -7268,7 +7344,7 @@ SKIPPED=2
             calls_log = root / "gate11.calls"
 
             # Stub python3 only for Gates 1-3 scripts while delegating inline `-` helpers to real Python.
-            self._write_exe(
+            _write_executable(
                 bin_dir / "python3",
                 (
                     f"#!{sys.executable}\n"
@@ -7294,11 +7370,11 @@ SKIPPED=2
                 "prek",
                 "zensical",
             ):
-                self._write_exe(bin_dir / tool, "#!/bin/sh\nexit 0\n")
+                _write_executable(bin_dir / tool, "#!/bin/sh\nexit 0\n")
             # Stub curl so Gate 12 never queries host Ollama: skips in CI=1, stops right after Gate 11 locally.
-            self._write_exe(bin_dir / "curl", "#!/bin/sh\nexit 7\n")
+            _write_executable(bin_dir / "curl", "#!/bin/sh\nexit 7\n")
             # Faithful minimal syft + osv-scanner stubs so Gate 13 completes cleanly in CI=1 runs.
-            self._write_exe(
+            _write_executable(
                 bin_dir / "syft",
                 (
                     f"#!{sys.executable}\n"
@@ -7348,7 +7424,7 @@ SKIPPED=2
                     "        outs['cyclonedx-json'].write_text(json.dumps({'components': comps}), encoding='utf-8')\n"
                 ),
             )
-            self._write_exe(
+            _write_executable(
                 bin_dir / "osv-scanner",
                 (
                     f"#!{sys.executable}\n"
@@ -7369,26 +7445,7 @@ SKIPPED=2
                     "]}))\n"
                 ),
             )
-            self._write_exe(
-                bin_dir / "skillevaluator",
-                (
-                    "#!/bin/sh\n"
-                    'case "$1" in\n'
-                    "  tier1) exit 0 ;;\n"
-                    "  health-check)\n"
-                    f'    echo "$*" >> "{calls_log}"\n'
-                    '    printf "%s\\n" "$REPORT"\n'
-                    '    exit "${PROBE_RC:-0}"\n'
-                    "    ;;\n"
-                    "  tier3)\n"
-                    f'    echo "$*" >> "{calls_log}"\n'
-                    '    if [ "$*" = "$FAIL_CALL" ]; then exit "${VALIDATE_RC:-0}"; fi\n'
-                    "    exit 0\n"
-                    "    ;;\n"
-                    "  *) exit 99 ;;\n"
-                    "esac\n"
-                ),
-            )
+            self._write_skillevaluator_stub(bin_dir, calls_log, handle_tier1=True)
 
             cases = (
                 (
@@ -9550,170 +9607,506 @@ class TestHostedSkillWorkflow(unittest.TestCase):
     EXPECTED_LLAMA_SHA256 = "f9f088c9ec75e5a6efbd601edaabba8007d047ceba416d02200c9d02c5812c16"
     EXPECTED_MODEL_SHA256 = "f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999"
 
-    @classmethod
-    def _extract_verify_skill_step(cls, workflow_text: str) -> str:
-        """Strictly parse jobs.verify.steps for the active skill-evaluation run script.
-
-        Ignores comments, documentation, and unrelated jobs; rejects disabled steps
-        (any `if:` or `continue-on-error:` on `jobs.verify` or the target step).
-        """
-        lines = workflow_text.splitlines()
-        jobs_idx: int | None = None
-        for idx, line in enumerate(lines):
-            if re.match(r"^jobs:\s*(?:#.*)?$", line):
-                jobs_idx = idx
-                break
-        if jobs_idx is None:
-            raise ValueError("workflow missing top-level jobs mapping")
-
-        verify_start: int | None = None
-        verify_end = len(lines)
-        for idx in range(jobs_idx + 1, len(lines)):
-            line = lines[idx]
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            indent = len(line) - len(line.lstrip(" "))
-            if indent == 0:
-                if verify_start is not None:
-                    verify_end = idx
-                break
-            if indent == 2:
-                if verify_start is not None:
-                    verify_end = idx
-                    break
-                if re.match(r"^  verify:\s*(?:#.*)?$", line):
-                    verify_start = idx
-        if verify_start is None:
-            raise ValueError("workflow missing jobs.verify")
-
-        steps_idx: int | None = None
-        for idx in range(verify_start + 1, verify_end):
-            line = lines[idx]
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            indent = len(line) - len(line.lstrip(" "))
-            if indent == 4:
-                key = line.strip().split(":", 1)[0].strip()
-                if key in {"if", "continue-on-error"}:
-                    raise ValueError(f"jobs.verify must not declare {key!r}")
-                if key == "steps":
-                    steps_idx = idx
-                    break
-        if steps_idx is None:
-            raise ValueError("jobs.verify missing steps list")
-
-        step_blocks: list[list[str]] = []
-        current: list[str] | None = None
-        for idx in range(steps_idx + 1, verify_end):
-            line = lines[idx]
-            if not line.strip() or line.lstrip().startswith("#"):
-                if current is not None:
-                    current.append(line)
-                continue
-            indent = len(line) - len(line.lstrip(" "))
-            if indent <= 4:
-                break
-            if line.startswith("      - "):
-                if current is not None:
-                    step_blocks.append(current)
-                current = [line]
-            elif current is not None:
-                current.append(line)
-        if current is not None:
-            step_blocks.append(current)
-
-        matched_runs: list[str] = []
-        for block in step_blocks:
-            fields: dict[str, str] = {}
-            run_lines: list[str] | None = None
-            run_indent: int | None = None
-            i = 0
-            while i < len(block):
-                raw = block[i]
-                if i == 0:
-                    entry = raw[len("      - ") :]
-                    key, _, val = entry.partition(":")
-                    fields[key.strip()] = val.strip().strip("'\"")
-                    i += 1
-                    continue
-                stripped = raw.strip()
-                if not stripped or stripped.startswith("#"):
-                    i += 1
-                    continue
-                indent = len(raw) - len(raw.lstrip(" "))
-                if indent == 8 and ":" in stripped:
-                    key, _, val = stripped.partition(":")
-                    key = key.strip()
-                    val = val.strip()
-                    if key == "run":
-                        if val in {"|", "|-", "|+"}:
-                            run_lines = []
-                            i += 1
-                            while i < len(block):
-                                body = block[i]
-                                if not body.strip():
-                                    run_lines.append("")
-                                    i += 1
-                                    continue
-                                b_indent = len(body) - len(body.lstrip(" "))
-                                if b_indent <= 8:
-                                    break
-                                if run_indent is None:
-                                    run_indent = b_indent
-                                run_lines.append(body[run_indent:])
-                                i += 1
-                            fields["run"] = "\n".join(run_lines)
-                            continue
-                        fields["run"] = val.strip("'\"")
-                    else:
-                        fields[key] = val.strip("'\"")
-                i += 1
-
-            if fields.get("name") == cls.STEP_NAME:
-                if "if" in fields:
-                    raise ValueError(
-                        f"target step must not declare conditional if: {fields['if']!r}"
-                    )
-                if "continue-on-error" in fields:
-                    raise ValueError(
-                        f"target step must not declare continue-on-error: {fields['continue-on-error']!r}"
-                    )
-                if not fields.get("run", "").strip():
-                    raise ValueError("target step missing executable run body")
-                matched_runs.append(fields["run"])
-
-        if len(matched_runs) != 1:
-            raise ValueError(
-                f"expected exactly 1 active {cls.STEP_NAME!r} step in jobs.verify.steps, "
-                f"found {len(matched_runs)}"
-            )
-        return matched_runs[0]
+    ALLOWED_TOP_KEYS = frozenset(
+        {"name", "run-name", "on", "permissions", "concurrency", "defaults", "jobs"}
+    )
+    ALLOWED_JOB_KEYS = frozenset(
+        {"name", "runs-on", "timeout-minutes", "permissions", "defaults", "steps"}
+    )
+    ALLOWED_STEP_KEYS = frozenset(
+        {"name", "id", "run", "shell", "working-directory", "timeout-minutes"}
+    )
 
     @staticmethod
-    def _write_exe(path: Path, body: str) -> None:
-        path.write_text(body, encoding="utf-8")
-        path.chmod(0o755)
+    def _parse_yaml_scalar(raw: str, *, context: str) -> str:
+        """Parse an unquoted, single-quoted, or double-quoted YAML scalar fail-closed."""
+        s = raw.strip()
+        if not s:
+            return ""
+        if s[0] in {"{", "[", "&", "*", "!", "?", "%", "@", "`"}:
+            raise ValueError(f"{context}: unsupported YAML syntax {s!r}")
+        if s[0] == '"':
+            i = 1
+            escaped = False
+            while i < len(s):
+                ch = s[i]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    break
+                i += 1
+            if i >= len(s) or s[i] != '"':
+                raise ValueError(f"{context}: unterminated double-quoted scalar {s!r}")
+            tail = s[i + 1 :].strip()
+            if tail and not tail.startswith("#"):
+                raise ValueError(f"{context}: trailing tokens after quoted scalar {s!r}")
+            try:
+                parsed = json.loads(s[: i + 1])
+            except ValueError as exc:
+                raise ValueError(f"{context}: invalid double-quoted scalar {s!r}: {exc}") from None
+            if not isinstance(parsed, str):
+                raise ValueError(f"{context}: expected string scalar, got {parsed!r}")
+            return parsed
+        if s[0] == "'":
+            i = 1
+            chars: list[str] = []
+            closed = False
+            while i < len(s):
+                if s[i] == "'":
+                    if i + 1 < len(s) and s[i + 1] == "'":
+                        chars.append("'")
+                        i += 2
+                        continue
+                    closed = True
+                    i += 1
+                    break
+                chars.append(s[i])
+                i += 1
+            if not closed:
+                raise ValueError(f"{context}: unterminated single-quoted scalar {s!r}")
+            tail = s[i:].strip()
+            if tail and not tail.startswith("#"):
+                raise ValueError(f"{context}: trailing tokens after quoted scalar {s!r}")
+            return "".join(chars)
+        # Unquoted scalar: strip trailing comment only when preceded by whitespace.
+        out = re.split(r"\s+#", s, maxsplit=1)[0].strip()
+        if out.startswith(("|", ">")) or out in {"|", "|-", "|+", ">", ">-", ">+"}:
+            raise ValueError(f"{context}: unexpected block scalar indicator {out!r}")
+        return out
+
+    @classmethod
+    def _split_yaml_mapping_line(cls, text: str, *, context: str) -> tuple[str, str]:
+        """Split a YAML `key: value` line with support for quoted keys; reject complex/merge keys."""
+        s = text.strip()
+        if not s or s.startswith(("?", "-", "&", "*", "!")):
+            raise ValueError(f"{context}: unsupported YAML mapping entry {s!r}")
+        if s[0] == '"':
+            i = 1
+            escaped = False
+            while i < len(s):
+                if escaped:
+                    escaped = False
+                elif s[i] == "\\":
+                    escaped = True
+                elif s[i] == '"':
+                    break
+                i += 1
+            if i >= len(s) or s[i] != '"':
+                raise ValueError(f"{context}: unterminated double-quoted key {s!r}")
+            raw_key = s[: i + 1]
+            rest = s[i + 1 :].lstrip(" \t")
+            if not rest.startswith(":"):
+                raise ValueError(f"{context}: missing ':' after key {raw_key!r}")
+            after = rest[1:]
+            if after and after[0] not in {" ", "\t"}:
+                raise ValueError(f"{context}: malformed ':' separator after key {raw_key!r}")
+            key = cls._parse_yaml_scalar(raw_key, context=context)
+            val = after.strip()
+        elif s[0] == "'":
+            i = 1
+            closed = False
+            while i < len(s):
+                if s[i] == "'":
+                    if i + 1 < len(s) and s[i + 1] == "'":
+                        i += 2
+                        continue
+                    closed = True
+                    i += 1
+                    break
+                i += 1
+            if not closed:
+                raise ValueError(f"{context}: unterminated single-quoted key {s!r}")
+            raw_key = s[:i]
+            rest = s[i:].lstrip(" \t")
+            if not rest.startswith(":"):
+                raise ValueError(f"{context}: missing ':' after key {raw_key!r}")
+            after = rest[1:]
+            if after and after[0] not in {" ", "\t"}:
+                raise ValueError(f"{context}: malformed ':' separator after key {raw_key!r}")
+            key = cls._parse_yaml_scalar(raw_key, context=context)
+            val = after.strip()
+        else:
+            colon = re.search(r":(?=\s|$)", s)
+            if colon is None:
+                raise ValueError(f"{context}: expected 'key: value' mapping entry, got {s!r}")
+            raw_key = s[: colon.start()].strip()
+            if raw_key == "<<":
+                raise ValueError(f"{context}: YAML merge key '<<' is not supported")
+            key = cls._parse_yaml_scalar(raw_key, context=context)
+            val = s[colon.end() :].strip()
+        if not key:
+            raise ValueError(f"{context}: empty YAML key in {s!r}")
+        return key, val
+
+    @classmethod
+    def _parse_block_mapping(
+        cls,
+        lines: list[str],
+        *,
+        expected_indent: int,
+        context: str,
+    ) -> dict[str, tuple[str, list[str]]]:
+        """Parse all sibling keys at expected_indent, preserving child blocks and rejecting duplicates."""
+        mapping: dict[str, tuple[str, list[str]]] = {}
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                i += 1
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if indent < expected_indent:
+                raise ValueError(
+                    f"{context}: unexpected dedent ({indent} < {expected_indent}) at {line!r}"
+                )
+            if indent > expected_indent:
+                raise ValueError(
+                    f"{context}: unexpected extra indent ({indent} > {expected_indent}) at {line!r}"
+                )
+            key, val = cls._split_yaml_mapping_line(stripped, context=context)
+            if key in mapping:
+                raise ValueError(f"{context}: duplicate YAML key {key!r}")
+            val_no_comment = (
+                re.split(r"\s+#", val, maxsplit=1)[0].strip()
+                if val and val[0] not in {'"', "'"}
+                else val
+            )
+            is_block_scalar = bool(re.fullmatch(r"[|>][+-]?[1-9]?", val_no_comment))
+            children: list[str] = []
+            i += 1
+            while i < len(lines):
+                nxt = lines[i]
+                nxt_stripped = nxt.strip()
+                if not nxt_stripped:
+                    children.append(nxt)
+                    i += 1
+                    continue
+                nxt_indent = len(nxt) - len(nxt.lstrip(" "))
+                if nxt_stripped.startswith("#"):
+                    if is_block_scalar or nxt_indent > expected_indent:
+                        children.append(nxt)
+                        i += 1
+                        continue
+                    if nxt_indent <= expected_indent:
+                        break
+                if nxt_indent > expected_indent:
+                    children.append(nxt)
+                    i += 1
+                    continue
+                # YAML allows sequence items (`- ...`) at the same indent as their parent mapping key.
+                if (
+                    not is_block_scalar
+                    and not val_no_comment
+                    and nxt_indent == expected_indent
+                    and (nxt_stripped == "-" or nxt_stripped.startswith("- "))
+                ):
+                    children.append(nxt)
+                    i += 1
+                    continue
+                break
+            mapping[key] = (val, children)
+        return mapping
+
+    @classmethod
+    def _dedent_literal_block(cls, indicator: str, child_lines: list[str], *, context: str) -> str:
+        clean_ind = re.split(r"\s+#", indicator, maxsplit=1)[0].strip()
+        if clean_ind not in {"|", "|-", "|+"}:
+            raise ValueError(f"{context}: unsupported block scalar indicator {indicator!r}")
+        block_indent: int | None = None
+        for ln in child_lines:
+            if ln.strip():
+                block_indent = len(ln) - len(ln.lstrip(" "))
+                break
+        if block_indent is None:
+            return ""
+        out: list[str] = []
+        for ln in child_lines:
+            if not ln.strip():
+                out.append("")
+            else:
+                if len(ln) - len(ln.lstrip(" ")) < block_indent:
+                    raise ValueError(f"{context}: malformed block scalar indentation at {ln!r}")
+                out.append(ln[block_indent:])
+        while out and out[-1] == "" and clean_ind != "|+":
+            out.pop()
+        return "\n".join(out)
+
+    @classmethod
+    def _parse_defaults_run(
+        cls,
+        val: str,
+        child_lines: list[str],
+        *,
+        scope: str,
+    ) -> dict[str, str]:
+        val_clean = re.split(r"\s+#", val, maxsplit=1)[0].strip() if val else ""
+        if val_clean:
+            raise ValueError(f"{scope}.defaults: inline/flow YAML form not allowed: {val!r}")
+        non_empty = [ln for ln in child_lines if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            return {}
+        d_indent = len(non_empty[0]) - len(non_empty[0].lstrip(" "))
+        d_map = cls._parse_block_mapping(
+            child_lines, expected_indent=d_indent, context=f"{scope}.defaults"
+        )
+        unknown_d = set(d_map) - {"run"}
+        if unknown_d:
+            raise ValueError(f"{scope}.defaults: unrecognized key(s) {sorted(unknown_d)!r}")
+        if "run" not in d_map:
+            return {}
+        run_val, run_children = d_map["run"]
+        run_val_clean = re.split(r"\s+#", run_val, maxsplit=1)[0].strip() if run_val else ""
+        if run_val_clean:
+            raise ValueError(
+                f"{scope}.defaults.run: inline/flow YAML form not allowed: {run_val!r}"
+            )
+        run_non_empty = [
+            ln for ln in run_children if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not run_non_empty:
+            return {}
+        r_indent = len(run_non_empty[0]) - len(run_non_empty[0].lstrip(" "))
+        r_map = cls._parse_block_mapping(
+            run_children, expected_indent=r_indent, context=f"{scope}.defaults.run"
+        )
+        unknown_r = set(r_map) - {"shell", "working-directory"}
+        if unknown_r:
+            raise ValueError(f"{scope}.defaults.run: unrecognized key(s) {sorted(unknown_r)!r}")
+        resolved: dict[str, str] = {}
+        for k, (raw_v, sub_children) in r_map.items():
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in sub_children):
+                raise ValueError(f"{scope}.defaults.run.{k}: expected scalar, got nested block")
+            resolved[k] = cls._parse_yaml_scalar(raw_v, context=f"{scope}.defaults.run.{k}")
+        return resolved
+
+    @classmethod
+    def _parse_steps_sequence(cls, step_lines: list[str]) -> list[dict[str, tuple[str, list[str]]]]:
+        non_empty = [ln for ln in step_lines if ln.strip() and not ln.lstrip().startswith("#")]
+        if not non_empty:
+            return []
+        first = non_empty[0]
+        dash_indent = len(first) - len(first.lstrip(" "))
+        if not first[dash_indent:].startswith("- "):
+            raise ValueError(f"jobs.verify.steps: expected sequence item '- ', got {first!r}")
+        blocks: list[list[str]] = []
+        current: list[str] | None = None
+        for ln in step_lines:
+            stripped = ln.strip()
+            if not stripped or stripped.startswith("#"):
+                if current is not None:
+                    current.append(ln)
+                continue
+            indent = len(ln) - len(ln.lstrip(" "))
+            if indent < dash_indent:
+                raise ValueError(f"jobs.verify.steps: unexpected dedent at {ln!r}")
+            if indent == dash_indent:
+                if not ln[dash_indent:].startswith("- "):
+                    raise ValueError(f"jobs.verify.steps: expected '- ' item, got {ln!r}")
+                if current is not None:
+                    blocks.append(current)
+                current = [ln]
+            elif current is not None:
+                current.append(ln)
+        if current is not None:
+            blocks.append(current)
+
+        parsed_steps: list[dict[str, tuple[str, list[str]]]] = []
+        for idx, blk in enumerate(blocks):
+            head = blk[0]
+            after_dash = head[dash_indent + 2 :]
+            extra_ws = len(after_dash) - len(after_dash.lstrip(" "))
+            key_indent = dash_indent + 2 + extra_ws
+            normalized = [(" " * key_indent) + after_dash.lstrip(" "), *blk[1:]]
+            parsed_steps.append(
+                cls._parse_block_mapping(
+                    normalized, expected_indent=key_indent, context=f"jobs.verify.steps[{idx}]"
+                )
+            )
+        return parsed_steps
+
+    @classmethod
+    def _extract_verify_skill_step(cls, workflow_text: str) -> dict[str, str]:
+        """Strictly parse workflow, job, and step scopes for the active skill-evaluation step.
+
+        Scans all sibling keys before and after `steps:`, normalizes quoted YAML keys/scalars,
+        resolves effective `shell` and `working-directory` across workflow/job/step scopes,
+        and fails closed on `if`, `continue-on-error`, flow/anchor syntax, duplicate keys, or
+        unrecognized execution-affecting fields.
+        """
+        lines = workflow_text.splitlines()
+        top_map = cls._parse_block_mapping(lines, expected_indent=0, context="workflow")
+        unknown_top = set(top_map) - cls.ALLOWED_TOP_KEYS
+        if unknown_top:
+            raise ValueError(f"workflow: unrecognized top-level key(s) {sorted(unknown_top)!r}")
+        if "jobs" not in top_map:
+            raise ValueError("workflow missing top-level jobs mapping")
+
+        wf_defaults = (
+            cls._parse_defaults_run(*top_map["defaults"], scope="workflow")
+            if "defaults" in top_map
+            else {}
+        )
+
+        jobs_val, jobs_children = top_map["jobs"]
+        if jobs_val and re.split(r"\s+#", jobs_val, maxsplit=1)[0].strip():
+            raise ValueError(f"workflow.jobs: inline/flow YAML form not allowed: {jobs_val!r}")
+        job_non_empty = [
+            ln for ln in jobs_children if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not job_non_empty:
+            raise ValueError("workflow missing jobs.verify")
+        job_name_indent = len(job_non_empty[0]) - len(job_non_empty[0].lstrip(" "))
+        jobs_map = cls._parse_block_mapping(
+            jobs_children, expected_indent=job_name_indent, context="workflow.jobs"
+        )
+        if "verify" not in jobs_map:
+            raise ValueError("workflow missing jobs.verify")
+
+        verify_val, verify_children = jobs_map["verify"]
+        if verify_val and re.split(r"\s+#", verify_val, maxsplit=1)[0].strip():
+            raise ValueError(f"jobs.verify: inline/flow YAML form not allowed: {verify_val!r}")
+        v_non_empty = [
+            ln for ln in verify_children if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not v_non_empty:
+            raise ValueError("jobs.verify is empty")
+        v_indent = len(v_non_empty[0]) - len(v_non_empty[0].lstrip(" "))
+        verify_map = cls._parse_block_mapping(
+            verify_children, expected_indent=v_indent, context="jobs.verify"
+        )
+
+        # Inspect ALL job keys (whether declared before OR after `steps:`).
+        for forbidden in ("if", "continue-on-error"):
+            if forbidden in verify_map:
+                raise ValueError(
+                    f"jobs.verify must not declare {forbidden!r}: {verify_map[forbidden][0]!r}"
+                )
+        unknown_job = set(verify_map) - cls.ALLOWED_JOB_KEYS
+        if unknown_job:
+            raise ValueError(
+                f"jobs.verify: unrecognized execution-affecting key(s) {sorted(unknown_job)!r}"
+            )
+        if "runs-on" not in verify_map:
+            raise ValueError("jobs.verify missing runs-on")
+        runs_on_val, runs_on_children = verify_map["runs-on"]
+        if any(ln.strip() and not ln.lstrip().startswith("#") for ln in runs_on_children):
+            raise ValueError("jobs.verify.runs-on must be a scalar runner label")
+        runs_on = cls._parse_yaml_scalar(runs_on_val, context="jobs.verify.runs-on")
+        if runs_on != "ubuntu-latest":
+            raise ValueError(f"jobs.verify.runs-on must be 'ubuntu-latest', got {runs_on!r}")
+
+        job_defaults = (
+            cls._parse_defaults_run(*verify_map["defaults"], scope="jobs.verify")
+            if "defaults" in verify_map
+            else {}
+        )
+
+        if "steps" not in verify_map:
+            raise ValueError("jobs.verify missing steps list")
+        steps_val, steps_children = verify_map["steps"]
+        if steps_val and re.split(r"\s+#", steps_val, maxsplit=1)[0].strip():
+            raise ValueError(f"jobs.verify.steps: inline/flow YAML form not allowed: {steps_val!r}")
+
+        matched: list[dict[str, str]] = []
+        for step_map in cls._parse_steps_sequence(steps_children):
+            if "name" not in step_map:
+                continue
+            step_name = cls._parse_yaml_scalar(step_map["name"][0], context="step.name")
+            if step_name != cls.STEP_NAME:
+                continue
+            for forbidden in ("if", "continue-on-error"):
+                if forbidden in step_map:
+                    raise ValueError(
+                        f"target step must not declare {forbidden!r}: {step_map[forbidden][0]!r}"
+                    )
+            unknown_step = set(step_map) - cls.ALLOWED_STEP_KEYS
+            if unknown_step:
+                raise ValueError(
+                    f"target step: unrecognized execution-affecting key(s) {sorted(unknown_step)!r}"
+                )
+            if "run" not in step_map:
+                raise ValueError("target step missing executable run body")
+            run_val, run_children = step_map["run"]
+            run_ind = re.split(r"\s+#", run_val, maxsplit=1)[0].strip() if run_val else ""
+            if run_ind.startswith(("|", ">")):
+                run_script = cls._dedent_literal_block(
+                    run_val, run_children, context="target step.run"
+                )
+            else:
+                if any(ln.strip() and not ln.lstrip().startswith("#") for ln in run_children):
+                    raise ValueError("target step.run: unexpected nested block without '|'")
+                run_script = cls._parse_yaml_scalar(run_val, context="target step.run")
+            if not run_script.strip():
+                raise ValueError("target step missing executable run body")
+
+            step_shell = ""
+            if "shell" in step_map:
+                s_val, s_children = step_map["shell"]
+                if any(ln.strip() and not ln.lstrip().startswith("#") for ln in s_children):
+                    raise ValueError("target step.shell must be a scalar")
+                step_shell = cls._parse_yaml_scalar(s_val, context="target step.shell")
+            step_wd = ""
+            if "working-directory" in step_map:
+                w_val, w_children = step_map["working-directory"]
+                if any(ln.strip() and not ln.lstrip().startswith("#") for ln in w_children):
+                    raise ValueError("target step.working-directory must be a scalar")
+                step_wd = cls._parse_yaml_scalar(w_val, context="target step.working-directory")
+
+            effective_shell = (
+                step_shell or job_defaults.get("shell") or wf_defaults.get("shell") or "bash"
+            )
+            effective_wd_raw = (
+                step_wd
+                or job_defaults.get("working-directory")
+                or wf_defaults.get("working-directory")
+                or "."
+            )
+            effective_wd = "." if effective_wd_raw in {"", ".", "./"} else effective_wd_raw
+            matched.append(
+                {
+                    "script": run_script,
+                    "shell": effective_shell,
+                    "working_directory": effective_wd,
+                    "runs_on": runs_on,
+                }
+            )
+
+        if len(matched) != 1:
+            raise ValueError(
+                f"expected exactly 1 active {cls.STEP_NAME!r} step in jobs.verify.steps, "
+                f"found {len(matched)}"
+            )
+        return matched[0]
 
     def _run_hosted_skill_step(
         self,
-        step_script: str,
+        step_spec: dict[str, str],
         *,
         dataset_rc: int = 0,
         inventory_rc: int = 0,
         fail_sha256: bool = False,
         llama_crash: bool = False,
         fail_health: bool = False,
+        create_extra_dirs: tuple[str, ...] = (),
     ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]], dict[str, Any] | None, bool]:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             repo = root / "repo"
             (repo / "scripts").mkdir(parents=True)
+            for rel_dir in create_extra_dirs:
+                (repo / rel_dir).mkdir(parents=True, exist_ok=True)
             bin_dir = root / "bin"
             bin_dir.mkdir()
             scratch_tmp = root / "tmp"
             scratch_tmp.mkdir()
+            mktemp_log = root / "mktemp.log"
             events_log = root / "events.jsonl"
             llama_meta = root / "llama.json"
+
+            _write_recording_mktemp(bin_dir, scratch_tmp, mktemp_log)
 
             # Fake llama-server script packaged inside downloaded llama.tar.gz.
             llama_server_script = (
@@ -9730,7 +10123,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 "time.sleep(30)\n"
             )
 
-            self._write_exe(
+            _write_executable(
                 bin_dir / "uvx",
                 (
                     f"#!{sys.executable}\n"
@@ -9739,7 +10132,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                     "    fh.write(json.dumps({'cmd': 'uvx', 'args': sys.argv[1:]}) + '\\n')\n"
                 ),
             )
-            self._write_exe(
+            _write_executable(
                 bin_dir / "uv",
                 (
                     f"#!{sys.executable}\n"
@@ -9763,7 +10156,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                     "        p.chmod(0o755)\n"
                 ),
             )
-            self._write_exe(
+            _write_executable(
                 bin_dir / "curl",
                 (
                     f"#!{sys.executable}\n"
@@ -9805,7 +10198,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                     "        raise SystemExit(7)\n"
                 ),
             )
-            self._write_exe(
+            _write_executable(
                 bin_dir / "sha256sum",
                 (
                     f"#!{sys.executable}\n"
@@ -9856,17 +10249,41 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            self._write_exe(
+            _write_executable(
                 repo / "scripts" / "check.sh",
                 f'#!/bin/sh\nexec "{sys.executable}" "{fake_check_py}" "$@"\n',
             )
 
+            script_file = root / "hosted_step.script"
+            script_file.write_text(step_spec["script"] + "\n", encoding="utf-8")
+            shell = step_spec["shell"]
+            if shell == "bash":
+                runner_cmd = [
+                    "/bin/bash",
+                    "--noprofile",
+                    "--norc",
+                    "-eo",
+                    "pipefail",
+                    str(script_file),
+                ]
+            elif shell == "sh":
+                runner_cmd = ["/bin/sh", "-e", str(script_file)]
+            elif shell == "python":
+                runner_cmd = [sys.executable, str(script_file)]
+            else:
+                raise ValueError(f"unsupported effective step shell: {shell!r}")
+
+            run_cwd = (repo / step_spec["working_directory"]).resolve()
+            if not run_cwd.is_relative_to(repo.resolve()) or not run_cwd.is_dir():
+                raise ValueError(
+                    f"invalid effective working-directory {step_spec['working_directory']!r}"
+                )
+
             proc = subprocess.run(
-                ["/bin/bash", "-c", step_script],
-                cwd=repo,
+                runner_cmd,
+                cwd=run_cwd,
                 env={
                     "PATH": f"{bin_dir}:/usr/bin:/bin",
-                    "TMPDIR": str(scratch_tmp),
                     "DATASET_RC": str(dataset_rc),
                     "INVENTORY_RC": str(inventory_rc),
                     "FAIL_SHA256": "1" if fail_sha256 else "0",
@@ -9900,18 +10317,43 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                     still_alive,
                     msg=f"workflow EXIT trap failed to terminate llama-server pid {llama_info['pid']}",
                 )
-            tmp_cleaned = list(scratch_tmp.iterdir()) == []
+            recorded_tmps = (
+                [
+                    Path(ln)
+                    for ln in mktemp_log.read_text(encoding="utf-8").splitlines()
+                    if ln.strip()
+                ]
+                if mktemp_log.is_file()
+                else []
+            )
+            tmp_cleaned = (
+                len(recorded_tmps) == 1
+                and recorded_tmps[0].resolve(strict=False).is_relative_to(scratch_tmp.resolve())
+                and not recorded_tmps[0].exists()
+                and list(scratch_tmp.iterdir()) == []
+            )
             return proc, events, llama_info, tmp_cleaned
 
     def test_hosted_skill_step_executes_both_gates_with_pinned_artifacts_and_service(self) -> None:
         """Real hosted CI step executes both check.sh entry points with pinned digests, service config & fail-closed exits."""
         workflow_text = CI_WORKFLOW.read_text(encoding="utf-8")
-        step_script = self._extract_verify_skill_step(workflow_text)
+        step_spec = self._extract_verify_skill_step(workflow_text)
+        self.assertEqual(step_spec["runs_on"], "ubuntu-latest")
+        self.assertEqual(
+            step_spec["shell"],
+            "bash",
+            msg=f"hosted skill step must execute under bash, got {step_spec['shell']!r}",
+        )
+        self.assertEqual(
+            step_spec["working_directory"],
+            ".",
+            msg=f"hosted skill step must execute at repo root, got {step_spec['working_directory']!r}",
+        )
         eval_mod = TestEvaluateSkills._load_module()
 
-        proc, events, llama_info, tmp_cleaned = self._run_hosted_skill_step(step_script)
+        proc, events, llama_info, tmp_cleaned = self._run_hosted_skill_step(step_spec)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertTrue(tmp_cleaned, msg="hosted step EXIT trap leaked tmp_dir")
+        self.assertTrue(tmp_cleaned, msg="hosted step EXIT trap leaked recorded tmp_dir")
         self.assertIsNotNone(llama_info, msg="hosted step never launched extracted llama-server")
         assert llama_info is not None
 
@@ -10011,7 +10453,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         # 4. Fail-closed propagation for dataset failure, digest mismatch, crashed server, health failure & inventory failure
         with self.subTest(failure="dataset_gate_failure"):
             p_ds, ev_ds, llama_ds, cleaned_ds = self._run_hosted_skill_step(
-                step_script, dataset_rc=19
+                step_spec, dataset_rc=19
             )
             self.assertEqual(p_ds.returncode, 19)
             self.assertTrue(cleaned_ds)
@@ -10023,7 +10465,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
 
         with self.subTest(failure="sha256_mismatch_aborts_before_launch"):
             p_sha, ev_sha, llama_sha, cleaned_sha = self._run_hosted_skill_step(
-                step_script, fail_sha256=True
+                step_spec, fail_sha256=True
             )
             self.assertNotEqual(p_sha.returncode, 0)
             self.assertTrue(cleaned_sha)
@@ -10035,7 +10477,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
 
         with self.subTest(failure="llama_early_exit_caught_by_kill_0"):
             p_crash, ev_crash, _llama_crash, cleaned_crash = self._run_hosted_skill_step(
-                step_script, llama_crash=True
+                step_spec, llama_crash=True
             )
             self.assertNotEqual(p_crash.returncode, 0)
             self.assertTrue(cleaned_crash)
@@ -10046,7 +10488,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
 
         with self.subTest(failure="health_probe_failure_aborts_before_inventory"):
             p_hlth, ev_hlth, _llama_hlth, cleaned_hlth = self._run_hosted_skill_step(
-                step_script, fail_health=True
+                step_spec, fail_health=True
             )
             self.assertEqual(p_hlth.returncode, 7)
             self.assertTrue(cleaned_hlth)
@@ -10057,43 +10499,175 @@ class TestHostedSkillWorkflow(unittest.TestCase):
 
         with self.subTest(failure="inventory_gate_failure_propagates"):
             p_inv, _ev_inv, _llama_inv, cleaned_inv = self._run_hosted_skill_step(
-                step_script, inventory_rc=23
+                step_spec, inventory_rc=23
             )
             self.assertEqual(p_inv.returncode, 23)
             self.assertTrue(cleaned_inv)
 
     def test_workflow_extractor_rejects_comments_disabled_and_unrelated_steps(self) -> None:
-        """Step extraction cannot be satisfied by comments, unrelated jobs, if: false, or continue-on-error."""
-        commented = (
-            "jobs:\n  verify:\n    steps:\n"
-            f"      # - name: {self.STEP_NAME}\n"
-            "      #   run: bash scripts/check.sh --validate-skill-datasets\n"
-            "      - name: Unrelated\n        run: echo ok\n"
-        )
-        wrong_job = (
-            "jobs:\n  verify:\n    steps:\n      - name: Unrelated\n        run: echo ok\n"
-            f"  other:\n    steps:\n      - name: {self.STEP_NAME}\n        run: |\n"
+        """Workflow extractor rejects comments, unrelated jobs, post-steps conditions, quoted keys, bad runner/flow YAML & resolves shell/working-directory across scopes."""
+        base_step = (
+            f"      - name: {self.STEP_NAME}\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
             "          bash scripts/check.sh --validate-skill-datasets\n"
         )
-        disabled_if = (
-            "jobs:\n  verify:\n    steps:\n"
-            f"      - name: {self.STEP_NAME}\n        if: false\n        run: |\n"
-            "          bash scripts/check.sh --validate-skill-datasets\n"
+        base_verify = f"jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n{base_step}"
+
+        reject_cases = (
+            (
+                "commented_out",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      # - name: {self.STEP_NAME}\n"
+                "      #   run: bash scripts/check.sh --validate-skill-datasets\n"
+                "      - name: Unrelated\n        run: echo ok\n",
+            ),
+            (
+                "unrelated_job",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - name: Unrelated\n        run: echo ok\n"
+                f"  other:\n    runs-on: ubuntu-latest\n    steps:\n{base_step}",
+            ),
+            (
+                "step_disabled_if",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        if: false\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "step_double_quoted_if",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "if": false\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "step_single_quoted_if",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        'if': false\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "step_continue_on_error",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        continue-on-error: true\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "step_quoted_continue_on_error",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "continue-on-error": true\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "job_if_after_steps",
+                base_verify + "    if: github.event_name == 'push'\n",
+            ),
+            (
+                "job_quoted_if_after_steps",
+                base_verify + "    \"if\": github.event_name == 'push'\n",
+            ),
+            (
+                "job_continue_on_error_after_steps",
+                base_verify + "    continue-on-error: true\n",
+            ),
+            (
+                "non_ubuntu_runner",
+                base_verify.replace("runs-on: ubuntu-latest", "runs-on: windows-latest"),
+            ),
+            (
+                "flow_defaults_rejected",
+                "defaults: {run: {shell: sh}}\n" + base_verify,
+            ),
+            (
+                "unrecognized_step_key_rejected",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        mystery-gate: true\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "duplicate_step_key_rejected",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        shell: bash\n        shell: sh\n        run: |\n"
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
+            (
+                "step_env_override_rejected",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        env:\n          CI: ""\n        run: |\n'
+                "          bash scripts/check.sh --validate-skill-datasets\n",
+            ),
         )
-        continue_err = (
-            "jobs:\n  verify:\n    steps:\n"
-            f"      - name: {self.STEP_NAME}\n        continue-on-error: true\n        run: |\n"
-            "          bash scripts/check.sh --validate-skill-datasets\n"
-        )
-        for label, bad_yaml in (
-            ("commented_out", commented),
-            ("unrelated_job", wrong_job),
-            ("disabled_if", disabled_if),
-            ("continue_on_error", continue_err),
-        ):
-            with self.subTest(case=label):
+        for label, bad_yaml in reject_cases:
+            with self.subTest(reject_case=label):
                 with self.assertRaises(ValueError):
                     self._extract_verify_skill_step(bad_yaml)
+
+        # Effective shell & working-directory resolution across workflow, job (pre/post steps), and step scopes
+        scope_cases = (
+            (
+                "step_shell_sh",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n        shell: sh\n        run: |\n"
+                "          set -euo pipefail\n",
+                "sh",
+                ".",
+            ),
+            (
+                "step_quoted_shell_python",
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f'      - name: {self.STEP_NAME}\n        "shell": "python"\n        run: |\n'
+                "          set -euo pipefail\n",
+                "python",
+                ".",
+            ),
+            (
+                "workflow_defaults_shell_sh",
+                "defaults:\n  run:\n    shell: sh\n" + base_verify,
+                "sh",
+                ".",
+            ),
+            (
+                "job_defaults_after_steps_wd_docs",
+                base_verify + "    defaults:\n      run:\n        working-directory: docs\n",
+                "bash",
+                "docs",
+            ),
+            (
+                "step_overrides_job_and_workflow_defaults",
+                "defaults:\n  run:\n    shell: sh\n    working-directory: docs\n"
+                "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+                f"      - name: {self.STEP_NAME}\n"
+                "        shell: bash\n"
+                "        working-directory: .\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "    defaults:\n      run:\n        shell: python\n        working-directory: scripts\n",
+                "bash",
+                ".",
+            ),
+        )
+        for label, wf_yaml, exp_shell, exp_wd in scope_cases:
+            with self.subTest(scope_case=label):
+                spec = self._extract_verify_skill_step(wf_yaml)
+                self.assertEqual(spec["shell"], exp_shell)
+                self.assertEqual(spec["working_directory"], exp_wd)
+
+        # Verify runner actually honors effective shell & working-directory (non-bash/wrong-cwd fail honestly)
+        real_spec = self._extract_verify_skill_step(CI_WORKFLOW.read_text(encoding="utf-8"))
+        with self.subTest(runner_effect="python_shell_syntax_error"):
+            proc_py, _ev, _llama, _clean = self._run_hosted_skill_step(
+                {**real_spec, "shell": "python"}
+            )
+            self.assertNotEqual(proc_py.returncode, 0)
+            self.assertIn("SyntaxError", proc_py.stderr)
+
+        with self.subTest(runner_effect="wrong_working_directory_fails"):
+            proc_wd, _ev, _llama, _clean = self._run_hosted_skill_step(
+                {**real_spec, "working_directory": "docs"},
+                create_extra_dirs=("docs",),
+            )
+            self.assertNotEqual(proc_wd.returncode, 0)
+            self.assertIn("scripts/check.sh", proc_wd.stderr)
 
 
 class TestEvaluateSkills(unittest.TestCase):
@@ -11041,6 +11615,18 @@ class TestEvaluateSkills(unittest.TestCase):
             # 2. Full governed 10-skill inventory with real ADR-0009 + 4 real repo skills
             repo_skill_dirs = [str(REPO_ROOT / d) for d in TestTier3Gate._expected_skill_dirs()]
             fetches: list[tuple[str, str]] = []
+            extractall_filters: list[object] = []
+            real_extractall = tarfile.TarFile.extractall
+
+            def spy_extractall(self_tar: tarfile.TarFile, *args: Any, **kwargs: Any) -> None:
+                if "filter" in kwargs:
+                    extractall_filters.append(kwargs["filter"])
+                elif len(args) >= 4:
+                    extractall_filters.append(args[3])
+                else:
+                    extractall_filters.append(None)
+                real_extractall(self_tar, *args, **kwargs)
+
             work_ok = tmp / "work-governed"
             work_ok.mkdir()
             out_buf = io.StringIO()
@@ -11051,9 +11637,12 @@ class TestEvaluateSkills(unittest.TestCase):
                     side_effect=make_archive_runner(record_fetches=fetches),
                 ),
                 mock.patch.object(module.subprocess, "check_output", side_effect=matching_oid),
+                mock.patch.object(tarfile.TarFile, "extractall", spy_extractall),
                 contextlib.redirect_stdout(out_buf),
             ):
                 staged = module.stage_skills(work_ok, repo_skill_dirs)
+            # Explicit filter="data" must be passed on every upstream extraction independent of Python defaults.
+            self.assertEqual(extractall_filters, ["data"] * 6)
             # Only 2 distinct (repo, commit) fetches for 6 upstream trees; 3 Orca stubs skipped.
             self.assertEqual(len(fetches), 2)
             self.assertEqual(len(staged), 10)
@@ -11140,6 +11729,29 @@ class TestEvaluateSkills(unittest.TestCase):
                             ValueError, "protected or non-regular upstream path"
                         ):
                             module.stage_skills(w, [str(valid_repo)])
+
+            # Also verify tar path-traversal member is rejected by data extraction filter (no file escapes stage/name).
+            def add_traversal(tf: tarfile.TarFile) -> None:
+                ti = tarfile.TarInfo("../escape.txt")
+                ti.size = 4
+                tf.addfile(ti, io.BytesIO(b"nope"))
+
+            w_trav = tmp / "w-tar-traversal"
+            w_trav.mkdir()
+            with (
+                mock.patch.object(
+                    module.subprocess,
+                    "run",
+                    side_effect=make_archive_runner(
+                        extra_member_for=("security-audit", add_traversal)
+                    ),
+                ),
+                mock.patch.object(module.subprocess, "check_output", side_effect=matching_oid),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaises((tarfile.TarError, OSError, ValueError)):
+                    module.stage_skills(w_trav, [str(valid_repo)])
+            self.assertFalse((w_trav / "skills" / "escape.txt").exists())
 
             # 4. Repo-skill policy: missing SKILL.md, dir SKILL.md, symlink, protected paths & upstream collision
             bad_missing = tmp / "bad-missing"
