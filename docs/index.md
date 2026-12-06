@@ -1,8 +1,8 @@
 # AGY SOTA Convergence Portal
 
-Welcome to the **Google Antigravity (AGY 2.0) SOTA Convergence & Compounding Engineering** documentation portal (`as-of 2026-12-02`).
+Welcome to the **Google Antigravity (AGY 2.0) SOTA Convergence & Compounding Engineering** documentation portal (`as-of 2026-12-05`).
 
-This portal publishes a strictly disjoint **11-layer upstream-only architecture (`L0`–`L10`)**, governed by **12 bounded MADR 4.0.0 ADRs**, backed by **65 live-verified package pins** (`UPSTREAM.md` + `upstream-map.toml`), paired with **native Orca multi-hour compounding automations** (`compounding_flywheel.multi_hour_cadence` across 6 declared cycles [2026-12-05: `#5`/`#6` enabled on the headless Noesis-WSL-SOTA runtime; no Mac automation with the 4 declared Mac cycle names] + minimal upstream-parsed `orca.yaml` [3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`]), packaged as a **zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`)**, hardened by **two repository workflows and the reusable organization practice gate**, and sealed via tamper-evident SHA-256 `manifest/compounding_manifest.v2.json` (`v3.4.6`, schema `2.3.0`, 18 automated gates).
+This portal publishes a strictly disjoint **11-layer upstream-only architecture (`L0`–`L10`)**, governed by **12 bounded MADR 4.0.0 ADRs**, backed by **38 live-verified consumer-backed package pins** (`UPSTREAM.md` + `upstream-map.toml`), paired with **native Orca multi-hour compounding automations** (`compounding_flywheel.multi_hour_cadence` across 6 declared cycles [2026-12-05: `#5`/`#6` enabled on the headless Noesis-WSL-SOTA runtime; no Mac automation with the 4 declared Mac cycle names] + minimal upstream-parsed `orca.yaml` [3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`]), packaged as a **zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`)**, hardened by **two repository workflows (`zizmor` + `actionlint` via `prek`) and the reusable organization practice gate**, and sealed via tamper-evident SHA-256 `manifest/compounding_manifest.v2.json` (`v3.4.6`, schema `2.3.0`, 18 automated gates).
 
 ---
 
@@ -31,16 +31,16 @@ Browse the full indexed summary in the [ADR Catalog (`docs/adrs/CATALOG.md`)](ad
 | ADR | Layer | Architectural Scope |
 | :--- | :--- | :--- |
 | [ADR-0001](adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md) | `META` | Bounded 12-ADR MADR 4.0.0 governance, Zero-Self-Invention Gate & cryptographic manifest sealing |
-| [ADR-0002](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md) | `L0` | Local OS-native sandboxes (namespaces / Seatbelt / Windows AppContainer) & cloud Firecracker/gVisor microVMs |
-| [ADR-0003](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md) | `L1` | Frontier Gemini 4 (`Neon`/`Carbon`/`Hydrogen`), Orchestrator routing, Claude 5.5, local LiteRT & Nov-30 sunset gate |
-| [ADR-0004](adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md) | `L2` | Unified 5 AGY surfaces (App 2.0, Go `agy` CLI, IDE, 7 IDE extensions, Python SDK) & native `agy acp` |
+| [ADR-0002](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md) | `L0` | Local OS-native sandboxes (namespaces / Seatbelt / Windows AppContainer) & `scripts/wsl_storage.py` preflight |
+| [ADR-0003](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md) | `L1` | Frontier Gemini 4 (`Neon`/`Carbon`/`Hydrogen`), Orchestrator routing, Claude 5.5, local embeddings & Nov-30 sunset gate |
+| [ADR-0004](adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md) | `L2` | Unified AGY surfaces (App 2.0, Go `agy` CLI, Python SDK), 3-family peer harnesses & ACP protocol note |
 | [ADR-0005](adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md) | `L3` | Tiered intra-session orchestration: subagents, `/swarm`, `/run-workflow`, `/boost`, `/teamwork` |
-| [ADR-0006](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md) | `L4` | Conversation Management API, Sidecars `agentapi`, Hooks, Remote/SSH, Orca mail/worktrees & A2A v1.0 |
+| [ADR-0006](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md) | `L4` | Conversation Management API, Sidecars `agentapi`, Hooks, Remote/SSH, Orca mail/worktrees & single-owner `bifrost` (Mac Hold) |
 | [ADR-0007](adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md) | `L5` | MCP `2026-07-28` stateless core, Tasks extension, MCP Apps (`SEP-1865`), Code Mode/PTC & `SEP-2577` ban |
-| [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md) | `L6` | Production frameworks (ADK, PydanticAI v2, LangGraph 1.0, MAF 1.0, Mastra 1.0) + DBOS/Restate/Temporal durability |
-| [ADR-0009](adrs/ADR-0009-L7-tri-layer-compounding-memory.md) | `L7` | Tri-layer memory: procedural (`AGENTS.md`/`SKILL.md`/`/learn`), episodic (transcripts/MemFS), semantic MCP (`graphiti-core`/`mem0ai`/`xerj`/`codebase-memory-mcp`) |
-| [ADR-0010](adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md) | `L8` | `Deny > Ask > Allow`, fail-closed `PreToolUse` hooks, AST/secret/supply-chain CI gates (`ruff`/`ty`/`gitleaks`/`zizmor`) |
-| [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md) | `L9` | `SkillEvaluator` Tiers 1–3, `inspect-ai` + `harbor` isolated verifiers, `promptfoo` red-teaming & `dspy`/`gepa` trace reflection |
+| [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md) | `L6` | Sole durable engine (`DBOS 3.7.0`) + `PydanticAI v2` + conditional vendor SDKs (`openai-agents`/`claude-agent-sdk`) |
+| [ADR-0009](adrs/ADR-0009-L7-tri-layer-compounding-memory.md) | `L7` | Tri-layer memory: procedural (`AGENTS.md`/`SKILL.md` `9/9`/`/learn`), episodic (transcripts/handoffs), semantic MCP (`xerj`/`codebase-memory-mcp`) |
+| [ADR-0010](adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md) | `L8` | `Deny > Ask > Allow`, fail-closed `PreToolUse` hooks, AST/secret/supply-chain CI gates (`ruff`/`ty`/`gitleaks`/`zizmor`/`actionlint` via `prek`) |
+| [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md) | `L9` | `SkillEvaluator` Tiers 1–3, `inspect-ai` + `harbor`, conditional `promptfoo` (Dec 9), `dspy` (`dspy.GEPA`) & single-owner `marimo` |
 | [ADR-0012](adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md) | `L10` | OTel GenAI semantic tracing (incl. native SDK), provenance/hygiene auditing & 18-gate SHA-256 manifest governance |
 
 ---

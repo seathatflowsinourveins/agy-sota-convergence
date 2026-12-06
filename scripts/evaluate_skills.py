@@ -23,21 +23,65 @@ KNOWN_PARTIAL = {"security-audit": (16, 20), "systematic-debugging": (5, 6)}
 FORBIDDEN = {"age.txt", "auth.json", "config.json", "mcp_config.json", "mcp_oauth_tokens.json"}
 EMBEDDING_HOST = "127.0.0.1"
 EMBEDDING_PORT = 18085
+PROGRESS_TICKER_RE = re.compile(
+    r"^\[\d+/\d+\]\s+\S+\s+(?:\.\.\.|done in \S+ \(ok(?:, \d+ warning\(s\))?\))$"
+)
 
 
 def _exact_int(val: object) -> int | None:
     return val if type(val) is int else None
 
 
-def _diag_excerpt(text: str | None, limit: int = 400) -> str:
-    collapsed = " ".join((text or "").split())
+def _diag_tail(text: str | None, limit: int = 240) -> str:
+    kept = [
+        line.strip()
+        for line in (text or "").splitlines()
+        if line.strip() and not PROGRESS_TICKER_RE.match(line.strip())
+    ]
+    collapsed = " ".join(kept)
     if len(collapsed) <= limit:
         return collapsed
-    return collapsed[: limit - 3] + "..."
+    return "..." + collapsed[-(limit - 3) :]
+
+
+def _failed_validator_summary(report: dict[str, object], limit: int = 8) -> list[str]:
+    results = report.get("results")
+    if not isinstance(results, list):
+        return []
+    summary: list[str] = []
+    for row in results:
+        if not isinstance(row, dict):
+            continue
+        if row.get("passed") is True and not row.get("skipped"):
+            continue
+        vname = str(row.get("validator") or "unknown")
+        if row.get("skipped"):
+            vname += "[skipped]"
+        tags: list[str] = []
+        findings = row.get("findings")
+        if isinstance(findings, list):
+            for f in findings:
+                if not isinstance(f, dict):
+                    continue
+                sev = str(f.get("severity") or "").strip()
+                chk = str(f.get("check_name") or f.get("category") or "").strip()
+                tag = f"{sev}:{chk}" if sev and chk else (chk or sev)
+                if tag and tag not in tags:
+                    tags.append(tag)
+                if len(tags) >= 3:
+                    break
+        summary.append(f"{vname}({','.join(tags)})" if tags else vname)
+        if len(summary) >= limit:
+            break
+    return summary
 
 
 def check_prerequisites() -> None:
-    """Fail fast before network fetches when required CLIs or loopback embedding server are absent."""
+    """Fail fast before network fetches when CLIs are missing or 127.0.0.1:18085 refuses TCP.
+
+    Loopback TCP accept checks port connectivity only; tier2() enforces the OpenAI
+    /v1/embeddings bge-small contract and collection coverage fail-closed.
+    """
     missing = [exe for exe in ("skillevaluator", "skillspector") if shutil.which(exe) is None]
     if missing:
         raise ValueError(
@@ -138,16 +182,19 @@ def _emit_tier1_diag(
     reason: str,
     evaluator: subprocess.CompletedProcess[str],
     scan: subprocess.CompletedProcess[str],
+    *,
+    failed_validators: list[str] | None = None,
 ) -> None:
     parts = [f"[DIAG] Tier 1 {name}: {reason}"]
-    for label, text in (
-        ("evaluator_stderr", evaluator.stderr),
-        ("evaluator_stdout", evaluator.stdout),
-        ("scanner_stderr", scan.stderr),
-    ):
-        excerpt = _diag_excerpt(text)
-        if excerpt:
-            parts.append(f"{label}={excerpt!r}")
+    if failed_validators:
+        parts.append(f"failed_validators={failed_validators}")
+    else:
+        eval_tail = _diag_tail(evaluator.stderr) or _diag_tail(evaluator.stdout)
+        if eval_tail:
+            parts.append(f"evaluator_tail={eval_tail!r}")
+    scan_tail = _diag_tail(scan.stderr)
+    if scan_tail:
+        parts.append(f"scanner_stderr={scan_tail!r}")
     print("; ".join(parts), file=sys.stderr, flush=True)
 
 
@@ -248,6 +295,7 @@ def tier1(work: Path, name: str, expected: int) -> bool:
                 ),
                 evaluator,
                 scan,
+                failed_validators=_failed_validator_summary(report),
             )
         return accepted
     except (IndexError, KeyError, OSError, StopIteration, TypeError, ValueError) as exc:

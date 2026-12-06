@@ -3,7 +3,7 @@ id: ADR-0002
 layer: L0
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-05)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -24,18 +24,19 @@ Autonomous coding and research agents execute untrusted shell commands, generate
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Split Upstream Isolation — AGY OS-Native Sandbox Locally + Dedicated MicroVM/gVisor Sandboxes in Cloud** (`AGY` Linux kernel namespaces / macOS `sandbox-exec` Seatbelt / Windows AppContainer locally; `E2B` Firecracker, `Modal` gVisor, `Daytona` workspaces/VMs, and `Cloudflare` Containers/Sandbox SDK 1.0 in cloud).
+1. **Option 1 (Chosen): OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes** (`AGY` Linux kernel namespaces / macOS `sandbox-exec` Seatbelt / Windows AppContainer locally + `scripts/wsl_storage.py` hot-root preflight; cloud providers such as Modal or Daytona remain unpinned adopt-on-trigger options until Harbor cloud trials begin).
 2. **Option 2 (Rejected): Plain Docker Containers Everywhere (Local & Cloud).**
 3. **Option 3 (Rejected): Custom In-House Shell Jail / Wrapper Script or Unrestricted Host Execution (`Turbo` / `--dangerously-skip-permissions`).**
 
 ## Decision Outcome
 
-Chosen option: **Option 1 — Split Upstream Isolation (AGY OS-Native Sandbox Locally + Dedicated MicroVM/gVisor Sandboxes in Cloud)**, because it is the only option that delivers zero-latency workstation defense on macOS, Linux, and Windows while meeting multi-tenant cloud isolation requirements using pinned upstream engines.
+Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers and `0` Harbor trials).
 
 ### Consequences
 
 - **Good:** Zero startup latency locally across Linux (native kernel namespaces), macOS (`sandbox-exec` Seatbelt SBPL), and Windows 11 24H2+ (AppContainer process security environments, AGY App `v2.15.1` / CLI `v1.2.17`); automatic credential blocking (`.env`, `~/.ssh`, `~/.docker`, `~/.kube`, `~/_netrc`, `~/.git-credentials`) and zero outbound network except `read_url`-derived `AllowedDomains`.
-- **Good:** Cloud workloads gain sub-second Firecracker microVMs (`E2B`), high-density gVisor bursting (`Modal`), sub-90ms workspace forking (`Daytona`), or edge-proximate Containers with host-side egress credential isolation (`Cloudflare Sandbox SDK 1.0`).
+- **Good:** Cloud workloads stay clean of unused multi-vendor SDK pins; when Harbor cloud trials start, adopt **one** Harbor-supported backend (e.g., Modal or Daytona) under the 5-Question Gate rather than maintaining 7 idle cloud sandbox pins across 4 vendors.
+- **Good:** `scripts/wsl_storage.py` enforces hot-root ext4 discipline (refusing DrvFs/9p and tmpfs for worktrees and Git dirs) ahead of WSL/Orca writes.
 - **Good:** Built-in fail-safe degradation (CLI `v1.4.4+`): unavailable local sandboxes automatically hide `auto` mode and fall back from `proceed-in-sandbox` to `request-review`.
 - **Bad:** Local loopback RPCs (such as `ConversationService` on `http://$ANTIGRAVITY_LS_ADDRESS`) are blocked inside the local sandbox (`"Port ... not allowed for HTTP"` / HTTP `403`) and require scoped unsandboxed approval; Windows AppContainer leaves folders outside the user profile readable (though non-writable).
 - **Neutral:** Multi-harness workstations running Codex CLI alongside AGY retain Codex CLI's own OS-native sandbox (Linux `bubblewrap`/seccomp + macOS Seatbelt) strictly within Codex sessions—never conflated with AGY's native Linux kernel namespaces.
@@ -74,15 +75,13 @@ python3 scripts/verify_manifest.py --verify
 
 ## Clean Upstream Installation & Adapter Boundary
 
-| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-11-28` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
+| Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-12-05` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.37.0` / CLI `1.5.22` | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy --version \| grep -Fxq '1.5.22' && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
-| **Cloud Firecracker microVM** | E2B Python SDK (`e2b`) | PyPI | `2.67.1` (`2026-11-30`) | `uv add "e2b==2.67.1"` *(with the interpreter: `uv add "e2b==2.67.1" "e2b-code-interpreter==2.11.14"`)* | `uv run python -c "import e2b, sys, importlib.metadata as m; v = m.version('e2b'); print(e2b.__name__, v); sys.exit(v != '2.67.1')"` *(with the interpreter: `uv run python -c "import e2b_code_interpreter, sys, importlib.metadata as m; v = (m.version('e2b'), m.version('e2b-code-interpreter')); print(*v); sys.exit(v != ('2.67.1', '2.11.14'))"`)* |
-| **Cloud Stateful Workspaces** | Daytona SDKs (`daytona` / `@daytona/sdk`) | PyPI / npm *(replaces deprecated `daytona-sdk` & `@daytonaio/sdk`)* | `2.4.0` (`2026-11-30`) | `uv add "daytona==2.4.0"` *(TS: `npm install --save-exact @daytona/sdk@2.4.0`)* | `uv run python -c "import daytona, sys, importlib.metadata as m; v = m.version('daytona'); print(v); sys.exit(v != '2.4.0')"` *(TS: `npm ls --depth=0 @daytona/sdk@2.4.0 && node -e "import('@daytona/sdk').then(() => console.log('ok'))"`)* |
-| **Cloud gVisor Burst / GPU** | Modal Python SDK (`modal`) | PyPI | `1.6.4` (`2026-11-12`) | `uv add "modal==1.6.4"` | `uv run python -c "import modal, sys, importlib.metadata as m; v = m.version('modal'); print(modal.__name__, v); sys.exit(v != '1.6.4')"` |
-| **Cloud Edge Containers** | Cloudflare Sandbox SDK (`@cloudflare/sandbox`) + Wrangler | npm | `@cloudflare/sandbox@1.0.3` / `wrangler@4.169.1` | `npm install --save-exact @cloudflare/sandbox@1.0.3 wrangler@4.169.1` | `npm ls --depth=0 @cloudflare/sandbox@1.0.3 && npm ls --depth=0 wrangler@4.169.1 && npx wrangler --version \| grep -Fq '4.169.1'` |
 
-**Thin-Adapter Boundary:** Repository code supplies only declarative sandbox configuration—an **operator template** (`.agents/templates/permissions.baseline.json`, whose `/Users/<your-user>/...` placeholders MUST be substituted with resolved absolute host paths before deploying into AGY's OS sandbox and validating live mount/egress isolation on disposable paths) or `<= 50`-LOC cloud sandbox session wrappers invoking `e2b.Sandbox`, `daytona.Daytona`, `modal.Sandbox.create`, or `@cloudflare/sandbox`. Never vendor container runtimes, mutate host Docker daemons, or re-implement syscall filtering.
+*Adopt-on-trigger cloud watch note (pruned from active registry `2026-12-05`, zero live consumers):* `e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, and `@cloudflare/sandbox` + `wrangler` are unpinned until live Harbor or multi-tenant cloud trials require adopting a single supported backend.
+
+**Thin-Adapter Boundary:** Repository code supplies only declarative sandbox configuration—an **operator template** (`.agents/templates/permissions.baseline.json`, whose `/Users/<your-user>/...` placeholders MUST be substituted with resolved absolute host paths before deploying into AGY's OS sandbox and validating live mount/egress isolation on disposable paths) plus the read-only `scripts/wsl_storage.py` mount-table preflight. Never vendor container runtimes, mutate host Docker daemons, or re-implement syscall filtering.
 
 ## More Information
 

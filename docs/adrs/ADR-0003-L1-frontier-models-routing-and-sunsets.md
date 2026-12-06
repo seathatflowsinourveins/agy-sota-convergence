@@ -3,7 +3,7 @@ id: ADR-0003
 layer: L1
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-02)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-05)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -26,33 +26,33 @@ How should `L1` standardize quality-priority frontier model utilization across a
 
 - **Zero Regression Past the Effective `2026-11-30` Model Sunset:** Keep all active-slot bans enforced on sunset slugs (`Gemini 4 Argon`, `Gemini 3.8 Flash` [Gemini Enterprise-only legacy], `GPT-OSS-120b`, `Claude 4.6` [absent from AGY]) and block re-introduction via CI/manifest regex gates.
 - **Cost, Latency & Context-Window Optimization:** Pair frontier planning depth (up to 512K context on Gemini 4 Neon, deep long-horizon reasoning on Gemini 4 Carbon) with fast execution (`Gemini 4 Hydrogen`) and explicit thinking effort budgets (`low`, `medium`, `high`, `xhigh`, `max`).
-- **Native-First Routing & Zero Custom Proxy Glue:** Adopt AGY's built-in `Orchestrator` and SDK `ModelTarget` / `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` rather than writing bespoke prompt-routing middleware.
+- **Native-First Routing & Zero Custom Proxy Glue:** Adopt AGY's built-in `Orchestrator` and direct official provider SDKs rather than writing bespoke prompt-routing middleware or pinning unconsumed on-device runtimes (`litert-lm` and `LocalOpenAIAgentConfig` pruned on `2026-12-05` after confirming zero consumers on any plane).
 - **Compliance & Billing Boundary Integrity:** Respect plan entitlements (Free/Plus vs. Paid Pro/Ultra vs. Gemini Enterprise / GCP Pay As You Go) and never wrap consumer OAuth sessions inside unauthorized third-party routers.
-- **Air-Gapped & Reproducible Local Inference:** Support deterministic, keyless on-device execution (LiteRT-LM + Gemma 4 26B A4B or local OpenAI-compatible servers) for privacy-sensitive or offline SDK workloads.
+- **Local GPU Specialization & Optional Unpinned Offline Escape Hatch:** Dedicate Apple Silicon unified memory to local embeddings (Ollama/MLX/XERJ); SDK `LiteRTAgentConfig` and `LocalOpenAIAgentConfig` remain available in `google-antigravity==0.1.24` (not adopted; `litert-lm` and `LocalOpenAIAgentConfig` pins pruned `2026-12-05`).
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` (with Automated Sunset Gate).**
+1. **Option 1 (Chosen): Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + Local Embedding Plane (with Automated Sunset Gate; SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available in `google-antigravity==0.1.24` but not adopted — pins pruned `2026-12-05`).**
 2. **Option 2 (Rejected): Custom Multi-Provider Proxy / Self-Invented Routing Middleware (e.g., bespoke LiteLLM-style wrapper or custom classifier routing across arbitrary hosted APIs).**
 3. **Option 3 (Rejected): Static Single-Model Pinning or Retaining Legacy Pre-Nov-30 Defaults (e.g., pinning unverified defaults or leaving retiring Gemini 3.8 / Argon / Claude 4.6 / GPT-OSS-120b slugs in scripts).**
 4. **Option 4 (Rejected): Local-Only Execution Everywhere (dropping hosted frontier models in favor of on-device LiteRT/Ollama exclusively).**
 
 ## Decision Outcome
 
-Chosen option: **Option 1 — Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + SDK Local Runtimes**, because it maximizes reasoning quality per quota unit using zero-glue native AGY primitives while deterministically guaranteeing zero `2026-11-30` sunset breakage and preserving an official offline/local escape hatch in Python SDK pipelines.
+Chosen option: **Option 1 — Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + Local Embedding Plane** *(with SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available in `google-antigravity==0.1.24`, not adopted)*, because it maximizes reasoning quality per quota unit using zero-glue native AGY primitives while deterministically guaranteeing zero `2026-11-30` sunset breakage and dedicating local Apple Silicon GPU strictly to embeddings.
 
 Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-28`, Artificial Analysis `II v5.0.2` / `CAI`, strictly post-Nov-30 compliant):
 
 | Slot / Role | Canonical Active Selection | Live Benchmark (`2026-11-28`) & Effort Calibration | Plan / Surface Scope |
 | :--- | :--- | :--- | :--- |
-| **#1 Frontier Architect & Claude Code Primary** | **`claude-fable-5-2`** (1M ctx) | **II `64.8`** (Max) · **CAI `58.2`** (`high`; `high`/`xhigh` outperforms `max` `55.7` on multi-step agent loops; `xhigh`/`max` for single-turn proofs) | Claude Code `2.1.332` (`5` accounts = `4` Orca + `1` system; `advisorModel: claude-fable-5-2`), OpenCode `2.4.3`, Pi `1.7.0` |
+| **#1 Frontier Architect & Claude Code Primary** | **`claude-fable-5-2`** (1M ctx) | **II `64.8`** (Max) · **CAI `58.2`** (`high`; `high`/`xhigh` outperforms `max` `55.7` on multi-step agent loops; `xhigh`/`max` for single-turn proofs) | Claude Code `2.1.332` (`5` accounts = `4` Orca + `1` system; `advisorModel: claude-fable-5-2`), conditional Pi `1.7.0` |
 | **#2 Frontier Deep Coder & Adversarial Reviewer** | **`gpt-6.2-astra`** (1M ctx) + **`codex -p sol`** (`gpt-6.2-sol`) | **Astra II `62.2`** · **CAI `53.1`** (`xhigh`, TB-Sci `78.1%`); **Sol II `57.3`** (`xhigh` + `ultrafast_mode` for rapid Tier-1 sweeps) | Codex CLI `0.172.0` (`3/5` paid frontier-capable Orca accounts out of `5` total; `2/5` Free-tier excluded from `gpt-6.2-*` turns), `codex@openai-codex v1.0.6`, Pi `1.7.0` |
 | **#3 AGY Primary Interactive Default** | **`gemini-4-neon`** (`gemini-4-neon-xhigh`, 512K ctx in AGY) | **II `61.5`** (`XHigh`), FC 2.0 `44.4%` (`low`/`medium`/`high`/`xhigh`/`max`) | Paid Google AI Pro, Ultra, Gemini Enterprise (`App 2.37.0`, `agy 1.5.22`, IDE Extensions) |
 | **#4 Long-Horizon SWE / Science / >512K Ctx** | **`gemini-4-carbon`** (`gemini-4-carbon-high`) | **II `60.1`** (`High`), TB 4.1 `66.2%`, **CAI `55.5`** | Paid Pro, Ultra, Gemini Enterprise (AGY) |
 | **#5 Hosted Cross-Vendor Reviewer & Subagent Lead** | **`claude-opus-5-5`** / **`claude-sonnet-5-5`** (thinking) | **Opus II `59.1`** / **CAI `58.2`** (Max) / GDPval `1866`; **Sonnet II `54.7`** / **CAI `56.3`** | AGY hosted partner roster (`claude-opus-5-5-high`), Claude Code `teammateDefaultModel: opus` & `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: claude-opus-5-5` |
 | **Fast Frontier Executor / Free & SDK Default** | **`gemini-4-hydrogen`** (`gemini-4-hydrogen-xhigh`) | **II `54.1`** (`XHigh`), **CAI `52.3`** (4 thinking levels) | **All AGY plans** (Free, Plus, Pro, Ultra, Enterprise) & Python SDK `0.1.24` default |
 | **Dual-Model Planner/Executor Router** | AGY **`Orchestrator`** (CLI: `gemini-pro-orchestrator-neon` or `gemini-pro-orchestrator`) | Native dual-model router (`Neon`/`Carbon`/`Claude Opus 5.5` Planner + `Hydrogen` Executor; Enterprise locked to Carbon High + Hydrogen High) | **Paid AGY plans only** (Pro, Ultra, Enterprise — unavailable on Free/Plus; bypass CLI `Orchestrator` on pure quality-priority turns where `Neon XHigh` / `Carbon High` dominates) |
-| **Apple Silicon Local GPU Plane (Embeddings ONLY)** | **XERJ Candle `thenlper/gte-small`** (`384`-dim) + **Live Ollama `v0.40.19` installed:** `nemotron-3.5-embed:8b-q8_0` (`8.5 GB`, `4096`-dim) & MLX **`embeddinggemma-2:740m-mxfp8`** (`1.4 GB`, Apache-2.0, `768`-dim multimodal) *(SDK air-gapped fallback: `LiteRTAgentConfig` `litert-lm==0.20.0` / `LocalOpenAIAgentConfig`; zero Ollama reranker wrappers since Ollama `0.40.19` returns `404` on `/api/rerank` and ships `0` official `/library/` rerankers)* | `gte-small` (+7.5 nDCG@10 over MiniLM, 384d `/_memory` exact match); `nemotron-3.5-embed:8b-q8_0` `#1 RTEB-16 = 78.46` (live Tier-2 `similarity-check` backend); `embeddinggemma-2:740m-mxfp8` Apache-2.0 MLX MTEB Code `78.68` + multimodal VisDoc | Local `org.xerj.node` (`:9200`), Ollama `v0.40.19` (`:11434`, both models live-probed `200 OK` on `/v1/embeddings`); **zero sub-frontier coding spillover** (local `qwen3.8:27b` `18 GB` II `20.1` / TB4.1 `5.6%`, `Haiku 5.5` II `36.5`, `DeepSeek V4.1 Flash` II `32.4` excluded from coding paths) |
+| **Apple Silicon Local GPU Plane (Embeddings ONLY)** | **XERJ Candle `thenlper/gte-small`** (`384`-dim) + **Live Ollama `v0.40.19` installed:** `nemotron-3.5-embed:8b-q8_0` (`8.5 GB`, `4096`-dim) & MLX **`embeddinggemma-2:740m-mxfp8`** (`1.4 GB`, Apache-2.0, `768`-dim multimodal) *(zero Ollama reranker wrappers since Ollama `0.40.19` returns `404` on `/api/rerank` and ships `0` official `/library/` rerankers; `litert-lm` and `LocalOpenAIAgentConfig` pruned from active pins `2026-12-05` due to zero consumers)* | `gte-small` (+7.5 nDCG@10 over MiniLM, 384d `/_memory` exact match); `nemotron-3.5-embed:8b-q8_0` `#1 RTEB-16 = 78.46` (live Tier-2 `similarity-check` backend); `embeddinggemma-2:740m-mxfp8` Apache-2.0 MLX MTEB Code `78.68` + multimodal VisDoc | Local `org.xerj.node` (`:9200`), Ollama `v0.40.19` (`:11434`, both models live-probed `200 OK` on `/v1/embeddings`); **zero sub-frontier coding spillover** (local `qwen3.8:27b` `18 GB` II `20.1` / TB4.1 `5.6%`, `Haiku 5.5` II `36.5`, `DeepSeek V4.1 Flash` II `32.4` excluded from coding paths) |
 | **Explicitly Banned Active Slots (`2026-11-30` Effective Sunset)** | **None allowed:** `gemini-4-argon`, `gemini-3.8-flash` *(Gemini Enterprise-only legacy)*, `gpt-oss-120b`, `claude-sonnet-4-6`, `claude-opus-4-6` *(absent from AGY)* | Hard CI & manifest verification fail (`exit 1`) | All active surfaces, scripts, manifests, and CI workflows |
 
 **Routing decision (2026-12-03).** Choose the route by the credential and workload.
@@ -69,10 +69,10 @@ Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-2
 
 ### Consequences
 
-- **Good:** Eliminates `2026-11-30` hard breakage across interactive sessions, headless `agy -p` jobs, and SDK scripts; captures native dual-model cost/latency savings via `Orchestrator` without maintaining routing code; enables cross-model adversarial review (Gemini 4 vs. Claude 5.5) under unified AGY auth; provides first-class offline vision + KV-cached inference via `LiteRTAgentConfig`.
+- **Good:** Eliminates `2026-11-30` hard breakage across interactive sessions, headless `agy -p` jobs, and SDK scripts; captures native dual-model cost/latency savings via `Orchestrator` without maintaining routing code; enables cross-model adversarial review (Gemini 4 vs. Claude 5.5) under unified AGY auth; dedicates Apple Silicon unified memory cleanly to local embeddings (`Ollama`/`MLX`/`XERJ`) while keeping SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available (not adopted) if an offline bot trigger arises.
 - **Good:** Explicit model pinning in SDK `LocalAgentConfig(model="gemini-4-hydrogen")` immunizes automated pipelines against historical SDK default drift (`3.5 → 3.6 → 3.7 → 3.8 → gemini-4-hydrogen` across `v0.1.0`–`v0.1.24`).
 - **Bad:** Paid frontier models (`Gemini 4 Neon`, `Carbon`, `Claude 5.5`) and `Orchestrator` are unavailable on Free/Plus tiers (Free accounts are bounded to `Gemini 4 Hydrogen` post-Nov-30), and Gemini Enterprise restricts `Orchestrator` to Carbon (High) + Hydrogen (High).
-- **Bad:** AGY's hosted roster does not include commercial OpenAI GPT/o-series models (open-weights `GPT-OSS-120b` is now absent from AGY following the effective `2026-11-30` sunset); workflows requiring commercial OpenAI models must run at `L6` via `openai-agents` or locally via `LocalOpenAIAgentConfig`.
+- **Bad:** AGY's hosted roster does not include commercial OpenAI GPT/o-series models (open-weights `GPT-OSS-120b` is now absent from AGY following the effective `2026-11-30` sunset); workflows requiring commercial OpenAI models must run at `L6` via `openai-agents` or via an admitted local loopback runtime *(SDK `LocalOpenAIAgentConfig` remains available in `google-antigravity==0.1.24`, not adopted)*.
 - **Neutral:** Enterprise-only legacy models (`Gemini 4 Argon`, `Gemini 3.8 Flash`, `Gemini 3.7 Flash`, `3.6 Flash`, `3.1 Pro`) remain accessible solely for legacy Gemini Enterprise compatibility and are banned from all greenfield active slots.
 
 ### Confirmation
@@ -103,7 +103,7 @@ python3 scripts/verify_manifest.py --verify
 
 ## Pros and Cons of the Options
 
-### Option 1: Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + SDK Local Runtimes
+### Option 1: Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Local Embedding Plane
 
 - **Pro:** Zero custom routing code (passes the 5-Question Zero-Self-Invention Gate cleanly: upstream feature exists natively, 0 wrapper LOC, exact version/model pins, clean install, removes legacy pins).
 - **Pro:** Native thinking-effort budgeting (`low`/`medium`/`high`/`xhigh`/`max`), mid-turn model switching (`App v2.35.2`–`v2.36.0`), and SDK `RetryConfig` / `Retry-After` handling out of the box.
@@ -130,25 +130,15 @@ python3 scripts/verify_manifest.py --verify
 Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) (`L1`) and [`../../pyproject.toml`](../../pyproject.toml):
 
 - **Hosted Frontier Models & `Orchestrator`:** Zero separate installation; authenticated through Antigravity App (`2.37.0`) or `agy` CLI (`1.5.22`). Select via `/model`, `--model gemini-4-neon-xhigh` (or `gemini-4-carbon-high` / `claude-opus-5-5-high`), or `--effort low|medium|high|xhigh|max`. For headless CI using API billing without mutating global host config, pass session-only `agy --settings '{"modelProvider":"gemini"}'` with host env `GEMINI_API_KEY` (never commit keys or hand-edit global settings for ephemeral CI). Peer Claude Code (`2.1.332`) and Codex CLI (`0.172.0`) harnesses maximize Tier-1 utilization across `5` Claude (`claude-fable-5-2` + `opus`) and `3/5` paid frontier-capable Codex (`gpt-6.2-astra xhigh` + `gpt-6.2-sol xhigh`; `5` total, excluding `2/5` Free-tier accounts from `gpt-6.2-*` turns) accounts via Orca (`L4`).
-- **On-Device Local Models (Python SDK + LiteRT):**
-  ```bash
-  uv add google-antigravity==0.1.24
-  uv add --group local-ml litert-lm==0.20.0
-  uv run --group local-ml python -c "import litert_lm; from google.antigravity import LiteRTAgentConfig; print('ok')"
-  ```
-- **External local OpenAI-compatible endpoints.** Use an available Ollama, LM Studio or vLLM loopback endpoint with an approved model. This check confirms the SDK configuration class imports.
-  ```bash
-  uv add google-antigravity==0.1.24
-  uv run python -c "from google.antigravity import LocalOpenAIAgentConfig; print('ok')"
-  ```
-- **Thin Adapter Boundary:** Applications pass only declarative configuration (`model`, `thinking_level`, `LiteRTAgentConfig`, or `LocalOpenAIAgentConfig`). Custom HTTP retry loops, manual OpenAPI-to-OpenAI tool-schema rewriters, or custom classifier routers are explicitly forbidden because `google-antigravity==0.1.24` already provides JSON Schema normalization, `Retry-After` handling, vision translation, and KV prefix caching natively.
+- **Pruned Local-Runtime Pins (`2026-12-05`):** `litert-lm` (`0.20.0`) and `LocalOpenAIAgentConfig` were pruned from `pyproject.toml`, `UPSTREAM.md`, and `clean_install_registry` because zero active bots or planes consume them (local embeddings run directly via Ollama/MLX/XERJ). Re-adopt only when a named bot requires on-device `.litertlm` or SDK loopback model execution.
+- **Thin Adapter Boundary:** Applications pass only declarative configuration (`model`, `thinking_level`) to official provider SDKs or native CLI flags. Custom HTTP retry loops, manual OpenAPI-to-OpenAI tool-schema rewriters, or custom classifier routers are explicitly forbidden.
 
 ## More Information
 
 - Live AGY Models & Effective `2026-11-30` Sunset Notice: `https://antigravity.google/docs/models.md` & `https://antigravity.google/docs/enterprise.md`
 - Live AGY Plans & Quota Rules: `https://antigravity.google/docs/plans.md`
-- Live AGY SDK Local Models (`LiteRTAgentConfig`, `LocalOpenAIAgentConfig`): `https://antigravity.google/docs/sdk/local-models.md`
+- Live AGY SDK Local Models (`LiteRTAgentConfig`, `LocalOpenAIAgentConfig` — available in SDK, not adopted; pins pruned `2026-12-05`): `https://antigravity.google/docs/sdk/local-models.md`
 - Live AGY Changelog (Gemini 4 launches & SDK `0.1.24`): `https://antigravity.google/docs/changelog.md`
 - PyPI `google-antigravity==0.1.24`: `https://pypi.org/project/google-antigravity/0.1.24/`
-- PyPI `litert-lm==0.20.0`: `https://pypi.org/project/litert-lm/0.20.0/`
+- PyPI `litert-lm==0.20.0` (historical/pruned `2026-12-05`): `https://pypi.org/project/litert-lm/0.20.0/`
 - Repository Cross-References: [`../clean-install-registry.md`](../clean-install-registry.md), [`../convergence-stack.md`](../convergence-stack.md), [`../manifest-guide.md`](../manifest-guide.md).

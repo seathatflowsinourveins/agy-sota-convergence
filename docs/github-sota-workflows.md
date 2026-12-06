@@ -1,6 +1,6 @@
 # GitHub SOTA Workflows & Live Public Ecosystem Governance Standard
 
-**As-of Date:** 2026-11-29
+**As-of Date:** 2026-12-05
 
 **Manifest Baseline:** `v3.4.6` / Schema `2.3.0` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
 
@@ -14,7 +14,7 @@ Every repository in the ecosystem adheres to one non-overlapping ownership bound
 
 | Repository | GitHub Visibility & Status (`2026-11-28`) | Exclusive Role | Primary CI & Docs Workflows | Governance Anchor |
 | :--- | :--- | :--- | :--- | :--- |
-| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 65-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.4.0`), and drop-in `.agents/` pack. | `sota-convergence-gates.yml` (delegating to canonical `native-agent-stack/.github` reusable gate), `sota-docs-pages.yml` | `manifest/compounding_manifest.v2.json` (`v3.4.6`, 18 gates) |
+| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 38-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.4.0`), and drop-in `.agents/` pack. | `sota-convergence-gates.yml` (delegating to canonical `native-agent-stack/.github` reusable gate + `actionlint` via `prek`), `sota-docs-pages.yml` | `manifest/compounding_manifest.v2.json` (`v3.4.6`, 18 gates) |
 | **[`native-agent-stack/.github`](https://github.com/native-agent-stack/.github)** | **Public (Active)** | Organization control plane, shared governance ADRs (`ADR-0045`), `ECOSYSTEM_ORG_MANIFEST.json`, and org-level reusable practice workflow (`reusable-agy-sota-practice.yml`). | `ci.yml`, `reusable-agy-sota-practice.yml` | Organization governance ledger (`45/45` ADRs) |
 | **[`seathatflowsinourveins/noesis`](https://github.com/seathatflowsinourveins/noesis)** | **Public (Active)** | Active Tier-0 quantitative research & execution successor to archived `tier0-quant`, governed under zero-live-broker isolation and AGY SOTA CI standards. | Active Tier-0 quant CI & docs suites | Public Tier-0 quant successor |
 | **`seathatflowsinourveins/tier0-quant`** | **Archived Private** *(retained locally for continuity)* | Historical Tier-0 quant research baseline audited read-only against `v3.1.0` AGY practice & GitHub supply-chain controls. | `tier0-ci.yml`, `tier0-docs-pages.yml`, `tier0-workstation-dispatch.yml` | Archived private continuity snapshot |
@@ -36,7 +36,8 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
    - `zizmor==1.33.1` (`--strict-collection --offline .github/workflows/` scanning every workflow file, `0` findings)
    - Hosted CI repeats `zizmor==1.33.1 --strict-collection .github/workflows/` with the job token. Its online audits check that each pinned commit belongs to its official repository and flag known-vulnerable or confusable references. An empty token stops the step with exit `1` before zizmor runs. An API error makes zizmor itself exit nonzero; an independent run saw `101` for an unreachable API, so expect a nonzero code, not a fixed one. The hosted regular run reported one persona-suppressed finding; attributing it to `stale-action-refs` on the untagged org reusable workflow is an inference.
    - A separate step runs `bash scripts/check.sh --verify-upstream-lifecycle .github/workflows` against the official GitHub REST and PyPI JSON APIs on every push, pull request and weekday schedule. For each of the `7` pinned Action references it requires a repository that is not archived, disabled or removed, and a release tag in the pin comment that still resolves to the pinned commit (an untagged pin must sit on the default branch). For each of the `6` exact `uvx` tool pins (`ruff`, `ty`, `zizmor`, `zensical` and `skillevaluator` from the dependency groups, plus `ast-grep-cli`) it requires a published, unyanked release with an unyanked wheel or sdist. A known bad pin exits `1` (`INVALID`); unavailable or inconsistent evidence exits `3` (`UNKNOWN`); both fail the job. The online `zizmor` step attests commit provenance, not package lifecycle.
-   - No recurring lifecycle check covers the `14` dependency-group pins that CI never fetches directly, the `10` `mise.toml` tools that `jdx/mise-action` installs, the remaining reference-only manifest pins, or transitive downloads. Dated upstream readings of those remain observations, not gates.
+   - `actionlint@1.7.12` via `prek run actionlint --all-files` (`prek.toml` sets `pass_filenames = false` so bare `actionlint` lints all on-disk `.github/workflows/*.ya?ml` — both tracked and untracked — across `scripts/check.sh` and CI)
+   - No recurring lifecycle check covers the `11` dependency-group pins that CI never fetches directly (`16` total in `pyproject.toml`, `5` of which also run via `uvx` plus `ast-grep-cli`), the `10` `mise.toml` tools that `jdx/mise-action` installs (`trivy` replaced by `actionlint`), the remaining reference-only manifest pins, or transitive downloads. Dated upstream readings of those remain observations, not gates.
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator[tier2,tier3]==1.2.1` + `skillspector==2.13.6` (hosted Tier 1 `--no-llm` and pinned CPU `bge-small` Tier 2 across `10` governed skills plus `4/4` strict Tier 3 dataset validations)
@@ -60,7 +61,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.2.1` + `skillspector==2.13.6` (`10` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `4/4` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.2.1` + `skillspector==2.13.6` (`10` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `4/4` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
@@ -113,6 +114,6 @@ On the December 5 signed baseline `3e75fef1`, the missing-extra probe exited 1, 
 # Run the repository's 15-stage shell harness
 bash scripts/check.sh
 
-# Or inspect GitHub Actions supply-chain hygiene standalone
-zizmor --strict-collection --offline .github/workflows/
+# Or inspect GitHub Actions supply-chain & workflow syntax hygiene standalone
+zizmor --strict-collection --offline .github/workflows/ && prek run actionlint --all-files
 ```

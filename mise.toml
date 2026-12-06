@@ -1,5 +1,6 @@
-# mise.toml — Deterministic pinned CLI toolchain (verified 2026-11-29)
+# mise.toml — Deterministic pinned CLI toolchain (verified 2026-12-05)
 # Zero floating tags; aligns 1:1 with docs/clean-install-registry.md and manifest/compounding_manifest.v2.json
+# Note: trivy is pruned strictly in agy-sota-convergence (0 gate consumers; noesis retains trivy in L8).
 
 [tools]
 uv = "0.13.10"
@@ -7,7 +8,7 @@ prek = "0.5.12"
 ruff = "0.17.6"
 ast-grep = "0.51.3"
 gitleaks = "8.30.1"
-trivy = "0.76.2"
+actionlint = "1.7.12"
 osv-scanner = "2.7.1"
 shellcheck = "0.11.0"
 zizmor = "1.33.1"

@@ -3,7 +3,7 @@ id: ADR-0010
 layer: L8
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-11-28)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-05)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -22,7 +22,7 @@ How must Layer `L8` enforce least-privilege access, deterministic tool gating, b
 - **Fail-Closed Hook Semantics:** Compensate deterministically for AGY's fail-open non-zero hook exit behavior so malformed JSON, timeouts, or unhandled exceptions block execution rather than silently allowing it.
 - **Host-Verified Ground Truth:** Approval dialogs and policy evaluators MUST rely exclusively on host-verified runtime facts (parsed command line, canonical resolved path, Git diff, origin/redirect chain, MIME type), never model-generated summaries.
 - **Disjoint Layer Separation (`L8` vs. `L0` / `L9` / `L10`):** `L8` exclusively owns `fine_grained_permission_policy_engine`, `fail_closed_deterministic_lifecycle_hooks`, `browser_actuation_isolation_and_masking`, and `enterprise_iam_vpc_sc_and_secret_hygiene`. Kernel/microVM isolation belongs to `L0`; behavioral red-teaming belongs to `L9`; distributed telemetry and manifest sealing belong to `L10`.
-- **Zero-Self-Invention Discipline:** Reuse AGY's native permission engine, hook protocol, built-in isolated browser, enterprise IAM/VPC-SC controls, and pinned upstream static security scanners (`ruff`, `ty`, `ast-grep-cli`, `zizmor`, `gitleaks`, `trivy`, `osv-scanner`, `shellcheck`, `syft`) rather than building custom proxies or custom regex secret engines.
+- **Zero-Self-Invention Discipline:** Reuse AGY's native permission engine, hook protocol, built-in isolated browser, enterprise IAM/VPC-SC controls, and pinned upstream static security scanners (`ruff`, `ty`, `ast-grep-cli`, `zizmor`, `actionlint` via `prek`, `gitleaks`, `osv-scanner`, `shellcheck`, `syft`) rather than building custom proxies or custom regex secret engines.
 
 ## Considered Options
 
@@ -41,7 +41,7 @@ Specifically, Layer `L8` mandates:
 3. **Opt-In Fail-Closed `PreToolUse` Lifecycle Hook Contract (Disabled by Default):** Opt-in fail-closed hooks ship **disabled by default** (`"enabled": false`) inside `plugins/agy-sota-practice/hooks.json` for regulated or untrusted repositories requiring custom synchronous interception. Whenever a security `PreToolUse` hook *is* enabled in a repo or plugin, it MUST execute inside a catch-all exception trap that emits valid JSON `{"decision":"deny","reason":"..."}` and exits with code **`0`** on any violation, malformed stdin, or runtime failure (compensating for AGY failing open on non-zero hook exits), validated against all 6 live `hooks.md` values (`allow`, `deny`, `ask`, `force_ask`, `auto_approve`, `deny_unless_prior_grant`).
 4. **Browser Actuation Isolation & Masking:** Default to AGY's **Built-in Isolated Browser** (`App v2.30.0+`: IdP/payment page blocking, cross-origin iframe masking, scrubbed network logs, per-port `localhost` isolation, explicit-only sensitive Google subdomains, prompt-gated file uploads & blob downloads, blocked executable/markup downloads). When Chrome `/browser` is required, keep JavaScript execution policy strictly at `Request Review` or `Disabled`.
 5. **Least-Privilege Credentials, Plugin Accounts & Enterprise Perimeter:** Authenticate via OAuth 2.0 PKCE (CIMD/DCR + App `v2.36.0` offline refresh tokens), Google ADC (`AGY_ADC_AUTH=true` / `google_credentials`), or plugin `variables` prompts; never hardcode bearer tokens or read/commit `.env*`, `~/.gemini/config/config.json`, or `mcp_oauth_tokens.json`. Scope MCP servers via `enabledTools` allowlists, pin multi-account CLI invocations with `AGY_ACCOUNT=<account-name>` (inspected via `list_plugin_accounts`), never rely on `_meta.ui.visibility: ["app"]` to hide tools in `agy` CLI, and enforce Gemini Enterprise SSO, BYOID/Workforce Identity Federation, `admin_settings.json` MDM policies, and Google Cloud VPC-SC (`businessaicode.googleapis.com`, `aiplatform.googleapis.com`) + regional PSC endpoints. Apply CaMeL capability separation (`arXiv:2503.18813`) by ingesting untrusted external content inside read-only subagents lacking shell, write, or network tools, and when automated compounding cycles consume cross-session handoffs, validate strict JSON schemas, host allowlists, and structured `(package, version)` tuples deterministically before any privileged mutation.
-6. **Pinned Static Security & Supply-Chain Gates:** Enforce deterministic CI checks using upstream pinned `ruff`, `ty`, `ast-grep-cli`, `zizmor`, `gitleaks`, `osv-scanner`, `shellcheck`, and `syft` (note: in this zero-third-party-runtime stdlib repository, `syft dir:.` inventories GitHub Actions workflows and repo files into CycloneDX for `osv-scanner`, and `uv.lock` is git-ignored (`.gitignore`); OSV scans the pyproject pins via the CI step; `trivy` is pinned in `mise.toml` for companion container/IaC repos and is not executed by this repository's `check.sh` or a `.pre-commit-config.yaml`).
+6. **Pinned Static Security & Supply-Chain Gates:** Enforce deterministic CI checks using upstream pinned `ruff`, `ty`, `ast-grep-cli`, `zizmor`, `actionlint` (`1.7.12`, wired via `prek` in `prek.toml`, `scripts/check.sh`, and CI for GitHub Actions workflow syntax/expression validation), `gitleaks`, `osv-scanner`, `shellcheck`, and `syft` (in this zero-third-party-runtime stdlib repository, `syft dir:.` inventories GitHub Actions workflows and repo files into CycloneDX for `osv-scanner`, and `uv.lock` is git-ignored in `.gitignore`; OSV scans the `16` pyproject pins via the CI step). **`trivy` pruning scope (`2026-12-05`):** `trivy` is pruned strictly from `agy-sota-convergence` (`mise.toml`, `UPSTREAM.md`, `clean_install_registry`) because it has zero AGY gate/workflow consumers and is redundant with `osv-scanner` for a stdlib repo; **`noesis` keeps `trivy` in L8** (`just security`, `just license-audit`, `.github/workflows/security.yml`).
 
 **Guardrail decision (2026-12-03).** Native permissions, L0 isolation and enabled project hooks enforce access. The repository’s static gates inspect source and artifacts. A probabilistic assessment may flag a case for review. It cannot authorize an operation, override a denial, or establish that a tool is safe when the model times out or abstains. Keep global model-driven hooks and cloud inspection of tool output out of the workstation policy.
 
@@ -71,6 +71,7 @@ python3 -m unittest tests/test_hooks_and_handoff.py -v
 ruff check . && ruff format --check .
 ty check
 zizmor --strict-collection --offline .github/workflows/
+prek run actionlint --all-files
 gitleaks dir --redact .
 
 # 3. Verify standing deny rules contain zero unexpanded tilde (~/) paths and all 18 manifest gates pass
@@ -93,7 +94,7 @@ python3 scripts/verify_manifest.py --verify
 ### Option 3: Custom Proxy / Hand-Rolled RBAC & Secret-Scanning Middleware
 
 - **Good:** Full control over bespoke policy syntax.
-- **Bad:** Fails the **Zero-Self-Invention falsification gate** on every axis: duplicates AGY's native permission engine, duplicates `gitleaks`/`trivy`/`osv-scanner`/`ast-grep`, introduces maintenance drift on every AGY tool-schema release, and widens the trusted computing base. **Rejected.**
+- **Bad:** Fails the **Zero-Self-Invention falsification gate** on every axis: duplicates AGY's native permission engine, duplicates `gitleaks`/`osv-scanner`/`ast-grep` (and `trivy` in `noesis`), introduces maintenance drift on every AGY tool-schema release, and widens the trusted computing base. **Rejected.**
 
 ### Option 4: Fail-Open Shell-Script Hooks + Unisolated Personal Chrome with `Always Allow` JavaScript
 
@@ -112,7 +113,7 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
 | `zizmor` | PyPI (`uv tool`) | `1.33.1` | `uv tool install zizmor==1.33.1` | `zizmor --version` |
 | `gitleaks` | GitHub Release (`mise`) | `v8.30.1` | `mise use gitleaks@8.30.1` | `gitleaks version` |
-| `trivy` | GitHub Release (`mise`) | `v0.76.2` | `mise use trivy@0.76.2` | `trivy --version` |
+| `actionlint` | GitHub Release (`mise` + `prek`) | `v1.7.12` | `mise use actionlint@1.7.12` | `prek run actionlint --all-files` |
 | `osv-scanner` | GitHub Release (`mise`) | `v2.7.1` | `mise use osv-scanner@2.7.1` | `osv-scanner --version` |
 | `shellcheck` | GitHub Release (`mise`) | `v0.11.0` | `mise use shellcheck@0.11.0` | `shellcheck --version` |
 | `syft` | GitHub Release (`mise`) | `v1.57.2` | `mise use syft@1.57.2` | `syft version` |
@@ -127,5 +128,5 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 - Antigravity Browser Security & Isolation: https://antigravity.google/docs/browser.md and https://antigravity.google/docs/ide/browser.md
 - Antigravity Enterprise IAM, MDM & VPC-SC: https://antigravity.google/docs/enterprise.md
 - CaMeL Capability Separation (`arXiv:2503.18813`): https://arxiv.org/abs/2503.18813
-- Upstream Static Security Tools: https://docs.astral.sh/ruff/, https://docs.astral.sh/ty/, https://ast-grep.github.io/, https://docs.zizmor.sh/, https://github.com/gitleaks/gitleaks, https://trivy.dev/, https://google.github.io/osv-scanner/, https://www.shellcheck.net/, https://github.com/anchore/syft
+- Upstream Static Security Tools: https://docs.astral.sh/ruff/, https://docs.astral.sh/ty/, https://ast-grep.github.io/, https://docs.zizmor.sh/, https://github.com/rhysd/actionlint, https://github.com/gitleaks/gitleaks, https://google.github.io/osv-scanner/, https://www.shellcheck.net/, https://github.com/anchore/syft
 - Repository Cross-References: [Convergence Stack](../convergence-stack.md), [Clean Install Registry](../clean-install-registry.md), [Manifest Guide](../manifest-guide.md)
