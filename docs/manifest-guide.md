@@ -80,6 +80,50 @@
 
 ## 4. Verbatim 15-Step Unified Verification Evidence (`v3.4.6`)
 
+### 4.1 Current PR #62 Verification Evidence (`7ac04b9c` / `b5005832`)
+
+Executed live via `bash scripts/check.sh` from the repository root on `2026-12-06T02:42:24Z`–`2026-12-06T02:50:05Z` against commit `7ac04b9cf134aa9d07728a8312ce1f1417c5f14e` (tree `b500583242867476dfc23a9f6eca5613e69236d1`); local paths are shown as `<repo-root>`:
+
+```text
+=== [1/15] python3 scripts/verify_manifest.py --verify (Run 1 & Run 2 identical) ===
+Manifest  : <repo-root>/manifest/compounding_manifest.v2.json
+Schema    : <repo-root>/manifest/compounding_manifest.v2.schema.json
+Repo Root : <repo-root>
+[01][PASS] schema_draft_2020_12: https://json-schema.org/draft/2020-12/schema
+[02][PASS] schema_validation: 0 errors
+[03][PASS] disjoint_L0_L10_layers: 11 unique layers L0-L10, 38 exclusive domains, 0 overlaps
+[04][PASS] zero_retiring_nov30_models_active: 0 retiring Nov 30, 2026 models in active slots (dot/hyphen/underscore normalized)
+[05][PASS] zero_unpinned_placeholders: 0 TBD/TODO/FIXME/XXX/PLACEHOLDER/latest tokens across entire manifest
+[06][PASS] cross_session_9_routes_complete: All 9 canonical cross-session routes present uniquely
+[07][PASS] compounding_7_stages_and_ratchets: 7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add), multi_hour_cadence (6 cycles, cross-vendor/cron/allowlist/host-scope verified)
+[08][PASS] security_and_sandbox_invariants: OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets
+[09][PASS] agy_5_surfaces_7_extensions: 5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false
+[10][PASS] sha256_integrity_seal: verified (164491 canonical bytes) sha256=4a50d184cf062643087fa1e7fa7f188bb641aa2a6fcb463ca8d97752618c2ea0
+[11][PASS] adr_12_bounded_bijection_and_madr4: 12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified
+[12][PASS] adr_files_sha256_parity: 12/12 ADR markdown files verified byte-for-byte SHA-256 parity
+[13][PASS] clean_install_registry_coverage: 11/11 layers (L0-L10) covered across 38 pinned clean-install upstream entries (0 unpinned/latest)
+[14][PASS] saturation_proof_invariants: saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps, runtime_convergence_rationale (12 symmetric upstream decisions)
+[15][PASS] repo_hygiene_and_anti_bloat_ratchet: AGENTS.md (11L/1349c), 1 skill(s) <=1024c, 1 rule(s) snake_case <=24KB, .agents/hooks.json valid, 0 tilde deny rules (5 owned JSONs), SLOC ok (pre_tool_fail_closed.py=209/220, cross_session_hooks.py=213/220, sota_convergence_audit.py=286/300, audit_ecosystem_hygiene.py=800/800, verify_manifest.py=2499/2500)
+[16][PASS] upstream_registry_and_map_parity: UPSTREAM.md 38/38 manifest winners (SPDX + HTTPS verified); upstream-map.toml 8/8 runtime .py adapters exact 1:1 bijection
+[17][PASS] repo_scaffolding_and_portal_integrity: 16/16 repo scaffolding & GitHub governance files present, scripts/check.sh executable, .gitleaks.toml valid, orca.yaml clean (no defaultTabs), 2/2 workflows 40-char SHA-pinned + harden-runner, zensical.toml 25/25 nav docs verified
+[18][PASS] agy_practice_plugin_and_zero_wrapper_contract: plugins/agy-sota-practice valid (2 rules, 3 skills, 2 least-privilege agents, 2 opt-in disabled hook groups, 8/8 byte-parity synced files, 0 shadow files, 0 banned wrappers, full-landscape guide wired in zensical.toml)
+CHECKS    : 18/18 passed
+RESULT    : VERIFIED PASS
+
+=== [2/15]–[15/15] Live Local Harness Receipts (2026-12-06T02:42:24Z–02:50:05Z) ===
+Ran 167 tests in 380.194s
+Unittest suite: PASS (167/167 passed, 0 skipped)
+Host ecosystem hygiene audit: PASS (strict)
+actionlint...............................................................Passed
+skillevaluator tier3 validate --strict: PASS (4/4 skills)
+skillevaluator similarity-check (local Ollama nemotron-3.5-embed:8b-q8_0@0.75 + embeddinggemma-2:740m-mxfp8@0.88): PASS (4/4 skills selected/indexed, 0 medium/high/critical)
+Syft + OSV-Scanner: PASS (10 GitHub SBOM components -> 7/7 exact GitHub Actions PURLs (7/7 exact pinned 40-char workflow SHAs) + 16/16 exact normalized (name,version) pyproject.toml Python pins scanned, 0 vulnerabilities)
+No issues found
+Build finished in 1.28s
+agy plugin validate --strict: PASS (0 errors, 0 warnings)
+=== ALL 15 CHECKS PASSED (15/15 executed, 0 skipped) ===
+```
+
 ### 4.2 Historical Signed-Main Baseline Transcript (`51428f5a` / `732cfa6e`)
 
 Executed live via `bash scripts/check.sh` from the repository root. The `[01]`–`[18]`, `CHECKS`, `RESULT` and `Unittest suite` lines are copied from the run of `2026-12-05T03:57:55Z`–`04:00:37Z` on commit `51428f5a8a17a380392b97420977e21f1e32dd95` (tree `732cfa6e9995aa6edd041099bc817277f0579a6a`); local paths are shown as `<repo-root>`. The stage headings and the condensed rows for stages 3–15 summarize the run recorded on `2026-12-04` UTC. Before this refresh, the `[15]` line kept the `2026-12-04` value `audit_ecosystem_hygiene.py=799/800`:
