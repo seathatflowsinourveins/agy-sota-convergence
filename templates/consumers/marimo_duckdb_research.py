@@ -27,7 +27,7 @@ class ResearchBaseConfig:
 
     notebook_path: str
     duckdb_path: str = ":memory:"
-    read_only: bool = True
+    read_only: bool = False
 
     def validate(self) -> None:
         if not self.notebook_path.endswith(".py") or self.notebook_path.startswith("/"):
@@ -36,6 +36,14 @@ class ResearchBaseConfig:
             )
         if ".." in self.notebook_path.split("/"):
             raise ValueError(f"notebook_path must not traverse parent dirs: {self.notebook_path!r}")
+        db_path = self.duckdb_path.strip()
+        if not db_path:
+            raise ValueError("duckdb_path must be ':memory:' or a database file path")
+        if db_path == ":memory:" and self.read_only:
+            raise ValueError(
+                "DuckDB cannot open ':memory:' in read_only=True mode; "
+                "provide a database file path whenever read_only=True."
+            )
 
 
 def check_research_env_isolation(requested_specs: list[str]) -> list[str]:

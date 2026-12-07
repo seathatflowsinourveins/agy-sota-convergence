@@ -35,6 +35,12 @@ ISOLATED_CONFLICTS: dict[str, dict[str, str]] = {
 }
 
 _SAFE_WORKFLOW_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,127}$")
+_MCP_V2_OR_BARE_RE = re.compile(
+    r"^mcp(?:\[[a-z0-9._,-]+\])?(?:\s*(?:==|~=|>=)\s*2(?:\.[0-9*][^\s;]*|\s*,[^\s;]*|$))?$"
+)
+_EDGARTOOLS_AI_RE = re.compile(
+    r"^edgartools(?:\[[^\]]*\bai\b[^\]]*\](?:[^a-z0-9_-].*|$)|(?:==|>=|<=|~=|!=|>|<)[^\[]*\[[^\]]*\bai\b[^\]]*\].*)$"
+)
 
 
 @dataclass(frozen=True)
@@ -72,15 +78,15 @@ def select_execution_lane(
 def check_optional_package_isolation(requested_specs: list[str]) -> list[str]:
     """Reject known incompatible optional packages inside a shared mcp==2.3.0 environment."""
     normalized = [spec.strip().lower() for spec in requested_specs if spec.strip()]
-    has_mcp_v2 = any(spec.startswith("mcp==2.") for spec in normalized)
-    has_edgar_ai = any(spec.startswith("edgartools") and "[ai]" in spec for spec in normalized)
+    has_mcp_v2 = any(_MCP_V2_OR_BARE_RE.fullmatch(spec) is not None for spec in normalized)
+    has_edgar_ai = any(_EDGARTOOLS_AI_RE.fullmatch(spec) is not None for spec in normalized)
     errors: list[str] = []
     if has_mcp_v2 and has_edgar_ai:
         conflict = ISOLATED_CONFLICTS["edgartools[ai]"]
         errors.append(
-            f"Incompatible optional specs in one venv: edgartools=={conflict['measured_version']}[ai] "
-            f"requires {conflict['constraint']}, incompatible with {conflict['conflicts_with']}. "
-            f"{conflict['remediation']}"
+            f"Incompatible optional specs in one venv: edgartools[ai]=={conflict['measured_version']} "
+            f"(edgartools=={conflict['measured_version']}[ai]) requires {conflict['constraint']}, "
+            f"incompatible with {conflict['conflicts_with']}. {conflict['remediation']}"
         )
     return errors
 
@@ -91,15 +97,19 @@ def bind_pydantic_dbos_agent(
     instructions: str,
     pydantic_ai_mod: Any | None = None,
     dbos_durable_mod: Any | None = None,
+    dbos_mod: Any | None = None,
+    launch_dbos: bool = True,
 ) -> dict[str, Any]:
-    """Bind a PydanticAI Agent to DBOSDurability without top-level optional imports.
+    """Bind a PydanticAI Agent to DBOSDurability and wire DBOS workflow durability lazily.
 
-    Callers in offline unit tests may pass stub modules via ``pydantic_ai_mod`` and
-    ``dbos_durable_mod``; live ``cloud`` venv callers omit both to import lazily.
+    Callers in offline unit tests may pass stub modules via ``pydantic_ai_mod``,
+    ``dbos_durable_mod``, and ``dbos_mod``; live ``cloud`` venv callers omit them
+    to import lazily inside the isolated ``cloud`` environment.
     """
     config.validate()
     pai = pydantic_ai_mod or importlib.import_module("pydantic_ai")
     dbos_exec = dbos_durable_mod or importlib.import_module("pydantic_ai.durable_exec.dbos")
+    dbos_runtime = dbos_mod or importlib.import_module("dbos")
 
     durability_cls = getattr(dbos_exec, "DBOSDurability", None)
     if durability_cls is None:
@@ -108,18 +118,43 @@ def bind_pydantic_dbos_agent(
             "pin pydantic-ai==2.77.0 and dbos==3.7.0 (DBOSAgent is deprecated)."
         )
 
+    dbos_cls = getattr(dbos_runtime, "DBOS", None)
+    if dbos_cls is None:
+        raise RuntimeError(
+            "dbos.DBOS missing; pin dbos==3.7.0 alongside pydantic-ai==2.77.0 in [dependency-groups].cloud."
+        )
+
+    dbos_config: dict[str, str] = {
+        "name": config.workflow_name,
+        "system_database_url": config.sqlite_url,
+    }
+    dbos_instance = dbos_cls(config=dbos_config)
+
     durability = durability_cls(name=config.workflow_name)
     agent = pai.Agent(
         config.model_id,
         instructions=instructions,
         name=config.workflow_name,
-        durability=durability,
+        capabilities=[durability],
     )
+
+    @dbos_cls.workflow(name=f"{config.workflow_name}.run")
+    async def run_durable_agent(prompt: str, **run_kwargs: Any) -> Any:
+        return await agent.run(prompt, **run_kwargs)
+
+    if launch_dbos:
+        dbos_cls.launch()
+
     return {
         "lane": "typed_durable",
         "pins": dict(PINNED_VERSIONS),
         "workflow_name": config.workflow_name,
         "sqlite_url": config.sqlite_url,
+        "dbos_config": dbos_config,
+        "dbos": dbos_instance,
+        "dbos_launched": launch_dbos,
+        "launch": dbos_cls.launch,
         "agent": agent,
         "durability": durability,
+        "workflow": run_durable_agent,
     }

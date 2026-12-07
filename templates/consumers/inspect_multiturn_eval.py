@@ -32,6 +32,8 @@ class MultiTurnEvalSpec:
     def validate(self) -> None:
         if not self.task_name.strip():
             raise ValueError("task_name must be non-empty")
+        if not self.model.strip():
+            raise ValueError("model must be non-empty")
         if self.log_dir.startswith("/") or ".." in self.log_dir.split("/"):
             raise ValueError(f"log_dir must be a safe repo-relative path: {self.log_dir!r}")
         if not (1 <= self.max_turns <= 32):
@@ -60,6 +62,7 @@ def build_multiturn_task(
     samples: list[dict[str, str]],
     *,
     inspect_mod: Any | None = None,
+    inspect_dataset_mod: Any | None = None,
 ) -> dict[str, Any]:
     """Construct an Inspect AI Task lazily without requiring inspect-ai in main install."""
     spec.validate()
@@ -67,8 +70,31 @@ def build_multiturn_task(
         raise ValueError("samples must contain at least one multi-turn evaluation case")
 
     mod = inspect_mod or importlib.import_module("inspect_ai")
+    dataset_mod = inspect_dataset_mod or getattr(mod, "dataset", None)
+    if dataset_mod is None:
+        dataset_mod = importlib.import_module("inspect_ai.dataset")
+
+    sample_cls = getattr(dataset_mod, "Sample", None)
+    if sample_cls is None:
+        raise RuntimeError(
+            "inspect_ai.dataset.Sample missing; "
+            "pin inspect-ai==0.3.292 in [dependency-groups].eval."
+        )
+
+    sample_objects: list[Any] = []
+    for idx, item in enumerate(samples):
+        if not isinstance(item, dict) or "input" not in item:
+            raise ValueError(f"Sample at index {idx} must be a dict containing 'input'")
+        sample_objects.append(
+            sample_cls(
+                input=item["input"],
+                target=item.get("target", ""),
+            )
+        )
+
     task_obj = mod.Task(
-        dataset=samples,
+        dataset=sample_objects,
+        model=spec.model,
         name=spec.task_name,
         message_limit=spec.max_turns * 2,
     )
@@ -79,5 +105,6 @@ def build_multiturn_task(
         "log_dir": spec.log_dir,
         "view_command": build_inspect_view_command(spec),
         "harbor_bridge_enabled": spec.use_harbor_sandbox,
+        "samples": sample_objects,
         "task": task_obj,
     }

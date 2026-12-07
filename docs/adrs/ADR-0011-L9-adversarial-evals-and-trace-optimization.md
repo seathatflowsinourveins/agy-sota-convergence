@@ -108,7 +108,7 @@ uv run --no-project --python 3.13 --with dspy==3.5.0 python -c 'import dspy; fro
 
 ### Option 1: Four-Pillar Isolated Eval & Trace-Optimization Stack (`skillevaluator` + `inspect-ai`/`harbor` + `promptfoo` + `dspy` [`dspy.GEPA`] + `marimo`)
 
-* Good, because each upstream owns a cleanly disjoint evaluation responsibility (skill A/B lift & dedup, frontier containerized benchmarks, security red-teaming, offline trace reflection, reactive eval notebooks) with zero functional overlap.
+* Good, because each upstream owns a cleanly disjoint evaluation responsibility (skill A/B lift & dedup, frontier containerized benchmarks, CI eval gating via offline echo-replay fixtures with live model red-teaming scoped to `V1.1+`, offline trace reflection, reactive eval notebooks) with zero functional overlap.
 * Good, because it passes all 5 questions of the **Zero-Self-Invention Gate** (`ADR-0001`): adopts pinned `skillevaluator==1.2.1`, `inspect-ai==0.3.292`, `inspect-harbor==1.0.0`, `harbor==0.27.0`, `promptfoo@0.126.0` (wired in Noesis CI via `noesis#265` / `8bb7ad60`, pinned reference in Layer-A), `dspy==3.5.0` (transitively requiring `gepa>=0.1.4,<0.2` on Python `<3.15` for verified `dspy.GEPA`), and `marimo==0.26.0` via declarative `evals.json` / `promptfooconfig.yaml` / Harbor task specs.
 * Bad, because Tier 3 and Harbor cloud suites require explicit provider keys in the host CI environment (never inside `evals/config.yml` `runtime_env`).
 

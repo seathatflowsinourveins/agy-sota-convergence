@@ -6,6 +6,7 @@ network access, zero paid calls, and zero new main-install packages.
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import re
 import shutil
@@ -27,6 +28,18 @@ WORKSTATION_OR_UUID_RE = re.compile(
     re.IGNORECASE,
 )
 
+LIVING_ADR_AMENDMENT_BLOCK_RE = re.compile(
+    r"^(?:\d+\.\s+)?\*\*[^\n]*Living ADR Amendment[^\n]*:\*\*\s*\n((?:[ \t]*[-*]\s+\*\*[^\n]+\n?)+)",
+    re.MULTILINE,
+)
+LIVING_ADR_FIELD_PATTERNS: dict[str, re.Pattern[str]] = {
+    "Date": re.compile(r"^[ \t]*[-*]\s+\*\*Date:\*\*\s+`\d{4}-\d{2}-\d{2}`\s*$", re.MULTILINE),
+    "Evidence": re.compile(r"^[ \t]*[-*]\s+\*\*Evidence:\*\*\s+\S+", re.MULTILINE),
+    "Consequence": re.compile(r"^[ \t]*[-*]\s+\*\*Consequence:\*\*\s+\S+", re.MULTILINE),
+    "Revisit condition": re.compile(
+        r"^[ \t]*[-*]\s+\*\*Revisit condition:\*\*\s+\S+", re.MULTILINE
+    ),
+}
 
 BYTECODE_SUFFIXES: frozenset[str] = frozenset({".pyc", ".pyo", ".pyd"})
 
@@ -41,8 +54,8 @@ def _iter_template_text_files(root: Path = TEMPLATES_DIR) -> list[Path]:
     )
 
 
-def _load_consumer_module(filename: str) -> Any:
-    path = CONSUMERS_DIR / filename
+def _load_consumer_module(filename: str, *, consumers_dir: Path = CONSUMERS_DIR) -> Any:
+    path = consumers_dir / filename
     spec = importlib.util.spec_from_file_location(f"v11_consumer_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Unable to load consumer module: {path}")
@@ -60,6 +73,22 @@ def _load_consumer_module(filename: str) -> Any:
         else:
             sys.modules[spec.name] = prev_module
     return module
+
+
+def _validate_living_adr_amendment_section(text: str, rel: str) -> str:
+    """Extract and validate the dated Living ADR Amendment bullet section strictly."""
+    match = LIVING_ADR_AMENDMENT_BLOCK_RE.search(text)
+    if match is None:
+        raise AssertionError(f"{rel} missing dedicated Living ADR Amendment bullet block")
+    block = match.group(1)
+    for field_name, pattern in LIVING_ADR_FIELD_PATTERNS.items():
+        if pattern.search(block) is None:
+            raise AssertionError(
+                f"{rel} Living ADR Amendment block missing labelled bullet {field_name!r}"
+            )
+    if "traceable in git" not in block.lower():
+        raise AssertionError(f"{rel} Living ADR Amendment block missing 'traceable in Git' clause")
+    return block
 
 
 class TestV11TemplatesAndConsumers(unittest.TestCase):
@@ -150,20 +179,39 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         adr_paths = sorted((REPO_ROOT / "docs" / "adrs").glob("ADR-*.md"))
         self.assertEqual(len(adr_paths), 12, msg="Bounded 12-ADR invariant violated (no ADR-0013)")
 
-        for rel in (
+        amended_adrs = (
             "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
             "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
             "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md",
             "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md",
-            "docs/adrs/CATALOG.md",
-        ):
+        )
+        for rel in amended_adrs:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-            low = text.lower()
-            for field in ("date", "evidence", "consequence", "revisit condition"):
-                self.assertIn(field, low, msg=f"{rel} missing Living ADR field {field!r}")
-            self.assertIn("traceable in git", low, msg=f"{rel} missing Git traceability clause")
+            _validate_living_adr_amendment_section(text, rel)
+            # Negative mutation check: removing any single labelled bullet must fail enforcement.
+            for field_name, pattern in LIVING_ADR_FIELD_PATTERNS.items():
+                mutated = pattern.sub("", text, count=1)
+                self.assertNotEqual(mutated, text, msg=f"{rel} mutation did not alter {field_name}")
+                with self.assertRaises(
+                    AssertionError,
+                    msg=f"{rel} failed to reject deletion of {field_name!r} bullet",
+                ):
+                    _validate_living_adr_amendment_section(mutated, rel)
 
-        # Verify PR #66 P2-1 / P2-2 / N1 / N2 / N3 carry-forwards are cleanly closed
+        catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
+        rule_match = re.search(
+            r"^\*\*Governance Invariant & Living ADR Amendment Rule:\*\*[^\n]+",
+            catalog_text,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(rule_match, msg="CATALOG.md missing Living ADR Amendment Rule line")
+        assert rule_match is not None
+        rule_line = rule_match.group(0)
+        for token in ("**Date**", "**Evidence**", "**Consequence**", "**Revisit condition**"):
+            self.assertIn(token, rule_line, msg=f"CATALOG.md rule missing {token!r}")
+        self.assertIn("traceable in git", rule_line.lower())
+
+        # Verify PR #66 P2-1 / P2-2 (incl. nit-1) / N1 / N2 / N3 carry-forwards are cleanly closed
         upstream = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
         registry = (REPO_ROOT / "docs" / "clean-install-registry.md").read_text(encoding="utf-8")
         self.assertNotIn("CONDITIONAL KEEP through 2026-12-09", upstream)
@@ -172,6 +220,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
         ).read_text(encoding="utf-8")
         self.assertIn("offline echo-replay", adr11.lower())
+        self.assertNotIn("frontier containerized benchmarks, security red-teaming,", adr11)
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("as-of 2026-12-06", readme)
         adr12 = (
@@ -212,47 +261,188 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "typed_durable",
         )
 
-        # edgartools==6.5.0[ai] (mcp<2.0.0) must fail closed alongside mcp==2.3.0
-        conflicts = mod.check_optional_package_isolation(["mcp==2.3.0", "edgartools==6.5.0[ai]"])
-        self.assertEqual(len(conflicts), 1)
-        self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
-        self.assertEqual(
-            mod.check_optional_package_isolation(["mcp==2.3.0", "pydantic-ai==2.77.0"]), []
-        )
+        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, or bare mcp alongside PEP 508 & spec edgartools[ai]
+        for mcp_spec in ("mcp==2.3.0", "mcp==2.*", "mcp>=2", "mcp>=2.0,<3", "mcp~=2.3", "mcp"):
+            for edgar_spec in ("edgartools[ai]==6.5.0", "edgartools==6.5.0[ai]"):
+                conflicts = mod.check_optional_package_isolation([mcp_spec, edgar_spec])
+                self.assertEqual(
+                    len(conflicts),
+                    1,
+                    msg=f"Expected isolation conflict for {[mcp_spec, edgar_spec]}",
+                )
+                self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
+        for safe_pair in (
+            ["mcp==2.3.0", "pydantic-ai==2.77.0"],
+            ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
+            ["mcp==2.3.0", "edgartools==6.5.0"],
+            ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
+        ):
+            self.assertEqual(
+                mod.check_optional_package_isolation(safe_pair),
+                [],
+                msg=f"Unexpected false positive for {safe_pair}",
+            )
 
-        # Exercise lazy DBOSDurability binding with strictly offline in-memory stubs
-        fake_pai = types.SimpleNamespace(
-            Agent=lambda model_id, **kwargs: {"model_id": model_id, **kwargs}
-        )
-        fake_dbos = types.SimpleNamespace(
+        # P1-1: signature-faithful pydantic-ai==2.77.0 + dbos==3.7.0 stubs (reject unknown kwargs)
+        class _StrictAgent:
+            def __init__(
+                self,
+                model: Any,
+                *,
+                instructions: str | None = None,
+                name: str | None = None,
+                capabilities: list[Any] | None = None,
+            ) -> None:
+                self.model = model
+                self.instructions = instructions
+                self.name = name
+                self.capabilities = list(capabilities or [])
+                self.runs: list[tuple[str, dict[str, Any]]] = []
+
+            async def run(self, prompt: str, **run_kwargs: Any) -> dict[str, Any]:
+                self.runs.append((prompt, run_kwargs))
+                return {"output": f"durable:{prompt}", "name": self.name}
+
+        strict_agent_ctor: Any = _StrictAgent
+        with self.assertRaises(TypeError):
+            strict_agent_ctor("test", durability="invalid-kwarg")
+
+        class _StrictDBOS:
+            configs: list[dict[str, Any]] = []
+            launched: int = 0
+            registered_workflows: dict[str, Any] = {}
+            workflow_invocations: list[tuple[str, str]] = []
+
+            def __init__(self, *, config: dict[str, Any]) -> None:
+                if "name" not in config or "system_database_url" not in config:
+                    raise ValueError("DBOS config must declare name and system_database_url")
+                self.config = dict(config)
+                type(self).configs.append(self.config)
+
+            @classmethod
+            def launch(cls) -> None:
+                cls.launched += 1
+
+            @classmethod
+            def workflow(cls, *, name: str | None = None) -> Any:
+                def _decorator(fn: Any) -> Any:
+                    wf_name = name or fn.__name__
+                    cls.registered_workflows[wf_name] = fn
+
+                    async def _wrapped(prompt: str, **kwargs: Any) -> Any:
+                        cls.workflow_invocations.append((wf_name, prompt))
+                        return await fn(prompt, **kwargs)
+
+                    return _wrapped
+
+                return _decorator
+
+        fake_pai = types.SimpleNamespace(Agent=_StrictAgent)
+        fake_dbos_durable = types.SimpleNamespace(
             DBOSDurability=lambda *, name: {"kind": "DBOSDurability", "name": name}
         )
+        fake_dbos_runtime = types.SimpleNamespace(DBOS=_StrictDBOS)
         cfg = mod.DurableWorkflowConfig(workflow_name="c5-durable-demo", model_id="test")
         bound = mod.bind_pydantic_dbos_agent(
             cfg,
             instructions="Offline deterministic test instructions",
             pydantic_ai_mod=fake_pai,
-            dbos_durable_mod=fake_dbos,
+            dbos_durable_mod=fake_dbos_durable,
+            dbos_mod=fake_dbos_runtime,
         )
         self.assertEqual(bound["lane"], "typed_durable")
         self.assertEqual(bound["pins"]["pydantic-ai"], "2.77.0")
         self.assertEqual(bound["pins"]["dbos"], "3.7.0")
-        self.assertEqual(bound["durability"]["kind"], "DBOSDurability")
+        self.assertEqual(bound["durability"], {"kind": "DBOSDurability", "name": "c5-durable-demo"})
+        self.assertEqual(bound["agent"].capabilities, [bound["durability"]])
+        self.assertEqual(bound["agent"].name, "c5-durable-demo")
+        self.assertEqual(bound["dbos_config"]["system_database_url"], cfg.sqlite_url)
+        self.assertEqual(_StrictDBOS.configs[-1]["system_database_url"], cfg.sqlite_url)
+        self.assertTrue(bound["dbos_launched"])
+        self.assertEqual(_StrictDBOS.launched, 1)
+        self.assertIn("c5-durable-demo.run", _StrictDBOS.registered_workflows)
+
+        result = asyncio.run(bound["workflow"]("offline-ping"))
+        self.assertEqual(result, {"output": "durable:offline-ping", "name": "c5-durable-demo"})
+        self.assertEqual(
+            _StrictDBOS.workflow_invocations, [("c5-durable-demo.run", "offline-ping")]
+        )
+        self.assertEqual(bound["agent"].runs, [("offline-ping", {})])
+
+        # Verify launch_dbos=False exposes DBOS.launch() without invoking it eagerly
+        bound_deferred = mod.bind_pydantic_dbos_agent(
+            cfg,
+            instructions="Deferred launch test",
+            pydantic_ai_mod=fake_pai,
+            dbos_durable_mod=fake_dbos_durable,
+            dbos_mod=fake_dbos_runtime,
+            launch_dbos=False,
+        )
+        self.assertFalse(bound_deferred["dbos_launched"])
+        self.assertEqual(_StrictDBOS.launched, 1)
+        bound_deferred["launch"]()
+        self.assertEqual(_StrictDBOS.launched, 2)
 
     def test_dropin_otel_inspect_dspy_marimo_and_yaml_consumers_offline(self) -> None:
-        # 1. OTel gen_ai.* routing & allowlist redaction
+        # 1. OTel gen_ai.* routing, MLflow experiment header & wired allowlist SpanProcessor (P3-2)
         otel = _load_consumer_module("otel_genai_routing.py")
-        cfg = otel.OTelRoutingConfig(service_name="agy-v11-consumer")
+        cfg = otel.OTelRoutingConfig(service_name="agy-v11-consumer", mlflow_experiment_id="42")
+
+        dry_plan = otel.build_otel_routing_plan(cfg)
+        self.assertFalse(dry_plan["allowlist_redaction_enforced"])
+        self.assertEqual(
+            dry_plan["routes"]["gen_ai_traces"]["headers"],
+            {"x-mlflow-experiment-id": "42"},
+        )
+
+        class _StrictTracerProvider:
+            def __init__(self) -> None:
+                self.processors: list[Any] = []
+
+            def add_span_processor(self, processor: Any) -> None:
+                self.processors.append(processor)
+
+        exported_spans: list[dict[str, Any]] = []
+
+        class _CaptureProcessor:
+            def on_start(self, span: Any, parent_context: Any | None = None) -> None:
+                pass
+
+            def on_end(self, span: Any) -> None:
+                exported_spans.append(dict(span.attributes))
+
+            def shutdown(self) -> None:
+                pass
+
+            def force_flush(self, timeout_millis: int = 30000) -> bool:
+                return True
+
         plan = otel.build_otel_routing_plan(
             cfg,
-            otel_sdk_trace_mod=types.SimpleNamespace(TracerProvider=lambda: "trace-stub"),
+            otel_sdk_trace_mod=types.SimpleNamespace(TracerProvider=_StrictTracerProvider),
             otel_sdk_metrics_mod=types.SimpleNamespace(MeterProvider=lambda: "meter-stub"),
+            downstream_span_processor=_CaptureProcessor(),
         )
         self.assertEqual(plan["routes"]["gen_ai_metrics"]["sink"], "prometheus_grafana")
         self.assertEqual(plan["routes"]["gen_ai_traces"]["sink"], "mlflow_3_18_0_otlp")
+        self.assertEqual(
+            plan["routes"]["gen_ai_traces"]["headers"],
+            {"x-mlflow-experiment-id": "42"},
+        )
         self.assertEqual(plan["routes"]["eval_logs"]["sink"], "inspect_view")
         self.assertTrue(plan["mac_outbound_only"])
-        redacted = otel.redact_genai_attributes(
+        self.assertTrue(plan["allowlist_redaction_enforced"])
+        self.assertEqual(plan["tracer_provider"].processors, [plan["span_processor"]])
+
+        class _FakeSpan:
+            def __init__(self, attrs: dict[str, Any]) -> None:
+                self._attributes = dict(attrs)
+
+            @property
+            def attributes(self) -> dict[str, Any]:
+                return dict(self._attributes)
+
+        raw_span = _FakeSpan(
             {
                 "gen_ai.operation.name": "invoke_workflow",
                 "gen_ai.usage.input_tokens": 90,
@@ -260,22 +450,63 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 "authorization": "Bearer leaked",
             }
         )
+        plan["span_processor"].on_end(raw_span)
         self.assertEqual(
-            redacted,
+            raw_span.attributes,
             {"gen_ai.operation.name": "invoke_workflow", "gen_ai.usage.input_tokens": 90},
+        )
+        self.assertEqual(
+            exported_spans,
+            [{"gen_ai.operation.name": "invoke_workflow", "gen_ai.usage.input_tokens": 90}],
         )
         with self.assertRaises(ValueError):
             otel.OTelRoutingConfig(service_name="bad", mac_local_listener_enabled=True).validate()
+        with self.assertRaises(ValueError):
+            otel.OTelRoutingConfig(service_name="bad", mlflow_experiment_id="  ").validate()
 
-        # 2. Inspect AI multi-turn + Inspect View
+        # 2. Inspect AI multi-turn + Inspect View (P3-1: real Sample objects + model wiring)
         insp = _load_consumer_module("inspect_multiturn_eval.py")
-        spec = insp.MultiTurnEvalSpec(task_name="v11-multiturn-smoke")
-        fake_inspect = types.SimpleNamespace(Task=lambda **kwargs: kwargs)
+        spec = insp.MultiTurnEvalSpec(task_name="v11-multiturn-smoke", model="mockllm/model")
+
+        class _StrictSample:
+            def __init__(self, *, input: str, target: str = "") -> None:
+                self.input = input
+                self.target = target
+
+        def _strict_task(
+            *,
+            dataset: list[Any],
+            model: str | None = None,
+            name: str | None = None,
+            message_limit: int | None = None,
+        ) -> dict[str, Any]:
+            for item in dataset:
+                if isinstance(item, dict) or not (
+                    hasattr(item, "input") and hasattr(item, "target")
+                ):
+                    raise TypeError("Inspect AI Task requires Sample objects with .input/.target")
+            return {
+                "dataset": dataset,
+                "model": model,
+                "name": name,
+                "message_limit": message_limit,
+            }
+
+        fake_inspect = types.SimpleNamespace(Task=_strict_task)
+        fake_inspect_dataset = types.SimpleNamespace(Sample=_StrictSample)
         built = insp.build_multiturn_task(
-            spec, [{"input": "check", "target": "ok"}], inspect_mod=fake_inspect
+            spec,
+            [{"input": "check", "target": "ok"}],
+            inspect_mod=fake_inspect,
+            inspect_dataset_mod=fake_inspect_dataset,
         )
         self.assertEqual(built["pins"]["inspect-ai"], "0.3.292")
         self.assertIn("127.0.0.1", built["view_command"])
+        self.assertEqual(built["task"]["model"], "mockllm/model")
+        self.assertEqual(len(built["task"]["dataset"]), 1)
+        self.assertIsInstance(built["task"]["dataset"][0], _StrictSample)
+        self.assertEqual(built["task"]["dataset"][0].input, "check")
+        self.assertEqual(built["task"]["dataset"][0].target, "ok")
 
         # 3. DSPy 3.5.0 / dspy.GEPA real implementation guard & Python <3.15 check
         dspy_mod = _load_consumer_module("dspy_gepa_optimize.py")
@@ -300,17 +531,63 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             gepa_cfg.validate(python_version=(3, 15))
 
-        # 4. Marimo 0.26.0 + DuckDB 2.0.1 research base + inspect-scout conflict guard
+        # 4. Marimo 0.26.0 + DuckDB 2.0.1 research base (P2-1: mirror real DuckDB CatalogException)
         marimo = _load_consumer_module("marimo_duckdb_research.py")
         self.assertEqual(
             len(marimo.check_research_env_isolation(["duckdb==2.0.1", "inspect-scout==0.7.0"])), 1
         )
+
+        class _FakeCatalogException(Exception):
+            pass
+
+        def _strict_duckdb_connect(path: str, read_only: bool = False) -> tuple[str, bool]:
+            if path.strip() in {"", ":memory:"} and read_only:
+                raise _FakeCatalogException(
+                    "Catalog Error: Cannot launch in-memory database in read-only mode!"
+                )
+            return (path, read_only)
+
+        fake_marimo = types.SimpleNamespace(App=lambda: "app")
+        fake_duckdb = types.SimpleNamespace(connect=_strict_duckdb_connect)
+
+        default_cfg = marimo.ResearchBaseConfig(notebook_path="notebooks/eval_audit.py")
+        self.assertEqual(default_cfg.duckdb_path, ":memory:")
+        self.assertFalse(default_cfg.read_only)
         session = marimo.build_research_session(
-            marimo.ResearchBaseConfig(notebook_path="notebooks/eval_audit.py"),
-            marimo_mod=types.SimpleNamespace(App=lambda: "app"),
-            duckdb_mod=types.SimpleNamespace(connect=lambda p, read_only: (p, read_only)),
+            default_cfg,
+            marimo_mod=fake_marimo,
+            duckdb_mod=fake_duckdb,
         )
         self.assertEqual(session["pins"], {"marimo": "0.26.0", "duckdb": "2.0.1"})
+        self.assertEqual(session["duckdb_connection"], (":memory:", False))
+
+        file_ro_session = marimo.build_research_session(
+            marimo.ResearchBaseConfig(
+                notebook_path="notebooks/eval_audit.py",
+                duckdb_path="data/eval.duckdb",
+                read_only=True,
+            ),
+            marimo_mod=fake_marimo,
+            duckdb_mod=fake_duckdb,
+        )
+        self.assertEqual(file_ro_session["duckdb_connection"], ("data/eval.duckdb", True))
+
+        with self.assertRaises(ValueError):
+            marimo.ResearchBaseConfig(
+                notebook_path="notebooks/eval_audit.py",
+                duckdb_path=":memory:",
+                read_only=True,
+            ).validate()
+        with self.assertRaises(ValueError):
+            marimo.build_research_session(
+                marimo.ResearchBaseConfig(
+                    notebook_path="notebooks/eval_audit.py",
+                    duckdb_path=":memory:",
+                    read_only=True,
+                ),
+                marimo_mod=fake_marimo,
+                duckdb_mod=fake_duckdb,
+            )
 
         # 5. YAML consumer templates (Promptfoo CI, SkillEvaluator gate, Harbor on-demand)
         pf = (CONSUMERS_DIR / "promptfoo.ci.yaml").read_text(encoding="utf-8")
@@ -356,21 +633,27 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             msg=f"Missing tracked template text files: {sorted(expected_rel_paths - live_rel_paths)}",
         )
 
-        # Verify dynamic consumer loading neither leaks sys.modules nor writes __pycache__/*.pyc
-        pycache_dir = CONSUMERS_DIR / "__pycache__"
-        before_exists = pycache_dir.exists()
-        before_entries = set(pycache_dir.iterdir()) if before_exists else set()
-        prev_dont_write_bytecode = sys.dont_write_bytecode
-        sys.dont_write_bytecode = False
-        try:
-            _load_consumer_module("durable_pydantic_dbos.py")
-            self.assertFalse(sys.dont_write_bytecode)
-        finally:
-            sys.dont_write_bytecode = prev_dont_write_bytecode
-        self.assertNotIn("v11_consumer_durable_pydantic_dbos", sys.modules)
-        self.assertEqual(pycache_dir.exists(), before_exists)
-        if before_exists:
-            self.assertEqual(set(pycache_dir.iterdir()), before_entries)
+        # P3-3: order-independent bytecode suppression test on a fresh temp copy (zero prior cache)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_consumers = Path(tmp_dir) / "consumers"
+            shutil.copytree(
+                CONSUMERS_DIR,
+                tmp_consumers,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*.pyd"),
+            )
+            self.assertFalse((tmp_consumers / "__pycache__").exists())
+            self.assertEqual(list(tmp_consumers.rglob("*.pyc")), [])
+
+            prev_dont_write_bytecode = sys.dont_write_bytecode
+            sys.dont_write_bytecode = False
+            try:
+                _load_consumer_module("durable_pydantic_dbos.py", consumers_dir=tmp_consumers)
+                self.assertFalse(sys.dont_write_bytecode)
+            finally:
+                sys.dont_write_bytecode = prev_dont_write_bytecode
+            self.assertNotIn("v11_consumer_durable_pydantic_dbos", sys.modules)
+            self.assertFalse((tmp_consumers / "__pycache__").exists())
+            self.assertEqual(list(tmp_consumers.rglob("*.pyc")), [])
 
         # Verify scan ignores __pycache__/*.pyc (Python 3.12 magic byte 0xcb) and stray .pyc files
         with tempfile.TemporaryDirectory() as tmp_dir:
