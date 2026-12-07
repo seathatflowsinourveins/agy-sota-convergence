@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import shutil
+import sys
+import tempfile
 import tomllib
 import types
 import unittest
@@ -25,13 +28,37 @@ WORKSTATION_OR_UUID_RE = re.compile(
 )
 
 
+BYTECODE_SUFFIXES: frozenset[str] = frozenset({".pyc", ".pyo", ".pyd"})
+
+
+def _iter_template_text_files(root: Path = TEMPLATES_DIR) -> list[Path]:
+    return sorted(
+        p
+        for p in root.rglob("*")
+        if p.is_file()
+        and "__pycache__" not in p.relative_to(root).parts
+        and p.suffix.lower() not in BYTECODE_SUFFIXES
+    )
+
+
 def _load_consumer_module(filename: str) -> Any:
     path = CONSUMERS_DIR / filename
     spec = importlib.util.spec_from_file_location(f"v11_consumer_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Unable to load consumer module: {path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    prev_module = sys.modules.get(spec.name)
+    prev_dont_write_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = prev_dont_write_bytecode
+        if prev_module is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = prev_module
     return module
 
 
@@ -298,7 +325,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("include_in_main_install: false", hb)
 
     def test_zero_machine_paths_or_uuids_in_templates_and_consumers(self) -> None:
-        files = sorted(p for p in TEMPLATES_DIR.rglob("*") if p.is_file())
+        files = _iter_template_text_files(TEMPLATES_DIR)
         self.assertGreaterEqual(len(files), 10)
         for path in files:
             content = path.read_text(encoding="utf-8")
@@ -306,6 +333,66 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 WORKSTATION_OR_UUID_RE.search(content),
                 msg=f"{path.relative_to(REPO_ROOT)} contains workstation path or UUID",
             )
+
+    def test_template_scan_skips_pycache_bytecode_and_covers_all_templates(self) -> None:
+        expected_rel_paths = {
+            "AGENTS.template.md",
+            "README.md",
+            "SOUL.template.md",
+            "consumers/dspy_gepa_optimize.py",
+            "consumers/durable_pydantic_dbos.py",
+            "consumers/harbor_ondemand.yaml",
+            "consumers/inspect_multiturn_eval.py",
+            "consumers/marimo_duckdb_research.py",
+            "consumers/otel_genai_routing.py",
+            "consumers/promptfoo.ci.yaml",
+            "consumers/skillevaluator.gate.yaml",
+        }
+        live_rel_paths = {
+            p.relative_to(TEMPLATES_DIR).as_posix() for p in _iter_template_text_files()
+        }
+        self.assertTrue(
+            expected_rel_paths.issubset(live_rel_paths),
+            msg=f"Missing tracked template text files: {sorted(expected_rel_paths - live_rel_paths)}",
+        )
+
+        # Verify dynamic consumer loading neither leaks sys.modules nor writes __pycache__/*.pyc
+        pycache_dir = CONSUMERS_DIR / "__pycache__"
+        before_exists = pycache_dir.exists()
+        before_entries = set(pycache_dir.iterdir()) if before_exists else set()
+        prev_dont_write_bytecode = sys.dont_write_bytecode
+        sys.dont_write_bytecode = False
+        try:
+            _load_consumer_module("durable_pydantic_dbos.py")
+            self.assertFalse(sys.dont_write_bytecode)
+        finally:
+            sys.dont_write_bytecode = prev_dont_write_bytecode
+        self.assertNotIn("v11_consumer_durable_pydantic_dbos", sys.modules)
+        self.assertEqual(pycache_dir.exists(), before_exists)
+        if before_exists:
+            self.assertEqual(set(pycache_dir.iterdir()), before_entries)
+
+        # Verify scan ignores __pycache__/*.pyc (Python 3.12 magic byte 0xcb) and stray .pyc files
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_templates = Path(tmp_dir) / "templates"
+            shutil.copytree(
+                TEMPLATES_DIR,
+                tmp_templates,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*.pyd"),
+            )
+            fake_pycache = tmp_templates / "consumers" / "__pycache__"
+            fake_pycache.mkdir(parents=True, exist_ok=True)
+            (fake_pycache / "durable_pydantic_dbos.cpython-312.pyc").write_bytes(
+                b"\xcb\r\r\n\x00\x00\x00\x00"
+            )
+            (tmp_templates / "stray.pyc").write_bytes(b"\xcb\xff\xfe")
+
+            scanned = _iter_template_text_files(tmp_templates)
+            scanned_rel_paths = {p.relative_to(tmp_templates).as_posix() for p in scanned}
+            self.assertEqual(scanned_rel_paths, live_rel_paths)
+            for path in scanned:
+                content = path.read_text(encoding="utf-8")
+                self.assertIsNone(WORKSTATION_OR_UUID_RE.search(content))
 
 
 if __name__ == "__main__":
