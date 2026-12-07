@@ -34,6 +34,12 @@ AI-native software engineering platforms (such as Google Antigravity spanning Ap
 
 Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.4.6`, Schema `2.3.0`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate drift-detection verification (`scripts/verify_manifest.py`, scanning explicit non-secret file allowlists only), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, enforced by disk-set equality in Gate `[11]`), and enforces programmatic SLOC caps in Gate `[15]` (thin-adapter hook scripts `<= 220` SLOC and `/run-workflow` scripts `<= 300` SLOC, explicitly distinct from scoped stdlib governance verifiers `scripts/audit_ecosystem_hygiene.py <= 800` SLOC and `scripts/verify_manifest.py <= 2500` SLOC), zero-sunset pins, and zero-wrapper drift automatically in CI.
 
+**Living ADR Amendment Rule & V1.1 One-Tool-Per-Job Convergence Amendment (In-Place):**
+* **Date:** `2026-12-06`
+* **Evidence:** Owner `2026-12-06` V1.1 convergence and Living ADR directives, verified `2026-12-06 UTC` PyPI/npm cooldown parity (`0` premature bumps), full-repository template inventory confirming `0` pre-existing duplicative `SOUL`/`AGENTS` templates while `.agents/templates/` retains `4` orthogonal operational harness templates (`permissions.baseline.json`, `sidecar.scheduled.json`, `sidecar.relay.json`, `skillspector.global-baseline.yaml`), and offline contract verification in `tests/test_v11_templates_and_consumers.py`.
+* **Consequence:** Codifies four V1.1 governance invariants in place without minting `ADR-0013`: (1) **Living ADR Amendment Rule** — whenever verified upstream evidence or measured usage changes a decision, amend the owning ADR in place with four mandatory fields (**Date**, **Evidence**, **Consequence**, and **Revisit condition**), keeping prior states traceable in Git rather than spawning unbounded ADR files; (2) **One-Tool-Per-Job V1.1 Doctrine** — each runtime, eval, optimization, research, and telemetry job binds to one pinned upstream consumer (`templates/consumers/`) with optional packages kept strictly outside the main install (`pyproject.toml` `dependencies = []`); (3) **Short Root `AGENTS.md` Pointer & Single Canonical Consumer Templates** — root `AGENTS.md` serves as a concise pointer (`<= 45` lines / `<= 1,600` chars) pointing to a single canonical reusable `templates/SOUL.template.md` and `templates/AGENTS.template.md` pair; and (4) **Template Deduplication (`delete_to_add_policy`)** — any duplicative `SOUL`/`AGENTS` template is retired immediately and blocked by offline tests.
+* **Revisit condition:** Amend in place when any pinned upstream clears cooldown with verified consumer evidence, when an overlapping template or optional package triggers retirement, or when an AGY/AAIF customization-budget change takes effect.
+
 ### Consequences
 
 * Good, because every architectural layer (`L0`–`L10`) has **exactly one** authoritative MADR 4.0.0 ADR whose byte-level SHA-256 digest is sealed inside `manifest/compounding_manifest.v2.json` and checked against the exact `docs/adrs/ADR-*.md` disk set in Gate `[11]`, making silent drift, rogue `ADR-0013` creation, or unauthorized edits fail CI immediately (`exit 1`).
@@ -62,6 +68,9 @@ print("OK: 12 bounded ADRs & zensical.toml verified")
 
 # 3. Verify static portal compiles cleanly when zensical==0.1.4 is provisioned
 zensical --version && zensical build --strict
+
+# 4. Verify Living ADR rule, short AGENTS.md pointer, canonical SOUL/AGENTS templates & offline V1.1 consumers
+python3 -m unittest tests/test_v11_templates_and_consumers.py -v
 ```
 
 ## Pros and Cons of the Options

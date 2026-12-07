@@ -3,7 +3,7 @@ id: ADR-0010
 layer: L8
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-05)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-06)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -49,6 +49,12 @@ Specifically, Layer `L8` mandates:
 
 **Evidence required.** Use synthetic fixtures with expected allow and hold outcomes, no real secrets or destructive effects. Record missed denials, false holds on ordinary edit/test work, latency and observed outbound connections. Require all prohibited fixtures to stop before effects, zero outbound connections and a recorded benign baseline. Separate deterministic checks from any later model-scoring experiment. Local weights and newer package versions require their own provenance, cooldown and measurements. The npm 2.18.2 release is eligible for cooldown review on December 4. No pilot measurements are available here. [Package release history](https://registry.npmjs.org/pi-warden)
 
+**2026-12-06 V1.1 In-Place Living ADR Amendment (Template/Guidance Governance & Split OTel Telemetry Boundary):**
+- **Date:** `2026-12-06`
+- **Evidence:** Campaign C5 V1.1 template/guidance audit (`0` pre-existing duplicate `SOUL`/`AGENTS` templates; root `AGENTS.md` pointer strictly `<= 45L / <= 1,600c` with `0` HTML comments), live pin parity (`opentelemetry-sdk==1.45.2`, `opentelemetry-exporter-otlp==1.45.2`, `opentelemetry-semantic-conventions==0.66b2`, `mlflow==3.18.0`, `inspect-ai==0.3.292`), and offline contract verification of `templates/SOUL.template.md`, `templates/AGENTS.template.md`, and `templates/consumers/otel_genai_routing.py` in `tests/test_v11_templates_and_consumers.py`.
+- **Consequence:** Establishes deterministic template/guidance hygiene and fail-closed telemetry routing boundaries in place: (1) root `AGENTS.md` stays a short pointer (`<= 45L / <= 1,600c`) while reusable consumer guidance lives strictly in one canonical pair (`templates/SOUL.template.md` and `templates/AGENTS.template.md`, zero duplicate copies under `delete_to_add_policy`, keeping `.agents/templates/*` scoped strictly to operational harness configs); (2) allowlist-redacted OTel `gen_ai.*` **metrics** route to existing **Prometheus/Grafana**, OTel `gen_ai.*` **traces** route to existing **MLflow `3.18.0` OTLP** (`127.0.0.1:5000` on WSL; outbound-only on Mac per `MAC_BROKER_PORTS=0`), and evaluation sample logs stay on **Inspect View** (`inspect-ai==0.3.292`) via drop-in consumer `templates/consumers/otel_genai_routing.py`—blocking unredacted prompts, secrets, or wildcard binds. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when AGY updates customization discovery limits, when a pinned L8 static scanner or OTel package clears cooldown and is promoted, or when a live pre-export OTel redaction processor is measured in production.
+
 ### Consequences
 
 - **Good:** Native permissions and the opt-in hook deny covered operations before execution. L0 supplies OS sandboxing (Linux native kernel namespaces, macOS `sandbox-exec` Seatbelt SBPL, Windows 11 24H2+ AppContainer Process Security Environments).
@@ -74,8 +80,9 @@ zizmor --strict-collection --offline .github/workflows/
 prek run actionlint --all-files
 gitleaks dir --redact .
 
-# 3. Verify standing deny rules contain zero unexpanded tilde (~/) paths and all 18 manifest gates pass
+# 3. Verify standing deny rules contain zero unexpanded tilde (~/) paths, canonical templates & OTel redaction contract, and all 18 manifest gates pass
 python3 scripts/verify_manifest.py --verify
+python3 -m unittest tests/test_v11_templates_and_consumers.py -v
 ```
 
 ## Pros and Cons of the Options

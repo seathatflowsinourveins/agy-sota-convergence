@@ -776,7 +776,7 @@
         ],
         "upstream_complements": [
           "SkillEvaluator Tier 1 (quality/security/PII/rubric) & Tier 3 (Harbor Docker A/B Skill Lift)",
-          "Inspect AI + Harbor isolated containers & Promptfoo (0.126.0, wired in signed Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline) security red-teaming"
+          "Inspect AI + Harbor isolated containers & Promptfoo (0.126.0, wired in signed Noesis CI offline echo-replay suite via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline) CI evaluation"
         ],
         "inputs": [
           "Deduplicated skill, plugin, hook, or harness change",
@@ -1304,7 +1304,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "65e4dbc96716e3b574638401d62d15ad3d5f99ca9e1aef229afa550e343d5b8c"
+        "sha256": "0c439fc9813efdfe64941405b0ac01f38bcc16bf6fcd33226f20ee2293ad5eb1"
       },
       {
         "id": "ADR-0002",
@@ -1374,7 +1374,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "d38486dd566ae542383bba0b40d255c25b951d57636cad5683f36430f629019d"
+        "sha256": "daa20c41e1de136daa4c44835dfcda7a002506773c3f2e58272b99d6eda017a5"
       },
       {
         "id": "ADR-0009",
@@ -1394,7 +1394,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "ee3e4eed0e27bf88f1d84ea073b385c033806ceffb1f466ade68386fbbe1bd8c"
+        "sha256": "d87b2cd11ae80e091bd23b662d8b0816b954a235733fb3cda02ea57bcbfd4375"
       },
       {
         "id": "ADR-0011",
@@ -1404,7 +1404,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "ca69adce33756f6eed094c94ce4f36fdab47d0741247a87a87892d2197e3012f"
+        "sha256": "a68261db00e4fb87bafcaaac84b7abcd5bddf7708407c45f97f5e915452c7658"
       },
       {
         "id": "ADR-0012",
@@ -1414,7 +1414,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "16ba7a1434512eaf3dc37746810ca9ccbcb709aa976442b39aa5ea402f7fa9e2"
+        "sha256": "db65fa49f8118ab8dc51cff68f1be989be3e4a8bc172109b954b4879344bda7a"
       }
     ]
   },
@@ -1767,7 +1767,7 @@
         "pinned_version": "0.126.0",
         "install_command": "npm install --save-exact --save-dev promptfoo@0.126.0",
         "verify_command": "npx -y promptfoo@0.126.0 --version",
-        "adapter_boundary": "Wired in signed Noesis CI (seathatflowsinourveins/noesis#265 at 8bb7ad60, run 47601896416, evals/t4_promptfoo/), satisfying the prior 2026-12-09 conditional-keep deadline early; pinned, not executed by CI or check.sh in Layer-A",
+        "adapter_boundary": "Wired in signed Noesis CI offline echo-replay suite (seathatflowsinourveins/noesis#265 at 8bb7ad60, run 47601896416, evals/t4_promptfoo/, 0 live LLM calls), satisfying the prior 2026-12-09 conditional-keep deadline early; pinned, not executed by CI or check.sh in Layer-A (drop-in templates/consumers/promptfoo.ci.yaml)",
         "official_url": "https://promptfoo.dev"
       },
       {
@@ -1966,10 +1966,22 @@
       "scripts/verify_manifest.py",
       "scripts/wsl_storage.py",
       "sgconfig.yml",
+      "templates/AGENTS.template.md",
+      "templates/README.md",
+      "templates/SOUL.template.md",
+      "templates/consumers/dspy_gepa_optimize.py",
+      "templates/consumers/durable_pydantic_dbos.py",
+      "templates/consumers/harbor_ondemand.yaml",
+      "templates/consumers/inspect_multiturn_eval.py",
+      "templates/consumers/marimo_duckdb_research.py",
+      "templates/consumers/otel_genai_routing.py",
+      "templates/consumers/promptfoo.ci.yaml",
+      "templates/consumers/skillevaluator.gate.yaml",
       "tests/test_dispatch_route.py",
       "tests/test_hooks_and_handoff.py",
       "tests/test_manifest_v2.py",
       "tests/test_plugin_pack_contract.py",
+      "tests/test_v11_templates_and_consumers.py",
       "upstream-map.toml",
       "workflows/sota_convergence_audit.py",
       "workflows/workflow.json",
@@ -1977,7 +1989,7 @@
     ],
     "exit_gate_criteria": [
       "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 38 active consumer-backed package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/GitHub registries",
-      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 99 tracked files, 12 MADR 4.0.0 ADRs, zero-wrapper plugins/agy-sota-practice/ (v3.4.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
+      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 111 tracked files, 12 MADR 4.0.0 ADRs (governed by the Living ADR Amendment Rule), reusable V1.1 templates/ (SOUL.template.md, AGENTS.template.md, 8 drop-in consumers), zero-wrapper plugins/agy-sota-practice/ (v3.4.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its 14-day artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
       "C3 Zero Unverified Claims or Unpinned Tokens: unverified_claims == 0 and zero unpinned stub or floating-tag version strings across active manifest, UPSTREAM.md, GitHub Actions workflows, plugin pack, registry, and ADRs",
       "C4 Strictly Disjoint Layer Bijection: exact 11 layers (L0-L10) with 0 domain overlaps and 1:1 bijection to 12 bounded ADRs (ADR-0001 META + ADR-0002..0012 under docs/adrs/, enforced by Gate [11] disk-set equality)",
       "C5 Exhaustive Option Elimination: >=3 concrete options per ADR with falsification evidence and 5-question Zero-Self-Invention proof",
@@ -1994,7 +2006,7 @@
       "Orca 1.4.288 host-wide MCP registry audit (Mac owner, carried forward from 2026-12-02): verify Orca's host-wide MCP registry (`orca mcp`, injected into new agent sessions on the host) contains strictly domain-neutral servers (`0` domain-specific/broker MCPs) and never leaks saved environment secrets via `orca mcp env <id>` (the tagged `orca mcp list --environment local --json` returns server metadata)",
       "XERJ v1.0.0-rc.105 host feedback opt-out confirmation (user-owned; Decision D3 resolved 2026-12-02): license-based adoption hold removed under owner Decision D3 (upstream tools/repos are evaluated and audited strictly on engineering quality and SOTA-ness of the repo itself, with zero unneeded license friction; prebuilt `xerj v1.0.0-rc.105` release binary adopted directly with purely technical note that format 4/5 release binaries and format 3 source builds are not interchangeable across rebuilds); remaining user-owned privacy/egress check: confirm host `mcp_config.json` (outside agent read boundaries) configures `xerj mcp --disable-feedback` or `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports",
       "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, enables a WebMCP bridge by default, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day with no reason given upstream; upstream re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose npm publish attempt failed and re-run has not completed; advancing the pin is deferred to maintainer review",
-      "Lean 2026-12-06 Layer-A V1 (`v1.0.0-20261206` release candidate) publishing, GitHub-native release contract & V1.1+ research boundary: based directly on signed main `5cbcf62d0651af6a53b34be6ec39a5f5b0142749` (PR #64, tree `f5ed1ca22fe22901cbef044ae548e748a13d05cb`); `MAC-RELEASE-HYGIENE` `70/e8365` (`v1-foundation-consumer-evidence.zip`, `100,434` B, SHA-256 `5001ecd7c272ec4cc02954606fef50f3f83d6a02210e88956992d56e6867f9fe`) confirmed `0` additional removals across `38/38` verified consumer-backed pins (`16` optional Python group pins), isolated post-commit SQLite crash/restart PASS on `dbos==3.7.0` + `pydantic-ai==2.77.0` (`DBOSDurability`), and offline official SDK probes (`0` paid calls). Canonical hosted docs publish via GitHub Actions `SOTA Docs Portal Build` artifact `agy-sota-convergence-docs` (GitHub Pages disabled HTTP 404; verified `5cbcf62d` baseline run `47631839378`, artifact `15979478705`, `756,780` B, `sha256:ab581aa405550971b8ded87807889dfa2a406df600fd7a08bc7d58e4654f6fe4`). Under the active GitHub-native V1 release contract (`Home 30/e8506`, `253/e8517`), Item `55` publishes the native GitHub Release and dated tag `refs/tags/v1.0.0-20261206` pointing at the exact approved, GitHub-verified landed main commit only after independent opposite-family review (`253`) and event-owned landing on main (`0` premature tags or GitHub Releases exist before landing); the release record must capture the GitHub Release URL, `refs/tags/v1.0.0-20261206` and its actual Git ref type, resolved landed main commit SHA and GitHub signature verification status (recording separate tag-object verification only if an annotated tag object exists), final canonical manifest seal, and strict `SOTA Docs Portal Build` artifact (`agy-sota-convergence-docs`), while prior personal SSH signing-key enrollment and local signed-tag-object preconditions are retired and not live V1 release conditions. Deferred to `V1.1+`: live `dspy.GEPA` reflection trials, `skillevaluator 1.3.1`/`1.4.0` cooldown promotion, live paid paired A/B comparisons (`0` measured paired model lift in V1), isolated `inspect-scout 0.7.0` post-Dec-8 evaluation, `ADR-0008` durability beyond post-commit single-host SQLite restart (uncommitted external-effect crashes, cross-host/production durability, and deferred `langgraph`/`google-adk` persistent-recovery holds), and AGY `1.5.25` first-request schema measurement (`79/e6226`)"
+      "Lean 2026-12-06 Layer-A V1 (`v1.0.0-20261206` release candidate) publishing, GitHub-native release contract & V1.1+ research boundary: based directly on signed main `5cbcf62d0651af6a53b34be6ec39a5f5b0142749` (PR #64, tree `f5ed1ca22fe22901cbef044ae548e748a13d05cb`); `MAC-RELEASE-HYGIENE` `70/e8365` (`v1-foundation-consumer-evidence.zip`, `100,434` B, SHA-256 `5001ecd7c272ec4cc02954606fef50f3f83d6a02210e88956992d56e6867f9fe`) confirmed `0` additional removals across `38/38` verified consumer-backed pins (`16` optional Python group pins), isolated post-commit SQLite crash/restart PASS on `dbos==3.7.0` + `pydantic-ai==2.77.0` (`DBOSDurability`), and offline official SDK probes (`0` paid calls). Canonical hosted docs publish via GitHub Actions `SOTA Docs Portal Build` artifact `agy-sota-convergence-docs` (ephemeral 14-day retention per retention-days: 14 in .github/workflows/sota-docs-pages.yml; GitHub Pages disabled HTTP 404; verified `5cbcf62d` baseline run `47631839378`, artifact `15979478705`, `756,780` B, `sha256:ab581aa405550971b8ded87807889dfa2a406df600fd7a08bc7d58e4654f6fe4`). Under the active GitHub-native V1 release contract (`Home 30/e8506`, `253/e8517`), Item `55` publishes the native GitHub Release and dated tag `refs/tags/v1.0.0-20261206` pointing at the exact approved, GitHub-verified landed main commit only after independent opposite-family review (`253`) and event-owned landing on main (`0` premature tags or GitHub Releases exist before landing); the release record must capture the GitHub Release URL, `refs/tags/v1.0.0-20261206` and its actual Git ref type, resolved landed main commit SHA and GitHub signature verification status (recording separate tag-object verification only if an annotated tag object exists), final canonical manifest seal, and strict `SOTA Docs Portal Build` artifact (`agy-sota-convergence-docs`), while prior personal SSH signing-key enrollment and local signed-tag-object preconditions are retired and not live V1 release conditions. Deferred to `V1.1+`: live `dspy.GEPA` reflection trials, `skillevaluator 1.3.1`/`1.4.0` cooldown promotion, live paid paired A/B comparisons (`0` measured paired model lift in V1), isolated `inspect-scout 0.7.0` post-Dec-8 evaluation, `ADR-0008` durability beyond post-commit single-host SQLite restart (uncommitted external-effect crashes, cross-host/production durability, and deferred `langgraph`/`google-adk` persistent-recovery holds), and AGY `1.5.25` first-request schema measurement (`79/e6226`)"
     ]
   },
   "runtime_convergence_rationale": {
@@ -2388,6 +2400,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "31273169e2304296b252c67234e6254e4f493b125664aa0b3f9005a9a1587e47"
+    "sha256": "aa120ccac16c10fd85bc05a99031a712da636fd55f7813512c55dd35a7fa59ee"
   }
 }

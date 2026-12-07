@@ -1,6 +1,6 @@
 # ADR Practice, Architectural Knowledge Management & Research Convergence Saturation
 
-**As-of Date:** 2026-11-28
+**As-of Date:** 2026-12-06
 
 This guide defines the Architectural Knowledge Management (AKM) doctrine, bounded **MADR 4.0.0** lifecycle, **7-Criterion Saturation Exit Gate**, **5-Artifact Truth-Division Matrix**, and **5-Question Zero-Self-Invention Falsification Gate** enforced by this repository.
 
@@ -30,7 +30,7 @@ This guide defines the Architectural Knowledge Management (AKM) doctrine, bounde
 
 ### 1.3 Bounded ADR Lifecycle & 5-Artifact Truth-Division Matrix
 
-**Lifecycle Transitions:** `proposed -> accepted -> updated in-place (re-sealed) | deprecated | superseded by ADR-XXXX`. Active canonical core records stay strictly bounded at `N = 12`, with superseded rationales preserved in Git history and release tags.
+**Lifecycle Transitions & Living ADR Amendment Rule:** `proposed -> accepted -> updated in-place (re-sealed) | deprecated | superseded by ADR-XXXX`. Active canonical core records stay strictly bounded at `N = 12`, with prior states traceable in Git and release tags. Whenever verified upstream evidence or measured usage changes a decision, amend the owning ADR in place with four mandatory fields — **Date** (`YYYY-MM-DD`), **Evidence**, **Consequence**, and **Revisit condition** — rather than minting `ADR-0013` (`ADR-0001`).
 
 | Artifact | Authoritative Truth Owned | Loading Mechanism | Hard Budget / Gate |
 | :--- | :--- | :--- | :--- |

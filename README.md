@@ -1,6 +1,6 @@
 # AGY SOTA Convergence Repository
 
-A clean, self-contained, tamper-evident SHA-256 sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-12-05`).
+A clean, self-contained, tamper-evident SHA-256 sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-12-06`).
 
 Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **38 live-verified consumer-backed upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **4/4 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **statically checked AGY audit workflow**, **two tracked GitHub Actions workflows** (the convergence workflow calls one SHA-pinned organization workflow and runs `actionlint` via `prek`, and the docs workflow builds the portal), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` locally, with [CI-mode prerequisites](docs/github-sota-workflows.md#local-parity-verification))**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
 
@@ -10,7 +10,7 @@ Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`
 
 ```text
 agy-sota-convergence/
-├── AGENTS.md                         # Minimal cross-harness repo charter (<=45L, <=1,600c)
+├── AGENTS.md                         # Concise cross-harness repo pointer (<=45L, <=1,600c)
 ├── README.md                         # This overview & unified verification quickstart
 ├── LICENSE                           # MIT License (2026)
 ├── SECURITY.md                       # Fail-closed security policy & immutable boundaries
@@ -60,11 +60,17 @@ agy-sota-convergence/
 │   ├── verify_manifest.py            # Stdlib-only 18-gate --seal / --verify governance verifier
 │   ├── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor (also checks its checkout's storage)
 │   └── wsl_storage.py                # Read-only hot/scratch/cold storage preflight (refuses DrvFs/9p hot paths)
+├── templates/
+│   ├── README.md                     # Single canonical V1.1 consumer templates & drop-in index
+│   ├── SOUL.template.md              # Reusable V1.1 consumer SOUL template + Living ADR rule
+│   ├── AGENTS.template.md            # Reusable <=45L / <=1,600c consumer AGENTS.md pointer template
+│   └── consumers/                    # Concrete offline-verifiable V1.1 drop-in consumer modules & configs
 ├── tests/
 │   ├── test_dispatch_route.py        # Native account and gateway admission, retry, launch capacity, workload choice, funded API & documented command tests (35)
 │   ├── test_hooks_and_handoff.py     # Fail-closed hook, symlink/schema/evidence, linked-artifact checkpoint, CLI, Stop & workflow tests (32)
-│   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity, storage, actionlint-prek & upstream lifecycle (99)
-│   └── test_plugin_pack_contract.py  # Native plugin pack v3.4.0 parity, evals, hook & zero-skip AGY suite (8)
+│   ├── test_manifest_v2.py           # 18-gate pass + 40+ adversarial guards + hygiene/SBOM/CI/Win32 parity, storage, actionlint-prek & upstream lifecycle
+│   ├── test_plugin_pack_contract.py  # Native plugin pack v3.4.0 parity, evals, hook & zero-skip AGY suite (8)
+│   └── test_v11_templates_and_consumers.py # Strictly offline V1.1 Living ADR, SOUL/AGENTS template & drop-in consumer fixture
 └── .github/
     ├── CODEOWNERS                    # Repository ownership (@seathatflowsinourveins)
     ├── dependabot.yml                # Weekly uv & github-actions updates (limit 5)
@@ -91,7 +97,7 @@ Or invoke individual gates directly:
 # 1. Verify all 18 cryptographic, MADR 4.0.0 bijection, upstream parity, workflow & plugin gates
 python3 scripts/verify_manifest.py --verify && python3 scripts/verify_manifest.py --verify
 
-# 2. Run all 174 unit, adversarial manifest mutation, actionlint-prek, and plugin/evals contract tests
+# 2. Run the complete unit, adversarial manifest mutation, actionlint-prek, plugin/evals contract, and offline V1.1 template/consumer tests
 #    (on POSIX [macOS/Linux], standalone discovery explicitly skips the live Syft alias integration test and can exit 0 if `syft` is absent from PATH, whereas native Windows returns early before probing `syft`;
 #     canonical zero-skip + >= MIN_UNITTESTS fail-closed enforcement runs via `bash scripts/check.sh` [sets `AGY_CANONICAL_GATE=1`] or hosted Ubuntu CI [`CI=true`])
 python3 -m unittest discover -s tests -v
