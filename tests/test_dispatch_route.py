@@ -94,7 +94,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
-        self.set_runtime("darwin", "1.4.288")
+        self.set_runtime("darwin", "1.4.295")
         self.caller_env = {}
         self.status_override: dict | None = None
         self.status_exit = 0
@@ -304,12 +304,17 @@ class TestDispatchRoute(unittest.TestCase):
         platform_hold = [*app_hold, "host"]
         admitted = [*platform_hold, "account"]
         for distro, platform, cli, app, expected_reads in (
-            (None, "darwin", "1.4.288", "1.4.288", admitted),
+            (None, "darwin", "1.4.295", "1.4.295", admitted),
+            (None, "darwin", "1.4.288", "1.4.288", cli_hold),
+            (None, "darwin", "1.4.288", "1.4.295", cli_hold),
+            (None, "darwin", "1.4.295", "1.4.288", app_hold),
+            (None, "win32", "1.4.295", "1.4.295", platform_hold),
+            (None, "linux", "1.4.295", "1.4.295", platform_hold),
             (None, "darwin", "1.4.287", "1.4.287", cli_hold),
             (None, "darwin", "1.4.287", "1.4.288", cli_hold),
-            (None, "darwin", "1.4.288", "1.4.287", app_hold),
-            (None, "win32", "1.4.288", "1.4.288", platform_hold),
-            (None, "linux", "1.4.288", "1.4.288", platform_hold),
+            (None, "darwin", "1.4.288", "1.4.287", cli_hold),
+            (None, "win32", "1.4.288", "1.4.288", cli_hold),
+            (None, "linux", "1.4.288", "1.4.288", cli_hold),
             (None, "darwin", "1.4.285", "1.4.285", cli_hold),
             (None, "darwin", "1.4.285", "1.4.287", cli_hold),
             (None, "darwin", "1.4.287", "1.4.285", cli_hold),
@@ -321,6 +326,11 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "win32", "", "1.4.287", cli_hold),
             ("Ubuntu", "win32", "1.4.287", "1.4.287", cli_hold),
             ("Ubuntu", "win32", "1.4.288", "1.4.288", cli_hold),
+            ("Ubuntu", "win32", "1.4.295", "1.4.295", cli_hold),
+            ("Ubuntu", "linux", "1.4.295", "1.4.295", cli_hold),
+            ("Ubuntu", "darwin", "1.4.295", "1.4.295", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.295", app_hold),
+            ("Ubuntu", "win32", "1.4.295", "1.4.285", cli_hold),
             ("Ubuntu", "linux", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "darwin", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.288", app_hold),
@@ -468,7 +478,7 @@ class TestDispatchRoute(unittest.TestCase):
             ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
         ):
             with self.subTest(key=key, value=value):
-                self.set_runtime("darwin", "1.4.288")
+                self.set_runtime("darwin", "1.4.295")
                 self.caller_env = {}
                 self.assertEqual(self.native(host), "selected")
                 self.caller_env = {key: value}
@@ -1153,7 +1163,7 @@ class TestDispatchRoute(unittest.TestCase):
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.288")
+            self.set_runtime("darwin", "1.4.295")
 
         # Positive path 3: failed worker report + confirmed worker-release (released + failed Task).
         with (
@@ -1381,14 +1391,14 @@ class TestLaunchCapacity(unittest.TestCase):
             ],
         }
         self.responses: dict = {
-            "version": "1.4.288",
+            "version": "1.4.295",
             "status": envelope(
                 {
                     "target": {"kind": "local"},
                     "runtime": {
                         "reachable": True,
                         "runtimeId": self.scope["runtime_id"],
-                        "appVersion": "1.4.288",
+                        "appVersion": "1.4.295",
                     },
                 }
             ),
@@ -1538,6 +1548,93 @@ class TestLaunchCapacity(unittest.TestCase):
         self.grant["runningSessions"] = "keep"
         # Earlier 03:27:49 UTC 1.4.287 observation had zero inactive meters.
         self.limits["antigravityAccounts"] = []
+        self.decision("evidence")
+
+    def test_antigravity_14295_exported_bucket_ids_and_display_names(self):
+        # 2026-12-07 v1.4.295 preserves optional bucket id/windowName and account displayName.
+        self.set_provider("antigravity")
+        self.meter["buckets"] = [
+            {
+                "id": "gemini-weekly",
+                "group": "Gemini Models",
+                "name": "Gemini Models · Weekly",
+                "windowName": "Weekly Limit Remaining",
+                **self.window(91, 10080),
+            },
+            {
+                "id": "gemini-5h",
+                "group": "Gemini Models",
+                "name": "Gemini Models · Five Hour",
+                "windowName": "Five Hour Limit Remaining",
+                **self.window(83, 300),
+            },
+            {
+                "id": "3p-weekly",
+                "group": "Claude and GPT models",
+                "name": "Claude and GPT models · Weekly",
+                "windowName": "Weekly Limit Remaining",
+                **self.window(98, 10080),
+            },
+            {
+                "id": "3p-5h",
+                "group": "Claude and GPT models",
+                "name": "Claude and GPT models · Five Hour",
+                "windowName": "Five Hour Limit Remaining",
+                **self.window(96, 300),
+            },
+        ]
+        self.meter["usageMetadata"] = {
+            "account": {"id": "sample-a", "email": None},
+            "readingAccount": {"accountId": "sample-a", "runtime": "host", "wslDistro": None},
+            "source": "cli",
+            "credentialSource": "antigravity-cli",
+        }
+        self.profile["buckets"] = [
+            {"group": "Gemini Models", "name": "Gemini Models · Weekly", "applicable": True},
+            {"group": "Gemini Models", "name": "Gemini Models · Five Hour", "applicable": True},
+            {
+                "group": "Claude and GPT models",
+                "name": "Claude and GPT models · Weekly",
+                "applicable": False,
+            },
+            {
+                "group": "Claude and GPT models",
+                "name": "Claude and GPT models · Five Hour",
+                "applicable": False,
+            },
+        ]
+        for row in self.limits["antigravityAccounts"]:
+            row["displayName"] = "Profile " + row["accountId"]
+            row["rateLimits"] = {
+                **copy.deepcopy(self.meter),
+                "usageMetadata": {
+                    "account": {"id": row["accountId"], "email": None},
+                    "readingAccount": {
+                        "accountId": row["accountId"],
+                        "runtime": "host",
+                        "wslDistro": None,
+                    },
+                },
+            }
+        self.grant["requiredPercent"] = 83
+        self.decision("admit")
+        self.grant["requiredPercent"] = 84
+        self.decision("allocation")
+        self.grant["requiredPercent"] = 10
+        # An unmapped bucket still holds fail-closed even when id and windowName are present.
+        self.meter["buckets"].append(
+            {
+                "id": "unknown-pool",
+                "group": "Unmapped",
+                "name": "Unmapped · Weekly",
+                "windowName": "Weekly Limit Remaining",
+                **self.window(99, 10080),
+            }
+        )
+        self.decision("evidence")
+        self.meter["buckets"].pop()
+        # Mismatched readingAccount holds fail-closed.
+        self.meter["usageMetadata"]["readingAccount"]["accountId"] = "sample-b"
         self.decision("evidence")
 
     def test_antigravity_native_chat_route_without_optional_hint(self):
@@ -1743,10 +1840,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("authorization")
 
     def test_cooperating_worker_prelaunch_deduplicates_or_holds_before_launcher(self):
-        self.responses["version"] = "1.4.287"
+        for stale_version in ("1.4.287", "1.4.288"):
+            with self.subTest(stale_version=stale_version):
+                self.responses["version"] = stale_version
+                self.responses["status"]["result"]["runtime"]["appVersion"] = stale_version
+                self.decision("host")
+                self.assertFalse((self.home / "launches").exists())
+        self.responses["version"] = "1.4.295"
+        self.responses["status"]["result"]["runtime"]["appVersion"] = "1.4.288"
         self.decision("host")
-        self.assertFalse((self.home / "launches").exists())
-        self.responses["version"] = "1.4.288"
+        self.responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
         self.decision("host", {"WSL_DISTRO_NAME": "fixture-distro"})
         self.responses["catalog"]["_meta"]["runtimeId"] = "foreign-runtime"
         self.decision("evidence")

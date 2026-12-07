@@ -118,7 +118,7 @@ All `L7` memory engines are installed from exact pinned official releases (zero 
 * [ACE: Agentic Context Engineering (arXiv:2510.04618, Oct 6, 2025)](https://arxiv.org/abs/2510.04618)
 * [ETH Zurich: Evaluating AGENTS.md (arXiv:2602.11988, Feb 12, 2026)](https://arxiv.org/abs/2602.11988)
 * [Agent Skills Specification (`agentskills/agentskills` @ `83021e2be457a9b6679148719c1f6074f0ad975e`)](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx)
-* The December 5 comparison used the complete directory tree for each external skill and the installed `SKILL.md` blob for each Orca stub. The three stub blobs match both `v1.4.288` and `v1.4.290`; the Mac source pin remains `v1.4.288`. [Orca v1.4.290 source](https://github.com/stablyai/orca/tree/5c2e28d1e17ae3f61c89ba78c667e685485e3dab/skills)
+* The December 5 comparison used the complete directory tree for each external skill and the installed `SKILL.md` blob for each Orca stub. The three stub blobs are byte-identical across `v1.4.288`, `v1.4.290`, and `v1.4.295` (`4eaacae04356849f4e104fa013bbd31551631ed6`); on December 7, 2026 the Mac source pin advanced to `v1.4.295`. [Orca v1.4.295 source](https://github.com/stablyai/orca/tree/4eaacae04356849f4e104fa013bbd31551631ed6/skills)
 
 | Installed global skill and pinned source | Compared object | Git object ID |
 | --- | --- | --- |
@@ -128,9 +128,9 @@ All `L7` memory engines are installed from exact pinned official releases (zero 
 | [systematic-debugging](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/systematic-debugging) | Skill directory tree | `774f23e27e35cb0a89ede39156e7b079fbb84190` |
 | [test-driven-development](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/test-driven-development) | Skill directory tree | `847144cf0824095922c0d4875648b9fa74877e1a` |
 | [verification-before-completion](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/verification-before-completion) | Skill directory tree | `a4cb0b69aaefeab540947a7f1642bdaad810e37a` |
-| [orca-cli](https://github.com/stablyai/orca/blob/ef8cac5d3286ccdee82a25714860b2834288699a/skills/orca-cli/SKILL.md) | Installed `SKILL.md` blob | `c7b269ecbec8476d73228f74125bfc1f994bac38` |
-| [orca-computer-use](https://github.com/stablyai/orca/blob/ef8cac5d3286ccdee82a25714860b2834288699a/skills/orca-computer-use/SKILL.md) | Installed `SKILL.md` blob | `7053c35895cd02d0971cf1f47a219abd9b614648` |
-| [orchestration](https://github.com/stablyai/orca/blob/ef8cac5d3286ccdee82a25714860b2834288699a/skills/orchestration/SKILL.md) | Installed `SKILL.md` blob | `45f51b3cfc83c2ad4e90912fb619e10f5fac9723` |
+| [orca-cli](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/skills/orca-cli/SKILL.md) | Installed `SKILL.md` blob | `c7b269ecbec8476d73228f74125bfc1f994bac38` |
+| [orca-computer-use](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/skills/orca-computer-use/SKILL.md) | Installed `SKILL.md` blob | `7053c35895cd02d0971cf1f47a219abd9b614648` |
+| [orchestration](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/skills/orchestration/SKILL.md) | Installed `SKILL.md` blob | `45f51b3cfc83c2ad4e90912fb619e10f5fac9723` |
 
 * [Google Antigravity `/learn` Docs](https://antigravity.google/docs/commands/learn) | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | [XERJ](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105)
 * Repository Guides: [`docs/compounding-flywheel.md`](../compounding-flywheel.md), [`docs/convergence-stack.md`](../convergence-stack.md), [`docs/clean-install-registry.md`](../clean-install-registry.md)
