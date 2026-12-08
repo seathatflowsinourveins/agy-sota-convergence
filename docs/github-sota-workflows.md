@@ -41,7 +41,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator[tier2,tier3]==1.2.1` + `skillspector==2.13.6` (hosted Tier 1 `--no-llm` and pinned CPU `bge-small` Tier 2 across `10` governed skills plus `4/4` strict Tier 3 dataset validations)
-   - `ruff==0.17.6`, `ty==0.0.113`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
+   - `ruff==0.17.6`, `ty==0.0.114`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
 8. **Repository Governance Metadata:** Every repository ships `.github/CODEOWNERS`, `.github/dependabot.yml` (weekly `uv` + `github-actions`, `open-pull-requests-limit: 5`), and `.github/pull_request_template.md`.
 
 ### Pinned GitHub Action Reference Table (`2026-11-28`)
