@@ -31,6 +31,7 @@ from test_hooks_and_handoff import (
 SKILL = Path(os.environ.get("AGY_DISPATCH_FIXTURE_SKILL", HANDOFF_SKILL)).resolve()
 CHECK = SKILL / "scripts/dispatch_route.py"
 WIN32 = sys.platform == "win32"
+HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.297"
 
 
 def write_orca(path, source):
@@ -94,7 +95,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
-        self.set_runtime("darwin", "1.4.295")
+        self.set_runtime("darwin", "1.4.297")
         self.caller_env = {}
         self.status_override: dict | None = None
         self.status_exit = 0
@@ -304,12 +305,17 @@ class TestDispatchRoute(unittest.TestCase):
         platform_hold = [*app_hold, "host"]
         admitted = [*platform_hold, "account"]
         for distro, platform, cli, app, expected_reads in (
-            (None, "darwin", "1.4.295", "1.4.295", admitted),
+            (None, "darwin", "1.4.297", "1.4.297", admitted),
+            (None, "darwin", "1.4.295", "1.4.295", cli_hold),
+            (None, "darwin", "1.4.295", "1.4.297", cli_hold),
+            (None, "darwin", "1.4.297", "1.4.295", app_hold),
+            (None, "win32", "1.4.297", "1.4.297", platform_hold),
+            (None, "linux", "1.4.297", "1.4.297", platform_hold),
             (None, "darwin", "1.4.288", "1.4.288", cli_hold),
             (None, "darwin", "1.4.288", "1.4.295", cli_hold),
-            (None, "darwin", "1.4.295", "1.4.288", app_hold),
-            (None, "win32", "1.4.295", "1.4.295", platform_hold),
-            (None, "linux", "1.4.295", "1.4.295", platform_hold),
+            (None, "darwin", "1.4.295", "1.4.288", cli_hold),
+            (None, "win32", "1.4.295", "1.4.295", cli_hold),
+            (None, "linux", "1.4.295", "1.4.295", cli_hold),
             (None, "darwin", "1.4.287", "1.4.287", cli_hold),
             (None, "darwin", "1.4.287", "1.4.288", cli_hold),
             (None, "darwin", "1.4.288", "1.4.287", cli_hold),
@@ -331,6 +337,11 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "darwin", "1.4.295", "1.4.295", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.295", app_hold),
             ("Ubuntu", "win32", "1.4.295", "1.4.285", cli_hold),
+            ("Ubuntu", "win32", "1.4.297", "1.4.297", cli_hold),
+            ("Ubuntu", "linux", "1.4.297", "1.4.297", cli_hold),
+            ("Ubuntu", "darwin", "1.4.297", "1.4.297", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.297", app_hold),
+            ("Ubuntu", "win32", "1.4.297", "1.4.285", cli_hold),
             ("Ubuntu", "linux", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "darwin", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.288", app_hold),
@@ -478,7 +489,7 @@ class TestDispatchRoute(unittest.TestCase):
             ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
         ):
             with self.subTest(key=key, value=value):
-                self.set_runtime("darwin", "1.4.295")
+                self.set_runtime("darwin", "1.4.297")
                 self.caller_env = {}
                 self.assertEqual(self.native(host), "selected")
                 self.caller_env = {key: value}
@@ -1163,7 +1174,7 @@ class TestDispatchRoute(unittest.TestCase):
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.295")
+            self.set_runtime("darwin", "1.4.297")
 
         # Positive path 3: failed worker report + confirmed worker-release (released + failed Task).
         with (
@@ -1391,14 +1402,14 @@ class TestLaunchCapacity(unittest.TestCase):
             ],
         }
         self.responses: dict = {
-            "version": "1.4.295",
+            "version": HOST_ORCA_VERSION,
             "status": envelope(
                 {
                     "target": {"kind": "local"},
                     "runtime": {
                         "reachable": True,
                         "runtimeId": self.scope["runtime_id"],
-                        "appVersion": "1.4.295",
+                        "appVersion": HOST_ORCA_VERSION,
                     },
                 }
             ),
@@ -1636,6 +1647,202 @@ class TestLaunchCapacity(unittest.TestCase):
         # Mismatched readingAccount holds fail-closed.
         self.meter["usageMetadata"]["readingAccount"]["accountId"] = "sample-b"
         self.decision("evidence")
+        # 2026-12-08 v1.4.297 parseResetsAt normalizes zero-value 1970-01-01 reset_time to null.
+        # Enabled unused Antigravity bucket (usedPercent=0, resetsAt=None) admits alongside a
+        # measured healthy weekly bucket (matching live 3p-5h on Mac 1.4.297), while usedPercent>0
+        # or boolean False holds fail-closed.
+        self.meter["usageMetadata"]["readingAccount"]["accountId"] = "sample-a"
+        self.profile["buckets"][2]["applicable"] = True
+        self.profile["buckets"][3]["applicable"] = True
+        self.meter["buckets"][3]["usedPercent"] = 0
+        self.meter["buckets"][3]["resetsAt"] = None
+        self.decision("admit")
+        self.meter["buckets"][3]["usedPercent"] = 1
+        self.decision("evidence")
+        self.meter["buckets"][3]["usedPercent"] = 0
+        self.meter["buckets"][3]["resetsAt"] = False
+        self.decision("evidence")
+
+    def test_mac_14297_and_windows_14295_split_pin_compatibility(self):
+        import importlib.util
+        from contextlib import contextmanager
+
+        spec = importlib.util.spec_from_file_location("dispatch_route_mod", CHECK)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        with patch.object(sys, "dont_write_bytecode", True):
+            spec.loader.exec_module(mod)
+        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.297")
+        self.assertEqual(mod.WINDOWS_HOST_VERSION, "1.4.295")
+        self.assertEqual(mod.WINDOWS_DISTRO_COMPAT_VERSION, "1.4.285")
+
+        # Wrong runtimeId holds fail-closed on active host version.
+        self.responses["status"]["result"]["runtime"]["runtimeId"] = "wrong-runtime-id"
+        self.decision("host")
+        self.responses["status"]["result"]["runtime"]["runtimeId"] = self.scope["runtime_id"]
+
+        # Verify darwin/1.4.297 admits while darwin/1.4.295 holds fail-closed on choose.
+        mac_responses = copy.deepcopy(self.responses)
+        mac_responses["version"] = "1.4.297"
+        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.297"
+        mac_responses["host"] = {
+            "ok": True,
+            "_meta": {"runtimeId": self.scope["runtime_id"]},
+            "result": {"platform": "darwin"},
+        }
+
+        def fake_mac_run(cmd, **_kwargs):
+            argv = cmd[1:]
+            if argv == ["--version"]:
+                out = mac_responses["version"] + "\n"
+            elif argv[:2] == ["status", "--environment"]:
+                out = json.dumps(mac_responses["status"])
+            elif argv[:2] == ["host", "name"]:
+                out = json.dumps(mac_responses["host"])
+            elif argv[:2] == ["worktree", "show"]:
+                out = json.dumps(mac_responses["workspace"])
+            elif argv[:2] == ["agent", "models"]:
+                out = json.dumps(mac_responses["catalog"])
+            elif argv[:2] == ["account", "list"]:
+                out = json.dumps(mac_responses["accounts"])
+            else:
+                raise AssertionError(f"Unexpected command: {argv}")
+            return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+        mac_choose_args = mod.argparse.Namespace(
+            mode="choose",
+            orca="/trusted/orca",
+            orca_arg=[],
+            runtime_id=self.scope["runtime_id"],
+            workload=self.scope["workload"],
+            workspace=self.scope["workspace"],
+            launch=self.scope["launch"],
+            configured=None,
+            distro=None,
+            failed=None,
+            task=None,
+            retry_of=None,
+        )
+        mac_policy = {
+            "purpose": "heavy-general",
+            "excludeFamilies": [],
+            "claimDirectory": str(self.claims),
+            "candidates": [copy.deepcopy(self.grant)],
+        }
+        with (
+            patch.object(mod.sys, "platform", "darwin"),
+            patch.object(mod.subprocess, "run", side_effect=fake_mac_run),
+            patch.object(mod, "claim_posix", return_value=True),
+            patch.dict(mod.os.environ, {}, clear=False),
+        ):
+            for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
+                mod.os.environ.pop(key, None)
+            mac_responses["version"] = "1.4.295"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
+            self.assertEqual(
+                mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
+                {"decision": "hold", "reason": "host"},
+            )
+            mac_responses["version"] = "1.4.297"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.297"
+            self.assertEqual(
+                mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
+                {
+                    "decision": "admit",
+                    "provider": self.scope["provider"],
+                    "model": self.scope["model"],
+                    "effort": self.scope["effort"],
+                },
+            )
+
+        # Verify win32/1.4.295 capacity preview and choose admission while win32/1.4.297 holds.
+        win_responses = copy.deepcopy(self.responses)
+        win_responses["version"] = "1.4.295"
+        win_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
+        win_responses["host"] = {
+            "ok": True,
+            "_meta": {"runtimeId": self.scope["runtime_id"]},
+            "result": {"platform": "win32"},
+        }
+        win_claim = self.claims
+
+        class FakeWindowsStorage:
+            @contextmanager
+            def directory(self, raw):
+                yield Path(raw)
+
+            def claim(self, path):
+                path.write_text("\n", encoding="utf-8")
+
+        def fake_run(cmd, **_kwargs):
+            argv = cmd[1:]
+            if argv == ["--version"]:
+                out = win_responses["version"] + "\n"
+            elif argv[:2] == ["status", "--environment"]:
+                out = json.dumps(win_responses["status"])
+            elif argv[:2] == ["host", "name"]:
+                out = json.dumps(win_responses["host"])
+            elif argv[:2] == ["worktree", "show"]:
+                out = json.dumps(win_responses["workspace"])
+            elif argv[:2] == ["agent", "models"]:
+                out = json.dumps(win_responses["catalog"])
+            elif argv[:2] == ["account", "list"]:
+                out = json.dumps(win_responses["accounts"])
+            else:
+                raise AssertionError(f"Unexpected command: {argv}")
+            return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+        fake_exe = str(self.home / "orca.exe") if WIN32 else "/trusted/orca.exe"
+        choose_args = mod.argparse.Namespace(
+            mode="choose",
+            orca=fake_exe,
+            orca_arg=[],
+            runtime_id=self.scope["runtime_id"],
+            workload=self.scope["workload"],
+            workspace=self.scope["workspace"],
+            launch=self.scope["launch"],
+            configured=None,
+            distro=None,
+            failed=None,
+            task=None,
+            retry_of=None,
+        )
+        policy = {
+            "purpose": "heavy-general",
+            "excludeFamilies": [],
+            "claimDirectory": str(win_claim),
+            "candidates": [copy.deepcopy(self.grant)],
+        }
+        with (
+            patch.object(mod.sys, "platform", "win32"),
+            patch.object(mod.sys, "version_info", (3, 13, 0, "final", 0)),
+            patch.object(mod.subprocess, "run", side_effect=fake_run),
+            patch.object(mod, "WindowsStorage", FakeWindowsStorage),
+            patch.dict(mod.os.environ, {}, clear=False),
+        ):
+            for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
+                mod.os.environ.pop(key, None)
+            # win32/1.4.297 and win32/1.4.288 must hold fail-closed.
+            for bad_win_ver in ("1.4.297", "1.4.288"):
+                win_responses["version"] = bad_win_ver
+                win_responses["status"]["result"]["runtime"]["appVersion"] = bad_win_ver
+                self.assertEqual(
+                    mod.choose(choose_args, copy.deepcopy(policy)),
+                    {"decision": "hold", "reason": "host"},
+                )
+            # win32/1.4.295 admits cleanly on choose.
+            win_responses["version"] = "1.4.295"
+            win_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
+            admitted = mod.choose(choose_args, copy.deepcopy(policy))
+            self.assertEqual(
+                admitted,
+                {
+                    "decision": "admit",
+                    "provider": self.scope["provider"],
+                    "model": self.scope["model"],
+                    "effort": self.scope["effort"],
+                },
+            )
 
     def test_antigravity_native_chat_route_without_optional_hint(self):
         self.set_provider("antigravity")
@@ -1684,33 +1891,42 @@ class TestLaunchCapacity(unittest.TestCase):
         self.scope["model"] = self.grant["scope"]["model"] = "fixture-claude"
         self.catalog["models"][0]["id"] = self.scope["model"]
         weekly = buckets[1]
-        weekly.update(usedPercent=0, resetsAt=0)
-        buckets[0].update(usedPercent=0, resetsAt=0)
-        self.grant["requiredPercent"] = 100
-        self.decision("admit")  # Both enabled, authorized pools are genuinely unused.
+        for unused_reset in (None, 0):
+            with self.subTest(unused_reset=unused_reset):
+                weekly.update(usedPercent=0, resetsAt=unused_reset)
+                buckets[0].update(usedPercent=0, resetsAt=unused_reset)
+                self.grant["requiredPercent"] = 100
+                self.decision("admit")  # Both enabled, authorized pools are genuinely unused.
         policy = self.profile["buckets"].pop()
         self.decision("evidence")
         self.profile["buckets"].append(policy)
         buckets[0].update(usedPercent=8, resetsAt=self.now + 3600000)
-        self.grant["requiredPercent"] = 92
-        self.decision("admit")  # Both windows apply; five-hour has 92% remaining.
+        for unused_reset in (None, 0):
+            with self.subTest(unused_reset=unused_reset):
+                weekly.update(usedPercent=0, resetsAt=unused_reset)
+                self.grant["requiredPercent"] = 92
+                self.decision("admit")  # Both windows apply; five-hour has 92% remaining.
         self.grant["requiredPercent"] = 93
         self.decision("allocation")
         self.grant["requiredPercent"] = 25
         self.profile["allocationRemainingPercent"] = 24
         self.decision("allocation")
         self.profile["allocationRemainingPercent"] = 100
-        for reset in (False, 0.0, None, "0", self.now - 1):
+        for reset in (False, 0.0, "0", self.now - 1):
             with self.subTest(reset=repr(reset)):
                 weekly["resetsAt"] = reset
                 self.decision("evidence")
-        weekly.update(resetsAt=0, disabled=True)
-        self.decision("evidence")
+        for unused_reset in (None, 0):
+            with self.subTest(disabled_reset=unused_reset):
+                weekly.update(resetsAt=unused_reset, disabled=True)
+                self.decision("evidence")
         del weekly["disabled"]
         del weekly["resetsAt"]
         self.decision("evidence")
-        weekly.update(resetsAt=0, usedPercent=1)
-        self.decision("evidence")
+        for unused_reset in (None, 0):
+            with self.subTest(used_reset=unused_reset):
+                weekly.update(resetsAt=unused_reset, usedPercent=1)
+                self.decision("evidence")
         weekly["resetsAt"] = self.now + 3600000
         self.decision("admit")
         weekly["usedPercent"] = 100
@@ -1728,9 +1944,12 @@ class TestLaunchCapacity(unittest.TestCase):
         self.limits["antigravityAccounts"][0]["rateLimits"] = None
         self.decision("evidence")
         # General plan windows still require a future reset, even with zero usage.
-        self.set_provider("codex")
-        self.meter["weekly"].update(usedPercent=0, resetsAt=0)
-        self.decision("evidence")
+        for non_agy_provider in ("codex", "claude"):
+            for bad_reset in (0, None, False):
+                with self.subTest(provider=non_agy_provider, bad_reset=bad_reset):
+                    self.set_provider(non_agy_provider)
+                    self.meter["weekly"].update(usedPercent=0, resetsAt=bad_reset)
+                    self.decision("evidence")
 
     def test_observed_codex_weekly_and_independent_session_only_candidates(self):
         # At 04:33 UTC .288 had an attributed 86% weekly reading, two saved alternatives
@@ -1840,16 +2059,20 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("authorization")
 
     def test_cooperating_worker_prelaunch_deduplicates_or_holds_before_launcher(self):
-        for stale_version in ("1.4.287", "1.4.288"):
+        stale_versions = (
+            ("1.4.287", "1.4.288", "1.4.297") if WIN32 else ("1.4.287", "1.4.288", "1.4.295")
+        )
+        mismatch_app = "1.4.288" if WIN32 else "1.4.295"
+        for stale_version in stale_versions:
             with self.subTest(stale_version=stale_version):
                 self.responses["version"] = stale_version
                 self.responses["status"]["result"]["runtime"]["appVersion"] = stale_version
                 self.decision("host")
                 self.assertFalse((self.home / "launches").exists())
-        self.responses["version"] = "1.4.295"
-        self.responses["status"]["result"]["runtime"]["appVersion"] = "1.4.288"
+        self.responses["version"] = HOST_ORCA_VERSION
+        self.responses["status"]["result"]["runtime"]["appVersion"] = mismatch_app
         self.decision("host")
-        self.responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
+        self.responses["status"]["result"]["runtime"]["appVersion"] = HOST_ORCA_VERSION
         self.decision("host", {"WSL_DISTRO_NAME": "fixture-distro"})
         self.responses["catalog"]["_meta"]["runtimeId"] = "foreign-runtime"
         self.decision("evidence")
