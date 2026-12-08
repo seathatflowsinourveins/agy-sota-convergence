@@ -3,7 +3,7 @@
     "manifest_id": "agy-sota-compounding-convergence-manifest",
     "manifest_version": "3.4.6",
     "schema_version": "2.3.0",
-    "as_of_date": "2026-12-07",
+    "as_of_date": "2026-12-08",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -1304,7 +1304,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "0c439fc9813efdfe64941405b0ac01f38bcc16bf6fcd33226f20ee2293ad5eb1"
+        "sha256": "b46bb6154768b2e0f97ceae8fd032fd52dbfba07ba27615ea71f560e3c87358f"
       },
       {
         "id": "ADR-0002",
@@ -1314,7 +1314,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "1b8b0c00a6f99dbba6bc8055553b8de837de015e4de96310770d0e80e8236b59"
+        "sha256": "593f83bdfd4e5ccb54cea48aa98eefffa88c0cf9a6f85c1c9769ebf160e6d9a1"
       },
       {
         "id": "ADR-0003",
@@ -1394,7 +1394,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "5cf64748733ec736acfe5fad0485fbbdefed193a67d799cb6de4813fa8f7a39d"
+        "sha256": "f9e996ad037dfaee103d20c7bb94d2886e183fc7a830aa67e6cb5044545e6cf1"
       },
       {
         "id": "ADR-0011",
@@ -2400,6 +2400,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "ad8fb48039a5dd3cabfd759528cb88144ca2a607823d3fc746b5a98d43b4f1ff"
+    "sha256": "a80851ad28223076ee951d7ab9ace29897f7efdb9d256e9a1396b817c605687d"
   }
 }

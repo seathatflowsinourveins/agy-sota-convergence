@@ -3,7 +3,7 @@ id: ADR-0002
 layer: L0
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-05)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-08)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -31,6 +31,12 @@ Autonomous coding and research agents execute untrusted shell commands, generate
 ## Decision Outcome
 
 Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers and `0` Harbor trials).
+
+**2026-12-08 Cross-Plane SOTA Charter Living ADR Amendment (Domain-Neutral Layer-A & Unthrottled SIM/PAPER Lanes):**
+- **Date:** `2026-12-08`
+- **Evidence:** Owner `2026-12-08` Cross-Plane SOTA Charter propagation and `L0` isolation verification (`tests/test_hooks_and_handoff.py`, `bash scripts/check.sh`).
+- **Consequence:** Keeps Layer-A `L0` strictly domain-neutral while guaranteeing **unthrottled sandboxed SIM/PAPER experimental lanes**—OS-native sandboxes (`macOS Seatbelt`, Linux namespaces, Windows AppContainer) isolate credentials and network egress without gating or throttling non-production SIM/PAPER experiments; irreducible human gates (login/credentials, real-capital LIVE orders, destructive restarts, OS UAC, physical consent) apply solely at irreversible host/live boundaries (`ADR-0001`/`ADR-0010`). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when Harbor cloud microVM trials start or AGY changes OS-native sandbox isolation semantics.
 
 ### Consequences
 
@@ -63,7 +69,7 @@ python3 scripts/verify_manifest.py --verify
 
 ### Option 1: Split Upstream Isolation (AGY OS-Native Local + MicroVM/gVisor Cloud)
 - **Pros:** Zero local daemon overhead; native integration with AGY `permissions.md` (`read_file`/`write_file` mounts + `read_url` -> `AllowedDomains`); hardware KVM (`Firecracker`) or user-space kernel (`gVisor`) containment for untrusted cloud execution; passes the 5-Question Zero-Self-Invention test (100% upstream runtimes, zero custom kernel/container glue, clean install without forks).
-- **Cons:** Requires choosing the right cloud provider per workload shape (E2B for multi-tenant code interpreters, Modal for bursty evals/GPUs, Daytona for stateful forked workspaces, Cloudflare for edge/Code Mode).
+- **Cons:** Selecting an adopt-on-trigger cloud microVM backend requires matching workload shape when Harbor cloud trials begin.
 
 ### Option 2: Plain Docker Containers Everywhere
 - **Pros:** Familiar developer tooling and portable OCI images.
