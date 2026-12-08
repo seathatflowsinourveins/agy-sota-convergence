@@ -158,7 +158,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 "inspect-ai==0.3.292",
                 "dspy==3.5.0",
                 "dspy.GEPA",
-                "skillevaluator==1.2.1",
+                "skillevaluator==1.3.1",
                 "harbor==0.27.0",
                 "marimo==0.26.0",
                 "duckdb==2.0.1",
@@ -243,7 +243,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("inspect-harbor==1.0.0", groups["eval"])
         self.assertIn("harbor==0.27.0", groups["eval"])
         self.assertIn("dspy==3.5.0", groups["eval"])
-        self.assertIn("skillevaluator==1.2.1", groups["eval"])
+        self.assertIn("skillevaluator==1.3.1", groups["eval"])
         self.assertIn("mcp==2.3.0", groups["sdk"])
 
     def test_dropin_durable_pydantic_dbos_consumer_offline(self) -> None:
@@ -594,8 +594,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn('PROMPTFOO_DISABLE_TELEMETRY: "1"', pf)
         self.assertIn("offline-echo-replay", pf)
         se = (CONSUMERS_DIR / "skillevaluator.gate.yaml").read_text(encoding="utf-8")
-        self.assertIn('pinned_version: "1.2.1"', se)
-        self.assertIn("harbor[gke]==0.25.0", se)
+        self.assertIn('pinned_version: "1.3.1"', se)
+        self.assertIn("harbor[gke]==0.27.0", se)
         hb = (CONSUMERS_DIR / "harbor_ondemand.yaml").read_text(encoding="utf-8")
         self.assertIn('pinned_version: "0.27.0"', hb)
         self.assertIn("invocation_policy: on_demand_only", hb)

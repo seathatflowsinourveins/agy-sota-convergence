@@ -56,7 +56,7 @@ agy-sota-convergence/
 │   └── compounding_manifest.v2.json  # Tamper-evident SHA-256 sealed canonical manifest (v3.4.6)
 ├── scripts/
 │   ├── check.sh                      # One-command 15-step fail-closed verification harness
-│   ├── evaluate_skills.py            # Hosted 10-skill Tier 1/2 inventory runner (requires skillspector 2.13.6 + 127.0.0.1:18085 bge-small)
+│   ├── evaluate_skills.py            # Hosted 10-skill Tier 1/2 inventory runner (requires skillspector 2.13.7 + 127.0.0.1:18085 bge-small)
 │   ├── verify_manifest.py            # Stdlib-only 18-gate --seal / --verify governance verifier
 │   ├── audit_ecosystem_hygiene.py    # Read-only zero-secret host hygiene auditor (also checks its checkout's storage)
 │   └── wsl_storage.py                # Read-only hot/scratch/cold storage preflight (refuses DrvFs/9p hot paths)

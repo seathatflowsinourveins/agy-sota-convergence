@@ -3,7 +3,7 @@
 # Governance: Kept strictly outside scanned skill directories so unmodified upstream skills
 # (cloudflare/security-audit-skill, obra/superpowers systematic-debugging) remain zero-fork byte-for-byte.
 version: 2
-scanner_version: "2.13.6"
+scanner_version: "2.13.7"
 rules:
   - id: MP3
     path: AI-AND-LLM.md
