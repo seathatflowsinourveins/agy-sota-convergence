@@ -24,7 +24,7 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
-MAC_ORCA_VERSION = "1.4.295"
+MAC_ORCA_VERSION = "1.4.297"
 WINDOWS_HOST_VERSION = "1.4.295"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
@@ -506,7 +506,7 @@ def available(
             "account" in meta and meta["account"]["id"] != account
         ):
             raise ValueError("identity")
-        # Match AGY buckets by unique (group, name); 1.4.295 also exports optional id and windowName.
+        # Match AGY buckets by unique (group, name); 1.4.295+ also exports optional id and windowName.
         needed = {(w["group"], w["name"]): w["applicable"] for w in profile["buckets"]}
         if len(needed) != len(profile["buckets"]) or not all(
             type(v) is bool for v in needed.values()
