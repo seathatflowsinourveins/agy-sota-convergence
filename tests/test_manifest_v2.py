@@ -9587,7 +9587,7 @@ class TestUpstreamLifecycle(unittest.TestCase):
                 "ast-grep-cli==0.51.3:",
                 "ruff==0.17.6:",
                 "skillevaluator==1.2.1:",
-                "ty==0.0.113:",
+                "ty==0.0.114:",
                 "zensical==0.1.4:",
                 "zizmor==1.33.1:",
             ],

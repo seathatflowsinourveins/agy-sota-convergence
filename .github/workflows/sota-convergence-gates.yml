@@ -99,7 +99,7 @@ jobs:
           uvx ruff==0.17.6 format --check .
 
       - name: Run ty static type checker
-        run: uvx ty==0.0.113 check
+        run: uvx ty==0.0.114 check
 
       - name: Run ShellCheck on repository shell scripts
         run: shellcheck scripts/*.sh
