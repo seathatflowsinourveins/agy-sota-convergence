@@ -466,15 +466,19 @@ def remaining(
 ) -> float:
     used = window["usedPercent"]
     reset = window["resetsAt"]
+    unused_antigravity_reset = (
+        antigravity_bucket
+        and used == 0
+        and (reset is None or (_is_non_bool_int(reset) and reset == 0))
+    )
     if (
         not percentage(used)
         or not _is_non_bool_int(window["windowMinutes"])
         or window["windowMinutes"] < 0
         or (minutes is not None and window["windowMinutes"] != minutes)
-        or not _is_non_bool_int(reset)
         or (antigravity_bucket and window.get("disabled", False) is not False)
-        # Enabled AGY buckets can report the exact Unix epoch while unused.
-        or (reset <= now and not (antigravity_bucket and reset == 0 and used == 0))
+        # Enabled AGY buckets can report null (1.4.297 PR #59234) or Unix epoch 0 (1.4.295) while unused.
+        or (not unused_antigravity_reset and (not _is_non_bool_int(reset) or reset <= now))
     ):
         raise ValueError("window")
     return 100 - used

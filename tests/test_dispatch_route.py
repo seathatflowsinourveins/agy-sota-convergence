@@ -1648,10 +1648,19 @@ class TestLaunchCapacity(unittest.TestCase):
         self.meter["usageMetadata"]["readingAccount"]["accountId"] = "sample-b"
         self.decision("evidence")
         # 2026-12-08 v1.4.297 parseResetsAt normalizes zero-value 1970-01-01 reset_time to null.
-        # Null resets stay fail-closed (indistinguishable from missing/malformed reset_time).
+        # Enabled unused Antigravity bucket (usedPercent=0, resetsAt=None) admits alongside a
+        # measured healthy weekly bucket (matching live 3p-5h on Mac 1.4.297), while usedPercent>0
+        # or boolean False holds fail-closed.
         self.meter["usageMetadata"]["readingAccount"]["accountId"] = "sample-a"
-        self.meter["buckets"][0]["usedPercent"] = 0
-        self.meter["buckets"][0]["resetsAt"] = None
+        self.profile["buckets"][2]["applicable"] = True
+        self.profile["buckets"][3]["applicable"] = True
+        self.meter["buckets"][3]["usedPercent"] = 0
+        self.meter["buckets"][3]["resetsAt"] = None
+        self.decision("admit")
+        self.meter["buckets"][3]["usedPercent"] = 1
+        self.decision("evidence")
+        self.meter["buckets"][3]["usedPercent"] = 0
+        self.meter["buckets"][3]["resetsAt"] = False
         self.decision("evidence")
 
     def test_mac_14297_and_windows_14295_split_pin_compatibility(self):
@@ -1671,6 +1680,80 @@ class TestLaunchCapacity(unittest.TestCase):
         self.responses["status"]["result"]["runtime"]["runtimeId"] = "wrong-runtime-id"
         self.decision("host")
         self.responses["status"]["result"]["runtime"]["runtimeId"] = self.scope["runtime_id"]
+
+        # Verify darwin/1.4.297 admits while darwin/1.4.295 holds fail-closed on choose.
+        mac_responses = copy.deepcopy(self.responses)
+        mac_responses["version"] = "1.4.297"
+        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.297"
+        mac_responses["host"] = {
+            "ok": True,
+            "_meta": {"runtimeId": self.scope["runtime_id"]},
+            "result": {"platform": "darwin"},
+        }
+
+        def fake_mac_run(cmd, **_kwargs):
+            argv = cmd[1:]
+            if argv == ["--version"]:
+                out = mac_responses["version"] + "\n"
+            elif argv[:2] == ["status", "--environment"]:
+                out = json.dumps(mac_responses["status"])
+            elif argv[:2] == ["host", "name"]:
+                out = json.dumps(mac_responses["host"])
+            elif argv[:2] == ["worktree", "show"]:
+                out = json.dumps(mac_responses["workspace"])
+            elif argv[:2] == ["agent", "models"]:
+                out = json.dumps(mac_responses["catalog"])
+            elif argv[:2] == ["account", "list"]:
+                out = json.dumps(mac_responses["accounts"])
+            else:
+                raise AssertionError(f"Unexpected command: {argv}")
+            return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+        mac_choose_args = mod.argparse.Namespace(
+            mode="choose",
+            orca="/trusted/orca",
+            orca_arg=[],
+            runtime_id=self.scope["runtime_id"],
+            workload=self.scope["workload"],
+            workspace=self.scope["workspace"],
+            launch=self.scope["launch"],
+            configured=None,
+            distro=None,
+            failed=None,
+            task=None,
+            retry_of=None,
+        )
+        mac_policy = {
+            "purpose": "heavy-general",
+            "excludeFamilies": [],
+            "claimDirectory": str(self.claims),
+            "candidates": [copy.deepcopy(self.grant)],
+        }
+        with (
+            patch.object(mod.sys, "platform", "darwin"),
+            patch.object(mod.subprocess, "run", side_effect=fake_mac_run),
+            patch.object(mod, "claim_posix", return_value=True),
+            patch.dict(mod.os.environ, {}, clear=False),
+        ):
+            for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
+                mod.os.environ.pop(key, None)
+            mac_responses["version"] = "1.4.295"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
+            self.assertEqual(
+                mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
+                {"decision": "hold", "reason": "host"},
+            )
+            mac_responses["version"] = "1.4.297"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.297"
+            self.assertEqual(
+                mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
+                {
+                    "decision": "admit",
+                    "provider": self.scope["provider"],
+                    "model": self.scope["model"],
+                    "effort": self.scope["effort"],
+                },
+            )
 
         # Verify win32/1.4.295 capacity preview and choose admission while win32/1.4.297 holds.
         win_responses = copy.deepcopy(self.responses)
@@ -1808,33 +1891,42 @@ class TestLaunchCapacity(unittest.TestCase):
         self.scope["model"] = self.grant["scope"]["model"] = "fixture-claude"
         self.catalog["models"][0]["id"] = self.scope["model"]
         weekly = buckets[1]
-        weekly.update(usedPercent=0, resetsAt=0)
-        buckets[0].update(usedPercent=0, resetsAt=0)
-        self.grant["requiredPercent"] = 100
-        self.decision("admit")  # Both enabled, authorized pools are genuinely unused.
+        for unused_reset in (None, 0):
+            with self.subTest(unused_reset=unused_reset):
+                weekly.update(usedPercent=0, resetsAt=unused_reset)
+                buckets[0].update(usedPercent=0, resetsAt=unused_reset)
+                self.grant["requiredPercent"] = 100
+                self.decision("admit")  # Both enabled, authorized pools are genuinely unused.
         policy = self.profile["buckets"].pop()
         self.decision("evidence")
         self.profile["buckets"].append(policy)
         buckets[0].update(usedPercent=8, resetsAt=self.now + 3600000)
-        self.grant["requiredPercent"] = 92
-        self.decision("admit")  # Both windows apply; five-hour has 92% remaining.
+        for unused_reset in (None, 0):
+            with self.subTest(unused_reset=unused_reset):
+                weekly.update(usedPercent=0, resetsAt=unused_reset)
+                self.grant["requiredPercent"] = 92
+                self.decision("admit")  # Both windows apply; five-hour has 92% remaining.
         self.grant["requiredPercent"] = 93
         self.decision("allocation")
         self.grant["requiredPercent"] = 25
         self.profile["allocationRemainingPercent"] = 24
         self.decision("allocation")
         self.profile["allocationRemainingPercent"] = 100
-        for reset in (False, 0.0, None, "0", self.now - 1):
+        for reset in (False, 0.0, "0", self.now - 1):
             with self.subTest(reset=repr(reset)):
                 weekly["resetsAt"] = reset
                 self.decision("evidence")
-        weekly.update(resetsAt=0, disabled=True)
-        self.decision("evidence")
+        for unused_reset in (None, 0):
+            with self.subTest(disabled_reset=unused_reset):
+                weekly.update(resetsAt=unused_reset, disabled=True)
+                self.decision("evidence")
         del weekly["disabled"]
         del weekly["resetsAt"]
         self.decision("evidence")
-        weekly.update(resetsAt=0, usedPercent=1)
-        self.decision("evidence")
+        for unused_reset in (None, 0):
+            with self.subTest(used_reset=unused_reset):
+                weekly.update(resetsAt=unused_reset, usedPercent=1)
+                self.decision("evidence")
         weekly["resetsAt"] = self.now + 3600000
         self.decision("admit")
         weekly["usedPercent"] = 100
@@ -1852,9 +1944,12 @@ class TestLaunchCapacity(unittest.TestCase):
         self.limits["antigravityAccounts"][0]["rateLimits"] = None
         self.decision("evidence")
         # General plan windows still require a future reset, even with zero usage.
-        self.set_provider("codex")
-        self.meter["weekly"].update(usedPercent=0, resetsAt=0)
-        self.decision("evidence")
+        for non_agy_provider in ("codex", "claude"):
+            for bad_reset in (0, None, False):
+                with self.subTest(provider=non_agy_provider, bad_reset=bad_reset):
+                    self.set_provider(non_agy_provider)
+                    self.meter["weekly"].update(usedPercent=0, resetsAt=bad_reset)
+                    self.decision("evidence")
 
     def test_observed_codex_weekly_and_independent_session_only_candidates(self):
         # At 04:33 UTC .288 had an attributed 86% weekly reading, two saved alternatives
