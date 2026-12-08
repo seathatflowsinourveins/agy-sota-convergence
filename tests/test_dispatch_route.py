@@ -1661,7 +1661,8 @@ class TestLaunchCapacity(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("dispatch_route_mod", CHECK)
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        with patch.object(sys, "dont_write_bytecode", True):
+            spec.loader.exec_module(mod)
         self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.297")
         self.assertEqual(mod.WINDOWS_HOST_VERSION, "1.4.295")
         self.assertEqual(mod.WINDOWS_DISTRO_COMPAT_VERSION, "1.4.285")
