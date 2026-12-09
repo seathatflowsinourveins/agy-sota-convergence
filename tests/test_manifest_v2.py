@@ -1374,7 +1374,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         for _grp, deps in sorted(data.get("dependency-groups", {}).items()):
             pins.extend(str(d).strip() for d in deps)
         pin_re = re.compile(r"^[A-Za-z0-9._-]+(?:\[[A-Za-z0-9._,-]+\])?==[^\s,;*]+$")
-        self.assertGreaterEqual(len(pins), 16, msg=f"Expected >=16 Python pins, got {len(pins)}")
+        self.assertGreaterEqual(len(pins), 14, msg=f"Expected >=14 Python pins, got {len(pins)}")
         for spec in pins:
             self.assertRegex(spec, pin_re, msg=f"Unpinned pyproject.toml spec: {spec!r}")
 
@@ -5873,12 +5873,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("harbor[gke]==0.27.0", se["adapter_boundary"])
         self.assertIn("mcp<3,>=2.3.0", se["adapter_boundary"])
 
-        for eid in ("l9_inspect_ai_harbor", "l9_harbor", "l9_promptfoo", "l9_dspy"):
+        for eid in ("l9_inspect_ai", "l9_promptfoo", "l9_dspy"):
             self.assertIn(
                 "pinned, not executed by CI or check.sh",
                 entries[eid]["adapter_boundary"],
                 msg=eid,
             )
+        self.assertNotIn("l9_harbor", entries)
+        self.assertNotIn("l9_inspect_ai_harbor", entries)
         self.assertNotIn("l9_gepa", entries)
 
         layers = {layer["id"]: layer for layer in manifest["layers"]}
@@ -6270,12 +6272,12 @@ class TestCompoundingManifestV2(unittest.TestCase):
             )
 
     def test_77_layer_a_registry_prune_and_actionlint_prek_controls(self) -> None:
-        """Layer-A prune (38 pins, single-owner L4 bifrost & L9 marimo) and actionlint-via-prek pass/fail controls."""
+        """Layer-A prune (37 pins, single-owner L4 bifrost & L9 marimo, Harbor retired) and actionlint-via-prek pass/fail controls."""
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
-        self.assertEqual(len(entries), 38)
+        self.assertEqual(len(entries), 37)
 
         # Hard keeps & single-owner deduplication
         self.assertEqual(entries["l6_dbos"]["pinned_version"], "3.7.0")
@@ -6316,6 +6318,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "l7_mem0ai",
             "l8_trivy",
             "l9_gepa",
+            "l9_harbor",
+            "l9_inspect_ai_harbor",
         ):
             self.assertNotIn(pruned, entries, msg=f"Pruned entry still present: {pruned}")
 
@@ -6334,7 +6338,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         for opt_specs in opt_deps.values():
             all_py_specs.extend(str(s).strip() for s in opt_specs)
         py_pin_count = len(all_py_specs)
-        self.assertEqual(py_pin_count, 16)
+        self.assertEqual(py_pin_count, 14)
+        self.assertEqual(pyproject.get("tool", {}).get("uv", {}).get("exclude-newer"), "7 days")
         normalized_py_names = {
             re.sub(r"[-_.]+", "-", re.split(r"[\s\[=<>!~;]", spec, maxsplit=1)[0]).lower()
             for spec in all_py_specs
@@ -6358,6 +6363,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "letta-client",
             "mem0ai",
             "gepa",
+            "harbor",
+            "inspect-harbor",
         ):
             self.assertNotIn(
                 pruned_pkg,

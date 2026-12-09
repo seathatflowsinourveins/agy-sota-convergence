@@ -2,7 +2,7 @@
 
 Pins:
 - inspect-ai==0.3.292 (cooldown preserved; 0.3.295 clears 2026-12-11)
-- inspect-harbor==1.0.0 (optional on-demand Harbor bridge)
+- Standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 (Delete-to-Add; Inspect AI covers multi-turn evaluation).
 
 Role: Multi-turn behavioral evaluation with native Inspect View log inspection.
 """
@@ -15,7 +15,6 @@ from typing import Any
 
 PINNED_VERSIONS: dict[str, str] = {
     "inspect-ai": "0.3.292",
-    "inspect-harbor": "1.0.0",
 }
 
 
@@ -27,7 +26,6 @@ class MultiTurnEvalSpec:
     log_dir: str = "logs/inspect"
     model: str = "mockllm/model"
     max_turns: int = 4
-    use_harbor_sandbox: bool = False
 
     def validate(self) -> None:
         if not self.task_name.strip():
@@ -104,7 +102,6 @@ def build_multiturn_task(
         "model": spec.model,
         "log_dir": spec.log_dir,
         "view_command": build_inspect_view_command(spec),
-        "harbor_bridge_enabled": spec.use_harbor_sandbox,
         "samples": sample_objects,
         "task": task_obj,
     }

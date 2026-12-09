@@ -159,7 +159,6 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 "dspy==3.5.0",
                 "dspy.GEPA",
                 "skillevaluator==1.3.1",
-                "harbor==0.27.0",
                 "marimo==0.26.0",
                 "duckdb==2.0.1",
                 "MLflow `3.18.0` OTLP",
@@ -174,6 +173,9 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 "traceable in Git",
             ):
                 self.assertIn(tok, content, msg=f"{label} missing required V1.1 token {tok!r}")
+            self.assertNotIn(
+                "harbor==0.27.0", content, msg=f"{label} still references retired harbor==0.27.0"
+            )
 
     def test_living_adr_amendment_rule_in_adrs_and_catalog(self) -> None:
         adr_paths = sorted((REPO_ROOT / "docs" / "adrs").glob("ADR-*.md"))
@@ -229,6 +231,19 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("not declared in `compose.sota.yml`", adr12)
         self.assertIn("retention-days: 14", adr12)
 
+        # Verify Mac Foundation Audit Item 333: dated Orca 1.4.297 Mac waiver & agy auto-update switch
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "Dated `2026-12-08` Mac Waiver",
+            "no downgrade",
+            "automaticUpdateMode",
+            "updateDelayDays",
+            "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+        ):
+            self.assertIn(tok, adr6, msg=f"ADR-0006 missing Item 333 waiver/updater token {tok!r}")
+
     def test_optional_dependency_isolation_and_cooldown_pins(self) -> None:
         pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(
@@ -240,11 +255,16 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("pydantic-ai==2.77.0", groups["cloud"])
         self.assertIn("dbos==3.7.0", groups["cloud"])
         self.assertIn("inspect-ai==0.3.292", groups["eval"])
-        self.assertIn("inspect-harbor==1.0.0", groups["eval"])
-        self.assertIn("harbor==0.27.0", groups["eval"])
+        self.assertNotIn("inspect-harbor==1.0.0", groups["eval"])
+        self.assertNotIn("harbor==0.27.0", groups["eval"])
         self.assertIn("dspy==3.5.0", groups["eval"])
         self.assertIn("skillevaluator==1.3.1", groups["eval"])
         self.assertIn("mcp==2.3.0", groups["sdk"])
+        self.assertEqual(
+            pyproject.get("tool", {}).get("uv", {}).get("exclude-newer"),
+            "7 days",
+            msg="[tool.uv] must enforce exclude-newer = '7 days'",
+        )
 
     def test_dropin_durable_pydantic_dbos_consumer_offline(self) -> None:
         mod = _load_consumer_module("durable_pydantic_dbos.py")
@@ -500,7 +520,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             inspect_mod=fake_inspect,
             inspect_dataset_mod=fake_inspect_dataset,
         )
-        self.assertEqual(built["pins"]["inspect-ai"], "0.3.292")
+        self.assertEqual(built["pins"], {"inspect-ai": "0.3.292"})
+        self.assertNotIn("inspect-harbor", built["pins"])
         self.assertIn("127.0.0.1", built["view_command"])
         self.assertEqual(built["task"]["model"], "mockllm/model")
         self.assertEqual(len(built["task"]["dataset"]), 1)
@@ -589,17 +610,17 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 duckdb_mod=fake_duckdb,
             )
 
-        # 5. YAML consumer templates (Promptfoo CI, SkillEvaluator gate, Harbor on-demand)
+        # 5. YAML consumer templates (Promptfoo CI, SkillEvaluator gate; Harbor on-demand retired 2026-12-08)
         pf = (CONSUMERS_DIR / "promptfoo.ci.yaml").read_text(encoding="utf-8")
         self.assertIn('PROMPTFOO_DISABLE_TELEMETRY: "1"', pf)
         self.assertIn("offline-echo-replay", pf)
         se = (CONSUMERS_DIR / "skillevaluator.gate.yaml").read_text(encoding="utf-8")
         self.assertIn('pinned_version: "1.3.1"', se)
         self.assertIn("harbor[gke]==0.27.0", se)
-        hb = (CONSUMERS_DIR / "harbor_ondemand.yaml").read_text(encoding="utf-8")
-        self.assertIn('pinned_version: "0.27.0"', hb)
-        self.assertIn("invocation_policy: on_demand_only", hb)
-        self.assertIn("include_in_main_install: false", hb)
+        self.assertFalse(
+            (CONSUMERS_DIR / "harbor_ondemand.yaml").exists(),
+            msg="Retired harbor_ondemand.yaml template must remain deleted",
+        )
 
     def test_zero_machine_paths_or_uuids_in_templates_and_consumers(self) -> None:
         files = _iter_template_text_files(TEMPLATES_DIR)
@@ -618,7 +639,6 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "SOUL.template.md",
             "consumers/dspy_gepa_optimize.py",
             "consumers/durable_pydantic_dbos.py",
-            "consumers/harbor_ondemand.yaml",
             "consumers/inspect_multiturn_eval.py",
             "consumers/marimo_duckdb_research.py",
             "consumers/otel_genai_routing.py",
