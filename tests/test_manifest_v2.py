@@ -6761,6 +6761,45 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertIn("[runner-label]", combined_fail)
                 self.assertIn("[expression]", combined_fail)
 
+    def test_78_shell_backtick_regex_linear_no_redos(self) -> None:
+        """CodeQL Alert #4 (py/redos): _SH_SUB, _SH_Q, and _SH_T stay strictly linear on unclosed backticks."""
+        # 1. Adversarial unclosed backticks with repeated `\_` must complete in linear time (<< 1s)
+        n = 2500
+        unclosed = "`" + r"\_" * n
+        quoted_unclosed = f'echo "{unclosed}"'
+
+        t0 = time.monotonic()
+        self.assertIsNone(re.fullmatch(vm._SH_SUB, unclosed))
+        self.assertIsNone(re.fullmatch(vm._SH_Q, unclosed))
+        toks = list(re.finditer(vm._SH_T, unclosed))
+        self.assertTrue(any(m.lastgroup == "err" and m[0] == "`" for m in toks))
+        self.assertIsNone(vm._match_shell_omp(unclosed))
+        self.assertIsNone(vm._match_shell_omp(quoted_unclosed))
+        self.assertEqual(vm._match_shell_omp(f"omp; {unclosed}"), "omp")
+        elapsed = time.monotonic() - t0
+        self.assertLess(
+            elapsed,
+            1.0,
+            msg=f"Backtick shell regexes exceeded linear-time budget ({elapsed:.3f}s for n={n})",
+        )
+
+        # 2. Normal closed-backtick parity (including escaped backticks & backslashes)
+        m_sub = re.search(vm._SH_SUB, r"`echo \`omp\``")
+        self.assertIsNotNone(m_sub)
+        assert m_sub is not None
+        self.assertEqual(m_sub.group(1), r"echo \`omp\`")
+
+        m_q = re.search(vm._SH_Q, r"`printf 'a\\b'`")
+        self.assertIsNotNone(m_q)
+        assert m_q is not None
+        self.assertEqual(m_q.group(1), r"printf 'a\\b'")
+
+        self.assertEqual(vm._match_shell_omp("echo `omp --version`"), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "`omp --version`"'), "omp")
+        self.assertEqual(vm._match_shell_omp(r"echo `echo \`omp\``"), "omp")
+        self.assertIsNone(vm._match_shell_omp(r"echo `printf 'a\\b'`"))
+        self.assertIsNone(vm._match_shell_omp(r'echo "`printf \"ok\\n\"`"'))
+
 
 def _write_executable(path: Path, body: str) -> None:
     path.write_text(body, encoding="utf-8")

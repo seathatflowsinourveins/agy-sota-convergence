@@ -183,6 +183,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
         amended_adrs = (
             "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+            "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
             "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
             "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md",
             "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md",
@@ -231,18 +232,75 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("not declared in `compose.sota.yml`", adr12)
         self.assertIn("retention-days: 14", adr12)
 
-        # Verify Mac Foundation Audit Item 333: dated Orca 1.4.297 Mac waiver & agy auto-update switch
+        # Verify 2026-12-09 Cross-Plane Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine rule,
+        # per-machine harness baselines, Never restart invariant, and dated mise/uv host waivers
         adr6 = (
             REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
         ).read_text(encoding="utf-8")
         for tok in (
-            "Dated `2026-12-08` Mac Waiver",
+            "Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine",
+            "Never restart",
             "no downgrade",
             "automaticUpdateMode",
             "updateDelayDays",
             "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+            "orca 1.4.297",
+            "agy 1.5.27",
+            "claude 2.1.337",
+            "codex 0.174.0",
+            "opencode 2.4.5",
+            "gemini-cli 0.72.0",
+            "orca 1.4.295",
+            "mise 2026.12.4",
+            "2026-12-13T11:05:00Z",
+            "uv 0.13.13",
+            "2026-12-11T15:28:00Z",
         ):
-            self.assertIn(tok, adr6, msg=f"ADR-0006 missing Item 333 waiver/updater token {tok!r}")
+            self.assertIn(
+                tok, adr6, msg=f"ADR-0006 missing cross-plane harness/waiver token {tok!r}"
+            )
+        for stale in (
+            "advance together to the next Orca release that clears the 7-day cooldown",
+            "advance together to the next cooldown-cleared release",
+            "advance together to the next release clearing the 7-day cooldown",
+        ):
+            self.assertNotIn(
+                stale, adr6, msg=f"ADR-0006 retained superseded waiver phrase {stale!r}"
+            )
+            self.assertNotIn(
+                stale, upstream, msg=f"UPSTREAM.md retained superseded waiver phrase {stale!r}"
+            )
+            self.assertNotIn(
+                stale,
+                registry,
+                msg=f"clean-install-registry.md retained superseded waiver phrase {stale!r}",
+            )
+
+        security_md = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn("GitHub Private Vulnerability Reporting", security_md)
+        self.assertIn("GitHub CodeQL default setup", security_md)
+
+        # Verify TIER-0 RULE: SOTA Upstream Convergence Always in ADR-0001 and canonical templates
+        adr1 = (
+            REPO_ROOT / "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+        ).read_text(encoding="utf-8")
+        soul_md = (TEMPLATES_DIR / "SOUL.template.md").read_text(encoding="utf-8")
+        agents_tpl_md = (TEMPLATES_DIR / "AGENTS.template.md").read_text(encoding="utf-8")
+        for label, doc_text in (
+            ("ADR-0001", adr1),
+            ("templates/SOUL.template.md", soul_md),
+            ("templates/AGENTS.template.md", agents_tpl_md),
+        ):
+            for tok in (
+                "TIER-0 RULE",
+                "SOTA Upstream Convergence Always",
+                "Delete-to-Add",
+                "Harbor retired/removed",
+                "MAC_BROKER_PORTS=0",
+                "ADR-0002",
+                "zero raw secrets",
+            ):
+                self.assertIn(tok, doc_text, msg=f"{label} missing Tier-0 rule token {tok!r}")
 
     def test_optional_dependency_isolation_and_cooldown_pins(self) -> None:
         pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
