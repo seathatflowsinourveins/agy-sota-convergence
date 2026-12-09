@@ -183,6 +183,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
         amended_adrs = (
             "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+            "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md",
             "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
             "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
             "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md",
@@ -233,17 +234,27 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("retention-days: 14", adr12)
 
         # Verify 2026-12-09 Cross-Plane Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine rule,
-        # per-machine harness baselines, Never restart invariant, and dated mise/uv host waivers
+        # L2/L4 alignment (ADR-0004 + ADR-0006), per-machine harness baselines, Never restart,
+        # doctor-mac-foundation.sh host drift location, pi secondary-peer cooldown, and exact waivers
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
         adr6 = (
             REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
         ).read_text(encoding="utf-8")
+        landscape = (REPO_ROOT / "docs/agy-harness-frameworks-and-full-landscape.md").read_text(
+            encoding="utf-8"
+        )
         for tok in (
+            "### Cross-Plane Harness vs. Lockfile Governance",
             "Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine",
             "Never restart",
             "no downgrade",
             "automaticUpdateMode",
             "updateDelayDays",
             "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+            "doctor-mac-foundation.sh",
+            "conditional secondary peer",
             "orca 1.4.297",
             "agy 1.5.27",
             "claude 2.1.337",
@@ -252,29 +263,44 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "gemini-cli 0.72.0",
             "orca 1.4.295",
             "mise 2026.12.4",
-            "2026-12-13T11:05:00Z",
+            "2026-12-13T11:05:15Z",
             "uv 0.13.13",
-            "2026-12-11T15:28:00Z",
+            "2026-12-11T15:28:05Z",
         ):
             self.assertIn(
                 tok, adr6, msg=f"ADR-0006 missing cross-plane harness/waiver token {tok!r}"
             )
+        for tok in (
+            "Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine",
+            "mise prune.exclude",
+            "agy 1.5.27",
+            "claude 2.1.337",
+            "codex 0.174.0",
+            "opencode 2.4.5",
+            "gemini-cli 0.72.0",
+            "conditional secondary peer",
+        ):
+            self.assertIn(tok, adr4, msg=f"ADR-0004 missing L2 harness-rule token {tok!r}")
         for stale in (
             "advance together to the next Orca release that clears the 7-day cooldown",
             "advance together to the next cooldown-cleared release",
             "advance together to the next release clearing the 7-day cooldown",
+            "held at `1.5.22`",
+            "held at 1.5.22",
+            "2.1.335–2.1.340 deferred",
+            "2.1.335-2.1.340 deferred",
+            'test "$agy_version" = 1.5.22',
         ):
-            self.assertNotIn(
-                stale, adr6, msg=f"ADR-0006 retained superseded waiver phrase {stale!r}"
-            )
-            self.assertNotIn(
-                stale, upstream, msg=f"UPSTREAM.md retained superseded waiver phrase {stale!r}"
-            )
-            self.assertNotIn(
-                stale,
-                registry,
-                msg=f"clean-install-registry.md retained superseded waiver phrase {stale!r}",
-            )
+            for label, doc in (
+                ("ADR-0004", adr4),
+                ("ADR-0006", adr6),
+                ("UPSTREAM.md", upstream),
+                ("clean-install-registry.md", registry),
+                ("full-landscape", landscape),
+            ):
+                self.assertNotIn(
+                    stale, doc, msg=f"{label} retained superseded cooldown/pin phrase {stale!r}"
+                )
 
         security_md = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
         self.assertIn("GitHub Private Vulnerability Reporting", security_md)

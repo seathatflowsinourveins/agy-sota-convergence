@@ -127,7 +127,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(entry["install_command"], f"mise use -g agy@{version}")
         self.assertEqual(
             entry["verify_command"],
-            f'agy_version=$(agy --version) && test "$agy_version" = {version} && agy acp --help',
+            'agy_version=$(agy --version) && python3 -c \'import re,sys; m=re.fullmatch(r"(\\d+)\\.(\\d+)\\.(\\d+)",sys.argv[1]); sys.exit(0 if m and tuple(map(int,m.groups()))>=tuple(map(int,sys.argv[2].split("."))) else 1)\' "$agy_version" 1.5.22 && agy acp --help',
         )
         registry_doc = "docs/clean-install-registry.md"
         self.assertEqual(registry["registry_doc"], registry_doc)
@@ -5027,7 +5027,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.334"))
-        self.assertIn("2.1.335-2.1.340 deferred", decisions["claude_code"]["verified_version"])
+        self.assertIn(
+            "Mac live upstream-stable 2.1.337", decisions["claude_code"]["verified_version"]
+        )
         self.assertIn("bubblewrap + seccomp", " ".join(decisions["codex"]["sota_strengths"]))
         self.assertIn("2.8.0 last evaluated", decisions["antigravity"]["verified_version"])
         self.assertIn("2.9.0", decisions["antigravity"]["verified_version"])
@@ -6182,8 +6184,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(cli_surf["release_date_github"], "2026-12-02")
 
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        expected_agy_semver_check = (
+            "agy_version=$(agy --version) && python3 -c 'import re,sys; "
+            'm=re.fullmatch(r"(\\d+)\\.(\\d+)\\.(\\d+)",sys.argv[1]); '
+            'sys.exit(0 if m and tuple(map(int,m.groups()))>=tuple(map(int,sys.argv[2].split("."))) else 1)\' "$agy_version" 1.5.22'
+        )
         expected_l0_smoke = (
-            "agy --version | grep -Fxq '1.5.22' && agy --help 2>&1 | grep -Fq -- '--sandbox'"
+            f"{expected_agy_semver_check} && agy --help 2>&1 | grep -Fq -- '--sandbox'"
         )
         expected_l0_smoke_md = expected_l0_smoke.replace(" | ", r" \| ")
         self.assertEqual(entries["l0_agy_os_sandbox"]["pinned_version"], "App 2.37.0 / CLI 1.5.22")
@@ -6192,7 +6199,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(entries["l2_agy_cli"]["install_command"], "mise use -g agy@1.5.22")
         self.assertEqual(
             entries["l2_agy_cli"]["verify_command"],
-            'agy_version=$(agy --version) && test "$agy_version" = 1.5.22 && agy acp --help',
+            f"{expected_agy_semver_check} && agy acp --help",
         )
         self.assertEqual(
             entries["l2_agy_cli"]["official_url"],
@@ -6234,7 +6241,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         self.assertIn(expected_l0_smoke_md, adr2)
         self.assertIn(expected_l0_smoke_md, registry)
-        self.assertIn('agy --version | grep -Fxq "1.5.22"', adr4)
+        self.assertIn(expected_agy_semver_check, adr4)
         self.assertIn("mise use -g agy@1.5.22", adr4)
         self.assertIn("App `2.37.0` / CLI `1.5.22`", adr5)
         self.assertIn("Item #72", adr5)
@@ -6762,28 +6769,32 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 self.assertIn("[expression]", combined_fail)
 
     def test_78_shell_backtick_regex_linear_no_redos(self) -> None:
-        """CodeQL Alert #4 (py/redos): _SH_SUB, _SH_Q, and _SH_T stay strictly linear on unclosed backticks."""
-        # 1. Adversarial unclosed backticks with repeated `\_` must complete in linear time (<< 1s)
-        n = 2500
-        unclosed = "`" + r"\_" * n
-        quoted_unclosed = f'echo "{unclosed}"'
+        """CodeQL Alert #4 + R2 P2-1 (py/redos): _SH_SUB, _SH_Q, and _SH_T stay strictly linear."""
+        # 1. Adversarial unclosed backticks and double-quoted "$(a)"*k at n=24 (fast-fail on regression)
+        # and n=5000 (< 0.2s linear proof) across _SH_SUB, _SH_Q, _SH_T, and _match_shell_omp
+        for n in (24, 5000):
+            unclosed_bt = "`" + r"\_" * n
+            quoted_unclosed_bt = f'echo "{unclosed_bt}"'
+            unclosed_dq_sub = '"' + "$(a)" * n
+            unclosed_dq_open = '"' + "$(" * n
 
-        t0 = time.monotonic()
-        self.assertIsNone(re.fullmatch(vm._SH_SUB, unclosed))
-        self.assertIsNone(re.fullmatch(vm._SH_Q, unclosed))
-        toks = list(re.finditer(vm._SH_T, unclosed))
-        self.assertTrue(any(m.lastgroup == "err" and m[0] == "`" for m in toks))
-        self.assertIsNone(vm._match_shell_omp(unclosed))
-        self.assertIsNone(vm._match_shell_omp(quoted_unclosed))
-        self.assertEqual(vm._match_shell_omp(f"omp; {unclosed}"), "omp")
-        elapsed = time.monotonic() - t0
-        self.assertLess(
-            elapsed,
-            1.0,
-            msg=f"Backtick shell regexes exceeded linear-time budget ({elapsed:.3f}s for n={n})",
-        )
+            t0 = time.monotonic()
+            for payload in (unclosed_bt, unclosed_dq_sub, unclosed_dq_open):
+                self.assertIsNone(re.fullmatch(vm._SH_SUB, payload))
+                self.assertIsNone(re.fullmatch(vm._SH_Q, payload))
+                toks = list(re.finditer(vm._SH_T, payload))
+                self.assertTrue(any(m.lastgroup == "err" and m[0] in ("`", '"') for m in toks))
+                self.assertIsNone(vm._match_shell_omp(payload))
+                self.assertEqual(vm._match_shell_omp(f"omp; {payload}"), "omp")
+            self.assertIsNone(vm._match_shell_omp(quoted_unclosed_bt))
+            elapsed = time.monotonic() - t0
+            self.assertLess(
+                elapsed,
+                0.2,
+                msg=f"Shell tokenizer regexes exceeded 0.2s linear budget ({elapsed:.3f}s for n={n})",
+            )
 
-        # 2. Normal closed-backtick parity (including escaped backticks & backslashes)
+        # 2. Normal closed-backtick & double-quoted shell parity (escapes, $VAR, $((arith)), $(sub))
         m_sub = re.search(vm._SH_SUB, r"`echo \`omp\``")
         self.assertIsNotNone(m_sub)
         assert m_sub is not None
@@ -6794,11 +6805,18 @@ class TestCompoundingManifestV2(unittest.TestCase):
         assert m_q is not None
         self.assertEqual(m_q.group(1), r"printf 'a\\b'")
 
+        for valid_dq in ('"$(omp)"', '"$HOME"', '"$((1+2))"', '"`omp --version`"', r'"a\$b"'):
+            self.assertIsNotNone(
+                re.fullmatch(vm._SH_Q, valid_dq), msg=f"Failed _SH_Q on {valid_dq}"
+            )
+
         self.assertEqual(vm._match_shell_omp("echo `omp --version`"), "omp")
         self.assertEqual(vm._match_shell_omp('echo "`omp --version`"'), "omp")
+        self.assertEqual(vm._match_shell_omp('echo "$(omp --version)"'), "omp")
         self.assertEqual(vm._match_shell_omp(r"echo `echo \`omp\``"), "omp")
         self.assertIsNone(vm._match_shell_omp(r"echo `printf 'a\\b'`"))
         self.assertIsNone(vm._match_shell_omp(r'echo "`printf \"ok\\n\"`"'))
+        self.assertIsNone(vm._match_shell_omp('echo "$HOME $((1+2))"'))
 
 
 def _write_executable(path: Path, body: str) -> None:

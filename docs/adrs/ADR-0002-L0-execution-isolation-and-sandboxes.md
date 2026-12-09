@@ -83,7 +83,7 @@ python3 scripts/verify_manifest.py --verify
 
 | Scope | Canonical Upstream | Registry / Channel | Exact Verified Version (`2026-12-05` unless noted) | Clean Pinned Install Command | Post-Install Smoke / Verify Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.37.0` / CLI `1.5.22` | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy --version \| grep -Fxq '1.5.22' && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
+| **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.37.0` / CLI `1.5.22` *(retained baseline; upstream-stable per machine per `ADR-0004`/`ADR-0006`)* | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy_version=$(agy --version) && python3 -c 'import re,sys; m=re.fullmatch(r"(\d+)\.(\d+)\.(\d+)",sys.argv[1]); sys.exit(0 if m and tuple(map(int,m.groups()))>=tuple(map(int,sys.argv[2].split("."))) else 1)' "$agy_version" 1.5.22 && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
 
 *Adopt-on-trigger cloud watch note (pruned from active registry `2026-12-05`, zero live consumers):* `e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, and `@cloudflare/sandbox` + `wrangler` are unpinned until live Harbor or multi-tenant cloud trials require adopting a single supported backend.
 
