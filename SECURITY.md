@@ -20,4 +20,4 @@ bash scripts/check.sh
 
 ## Reporting a Vulnerability
 
-If you discover a bypass in any fail-closed hook, manifest verification gate, `ast-grep` rule, or CI workflow, open a private security advisory or submit a minimal failing regression test against `tests/test_hooks_and_handoff.py` or `tests/test_manifest_v2.py` without including real credentials or sensitive host data.
+If you discover a bypass in any fail-closed hook, manifest verification gate, `ast-grep` rule, or CI workflow, open a private security advisory via GitHub Private Vulnerability Reporting (enabled on `seathatflowsinourveins/agy-sota-convergence`) or submit a minimal failing regression test against `tests/test_hooks_and_handoff.py` or `tests/test_manifest_v2.py` without including real credentials or sensitive host data. Static analysis is reinforced continuously by GitHub CodeQL default setup alongside the local and CI gates above.
