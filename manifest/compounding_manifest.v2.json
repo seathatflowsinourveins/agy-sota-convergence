@@ -1405,7 +1405,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "4f9b4c437d2e4702ddcaae255af6fa46176384e2ca566c26e8e1c4b3ef667d31"
+        "sha256": "a7b9491fa2ac7cd649a6f69eccf026d73bbdf46562a5f05a75d08e1db5d7fe4a"
       },
       {
         "id": "ADR-0012",
@@ -2402,6 +2402,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "5f7d5c5aa2ff51ed01f47e970b78651c84835ac7f4ebfc2d53291f1e54be1390"
+    "sha256": "0b9296b5188d10131e0d3e69b713471131880bde0dff14c026ffe0eb2734a5db"
   }
 }

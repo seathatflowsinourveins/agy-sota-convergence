@@ -519,13 +519,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
         text = raw.decode("utf-8")
         self.assertRegex(text, r"(?m)^version:\s*2\s*$")
         self.assertRegex(text, r'(?m)^scanner_version:\s*"[0-9]+\.[0-9]+\.[0-9]+"\s*$')
-        rules = text.split("\nrules:\n", 1)[1].split("\n  - id:")
+        rules_block, fp_block = text.split("\nrules:\n", 1)[1].split("\nfingerprints:\n", 1)
+        rules = rules_block.split("\n  - id:")
         entries = [r for r in rules if r.strip()]
-        self.assertGreaterEqual(len(entries), 10)
+        self.assertGreaterEqual(len(entries), 12)
         for entry in entries:
             self.assertIn("path:", entry)
             self.assertIn("message:", entry)
             self.assertIn("reason:", entry)
+        self.assertIn("*VALIDATION-AND-REPORTING.md (partial)*", rules_block)
+        fps = [f for f in fp_block.split("\n  - hash:") if f.strip()]
+        self.assertEqual(len(fps), 5)
+        for fp in fps:
+            self.assertRegex(fp, r'"sha256:[0-9a-f]{64}"')
+            self.assertIn("rule_id:", fp)
+            self.assertIn("file:", fp)
+            self.assertIn("reason:", fp)
 
     def test_14_unmapped_runtime_py_fails_gate_16(self) -> None:
         td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
@@ -12877,8 +12886,8 @@ class TestEvaluateSkills(unittest.TestCase):
         module = self._load_module()
         for name, expected, inspected, partial in (
             ("sota-convergence-audit", 2, 2, False),
-            ("security-audit", 20, 16, True),
-            ("systematic-debugging", 6, 5, True),
+            ("security-audit", 20, 15, True),
+            ("systematic-debugging", 6, 4, True),
         ):
             ok, out, err, kwargs = self._run_tier1_fixture(
                 module, name, expected, inspected, partial=partial, total_skipped=0
@@ -13025,7 +13034,12 @@ class TestEvaluateSkills(unittest.TestCase):
             (
                 "partial_drifted_bounds",
                 "security-audit",
-                self._run_tier1_fixture(module, "security-audit", 20, 15, partial=True),
+                self._run_tier1_fixture(module, "security-audit", 20, 14, partial=True),
+            ),
+            (
+                "partial_stale_2_13_6_bounds",
+                "security-audit",
+                self._run_tier1_fixture(module, "security-audit", 20, 16, partial=True),
             ),
             (
                 "partial_ledger_mismatch",
@@ -13034,16 +13048,16 @@ class TestEvaluateSkills(unittest.TestCase):
                     module,
                     "security-audit",
                     20,
-                    16,
+                    15,
                     partial=True,
-                    ledger_exceptions=[{"reason_code": "static_parse_limit"}] * 3,
+                    ledger_exceptions=[{"reason_code": "static_parse_limit"}] * 4,
                 ),
             ),
             (
                 "partial_kept_issues",
                 "security-audit",
                 self._run_tier1_fixture(
-                    module, "security-audit", 20, 16, partial=True, kept_issues=1
+                    module, "security-audit", 20, 15, partial=True, kept_issues=1
                 ),
             ),
             (
@@ -13334,7 +13348,7 @@ class TestEvaluateSkills(unittest.TestCase):
 
         # 1. Baseline flags: passed for KNOWN_PARTIAL, omitted for non-partial; scan_rc=1 accepted when Tier 1 passes.
         ok_p, out_p, err_p, _kw_p, cmds_p = self._run_tier1_fixture_detailed(
-            module, "security-audit", 20, 16, partial=True
+            module, "security-audit", 20, 15, partial=True
         )
         self.assertTrue(ok_p, out_p + err_p)
         self.assertIn("INCOMPLETE (documented upstream scan bounds)", out_p)
@@ -13463,71 +13477,72 @@ class TestEvaluateSkills(unittest.TestCase):
                 1,
                 {"partial": False},
             ),
-            ("partial_eval_rc_zero", "security-audit", 20, 16, {"partial": True, "eval_rc": 0}),
+            ("partial_eval_rc_zero", "security-audit", 20, 15, {"partial": True, "eval_rc": 0}),
             (
                 "partial_bad_overall_status",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "overall_status": "failed"},
             ),
             (
                 "partial_overall_passed_true",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "overall_passed": True},
             ),
             (
                 "partial_total_errors_zero",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "total_errors": 0},
             ),
             (
                 "partial_total_errors_bool_true",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "total_errors": True},
             ),
             (
                 "partial_incomplete_scans_empty",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "incomplete_scans": []},
             ),
             (
                 "partial_coverage_status_complete",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "coverage_status": "complete"},
             ),
             (
                 "partial_legacy_errors_empty",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "legacy_errors": []},
             ),
             (
                 "partial_legacy_errors_wrong_msg",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "legacy_errors": ["unrelated scanner failure"]},
             ),
             (
                 "partial_non_static_parse_limit_reason",
                 "security-audit",
                 20,
-                16,
+                15,
                 {
                     "partial": True,
                     "ledger_exceptions": [
+                        {"reason_code": "static_parse_limit"},
                         {"reason_code": "static_parse_limit"},
                         {"reason_code": "static_parse_limit"},
                         {"reason_code": "static_parse_limit"},
@@ -13535,8 +13550,15 @@ class TestEvaluateSkills(unittest.TestCase):
                     ],
                 },
             ),
-            ("partial_expected_count_drift", "security-audit", 19, 16, {"partial": True}),
-            ("partial_systematic_debugging_drift", "systematic-debugging", 6, 4, {"partial": True}),
+            ("partial_expected_count_drift", "security-audit", 19, 15, {"partial": True}),
+            ("partial_systematic_debugging_drift", "systematic-debugging", 6, 3, {"partial": True}),
+            (
+                "partial_systematic_debugging_stale_2_13_6",
+                "systematic-debugging",
+                6,
+                5,
+                {"partial": True},
+            ),
             (
                 "missing_security_scan_row",
                 "sota-convergence-audit",

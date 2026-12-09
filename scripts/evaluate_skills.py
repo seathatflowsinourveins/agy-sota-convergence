@@ -19,7 +19,7 @@ PIN_ROW = re.compile(
     r"([a-f0-9]{40})/skills/\1(?:/SKILL\.md)?\) \| "
     r"(Skill directory tree|Installed `?SKILL\.md`? blob) \| `([a-f0-9]{40})` \|"
 )
-KNOWN_PARTIAL = {"security-audit": (16, 20), "systematic-debugging": (5, 6)}
+KNOWN_PARTIAL = {"security-audit": (15, 20), "systematic-debugging": (4, 6)}
 FORBIDDEN = {"age.txt", "auth.json", "config.json", "mcp_config.json", "mcp_oauth_tokens.json"}
 EMBEDDING_HOST = "127.0.0.1"
 EMBEDDING_PORT = 18085
