@@ -153,8 +153,10 @@ def build_otel_routing_plan(
         "allowlist_redaction_enforced": False,
     }
     if otel_sdk_trace_mod is not None or otel_sdk_metrics_mod is not None:
-        trace_mod = otel_sdk_trace_mod or importlib.import_module("opentelemetry.sdk.trace")
-        metrics_mod = otel_sdk_metrics_mod or importlib.import_module("opentelemetry.sdk.metrics")
+        trace_mod: Any = otel_sdk_trace_mod or importlib.import_module("opentelemetry.sdk.trace")
+        metrics_mod: Any = otel_sdk_metrics_mod or importlib.import_module(
+            "opentelemetry.sdk.metrics"
+        )
         tracer_provider = trace_mod.TracerProvider()
         tracer_provider.add_span_processor(redacting_processor)
         plan["tracer_provider"] = tracer_provider

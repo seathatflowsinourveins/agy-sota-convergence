@@ -19,7 +19,7 @@ PIN_ROW = re.compile(
     r"([a-f0-9]{40})/skills/\1(?:/SKILL\.md)?\) \| "
     r"(Skill directory tree|Installed `?SKILL\.md`? blob) \| `([a-f0-9]{40})` \|"
 )
-KNOWN_PARTIAL = {"security-audit": (16, 20), "systematic-debugging": (5, 6)}
+KNOWN_PARTIAL = {"security-audit": (15, 20), "systematic-debugging": (4, 6)}
 FORBIDDEN = {"age.txt", "auth.json", "config.json", "mcp_config.json", "mcp_oauth_tokens.json"}
 EMBEDDING_HOST = "127.0.0.1"
 EMBEDDING_PORT = 18085
@@ -87,7 +87,7 @@ def check_prerequisites() -> None:
         raise ValueError(
             "missing required executable(s) on PATH: "
             + ", ".join(missing)
-            + " (provision skillevaluator[tier2,tier3]==1.2.1 and skillspector==2.13.6)"
+            + " (provision skillevaluator[tier2,tier3]==1.3.1 and skillspector==2.13.7)"
         )
     try:
         with socket.create_connection((EMBEDDING_HOST, EMBEDDING_PORT), timeout=2):
@@ -235,8 +235,8 @@ def tier1(work: Path, name: str, expected: int) -> bool:
         total_errors = _exact_int(report["total_errors"])
         security = next(row for row in report["results"] if row["validator"] == "Security Scan")
         clean = (
-            report["version"] == "1.2.1"
-            and security["scanners"] == {"skillspector": "2.13.6"}
+            report["version"] == "1.3.1"
+            and security["scanners"] == {"skillspector": "2.13.7"}
             and report["severity_counts"]["critical"] == report["severity_counts"]["high"] == 0
             and total_skipped == 0
             # SkillSpector also exits 1 when its raw findings exceed its policy.

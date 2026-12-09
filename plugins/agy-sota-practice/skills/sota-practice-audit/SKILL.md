@@ -15,7 +15,7 @@ Execute a portable, deterministic, zero-secret compliance audit across any repos
 ## Prerequisites
 
 - Python `>= 3.12` (stdlib-only for local structural checks).
-- Pinned static and security CLIs provisioned cleanly via `mise` or `uv tool`: `ruff==0.17.6`, `ty==0.0.114`, `ast-grep-cli==0.51.3`, `gitleaks@8.30.1`, `shellcheck@0.11.0`, `zizmor==1.33.1`, `syft@1.57.2`, `osv-scanner@2.7.1`, and `skillevaluator==1.2.1`.
+- Pinned static and security CLIs provisioned cleanly via `mise` or `uv tool`: `ruff==0.17.6`, `ty==1.0.0`, `ast-grep-cli==0.51.3`, `gitleaks@8.30.1`, `shellcheck@0.11.0`, `zizmor==1.33.1`, `syft@1.57.2`, `osv-scanner@2.7.1`, and `skillevaluator==1.3.1`.
 - Read-only access to the target workspace with zero reads of secret files, credentials, or private host configs.
 
 ## Instructions

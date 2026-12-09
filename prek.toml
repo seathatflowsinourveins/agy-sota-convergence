@@ -1,6 +1,6 @@
 # Configuration file for `prek` (mise-pinned local hooks + builtin hygiene)
 #:schema https://www.schemastore.org/prek.json
-minimum_prek_version = "0.5.12"
+minimum_prek_version = "0.6.0"
 
 [[repos]]
 repo = "builtin"

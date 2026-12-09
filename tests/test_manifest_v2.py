@@ -519,13 +519,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
         text = raw.decode("utf-8")
         self.assertRegex(text, r"(?m)^version:\s*2\s*$")
         self.assertRegex(text, r'(?m)^scanner_version:\s*"[0-9]+\.[0-9]+\.[0-9]+"\s*$')
-        rules = text.split("\nrules:\n", 1)[1].split("\n  - id:")
+        rules_block, fp_block = text.split("\nrules:\n", 1)[1].split("\nfingerprints:\n", 1)
+        rules = rules_block.split("\n  - id:")
         entries = [r for r in rules if r.strip()]
-        self.assertGreaterEqual(len(entries), 10)
+        self.assertGreaterEqual(len(entries), 12)
         for entry in entries:
             self.assertIn("path:", entry)
             self.assertIn("message:", entry)
             self.assertIn("reason:", entry)
+        self.assertIn("*VALIDATION-AND-REPORTING.md (partial)*", rules_block)
+        fps = [f for f in fp_block.split("\n  - hash:") if f.strip()]
+        self.assertEqual(len(fps), 5)
+        for fp in fps:
+            self.assertRegex(fp, r'"sha256:[0-9a-f]{64}"')
+            self.assertIn("rule_id:", fp)
+            self.assertIn("file:", fp)
+            self.assertIn("reason:", fp)
 
     def test_14_unmapped_runtime_py_fails_gate_16(self) -> None:
         td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
@@ -4825,14 +4834,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
-        # 1. CI mise-action stays at v5.4.0 SHA and explicitly pins mise binary 2026.11.14
+        # 1. CI mise-action pins v5.5.0 SHA and explicitly pins mise binary 2026.12.0
         mise_step = re.search(
-            r"(?ms)uses:\s+jdx/mise-action@3277a0f272901982804abc53abd93520db809be4\s+#\s+v5\.4\.0\n(.*?)\n\s+- name:",
+            r"(?ms)uses:\s+jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92\s+#\s+v5\.5\.0\n(.*?)\n\s+- name:",
             ci_wf,
         )
-        self.assertIsNotNone(mise_step, msg="CI workflow missing v5.4.0 mise-action step")
+        self.assertIsNotNone(mise_step, msg="CI workflow missing v5.5.0 mise-action step")
         assert mise_step is not None
-        self.assertIn('version: "2026.11.14"', mise_step.group(1))
+        self.assertIn('version: "2026.12.0"', mise_step.group(1))
 
         # 2. Zero bare Python assertions in OSV/SBOM extraction across CI, check.sh, and Makefile
         ci_py_m = re.search(
@@ -5017,8 +5026,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("Landlock", manifest_text)
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
-        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.332"))
-        self.assertIn("2.1.334", decisions["claude_code"]["verified_version"])
+        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.334"))
+        self.assertIn("2.1.335-2.1.340 deferred", decisions["claude_code"]["verified_version"])
         self.assertIn("bubblewrap + seccomp", " ".join(decisions["codex"]["sota_strengths"]))
         self.assertIn("2.8.0 last evaluated", decisions["antigravity"]["verified_version"])
         self.assertIn("2.9.0", decisions["antigravity"]["verified_version"])
@@ -5853,16 +5862,16 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("12 inline steps, including the 18-gate verifier", stage7_complements)
 
     def test_73_wave5_adr0011_skillevaluator_tier3_harbor_and_reference_pins(self) -> None:
-        """Wave 5 locks skillevaluator[tier2,tier3]==1.2.1, Tier 3 harbor==0.25.0 disclosure, and reference-only pins."""
+        """Wave 2 promotes skillevaluator[tier2,tier3]==1.3.1, Tier 3 harbor[gke]==0.27.0 + mcp<3,>=2.3.0, and reference-only pins."""
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         se = entries["l9_skillevaluator"]
-        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", se["install_command"])
-        self.assertNotIn("skillevaluator[all]==1.2.1", se["install_command"])
-        self.assertIn("harbor[gke]==0.25.0", se["adapter_boundary"])
-        self.assertIn("mcp<2,>=1.30.0", se["adapter_boundary"])
+        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", se["install_command"])
+        self.assertNotIn("skillevaluator[all]==1.3.1", se["install_command"])
+        self.assertIn("harbor[gke]==0.27.0", se["adapter_boundary"])
+        self.assertIn("mcp<3,>=2.3.0", se["adapter_boundary"])
 
         for eid in ("l9_inspect_ai_harbor", "l9_harbor", "l9_promptfoo", "l9_dspy"):
             self.assertIn(
@@ -5881,17 +5890,17 @@ class TestCompoundingManifestV2(unittest.TestCase):
         adr11 = (
             REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
         ).read_text(encoding="utf-8")
-        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", adr11)
-        self.assertNotIn("skillevaluator[all]==1.2.1", adr11)
-        self.assertIn("harbor[gke]==0.25.0", adr11)
+        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", adr11)
+        self.assertNotIn("skillevaluator[all]==1.3.1", adr11)
+        self.assertIn("harbor[gke]==0.27.0", adr11)
         self.assertIn("CI enforces 70", adr11)
         self.assertIn("pinned, not executed by CI or check.sh", adr11)
         self.assertNotIn("47 tests", adr11)
         self.assertIn(">= MIN_UNITTESTS", adr11)
 
         registry = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
-        self.assertNotIn("skillevaluator[all]==1.2.1", registry)
-        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", registry)
+        self.assertNotIn("skillevaluator[all]==1.3.1", registry)
+        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", registry)
 
     def test_74_wave5_research_corpus_files_reconciled_with_git_tracked(self) -> None:
         """Wave 5 reconciles saturation_proof.research_corpus_files cleanly with all tracked files."""
@@ -6829,7 +6838,7 @@ class TestTier3Gate(unittest.TestCase):
             },
             "other": other,
             # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
-            "package": {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.2.1"},
+            "package": {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.3.1"},
             "provider": {
                 "check": "Public LLM provider",
                 "status": "fail",
@@ -6992,7 +7001,7 @@ SKIPPED=2
             report("pass"),
             report("pass", {"status": "pass", "detail": "no check name"}),
             report("pass", {"check": "CLI package", "status": "pass"}),
-            healthy.replace('"detail": "skillevaluator 1.2.1"', '"detail": null'),
+            healthy.replace('"detail": "skillevaluator 1.3.1"', '"detail": null'),
             report("pass", package | {"check": ""}),
             report("pass", package | {"status": canary + "-status"}),
             report("pass", package | {canary + "-key": ""}),
@@ -7000,7 +7009,7 @@ SKIPPED=2
         )
         cases = (
             # CI, report, probe exit, stderr, strict exit, gate exit, calls, final skips, diagnostic
-            ("1", absent, 1, "", 7, 1, probe, None, "install skillevaluator[tier3]==1.2.1"),
+            ("1", absent, 1, "", 7, 1, probe, None, "install skillevaluator[tier3]==1.3.1"),
             ("1", healthy, 0, "", 0, 0, probe + strict, 2, ""),
             ("1", healthy, 0, "", 7, 7, probe + strict[:1], None, ""),
             ("1", warning, 0, canary, 0, 0, probe + strict, 2, ""),
@@ -7135,7 +7144,7 @@ SKIPPED=2
                     0,
                     1,
                     probe_call,
-                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.2.1",
+                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.3.1",
                 ),
                 (
                     "ci_keyless_duplicate_row",
@@ -7482,7 +7491,7 @@ SKIPPED=2
                     1,
                     probe_call,
                     "",
-                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.2.1",
+                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.3.1",
                 ),
                 (
                     "ci_strict_validation_failure_aborts_at_gate11",
@@ -9591,8 +9600,8 @@ class TestUpstreamLifecycle(unittest.TestCase):
             [
                 "ast-grep-cli==0.51.3:",
                 "ruff==0.17.6:",
-                "skillevaluator==1.2.1:",
-                "ty==0.0.114:",
+                "skillevaluator==1.3.1:",
+                "ty==1.0.0:",
                 "zensical==0.1.4:",
                 "zizmor==1.33.1:",
             ],
@@ -9604,9 +9613,9 @@ class TestHostedSkillWorkflow(unittest.TestCase):
 
     STEP_NAME = "Evaluate the governed skill inventory and validate evaluation datasets"
     EXPECTED_SKILLSPECTOR_WHEEL = (
-        "https://github.com/NVIDIA/SkillSpector/releases/download/v2.13.6/"
-        "skillspector-2.13.6-py3-none-any.whl"
-        "#sha256=e7b46c55e726405b2a068d375d1ee8e799e15d86f3fc05f84feb5ba962198b15"
+        "https://github.com/NVIDIA/SkillSpector/releases/download/v2.13.7/"
+        "skillspector-2.13.7-py3-none-any.whl"
+        "#sha256=e2356aa11f0d484f789543f25da6208fe2408641c8b16e7b59bc6600c5c39ffb"
     )
     EXPECTED_LLAMA_URL = (
         "https://github.com/ggml-org/llama.cpp/releases/download/b13019/"
@@ -11317,7 +11326,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         uvx_ev = [e for e in events if e["cmd"] == "uvx"]
         self.assertEqual(
             [e["args"] for e in uvx_ev],
-            [["--python", "3.13", "skillevaluator==1.2.1", "--version"]],
+            [["--python", "3.13", "skillevaluator==1.3.1", "--version"]],
         )
         uv_venv = [e for e in events if e["cmd"] == "uv" and e["args"][:1] == ["venv"]]
         self.assertEqual(len(uv_venv), 1)
@@ -11329,7 +11338,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         self.assertTrue(
             install_args[install_args.index("--python") + 1].endswith("/venv/bin/python")
         )
-        self.assertIn("skillevaluator[tier2,tier3]==1.2.1", install_args)
+        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", install_args)
         self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, install_args)
 
         check_events = [e for e in events if e["cmd"] == "check.sh"]
@@ -12718,8 +12727,8 @@ class TestEvaluateSkills(unittest.TestCase):
         eval_stderr: str = "",
         scan_stderr: str = "",
         write_report: bool = True,
-        version: str = "1.2.1",
-        scanner_version: str = "2.13.6",
+        version: str = "1.3.1",
+        scanner_version: str = "2.13.7",
         high: int = 0,
         critical: int = 0,
         kept_issues: int = 0,
@@ -12877,8 +12886,8 @@ class TestEvaluateSkills(unittest.TestCase):
         module = self._load_module()
         for name, expected, inspected, partial in (
             ("sota-convergence-audit", 2, 2, False),
-            ("security-audit", 20, 16, True),
-            ("systematic-debugging", 6, 5, True),
+            ("security-audit", 20, 15, True),
+            ("systematic-debugging", 6, 4, True),
         ):
             ok, out, err, kwargs = self._run_tier1_fixture(
                 module, name, expected, inspected, partial=partial, total_skipped=0
@@ -13025,7 +13034,12 @@ class TestEvaluateSkills(unittest.TestCase):
             (
                 "partial_drifted_bounds",
                 "security-audit",
-                self._run_tier1_fixture(module, "security-audit", 20, 15, partial=True),
+                self._run_tier1_fixture(module, "security-audit", 20, 14, partial=True),
+            ),
+            (
+                "partial_stale_2_13_6_bounds",
+                "security-audit",
+                self._run_tier1_fixture(module, "security-audit", 20, 16, partial=True),
             ),
             (
                 "partial_ledger_mismatch",
@@ -13034,16 +13048,16 @@ class TestEvaluateSkills(unittest.TestCase):
                     module,
                     "security-audit",
                     20,
-                    16,
+                    15,
                     partial=True,
-                    ledger_exceptions=[{"reason_code": "static_parse_limit"}] * 3,
+                    ledger_exceptions=[{"reason_code": "static_parse_limit"}] * 4,
                 ),
             ),
             (
                 "partial_kept_issues",
                 "security-audit",
                 self._run_tier1_fixture(
-                    module, "security-audit", 20, 16, partial=True, kept_issues=1
+                    module, "security-audit", 20, 15, partial=True, kept_issues=1
                 ),
             ),
             (
@@ -13334,7 +13348,7 @@ class TestEvaluateSkills(unittest.TestCase):
 
         # 1. Baseline flags: passed for KNOWN_PARTIAL, omitted for non-partial; scan_rc=1 accepted when Tier 1 passes.
         ok_p, out_p, err_p, _kw_p, cmds_p = self._run_tier1_fixture_detailed(
-            module, "security-audit", 20, 16, partial=True
+            module, "security-audit", 20, 15, partial=True
         )
         self.assertTrue(ok_p, out_p + err_p)
         self.assertIn("INCOMPLETE (documented upstream scan bounds)", out_p)
@@ -13463,71 +13477,72 @@ class TestEvaluateSkills(unittest.TestCase):
                 1,
                 {"partial": False},
             ),
-            ("partial_eval_rc_zero", "security-audit", 20, 16, {"partial": True, "eval_rc": 0}),
+            ("partial_eval_rc_zero", "security-audit", 20, 15, {"partial": True, "eval_rc": 0}),
             (
                 "partial_bad_overall_status",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "overall_status": "failed"},
             ),
             (
                 "partial_overall_passed_true",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "overall_passed": True},
             ),
             (
                 "partial_total_errors_zero",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "total_errors": 0},
             ),
             (
                 "partial_total_errors_bool_true",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "total_errors": True},
             ),
             (
                 "partial_incomplete_scans_empty",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "incomplete_scans": []},
             ),
             (
                 "partial_coverage_status_complete",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "coverage_status": "complete"},
             ),
             (
                 "partial_legacy_errors_empty",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "legacy_errors": []},
             ),
             (
                 "partial_legacy_errors_wrong_msg",
                 "security-audit",
                 20,
-                16,
+                15,
                 {"partial": True, "legacy_errors": ["unrelated scanner failure"]},
             ),
             (
                 "partial_non_static_parse_limit_reason",
                 "security-audit",
                 20,
-                16,
+                15,
                 {
                     "partial": True,
                     "ledger_exceptions": [
+                        {"reason_code": "static_parse_limit"},
                         {"reason_code": "static_parse_limit"},
                         {"reason_code": "static_parse_limit"},
                         {"reason_code": "static_parse_limit"},
@@ -13535,8 +13550,15 @@ class TestEvaluateSkills(unittest.TestCase):
                     ],
                 },
             ),
-            ("partial_expected_count_drift", "security-audit", 19, 16, {"partial": True}),
-            ("partial_systematic_debugging_drift", "systematic-debugging", 6, 4, {"partial": True}),
+            ("partial_expected_count_drift", "security-audit", 19, 15, {"partial": True}),
+            ("partial_systematic_debugging_drift", "systematic-debugging", 6, 3, {"partial": True}),
+            (
+                "partial_systematic_debugging_stale_2_13_6",
+                "systematic-debugging",
+                6,
+                5,
+                {"partial": True},
+            ),
             (
                 "missing_security_scan_row",
                 "sota-convergence-audit",

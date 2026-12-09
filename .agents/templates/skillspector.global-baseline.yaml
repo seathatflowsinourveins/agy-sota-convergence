@@ -3,7 +3,7 @@
 # Governance: Kept strictly outside scanned skill directories so unmodified upstream skills
 # (cloudflare/security-audit-skill, obra/superpowers systematic-debugging) remain zero-fork byte-for-byte.
 version: 2
-scanner_version: "2.13.6"
+scanner_version: "2.13.7"
 rules:
   - id: MP3
     path: AI-AND-LLM.md
@@ -33,6 +33,10 @@ rules:
     path: SKILL.md
     message: "*validate-findings.cjs (partial)*"
     reason: "Unmodified cloudflare/security-audit-skill CJS validator hits SkillSpector bounded static-parse line limit; manually audited."
+  - id: AE1
+    path: SKILL.md
+    message: "*VALIDATION-AND-REPORTING.md (partial)*"
+    reason: "Unmodified cloudflare/security-audit-skill validation workflow doc hits SkillSpector 2.13.7 bounded command_word_boundary parse limit; manually audited."
   - id: PE3
     path: SKILL.md
     message: "*Keychain*"
@@ -50,23 +54,23 @@ rules:
     message: "*Capture context*"
     reason: "Unmodified obra/superpowers systematic-debugging guidance recommending structured local debug logging (no external exfiltration)."
 fingerprints:
-  - hash: "sha256:c2b8b7f34940162744ca355eb9aea902865f2f871765c131b54634010111b1fa"
+  - hash: "sha256:cb5dc93e3abb0216340d943dc3deeb642174007dbd64be37200fe5a806bd50b7"
     rule_id: "EA2"
     file: "DESKTOP-MOBILE-AND-LOCAL-IPC.md"
     reason: "The checklist describes absent IPC peer authentication as a defect."
-  - hash: "sha256:9743579c38c23fa1e3d424d8146d46388d2d1592e2983b9451867fb01de7f76a"
+  - hash: "sha256:74a63fbd899bdb405ca0f0e651e45bb09dc54c2f308fdc3c29cfdba716b37b8d"
     rule_id: "EA2"
     file: "SKILL.md"
     reason: "The guidance sentence limits automatic audit work and requires explicit scope."
-  - hash: "sha256:83e9923d95d7e54fc51f198cb1f540ce06a2451778ca4bb97cbad9d48d4a6a4a"
+  - hash: "sha256:140bde9b974eb66025473bb0cfd57e38048dfbe5079f60ba092bf64daea7d52c"
     rule_id: "PE1"
     file: "ATTACK-CLASSES.md"
     reason: "The search checklist quotes an example of a security-related code annotation."
-  - hash: "sha256:e5a9100dbca93f524842c27a284ed4c9f2084e46354f95374c05873aa663bdf3"
+  - hash: "sha256:f6636aec78e8d228c5589bd521f362770d793717c6839bc9283f6bd2b4c9e073"
     rule_id: "TM3"
     file: "DESKTOP-MOBILE-AND-LOCAL-IPC.md"
     reason: "The checklist calls for review of shared-socket ownership and creation permissions."
-  - hash: "sha256:4b3ed9696e65c3944f91438f69972db58623cfc622aa3f81b923965ae4672fdb"
+  - hash: "sha256:e1cb12a72f10e039d0422b4225a0012d0e6bb928f8148a446ccdd472c05e5d64"
     rule_id: "EA4"
     file: "condition-based-waiting.md"
     reason: "The no-timeout item is explicitly labeled a mistake and followed by a bounded alternative."

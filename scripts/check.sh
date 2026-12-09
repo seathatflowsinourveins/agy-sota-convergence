@@ -311,8 +311,8 @@ SEALED_ACTION_PINS: dict[tuple[str, str], str] = {
     ("step-security/harden-runner", "aebdcf6156ab6691adf63218240e476564a1ed4c"): "v2.23.0",
     ("actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"): "v7.0.1",
     ("actions/setup-python", "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"): "v7.1.0",
-    ("astral-sh/setup-uv", "1db35dd8eee11c5894872e0b383ae6c406cf738d"): "v10.4.0",
-    ("jdx/mise-action", "3277a0f272901982804abc53abd93520db809be4"): "v5.4.0",
+    ("astral-sh/setup-uv", "2a39bcff78b189a5800d31cfcf0205c7a3e8381e"): "v10.4.1",
+    ("jdx/mise-action", "7e2b3c3d1450331892809a84e22e30e3f52c1e92"): "v5.5.0",
     ("actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"): "v7.0.2",
     (
         "native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml",
@@ -650,12 +650,12 @@ def unique_fields(pairs):
     return result
 
 def keyless_readiness(checks):
-    # SkillEvaluator 1.2.1 emits these four rows when no LLM provider is configured.
+    # SkillEvaluator 1.3.1 emits these four rows when no LLM provider is configured.
     # Match the complete diagnostics: the same labels also report configuration and import errors.
     rows = {row["check"]: (row["status"], row["detail"]) for row in checks}
     docker = rows.pop("docker prerequisite", None)
     return len(checks) == 4 and rows == {
-        "CLI package": ("pass", "skillevaluator 1.2.1"),
+        "CLI package": ("pass", "skillevaluator 1.3.1"),
         "Public LLM provider": ("fail", """No provider is configured.
 
 For NVIDIA Build, set:
@@ -727,7 +727,7 @@ PY
   )"
   fi
   if [[ "$tier3_probe" == missing ]]; then
-    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.2.1" >&2
+    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.3.1" >&2
     return "$tier3_rc"
   else
     if [[ "$tier3_probe" == keyless ]]; then
@@ -835,7 +835,12 @@ ruff check .
 ruff format --check .
 
 echo "=== [6/15] ty Static Type Check ==="
-ty check
+if command -v uvx >/dev/null 2>&1 && uvx ty==1.0.0 --version >/dev/null 2>&1; then
+  uvx ty==1.0.0 check
+else
+  echo "[WARN] uvx ty==1.0.0 unavailable (offline/uncached); falling back to host ty check" >&2
+  ty check
+fi
 
 echo "=== [7/15] ShellCheck Static Analysis ==="
 shellcheck scripts/*.sh
