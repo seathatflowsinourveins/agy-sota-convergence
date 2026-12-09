@@ -1166,7 +1166,7 @@
         "status": "retired",
         "replacement": "SWE-bench Pro Public V2 (642 audited tasks) and SkillsBench inside isolated Inspect AI containers",
         "detection_pattern": "(?i)swe[-_ ]?bench[-_ ]?verified",
-        "migration_action": "Replace SWE-bench Verified eval suites with SWE-bench Pro Public V2, Terminal-Bench 4.1.0, and internal domain golden suites.",
+        "migration_action": "Replace SWE-bench Verified eval suites with SWE-bench Pro Public V2, SkillsBench inside isolated Inspect AI containers, and internal domain golden suites.",
         "source_url": "https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/"
       }
     ],
@@ -1415,7 +1415,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "dade877da1274fb9a192c24ba9906dc98aaff963729baf15aa81dc572a86d999"
+        "sha256": "83b88a28429a640979536bd8a7df2f3187657f5dc2973a32990b9fea5b47e787"
       }
     ]
   },
@@ -1423,7 +1423,7 @@
     "registry_doc": "docs/clean-install-registry.md",
     "verified_date": "2026-12-08",
     "isolation_standards": [
-      "Zero global pip install & 7-day uv cooldown: manage Python packages via uv (0.13.11) with [tool.uv] exclude-newer = \"7 days\" enforced in pyproject.toml (urgent-fix exceptions belong in [tool.uv.exclude-newer-package] when explicitly authorized), locked project environments (uv add <pkg>==<ver>, plus committed uv.lock on projects with third-party runtime deps) or isolated tools (uv tool install <pkg>==<ver>); uv 0.13.12 checksums first appear in setup-uv v10.4.2 (eligible 2026-12-10T10:31Z) and stay deferred until qualified",
+      "Zero global pip install & 7-day uv cooldown: manage Python packages via uv (0.13.11) using locked project environments (uv add <pkg>==<ver>, plus committed uv.lock on projects with third-party runtime deps) or isolated tools (uv tool install <pkg>==<ver>); [tool.uv] exclude-newer = \"7 days\" in pyproject.toml enforces the 7-day release cooldown for project dependency-group resolution (uv lock, uv run, uv pip compile; urgent-fix exceptions belong in [tool.uv.exclude-newer-package] when explicitly authorized), whereas isolated uv tool / uvx invocations ignore project [tool.uv] unless passed --exclude-newer explicitly (CI pins exact versions alongside the 7d cooldown in this registry/manifest); uv 0.13.12 checksums first appear in setup-uv v10.4.2 (eligible 2026-12-10T10:31Z) and stay deferred until qualified",
       "Exact pinning & lockfiles: Node/TS packages pinned with --save-exact and restored via npm ci; CLI/security binaries pinned via mise (2026.12.0) in repo-scoped mise.toml",
       "Binary-coupled wheel integrity: install google-antigravity==0.1.24, codebase-memory-mcp==0.12.1, ruff==0.17.6, ty==1.0.0, ast-grep-cli==0.51.3, and zizmor==1.33.1 strictly from official platform wheels/releases",
       "Segregated sdk, cloud, eval, and dev dependency groups (14 exact pins in pyproject.toml): isolate cloud (pydantic-ai, dbos) and eval (inspect-ai, dspy [providing transitive dspy.GEPA], skillevaluator) from production runtime lockfiles (direct gepa and local-ml/litert-lm pins pruned 2026-12-05; standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 under Delete-to-Add)",
@@ -2391,6 +2391,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "51b10ecd226cea258d871c6e02c90106b517f9af557bd5a4401a2889581b717d"
+    "sha256": "311c2a685a80e8979bb3d5df04f331205595d4f58b2627b57a448f37d46c5e08"
   }
 }
