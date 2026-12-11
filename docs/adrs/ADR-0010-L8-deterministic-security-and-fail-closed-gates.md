@@ -3,7 +3,7 @@ id: ADR-0010
 layer: L8
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -48,6 +48,12 @@ Specifically, Layer `L8` mandates:
 **Prospective Pi-only pilot.** The published `pi-warden@2.18.0` documents deterministic command checks and in-memory tracking from sensitive inputs to outbound actions in Pi. Evaluate only its offline subset in a disposable Pi 1.7.0 project. Leave cloud judgments and model downloads disabled. The separate Claude Code and Codex integrations have their own hook contracts. Neither inherits a Pi pilot result, and this release supplies no AGY integration for adoption here. Reject a global rollout. The similarly named `@y0usaf/pi-jev` and unscoped `pi-jev` identify different npm projects and neither is an approved enforcement dependency. [Pinned Warden modes](https://github.com/DevMortimer/pi-warden/blob/1b2d99bcbf1744a9d141c97cb46fed670bb74850/README.md) · [Claude hook scope](https://github.com/DevMortimer/pi-warden/blob/1b2d99bcbf1744a9d141c97cb46fed670bb74850/docs/claude-code.md) · [Codex hook scope](https://github.com/DevMortimer/pi-warden/blob/1b2d99bcbf1744a9d141c97cb46fed670bb74850/docs/codex.md) · [Scoped package](https://registry.npmjs.org/@y0usaf%2Fpi-jev/0.2.0) · [Unscoped package](https://registry.npmjs.org/pi-jev/0.8.0)
 
 **Evidence required.** Use synthetic fixtures with expected allow and hold outcomes, no real secrets or destructive effects. Record missed denials, false holds on ordinary edit/test work, latency and observed outbound connections. Require all prohibited fixtures to stop before effects, zero outbound connections and a recorded benign baseline. Separate deterministic checks from any later model-scoring experiment. Local weights and newer package versions require their own provenance, cooldown and measurements. The npm 2.18.2 release is eligible for cooldown review on December 4. No pilot measurements are available here. [Package release history](https://registry.npmjs.org/pi-warden)
+
+**2026-12-11 L8 Living ADR Amendment (Mode A Technical Path-Deny & `srt` Mitigation + Wave 4 Scanner Pins):**
+- **Date:** `2026-12-11`
+- **Evidence:** Wave 4 security hygiene and toolchain convergence (`ty==1.1.0` published `2026-12-03T11:09:36Z`, `shellcheck@0.12.0` in `mise.toml` while keeping PyPI `shellcheck-py` at `0.11.0.1`, `step-security/harden-runner@v2.24.0` `a0aec960f8e7f7f2a0335a089fb53d28a4bedeab`, `0` yanks) paired with Mode A technical path-deny and `srt` isolation mitigation verification.
+- **Consequence:** Documents Mode A technical path-deny policies paired with `srt` containment mitigation at `L8` (complementing `ADR-0002` `L0` isolation without re-introducing custom global hooks) and promotes pinned static gates to `ty==1.1.0` and `shellcheck==0.12.0` (`mise.toml`) while keeping `zizmor==1.33.1` co-pinned across `mise.toml` and `pyproject.toml` `[dependency-groups].dev` for PATH + Gate 13 OSV PyPI coverage. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when `L8` static scanners clear future 7-day cooldown waves or when Mode A path-deny / `srt` policy contracts evolve.
 
 **2026-12-08 Cross-Plane SOTA Charter & V1.1 In-Place Living ADR Amendment (Non-Bureaucratic Hygiene, Anti-False-Green & Telemetry Boundary):**
 - **Date:** `2026-12-08`
@@ -116,13 +122,13 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 | :--- | :--- | :--- | :--- | :--- |
 | AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.37.0` / CLI `1.5.22` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
 | `ruff` | PyPI (`uv tool`) | `0.17.6` | `uv tool install ruff==0.17.6` | `ruff --version` |
-| `ty` | PyPI (`uv tool`) | `1.0.0` | `uv tool install ty==1.0.0` | `ty --version` |
+| `ty` | PyPI (`uv tool`) | `1.1.0` | `uv tool install ty==1.1.0` | `ty --version` |
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
 | `zizmor` | PyPI (`uv tool`) | `1.33.1` | `uv tool install zizmor==1.33.1` | `zizmor --version` |
 | `gitleaks` | GitHub Release (`mise`) | `v8.30.1` | `mise use gitleaks@8.30.1` | `gitleaks version` |
 | `actionlint` | GitHub Release (`mise` + `prek`) | `v1.7.12` | `mise use actionlint@1.7.12` | `prek run actionlint --all-files` |
 | `osv-scanner` | GitHub Release (`mise`) | `v2.7.1` | `mise use osv-scanner@2.7.1` | `osv-scanner --version` |
-| `shellcheck` | GitHub Release (`mise`) | `v0.11.0` | `mise use shellcheck@0.11.0` | `shellcheck --version` |
+| `shellcheck` | GitHub Release (`mise`) | `v0.12.0` *(PyPI `shellcheck-py` kept at `0.11.0.1`)* | `mise use shellcheck@0.12.0` | `shellcheck --version` |
 | `syft` | GitHub Release (`mise`) | `v1.57.2` | `mise use syft@1.57.2` | `syft version` |
 
 **Thin-Adapter Boundary:** Custom code in `L8` is strictly restricted to declarative JSON permission/hook manifests (`.agents/hooks.json`, `.agents/templates/permissions.baseline.json`, `admin_settings.json`, `ast-grep` YAML rules) and minimal stdlib-only fail-closed `PreToolUse` / `Stop` Python adapters (`.agents/scripts/pre_tool_fail_closed.py`, `<=220` SLOC enforced programmatically in Gate `[15]`) that provide defense-in-depth pattern/path checks behind AGY's OS sandbox (`L0`) and native `permissions.deny`, mapping stdin tool payloads to AGY's documented `{"decision":"deny"}` schema. Regex checks in hooks are defense-in-depth—never a substitute for kernel/OS confinement or native `permissions.deny`. Never re-implement secret regex engines, vulnerability databases, SBOM parsers, or browser sandboxes.

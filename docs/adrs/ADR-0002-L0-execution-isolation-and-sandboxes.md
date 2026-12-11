@@ -3,7 +3,7 @@ id: ADR-0002
 layer: L0
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -31,6 +31,12 @@ Autonomous coding and research agents execute untrusted shell commands, generate
 ## Decision Outcome
 
 Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers; standalone `Harbor` subsequently retired `2026-12-08` and replaced by `Inspect AI` / OCI sandboxes per `ADR-0011`).
+
+**2026-12-11 L0 Living ADR Amendment (Mode A Technical Path-Deny & `srt` Mitigation):**
+- **Date:** `2026-12-11`
+- **Evidence:** Cross-plane isolation hardening audit verifying Mode A host-level technical path-deny boundaries paired with sandbox runtime (`srt`) containment for local command execution without weakening OS-native sandboxing or introducing custom shell wrappers.
+- **Consequence:** Documents Mode A technical path-deny enforcement alongside `srt` isolation mitigation at `L0` (paired with `L8` `ADR-0010` policy rules) to keep restricted host directories and secret paths mechanically unreachable from sandboxed agent commands while preserving unthrottled SIM/PAPER lanes and domain-neutral Layer-A boundaries. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when AGY OS-native sandboxing or `srt` containment semantics change, or when isolated `Inspect AI` / OCI cloud microVM trials start.
 
 **2026-12-08 Cross-Plane SOTA Charter Living ADR Amendment (Domain-Neutral Layer-A & Unthrottled SIM/PAPER Lanes):**
 - **Date:** `2026-12-08`

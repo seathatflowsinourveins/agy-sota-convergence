@@ -41,9 +41,39 @@ def read_packet(name: str, limit: int) -> bytes:
     return raw
 
 
+def open_artifact_regular(root: str, parts: list[str]):
+    """Open an artifact inside root without following symlinks on intermediate directories."""
+    if os.name == "posix" and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW"):
+        cloexec = getattr(os, "O_CLOEXEC", 0)
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | cloexec
+        file_flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | cloexec
+        parent_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | cloexec)
+        try:
+            for part in parts[:-1]:
+                next_fd = os.open(part, dir_flags, dir_fd=parent_fd)
+                os.close(parent_fd)
+                parent_fd = next_fd
+                if not stat.S_ISDIR(os.fstat(parent_fd).st_mode):
+                    raise OSError(f"Unexpected checkpoint path type: {part}")
+            file_fd = os.open(parts[-1], file_flags, dir_fd=parent_fd)
+            try:
+                if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+                    raise OSError(f"Unexpected checkpoint path type: {'/'.join(parts)}")
+                return os.fdopen(file_fd, "rb")
+            except BaseException:
+                os.close(file_fd)
+                raise
+        finally:
+            os.close(parent_fd)
+    for depth in range(1, len(parts)):
+        checked_entry(os.path.join(root, *parts[:depth]), directory=True)
+    return open_regular(os.path.join(root, *parts))
+
+
 def linked_artifacts(root: str, packet: dict) -> int:
-    """Require every completed artifact to be current, permitted bytes inside the worktree."""
+    """Require every completed artifact to be current, unique, permitted bytes inside the worktree."""
     guard = importlib.import_module("pre_tool_fail_closed")
+    seen_paths: set[str] = set()
     for artifact in packet["completed_artifacts"]:
         name = artifact["path"]
         parts = name.split("/")
@@ -52,9 +82,7 @@ def linked_artifacts(root: str, packet: dict) -> int:
         ):
             raise ValueError(f"Artifact not locally resolvable or permitted: {name}")
         try:
-            for depth in range(1, len(parts)):
-                checked_entry(os.path.join(root, *parts[:depth]), directory=True)
-            with open_regular(os.path.join(root, *parts)) as source:
+            with open_artifact_regular(root, parts) as source:
                 digest = hashlib.file_digest(source, "sha256").hexdigest()
         except FileNotFoundError:
             raise ValueError(f"Artifact missing: {name}") from None
@@ -64,7 +92,10 @@ def linked_artifacts(root: str, packet: dict) -> int:
             raise ValueError(f"Artifact not locally resolvable: {name}") from None
         if digest != artifact["sha256"]:
             raise ValueError(f"Artifact digest mismatch: {name}")
-    return len(packet["completed_artifacts"])
+        if name in seen_paths:
+            raise ValueError(f"Duplicate artifact path: {name}")
+        seen_paths.add(name)
+    return len(seen_paths)
 
 
 def main(verify: bool) -> None:

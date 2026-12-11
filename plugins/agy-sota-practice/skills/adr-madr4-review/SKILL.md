@@ -15,7 +15,7 @@ Author, review, and verify Architecture Decision Records strictly under the **MA
 ## Prerequisites
 
 - Python `>= 3.12` for deterministic frontmatter, heading-order, and manifest verification.
-- Optional `zensical==0.1.4` for strict static portal builds and `codebase-memory-mcp==0.12.1` for agent-native ADR indexing.
+- Optional `zensical==0.1.5` for strict static portal builds and `codebase-memory-mcp==0.12.1` for agent-native ADR indexing.
 - Access to the repository's `docs/adrs/` (or `docs/adr/`) directory and governance manifest.
 
 ## Instructions

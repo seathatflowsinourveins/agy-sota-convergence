@@ -1,10 +1,11 @@
 """Drop-in V1.1 consumer for Inspect AI multi-turn evaluation + Inspect View (ADR-0011).
 
 Pins:
-- inspect-ai==0.3.292 (cooldown preserved; 0.3.295 clears 2026-12-11)
+- inspect-ai==0.3.292 (cooldown preserved; skip vulnerable 0.3.295, 0.3.297 clears 2026-12-16T21:02Z)
 - Standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 (Delete-to-Add; Inspect AI covers multi-turn evaluation).
 
 Role: Multi-turn behavioral evaluation with native Inspect View log inspection.
+Note: Share `[dependency-groups].eval` on Python 3.13/3.14 (<3.15) when co-installing `dspy==3.5.0` (`dspy.GEPA`).
 """
 
 from __future__ import annotations

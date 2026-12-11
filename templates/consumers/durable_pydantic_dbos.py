@@ -1,9 +1,9 @@
-"""Drop-in V1.1 consumer for typed durable workflows (pydantic-ai==2.77.0 + dbos==3.7.0).
+"""Drop-in V1.1 consumer for typed durable workflows (pydantic-ai==2.78.0 + dbos==3.7.0).
 
 Codifies ADR-0008 execution-lane separation:
 - interactive work -> native account tools (AGY / Claude Code / Codex / Orca)
 - batch workloads -> raw official provider SDKs (OpenAI / Anthropic / Google GenAI)
-- typed durable workflows -> pydantic-ai==2.77.0 + dbos==3.7.0 (DBOSDurability)
+- typed durable workflows -> pydantic-ai==2.78.0 + dbos==3.7.0 (DBOSDurability)
 
 Optional packages stay outside the main stdlib install; upstream imports resolve lazily
 via ``importlib.import_module`` only when the consumer executes inside a ``cloud`` venv.
@@ -19,7 +19,7 @@ from typing import Any, Literal
 ExecutionLane = Literal["interactive", "batch", "typed_durable"]
 
 PINNED_VERSIONS: dict[str, str] = {
-    "pydantic-ai": "2.77.0",
+    "pydantic-ai": "2.78.0",
     "dbos": "3.7.0",
     "mcp": "2.3.0",
 }
@@ -115,13 +115,13 @@ def bind_pydantic_dbos_agent(
     if durability_cls is None:
         raise RuntimeError(
             "pydantic_ai.durable_exec.dbos.DBOSDurability missing; "
-            "pin pydantic-ai==2.77.0 and dbos==3.7.0 (DBOSAgent is deprecated)."
+            "pin pydantic-ai==2.78.0 and dbos==3.7.0 (DBOSAgent is deprecated)."
         )
 
     dbos_cls = getattr(dbos_runtime, "DBOS", None)
     if dbos_cls is None:
         raise RuntimeError(
-            "dbos.DBOS missing; pin dbos==3.7.0 alongside pydantic-ai==2.77.0 in [dependency-groups].cloud."
+            "dbos.DBOS missing; pin dbos==3.7.0 alongside pydantic-ai==2.78.0 in [dependency-groups].cloud."
         )
 
     dbos_config: dict[str, str] = {

@@ -4896,14 +4896,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
-        # 1. CI mise-action pins v5.5.0 SHA and explicitly pins mise binary 2026.12.0
+        # 1. CI mise-action pins v5.5.0 SHA and explicitly pins mise binary 2026.12.3
         mise_step = re.search(
             r"(?ms)uses:\s+jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92\s+#\s+v5\.5\.0\n(.*?)\n\s+- name:",
             ci_wf,
         )
         self.assertIsNotNone(mise_step, msg="CI workflow missing v5.5.0 mise-action step")
         assert mise_step is not None
-        self.assertIn('version: "2026.12.0"', mise_step.group(1))
+        self.assertIn('version: "2026.12.3"', mise_step.group(1))
 
         # 2. Zero bare Python assertions in OSV/SBOM extraction across CI, check.sh, and Makefile
         ci_py_m = re.search(
@@ -5088,9 +5088,9 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("Landlock", manifest_text)
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
-        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.334"))
+        self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.337"))
         self.assertIn(
-            "Mac live upstream-stable 2.1.337", decisions["claude_code"]["verified_version"]
+            "Mac live upstream-stable 2.1.341", decisions["claude_code"]["verified_version"]
         )
         self.assertIn("bubblewrap + seccomp", " ".join(decisions["codex"]["sota_strengths"]))
         self.assertIn("2.8.0 last evaluated", decisions["antigravity"]["verified_version"])
@@ -6358,7 +6358,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertEqual(entries["l6_dbos"]["pinned_version"], "3.7.0")
         self.assertEqual(entries["l9_dspy"]["pinned_version"], "3.5.0")
         self.assertIn("dspy.GEPA", entries["l9_dspy"]["adapter_boundary"])
-        self.assertEqual(entries["l9_promptfoo"]["pinned_version"], "0.126.0")
+        self.assertEqual(entries["l9_promptfoo"]["pinned_version"], "0.127.0")
         self.assertIn("2026-12-09", entries["l9_promptfoo"]["adapter_boundary"])
         self.assertIn("l4_bifrost_gateway", entries)
         self.assertEqual(entries["l4_bifrost_gateway"]["layer"], "L4")
@@ -6403,7 +6403,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         opt_deps = pyproject.get("project", {}).get("optional-dependencies", {})
         self.assertNotIn("local-ml", dep_groups)
         self.assertIn("dbos==3.7.0", dep_groups.get("cloud", []))
-        self.assertIn("pydantic-ai==2.77.0", dep_groups.get("cloud", []))
+        self.assertIn("pydantic-ai==2.78.0", dep_groups.get("cloud", []))
         self.assertIn("dspy==3.5.0", dep_groups.get("eval", []))
         all_py_specs = [
             str(s).strip() for s in pyproject.get("project", {}).get("dependencies", [])
@@ -6949,7 +6949,7 @@ class TestTier3Gate(unittest.TestCase):
         ]
 
     @staticmethod
-    def _tier3_report(status: str, *checks: dict[str, str]) -> str:
+    def _tier3_report(status: str, *checks: object) -> str:
         return json.dumps(
             {
                 "schema_version": 1,
@@ -7087,6 +7087,27 @@ SKIPPED=2
             "warn", {"check": "provider model", "status": "warn", "detail": "unchecked"}
         )
         # Only complete, coherent failure reports can identify individual checks.
+        all_known_labels = (
+            "Tier 3 extra",
+            "CLI package",
+            "Public LLM provider",
+            "Agent model plan",
+            "Agent runtime credential",
+            "Codex runtime credential",
+            "Claude Code runtime credential",
+            "OpenCode runtime credential",
+            "Harbor agents",
+            "docker prerequisite",
+        )
+        reversed_all_rows = tuple(
+            {"check": label, "status": "fail", "detail": canary + "-" + label}
+            for label in reversed(all_known_labels)
+        )
+        mixed_pass_warn = report(
+            "warn",
+            package,
+            {"check": "provider model", "status": "warn", "detail": "unchecked"},
+        )
         provider_docker = "failed checks: Public LLM provider, docker prerequisite"
         failed_reports = (
             (keyless.replace("No provider is configured.", canary + "-detail"), provider_docker),
@@ -7108,6 +7129,15 @@ SKIPPED=2
                 ),
                 provider_docker + ", unrecognized check",
             ),
+            (
+                report(
+                    "fail",
+                    *reversed_all_rows,
+                    reversed_all_rows[0],
+                    other | {"check": canary + "-extra"},
+                ),
+                "failed checks: " + ", ".join((*all_known_labels, "unrecognized check")),
+            ),
             (report("fail", missing, other), "failed checks: Tier 3 extra, docker prerequisite"),
             (report("fail", missing, package), "failed checks: Tier 3 extra"),
             (report("fail", missing, missing), "failed checks: Tier 3 extra"),
@@ -7118,19 +7148,24 @@ SKIPPED=2
             {key: value for key, value in provider.items() if key != "check"},
             provider | {canary + "-key": "extra"},
         )
+        deep_nested_json = "[" * 1200 + "]" * 1200
         malformed = (
             "invalid JSON " + canary,
+            deep_nested_json,
             absent.replace('{"schema_version"', '{"' + canary + '":"fault","schema_version"'),
             absent.replace('{"schema_version"', '{"status":"pass","schema_version"'),
             absent.replace('"schema_version": 1', '"schema_version": true'),
             keyless.replace('"tier": "3"', '"tier": "2"'),
             keyless.replace('"status": "fail"', '"status": "warn"', 1),
             report("fail"),
+            report("fail", "non-object-row"),
             report("fail", package),
             *(report("fail", package, row, agents, docker_missing) for row in bad_keyless_rows),
         )
         malformed_ready = (
             report("pass"),
+            report("pass", "non-object-row"),
+            report("pass", package, {"check": "provider model", "status": "warn", "detail": "x"}),
             report("pass", {"status": "pass", "detail": "no check name"}),
             report("pass", {"check": "CLI package", "status": "pass"}),
             healthy.replace('"detail": "skillevaluator 1.3.1"', '"detail": null'),
@@ -7145,6 +7180,7 @@ SKIPPED=2
             ("1", healthy, 0, "", 0, 0, probe + strict, 2, ""),
             ("1", healthy, 0, "", 7, 7, probe + strict[:1], None, ""),
             ("1", warning, 0, canary, 0, 0, probe + strict, 2, ""),
+            ("1", mixed_pass_warn, 0, "", 0, 0, probe + strict, 2, ""),
             *(("1", out, 1, "", 0, 0, probe + strict, 2, "") for out in keyless_reports),
             ("1", keyless, 1, "", 7, 7, probe + strict[:1], None, ""),
             *(("1", out, 1, "", 0, 1, probe + strict, None, msg) for out, msg in failed_reports),
@@ -7172,6 +7208,7 @@ SKIPPED=2
                 ("1", out, rc, err, 0, rc or 1, probe + strict, None, "process failure")
                 for out, rc, err in (
                     (keyless, 2, ""),
+                    ("invalid JSON " + canary, 2, ""),
                     (keyless, 1, canary + "-stderr"),
                     (absent, 2, ""),
                     (absent, 1, canary),
@@ -9073,7 +9110,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
 
     def test_gate13_unsealed_sha_order_independent_distinct_target_selection(self) -> None:
         checkout_sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-        harden_sha = "aebdcf6156ab6691adf63218240e476564a1ed4c"
+        harden_sha = "a0aec960f8e7f7f2a0335a089fb53d28a4bedeab"
 
         def _make_gh_art(action: str, sha: str, tag: str) -> dict[str, Any]:
             return {
@@ -9098,7 +9135,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         repeated_endpoint_arts = [
             _make_gh_art("actions/checkout", checkout_sha, "v7.0.1"),
             non_action_art,
-            _make_gh_art("step-security/harden-runner", harden_sha, "v2.23.0"),
+            _make_gh_art("step-security/harden-runner", harden_sha, "v2.24.0"),
             _make_gh_art("actions/checkout", checkout_sha, "v7.0.1"),
         ]
         distinct_rep, rep_cases = self._build_unsealed_sha_probe_cases(repeated_endpoint_arts)
@@ -9138,7 +9175,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                     "    runs-on: ubuntu-latest\n"
                     "    steps:\n"
                     f"      - uses: actions/checkout@{checkout_sha} # v7.0.1\n"
-                    f"      - uses: step-security/harden-runner@{harden_sha} # v2.23.0\n"
+                    f"      - uses: step-security/harden-runner@{harden_sha} # v2.24.0\n"
                     f"      - uses: actions/checkout@{checkout_sha} # v7.0.1\n"
                 ),
                 repeated_endpoint_arts,
@@ -9733,8 +9770,8 @@ class TestUpstreamLifecycle(unittest.TestCase):
                 "ast-grep-cli==0.51.3:",
                 "ruff==0.17.6:",
                 "skillevaluator==1.3.1:",
-                "ty==1.0.0:",
-                "zensical==0.1.4:",
+                "ty==1.1.0:",
+                "zensical==0.1.5:",
                 "zizmor==1.33.1:",
             ],
         )

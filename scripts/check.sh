@@ -308,10 +308,10 @@ syft_json_arg = sys.argv[6] if len(sys.argv) > 6 else ""
 action_pins_arg = sys.argv[7] if len(sys.argv) > 7 else ""
 
 SEALED_ACTION_PINS: dict[tuple[str, str], str] = {
-    ("step-security/harden-runner", "aebdcf6156ab6691adf63218240e476564a1ed4c"): "v2.23.0",
+    ("step-security/harden-runner", "a0aec960f8e7f7f2a0335a089fb53d28a4bedeab"): "v2.24.0",
     ("actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"): "v7.0.1",
     ("actions/setup-python", "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"): "v7.1.0",
-    ("astral-sh/setup-uv", "2a39bcff78b189a5800d31cfcf0205c7a3e8381e"): "v10.4.1",
+    ("astral-sh/setup-uv", "36300bab3f61b84e19f32b6bd26b7897f3c7e951"): "v10.4.2",
     ("jdx/mise-action", "7e2b3c3d1450331892809a84e22e30e3f52c1e92"): "v5.5.0",
     ("actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"): "v7.0.2",
     (
@@ -835,10 +835,10 @@ ruff check .
 ruff format --check .
 
 echo "=== [6/15] ty Static Type Check ==="
-if command -v uvx >/dev/null 2>&1 && uvx ty==1.0.0 --version >/dev/null 2>&1; then
-  uvx ty==1.0.0 check
+if command -v uvx >/dev/null 2>&1 && uvx ty==1.1.0 --version >/dev/null 2>&1; then
+  uvx ty==1.1.0 check
 else
-  echo "[WARN] uvx ty==1.0.0 unavailable (offline/uncached); falling back to host ty check" >&2
+  echo "[WARN] uvx ty==1.1.0 unavailable (offline/uncached); falling back to host ty check" >&2
   ty check
 fi
 

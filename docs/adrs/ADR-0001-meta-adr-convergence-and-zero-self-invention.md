@@ -66,7 +66,7 @@ assert "project" in cfg and "nav" in cfg["project"]
 print("OK: 12 bounded ADRs & zensical.toml verified")
 '
 
-# 3. Verify static portal compiles cleanly when zensical==0.1.4 is provisioned
+# 3. Verify static portal compiles cleanly when zensical==0.1.5 is provisioned
 zensical --version && zensical build --strict
 
 # 4. Verify Living ADR rule, short AGENTS.md pointer, canonical SOUL/AGENTS templates & offline V1.1 consumers
@@ -79,7 +79,7 @@ python3 -m unittest tests/test_v11_templates_and_consumers.py -v
 
 * Good, because MADR 4.0.0 ([Sep 17, 2024](https://github.com/adr/madr/releases/tag/4.0.0)) natively supports machine-parseable YAML frontmatter (`status`, `date`, `decision-makers`, `consulted`, `informed`) and executable confirmation sections.
 * Good, because capping the core convergence log at `12` records enforces a strict 1:1 bijection with `L0`–`L10`, eliminating multi-ADR ambiguity and context rot.
-* Good, because passing the **5-Question Zero-Self-Invention Gate** is auditable: adopts upstream MADR 4.0.0, upstream `zensical==0.1.4`, upstream `codebase-memory-mcp==0.12.1`, and upstream `xerj` `v1.0.0-rc.105` with only a thin stdlib Python SHA-256 sealer/verifier.
+* Good, because passing the **5-Question Zero-Self-Invention Gate** is auditable: adopts upstream MADR 4.0.0, upstream `zensical==0.1.5`, upstream `codebase-memory-mcp==0.12.1`, and upstream `xerj` `v1.0.0-rc.105` with only a thin stdlib Python SHA-256 sealer/verifier.
 * Bad, because cross-cutting changes touching multiple layers require coordinated updates across the affected layer ADRs and a fresh manifest seal.
 
 ### Option 2: Unbounded Per-Feature Nygard ADRs without Manifest Sealing
@@ -104,7 +104,7 @@ All governance, publishing, and agent-indexing tooling is installed strictly fro
 
 | Component | Exact Pinned Version (`2026-11-28`) | Official Clean Install Command | Post-Install Verify Command | Thin-Adapter Boundary |
 | :--- | :--- | :--- | :--- | :--- |
-| **Zensical** *(MADR 4.0 static portal)* | `0.1.4` (PyPI, `2026-11-27`) | `uv tool install "zensical==0.1.4"` | `zensical --version` | Declarative `zensical.toml` pointing at `docs/` and `docs/adrs/`; zero custom SSG plugins. |
+| **Zensical** *(MADR 4.0 static portal)* | `0.1.5` (PyPI, `2026-12-02`) | `uv tool install "zensical==0.1.5"` | `zensical --version` | Declarative `zensical.toml` pointing at `docs/` and `docs/adrs/`; zero custom SSG plugins. |
 | **codebase-memory-mcp** *(AST graph + index-stored `manage_adr`)* | `0.12.1` (PyPI / GitHub, `2026-10-16`) | `uv tool install "codebase-memory-mcp==0.12.1"` | `codebase-memory-mcp --version` | Mounted declaratively in `mcp_config.json`; Git Markdown remains ADR SSOT while CBM `manage_adr` stores its index mirror. |
 | **XERJ** *(hybrid ADR/docs search MCP)* | `v1.0.0-rc.105` (GitHub release) | `nix run github:xerj-org/xerj/v1.0.0-rc.105 -- --version` *(or download pinned `v1.0.0-rc.105` release archive from `https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105`)* | `xerj --version` | Declarative `xerj autoindex` + MCP config (`thenlper/gte-small` neural 384d); zero custom search engine code. |
 | **Manifest Sealer / Verifier** *(stdlib governance verifier)* | JSON Schema Draft 2020-12 & Python 3.12+ stdlib (zero third-party deps) | Checked directly into repository (`scripts/verify_manifest.py`) | `python3 scripts/verify_manifest.py --verify` | Scoped stdlib governance verifier checking schema, bijection, explicit allowlists, hook SLOC caps, and tamper-evident SHA-256 drift seals; zero duplicated runtime framework. |
@@ -114,5 +114,5 @@ All governance, publishing, and agent-indexing tooling is installed strictly fro
 * [MADR 4.0.0 Official Specification](https://adr.github.io/madr/) & [Release 4.0.0 (Sep 17, 2024)](https://github.com/adr/madr/releases/tag/4.0.0)
 * [Michael Nygard — Documenting Architecture Decisions (Nov 15, 2011)](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)
 * [Thoughtworks Technology Radar — Lightweight ADRs](https://www.thoughtworks.com/radar/techniques/lightweight-architecture-decision-records) & [Fitness Function-Driven Development](https://www.thoughtworks.com/insights/articles/fitness-function-driven-development)
-* [Zensical Docs Engine (`0.1.4`)](https://zensical.org/) | [codebase-memory-mcp (`0.12.1`)](https://github.com/DeusData/codebase-memory-mcp) | [XERJ (`v1.0.0-rc.105`)](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105)
+* [Zensical Docs Engine (`0.1.5`)](https://zensical.org/) | [codebase-memory-mcp (`0.12.1`)](https://github.com/DeusData/codebase-memory-mcp) | [XERJ (`v1.0.0-rc.105`)](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.105)
 * Repository Guides: [`docs/adr-and-convergence-practice.md`](../adr-and-convergence-practice.md), [`docs/convergence-stack.md`](../convergence-stack.md), [`docs/clean-install-registry.md`](../clean-install-registry.md), [`docs/manifest-guide.md`](../manifest-guide.md)

@@ -152,14 +152,14 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             ("AGENTS.template.md", agents_tpl),
         ):
             for tok in (
-                "pydantic-ai==2.77.0",
+                "pydantic-ai==2.78.0",
                 "dbos==3.7.0",
-                "promptfoo@0.126.0",
+                "promptfoo@0.127.0",
                 "inspect-ai==0.3.292",
                 "dspy==3.5.0",
                 "dspy.GEPA",
                 "skillevaluator==1.3.1",
-                "marimo==0.26.0",
+                "marimo==0.26.1",
                 "duckdb==2.0.1",
                 "MLflow `3.18.0` OTLP",
                 "Prometheus/Grafana",
@@ -258,7 +258,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "orca 1.4.304",
             "agy 1.5.27",
             "claude 2.1.337",
-            "codex 0.174.0",
+            "codex 0.175.0",
             "opencode 2.4.5",
             "gemini-cli 0.72.0",
             "orca 1.4.295",
@@ -275,7 +275,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "mise prune.exclude",
             "agy 1.5.27",
             "claude 2.1.337",
-            "codex 0.174.0",
+            "codex 0.175.0",
             "opencode 2.4.5",
             "gemini-cli 0.72.0",
             "conditional secondary peer",
@@ -336,7 +336,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             msg="Main install must keep optional packages out (dependencies = [])",
         )
         groups = pyproject["dependency-groups"]
-        self.assertIn("pydantic-ai==2.77.0", groups["cloud"])
+        self.assertIn("pydantic-ai==2.78.0", groups["cloud"])
         self.assertIn("dbos==3.7.0", groups["cloud"])
         self.assertIn("inspect-ai==0.3.292", groups["eval"])
         self.assertNotIn("inspect-harbor==1.0.0", groups["eval"])
@@ -376,7 +376,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 )
                 self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
         for safe_pair in (
-            ["mcp==2.3.0", "pydantic-ai==2.77.0"],
+            ["mcp==2.3.0", "pydantic-ai==2.78.0"],
             ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
             ["mcp==2.3.0", "edgartools==6.5.0"],
             ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
@@ -387,7 +387,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 msg=f"Unexpected false positive for {safe_pair}",
             )
 
-        # P1-1: signature-faithful pydantic-ai==2.77.0 + dbos==3.7.0 stubs (reject unknown kwargs)
+        # P1-1: signature-faithful pydantic-ai==2.78.0 + dbos==3.7.0 stubs (reject unknown kwargs)
         class _StrictAgent:
             def __init__(
                 self,
@@ -455,7 +455,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             dbos_mod=fake_dbos_runtime,
         )
         self.assertEqual(bound["lane"], "typed_durable")
-        self.assertEqual(bound["pins"]["pydantic-ai"], "2.77.0")
+        self.assertEqual(bound["pins"]["pydantic-ai"], "2.78.0")
         self.assertEqual(bound["pins"]["dbos"], "3.7.0")
         self.assertEqual(bound["durability"], {"kind": "DBOSDurability", "name": "c5-durable-demo"})
         self.assertEqual(bound["agent"].capabilities, [bound["durability"]])
@@ -636,7 +636,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             gepa_cfg.validate(python_version=(3, 15))
 
-        # 4. Marimo 0.26.0 + DuckDB 2.0.1 research base (P2-1: mirror real DuckDB CatalogException)
+        # 4. Marimo 0.26.1 + DuckDB 2.0.1 research base (P2-1: mirror real DuckDB CatalogException)
         marimo = _load_consumer_module("marimo_duckdb_research.py")
         self.assertEqual(
             len(marimo.check_research_env_isolation(["duckdb==2.0.1", "inspect-scout==0.7.0"])), 1
@@ -663,7 +663,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             marimo_mod=fake_marimo,
             duckdb_mod=fake_duckdb,
         )
-        self.assertEqual(session["pins"], {"marimo": "0.26.0", "duckdb": "2.0.1"})
+        self.assertEqual(session["pins"], {"marimo": "0.26.1", "duckdb": "2.0.1"})
         self.assertEqual(session["duckdb_connection"], (":memory:", False))
 
         file_ro_session = marimo.build_research_session(

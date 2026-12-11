@@ -1,9 +1,9 @@
 # Drop-in V1.1 Promptfoo CI Consumer (ADR-0011)
-# Pin: promptfoo@0.126.0 (preserve cooldown; 0.127.0 clears 2026-12-09)
+# Pin: promptfoo@0.127.0 (cleared 7-day cooldown in Wave 4)
 # Role: Deterministic offline CI evaluation gate (zero paid LLM calls; distinct from live red-teaming).
-# Invoke: PROMPTFOO_DISABLE_TELEMETRY=1 npx -y promptfoo@0.126.0 eval -c templates/consumers/promptfoo.ci.yaml
+# Invoke: PROMPTFOO_DISABLE_TELEMETRY=1 npx -y promptfoo@0.127.0 eval -c templates/consumers/promptfoo.ci.yaml
 
-description: "V1.1 offline echo-replay CI evaluation template (promptfoo@0.126.0)"
+description: "V1.1 offline echo-replay CI evaluation template (promptfoo@0.127.0)"
 
 env:
   PROMPTFOO_DISABLE_TELEMETRY: "1"
