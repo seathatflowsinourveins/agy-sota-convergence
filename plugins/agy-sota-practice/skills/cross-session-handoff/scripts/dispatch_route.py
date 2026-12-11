@@ -24,7 +24,7 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
-MAC_ORCA_VERSION = "1.4.297"
+MAC_ORCA_VERSION = "1.4.304"
 WINDOWS_HOST_VERSION = "1.4.295"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"

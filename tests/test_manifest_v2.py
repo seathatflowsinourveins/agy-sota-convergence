@@ -5111,6 +5111,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "https://github.com/stablyai/orca/releases/tag/v1.4.285",
             "https://github.com/stablyai/orca/releases/tag/v1.4.295",
             "https://github.com/stablyai/orca/releases/tag/v1.4.297",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.304",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5129,7 +5130,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.297 (Mac)",
+            "v1.4.304 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -5171,7 +5172,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             encoding="utf-8"
         )
         for tok in (
-            "Orca `1.4.297` Host-Wide MCP Registry",
+            "Orca `1.4.304` Host-Wide MCP Registry",
             "orca mcp list --environment local --json",
             "domain-neutral servers",
             "orca mcp env",
@@ -5191,10 +5192,15 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
+        self.assertIn("qualified at official stablyai/orca v1.4.304", residuals)
+        self.assertIn("darwin CLI/app 1.4.304 ready and graph ready", residuals)
+        self.assertIn("23/39 cited Orca source paths are byte-identical to v1.4.297", residuals)
+        self.assertIn("newer official v1.4.305", residuals)
+        self.assertIn("native Windows pin v1.4.295 with 1.4.302 observed live", residuals)
         self.assertIn("upgraded to official stablyai/orca v1.4.297", residuals)
         self.assertIn("darwin CLI/app 1.4.297 ready and graph ready", residuals)
-        self.assertIn("paired native Windows remains on win32/1.4.295", residuals)
-        self.assertIn("paired WSL remains on linux/1.4.295", residuals)
+        self.assertIn("paired native Windows then remained on win32/1.4.295", residuals)
+        self.assertIn("paired WSL then remained on linux/1.4.295", residuals)
         self.assertIn("upgraded to official stablyai/orca v1.4.295", residuals)
         self.assertIn("darwin CLI/app 1.4.295 ready and graph ready", residuals)
         self.assertIn("native Windows upgraded to win32/1.4.295", residuals)
@@ -5208,7 +5214,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("headless WSL was last measured on linux 1.4.285", residuals)
         self.assertIn("isolated 1.4.288 control qualifies no deployed WSL route", residuals)
         self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
-        self.assertIn("Orca 1.4.297 host-wide MCP registry audit", residuals)
+        self.assertIn("Orca 1.4.304 host-wide MCP registry audit", residuals)
 
         # Practice manual synced to App 2.37.0 / CLI 1.5.22
         practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
