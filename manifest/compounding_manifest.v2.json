@@ -3,7 +3,7 @@
     "manifest_id": "agy-sota-compounding-convergence-manifest",
     "manifest_version": "3.4.6",
     "schema_version": "2.3.0",
-    "as_of_date": "2026-12-09",
+    "as_of_date": "2026-12-10",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -217,7 +217,7 @@
         "Antigravity Projects New Worktree Mode and workspace:'branch'|'share' Git worktree isolation"
       ],
       "canonical_upstream_cloud": [
-        "Adopt-on-trigger cloud microVM/gVisor sandboxes (e.g., Modal or Daytona when live Harbor cloud trials start; 7 zero-consumer cloud sandbox pins pruned 2026-12-05)"
+        "Adopt-on-trigger cloud microVM/gVisor sandboxes (e.g., Modal or Daytona when isolated Inspect AI / OCI cloud microVM trials start; standalone Harbor retired 2026-12-08; 7 zero-consumer cloud sandbox pins pruned 2026-12-05)"
       ],
       "protocol_or_contract": [
         "AGY sandbox.md filesystem mount derivation (read_file -> RO, write_file -> RW, read_url -> AllowedDomains)",
@@ -1305,7 +1305,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "a16d7535673736bb263bd9b0a6004af3beacccdf9bf9f7e28ee27fcc508be8bb"
+        "sha256": "055e7f1d17a450fd94b76a5317f38f1b787c5010de5dc03f696e2da22b8a1da5"
       },
       {
         "id": "ADR-0002",
@@ -1315,7 +1315,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "39c961e6a6a49e7c873f5ecdd0688e941f7df8c1b8d00c0c2611f98883bd4a65"
+        "sha256": "a2dce038f7e7fbe8bc81495efac7960fbb0fa2dc9abf044906c660c5af67d44b"
       },
       {
         "id": "ADR-0003",
@@ -1335,7 +1335,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "786c14db6e1e96f2bd97e0fdd25476bd2f732c591d6457070a31d25653a45cea"
+        "sha256": "f2bf8d3b867b7120c839b4de52500acccbac4738aa59ee0614df205fb77d970e"
       },
       {
         "id": "ADR-0005",
@@ -1365,7 +1365,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "2b9073a13ecee7ef6250b9cd24a3f19c0715aff9886dc7b53ca4492da7c39e2c"
+        "sha256": "fdb93f8b68e59c4fb320123c0ee093edb7b5da7ddb6e99f17174411dc6d2107c"
       },
       {
         "id": "ADR-0008",
@@ -1375,7 +1375,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "085b7d8daea1e67a7b5260855c61779ffab11b4b97130f6b245f724aceeb1a7c"
+        "sha256": "002ff5cd95971b06ba7f3419dbda6ee0d16813b9389509ec8d4b031693e2caf5"
       },
       {
         "id": "ADR-0009",
@@ -1395,7 +1395,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "b38d1cf98eab9b4356bcda80d5e602ee7144ff615dbcccf434b32b33cd8d9997"
+        "sha256": "f80e08fa10489e6313ae15cb8ae03c860f64d96acc4f4de50125437ecacc2b24"
       },
       {
         "id": "ADR-0011",
@@ -1405,7 +1405,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "4433fc61e3a93cd7d548ffad69dd5448cd2b8d03aea0626d8eb6e6f5c6aea6d9"
+        "sha256": "7c3461c0c5d9d11cc0defe05408a5b507913cb3dcb6066ee1d07f8d6e9c547f0"
       },
       {
         "id": "ADR-0012",
@@ -1415,7 +1415,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "83b88a28429a640979536bd8a7df2f3187657f5dc2973a32990b9fea5b47e787"
+        "sha256": "b8e6cc2b76f3ca708614fb914aa0a94bc9034f5a284233d425bbeab74900f40d"
       }
     ]
   },
@@ -1438,7 +1438,7 @@
         "pinned_version": "App 2.37.0 / CLI 1.5.22",
         "install_command": "Bundled natively in AGY App and CLI; enforce via agy --sandbox or App Settings Terminal Sandbox",
         "verify_command": "agy_version=$(agy --version) && python3 -c 'import re,sys; m=re.fullmatch(r\"(\\d+)\\.(\\d+)\\.(\\d+)\",sys.argv[1]); sys.exit(0 if m and tuple(map(int,m.groups()))>=tuple(map(int,sys.argv[2].split(\".\"))) else 1)' \"$agy_version\" 1.5.22 && agy --help 2>&1 | grep -Fq -- '--sandbox'",
-        "adapter_boundary": "OS-native terminal sandbox (Linux kernel namespaces, macOS Seatbelt, Windows AppContainer) paired with read-only scripts/wsl_storage.py hot-root preflight; cloud sandboxes remain unpinned adopt-on-trigger options until Harbor trials start",
+        "adapter_boundary": "OS-native terminal sandbox (Linux kernel namespaces, macOS Seatbelt, Windows AppContainer) paired with read-only scripts/wsl_storage.py hot-root preflight; cloud sandboxes remain unpinned adopt-on-trigger options until isolated Inspect AI / OCI cloud trials start (standalone Harbor retired 2026-12-08)",
         "official_url": "https://antigravity.google/docs/sandbox.md"
       },
       {
@@ -2008,8 +2008,8 @@
         "id": "antigravity",
         "name": "Google Antigravity (AGY 2.0)",
         "upstream_url": "https://antigravity.google/llms.txt",
-        "verified_version": "Local observed/pinned: App 2.37.0 / CLI 1.5.22 / SDK 0.1.24 (IDE 2.8.0 last evaluated, 2.9.0 published 2026-11-25, not installed on Mac; CLI 1.5.22 published 2026-12-02, adopted early per owner decision Item #72)",
-        "verified_date": "2026-12-02",
+        "verified_version": "Local observed/pinned: App 2.37.0 / CLI 1.5.22 retained repo baseline (Mac live upstream-stable 1.5.27 per ADR-0004/ADR-0006) / SDK 0.1.24 (IDE 2.8.0 last evaluated, 2.9.0 published 2026-11-25, not installed on Mac; CLI 1.5.22 published 2026-12-02, adopted early per owner decision Item #72)",
+        "verified_date": "2026-12-10",
         "license": "Proprietary (SDK: Apache-2.0)",
         "taxonomy": "primary_harness",
         "decision": "adopt_primary",
@@ -2072,8 +2072,8 @@
         "id": "codex",
         "name": "OpenAI Codex CLI",
         "upstream_url": "https://github.com/openai/codex",
-        "verified_version": "rust-v0.172.0 (stable 2026-11-24; alpha rust-v0.174.0-alpha.17)",
-        "verified_date": "2026-12-01",
+        "verified_version": "rust-v0.172.0 (repo ref; Mac live upstream-stable 0.175.0 per ADR-0004/ADR-0006, on-demand / 0 bots)",
+        "verified_date": "2026-12-10",
         "license": "Apache-2.0",
         "taxonomy": "peer_standalone_harness",
         "decision": "adopt_peer",
@@ -2102,8 +2102,8 @@
         "id": "opencode",
         "name": "OpenCode",
         "upstream_url": "https://github.com/anomalyco/opencode",
-        "verified_version": "v2.4.3",
-        "verified_date": "2026-12-05",
+        "verified_version": "v2.4.3 (Layer-A prune ref; Mac live upstream-stable 2.5.1 in 7-runtime native Orca fleet per ADR-0004 2026-12-10)",
+        "verified_date": "2026-12-10",
         "license": "MIT",
         "taxonomy": "peer_standalone_harness",
         "decision": "defer_exclude",
@@ -2132,8 +2132,8 @@
         "id": "pi",
         "name": "Pi (earendil-works/pi)",
         "upstream_url": "https://github.com/earendil-works/pi",
-        "verified_version": "v1.7.0",
-        "verified_date": "2026-12-05",
+        "verified_version": "v1.7.0 (Layer-A 7-day cooldown ref; Mac live 1.9.0 in 7-runtime native Orca fleet per ADR-0004 2026-12-10)",
+        "verified_date": "2026-12-10",
         "license": "MIT",
         "taxonomy": "peer_standalone_harness",
         "decision": "adopt_conditional",
@@ -2203,8 +2203,8 @@
         "id": "oh_my_pi",
         "name": "Oh My Pi (omp)",
         "upstream_url": "https://github.com/can1357/oh-my-pi",
-        "verified_version": "v19.4.1",
-        "verified_date": "2026-12-01",
+        "verified_version": "v19.4.1 (Layer-A static audit ref; Mac live 19.4.10 retained as sole 5/5 Ultra heavy-refactor runtime in 7-runtime Orca fleet per ADR-0004 2026-12-10)",
+        "verified_date": "2026-12-10",
         "license": "MIT",
         "taxonomy": "peer_standalone_harness",
         "decision": "defer_exclude",
@@ -2223,8 +2223,8 @@
         ],
         "convergence_rationale": "Strong standalone interactive terminal IDE-agent (explicitly NOT a meta-harness wrapper, shim, LaunchAgent installer, or default loopback binder), but excluded from the governed multi-harness convergence stack because v19.4.1 ships un-disableable module-load `.env` autoload, headless `launch.persist=true`/`bash.reapBackground=false` overrides (`main.ts:1862-1865`; persistent services disabled only via `launch.enabled: false`), third-party cloud coupling (`catalog.stencil.so`/`qa.omp.sh`/`build.stencil.so` [overridable via `PI_BUILD_URL`]), and default-on cross-harness foreign history seeding in interactive composer and RPC `predict_word` (`spelling.autocomplete: \"off\"` via settings, `--config <file>`, or `PI_CONFIG_FILES` disables those two paths only, whereas standalone `omp predict` creates its own prediction engines and can still trigger daemon-side Claude/Codex history ingestion per `cli/predict-cli.tsx:40-86,113-121` and `daemon/modules/predict.ts:216-225`), while its monolithic footprint duplicates L2/L3/L5/L7/L8 primitives already owned cleanly by OS-sandboxed frontier harnesses, Orca, codebase-memory-mcp, and xerj.",
         "operational_guardrails": [
-          "Do not install `omp` globally on governed workstations or invoke it inside unattended headless Orca automations; flag global `omp` binaries via `EXCLUDED_HARNESS_GLOBAL_BIN` (not `RETIRED_GLOBAL_SHIM`)",
-          "Cherry-pick engineering patterns (hash-anchored edits, ACP stdout isolation, HMAC secret redaction) independently rather than layering the binary"
+          "Keep Layer-A repo configs (`pyproject.toml`, `orca.yaml`, `mise.toml`) free of `oh-my-pi`/`omp` pins (Gate [18]); on workstations, `omp 19.4.10` is retained as an allowed runtime in `scripts/audit_ecosystem_hygiene.py` per `ADR-0004` (`2026-12-10` Wave 42 7-runtime convergence)",
+          "Cherry-pick engineering patterns (hash-anchored edits, ACP stdout isolation, HMAC secret redaction) independently rather than layering repo-config wrappers"
         ],
         "primary_evidence_urls": [
           "https://github.com/can1357/oh-my-pi/blob/v19.4.1/packages/utils/src/env.ts",
@@ -2328,8 +2328,8 @@
         "id": "hermes_agent",
         "name": "Hermes Agent (NousResearch/hermes-agent)",
         "upstream_url": "https://github.com/NousResearch/hermes-agent",
-        "verified_version": "v0.23.5 (stable 2026-11-28)",
-        "verified_date": "2026-12-01",
+        "verified_version": "v0.23.5 (Layer-A static audit ref; headless v1.0.0 kept in 7-runtime native Orca fleet per ADR-0004 2026-12-10)",
+        "verified_date": "2026-12-10",
         "license": "MIT",
         "taxonomy": "peer_standalone_harness",
         "decision": "defer_exclude",
@@ -2371,7 +2371,7 @@
         "convergence_rationale": "Hard-banned structurally in Gate [18] (`BANNED_WRAPPER_RE`) and host hygiene audits (`RETIRED_GLOBAL_SHIM` across mise/local/npm-global bins): unlike standalone peer harnesses (`omp`, `pi`), these projects layer stateful wrapper daemons and mega-skill packs over native harnesses, violating ADR-0001 Zero-Self-Invention and L8 security.",
         "operational_guardrails": [
           "Block references in repo manifests/configs via `BANNED_WRAPPER_RE` in scripts/verify_manifest.py Gate [18]",
-          "Flag lingering global `omc`/`omx` shims across `~/.local/share/mise/shims`, `~/.local/bin`, and `~/.local/npm-global/bin` via scripts/audit_ecosystem_hygiene.py"
+          "Flag lingering global `omc`/`omx`/`omo` shims (`RETIRED_GLOBAL_SHIM`) and retired `openclaw` binaries (`EXCLUDED_HARNESS_GLOBAL_BIN`) across `~/.local/share/mise/shims`, `~/.local/bin`, and `~/.local/npm-global/bin` via scripts/audit_ecosystem_hygiene.py"
         ],
         "primary_evidence_urls": [
           "https://nvd.nist.gov/vuln/detail/CVE-2026-59726",
@@ -2391,6 +2391,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "3c2fa12670ed04a7c40a30e57b094c5bf9da5008424a8212a87ba2974facabf0"
+    "sha256": "a536eae9d125c19ace41e5b45df87001897df5dd61155ac0639512dd688c8da9"
   }
 }

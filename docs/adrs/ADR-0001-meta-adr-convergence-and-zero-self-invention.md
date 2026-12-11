@@ -3,7 +3,7 @@ id: ADR-0001
 layer: META
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-09)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -38,7 +38,7 @@ Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`
 * **Date:** `2026-12-09`
 * **Evidence:** Owner `2026-12-08` 23:38 EST constitutional directive (`windows native ORCA MASTER`), Cross-Plane SOTA Charter propagation (`2026-12-08`), and prior `2026-12-06` V1.1 convergence receipts (`tests/test_v11_templates_and_consumers.py`, `0` duplicate `SOUL`/`AGENTS` templates, `AGENTS.md <= 45L / <= 1,600c`, `bash scripts/check.sh` `15/15` zero-skip local gates).
 * **Consequence:** Codifies six constitutional governance invariants in place without minting `ADR-0013` (prior states remain traceable in Git): (0) **TIER-0 RULE — SOTA Upstream Convergence Always:** always converge on verified OSI upstream SOTA libraries, frameworks, data feeds, and workflows first with zero custom shims, zero ad-hoc reinvention, zero fake-green shortcuts, and strict Delete-to-Add (Harbor retired/removed), preserving `MAC_BROKER_PORTS=0`, domain isolation (`ADR-0002`), and zero raw secrets; (1) **Upstream-First Autonomous Resolution** — resolve upstream-first autonomously with zero routine owner questioning, reserving only irreducible human gates (login/credentials, real-capital LIVE orders, destructive restarts, OS UAC, physical consent) for the owner; (2) **Living ADR Amendment Rule & Delete-to-Add Zero Bloat** — amend the owning ADR in place with four mandatory fields (**Date**, **Evidence**, **Consequence**, **Revisit condition**) and replace overlap/redundant prose or templates rather than appending bloat (`delete_to_add_policy`); (3) **Strict Anti-False-Green Empirical Grading** — require fresh verbatim gate/command output before any completion claim and never treat partial or unverified runs as green; (4) **One-Tool-Per-Job V1.1 Doctrine** — bind optional consumers (`templates/consumers/`) to exact pins outside main installs (`pyproject.toml` `dependencies = []`); and (5) **Short Root `AGENTS.md` Pointer & Canonical Templates** — keep root `AGENTS.md <= 45L / <= 1,600c` pointing to single canonical `templates/SOUL.template.md` and `templates/AGENTS.template.md`.
-* **Revisit condition:** Amend in place when any pinned upstream clears cooldown with verified consumer evidence, when an overlapping template or optional package triggers retirement, or when an AGY/AAIF customization-budget change takes effect.
+* **Revisit condition:** Amend in place when any pinned upstream clears cooldown with verified consumer evidence, when an overlapping template or optional package triggers retirement, when an AGY/AAIF customization-budget change takes effect, or when the `2026-12-08`/`2026-12-10` Cross-Plane SOTA Charter (irreducible human-gate boundaries, anti-false-green verification doctrine, or Tier-0 convergence invariants) is revised by the owner.
 
 ### Consequences
 

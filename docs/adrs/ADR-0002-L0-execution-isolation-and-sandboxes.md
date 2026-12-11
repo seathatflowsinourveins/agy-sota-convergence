@@ -3,7 +3,7 @@ id: ADR-0002
 layer: L0
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-08)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -24,24 +24,24 @@ Autonomous coding and research agents execute untrusted shell commands, generate
 
 ## Considered Options
 
-1. **Option 1 (Chosen): OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes** (`AGY` Linux kernel namespaces / macOS `sandbox-exec` Seatbelt / Windows AppContainer locally + `scripts/wsl_storage.py` hot-root preflight; cloud providers such as Modal or Daytona remain unpinned adopt-on-trigger options until Harbor cloud trials begin).
+1. **Option 1 (Chosen): OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes** (`AGY` Linux kernel namespaces / macOS `sandbox-exec` Seatbelt / Windows AppContainer locally + `scripts/wsl_storage.py` hot-root preflight; cloud providers such as Modal or Daytona remain unpinned adopt-on-trigger options until isolated `Inspect AI` / OCI cloud microVM trials begin; standalone `Harbor` retired `2026-12-08` under `ADR-0011`).
 2. **Option 2 (Rejected): Plain Docker Containers Everywhere (Local & Cloud).**
 3. **Option 3 (Rejected): Custom In-House Shell Jail / Wrapper Script or Unrestricted Host Execution (`Turbo` / `--dangerously-skip-permissions`).**
 
 ## Decision Outcome
 
-Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers and `0` Harbor trials).
+Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers; standalone `Harbor` subsequently retired `2026-12-08` and replaced by `Inspect AI` / OCI sandboxes per `ADR-0011`).
 
 **2026-12-08 Cross-Plane SOTA Charter Living ADR Amendment (Domain-Neutral Layer-A & Unthrottled SIM/PAPER Lanes):**
 - **Date:** `2026-12-08`
 - **Evidence:** Owner `2026-12-08` Cross-Plane SOTA Charter propagation and `L0` isolation verification (`tests/test_hooks_and_handoff.py`, `bash scripts/check.sh`).
 - **Consequence:** Keeps Layer-A `L0` strictly domain-neutral while guaranteeing **unthrottled sandboxed SIM/PAPER experimental lanes**—OS-native sandboxes (`macOS Seatbelt`, Linux namespaces, Windows AppContainer) isolate credentials and network egress without gating or throttling non-production SIM/PAPER experiments; irreducible human gates (login/credentials, real-capital LIVE orders, destructive restarts, OS UAC, physical consent) apply solely at irreversible host/live boundaries (`ADR-0001`/`ADR-0010`). Prior states remain traceable in Git.
-- **Revisit condition:** Amend in place when Harbor cloud microVM trials start or AGY changes OS-native sandbox isolation semantics.
+- **Revisit condition:** Amend in place when isolated `Inspect AI` / OCI cloud microVM trials start (standalone `Harbor` retired `2026-12-08` under `ADR-0011`) or AGY changes OS-native sandbox isolation semantics.
 
 ### Consequences
 
 - **Good:** Zero startup latency locally across Linux (native kernel namespaces), macOS (`sandbox-exec` Seatbelt SBPL), and Windows 11 24H2+ (AppContainer process security environments, AGY App `v2.15.1` / CLI `v1.2.17`); automatic credential blocking (`.env`, `~/.ssh`, `~/.docker`, `~/.kube`, `~/_netrc`, `~/.git-credentials`) and zero outbound network except `read_url`-derived `AllowedDomains`.
-- **Good:** Cloud workloads stay clean of unused multi-vendor SDK pins; when Harbor cloud trials start, adopt **one** Harbor-supported backend (e.g., Modal or Daytona) under the 5-Question Gate rather than maintaining 7 idle cloud sandbox pins across 4 vendors.
+- **Good:** Cloud workloads stay clean of unused multi-vendor SDK pins; when isolated `Inspect AI` / OCI cloud microVM trials start (replacing retired standalone `Harbor`), adopt **one** verified cloud sandbox backend (e.g., Modal or Daytona) under the 5-Question Gate rather than maintaining 7 idle cloud sandbox pins across 4 vendors.
 - **Good:** `scripts/wsl_storage.py` enforces hot-root ext4 discipline (refusing DrvFs/9p and tmpfs for worktrees and Git dirs) ahead of WSL/Orca writes.
 - **Good:** Built-in fail-safe degradation (CLI `v1.4.4+`): unavailable local sandboxes automatically hide `auto` mode and fall back from `proceed-in-sandbox` to `request-review`.
 - **Bad:** Local loopback RPCs (such as `ConversationService` on `http://$ANTIGRAVITY_LS_ADDRESS`) are blocked inside the local sandbox (`"Port ... not allowed for HTTP"` / HTTP `403`) and require scoped unsandboxed approval; Windows AppContainer leaves folders outside the user profile readable (though non-writable).
@@ -69,7 +69,7 @@ python3 scripts/verify_manifest.py --verify
 
 ### Option 1: Split Upstream Isolation (AGY OS-Native Local + MicroVM/gVisor Cloud)
 - **Pros:** Zero local daemon overhead; native integration with AGY `permissions.md` (`read_file`/`write_file` mounts + `read_url` -> `AllowedDomains`); hardware KVM (`Firecracker`) or user-space kernel (`gVisor`) containment for untrusted cloud execution; passes the 5-Question Zero-Self-Invention test (100% upstream runtimes, zero custom kernel/container glue, clean install without forks).
-- **Cons:** Selecting an adopt-on-trigger cloud microVM backend requires matching workload shape when Harbor cloud trials begin.
+- **Cons:** Selecting an adopt-on-trigger cloud microVM backend requires matching workload shape when isolated `Inspect AI` / OCI cloud trials begin (standalone `Harbor` retired `2026-12-08`).
 
 ### Option 2: Plain Docker Containers Everywhere
 - **Pros:** Familiar developer tooling and portable OCI images.
@@ -85,7 +85,7 @@ python3 scripts/verify_manifest.py --verify
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.37.0` / CLI `1.5.22` *(retained baseline; upstream-stable per machine per `ADR-0004`/`ADR-0006`)* | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy_version=$(agy --version) && python3 -c 'import re,sys; m=re.fullmatch(r"(\d+)\.(\d+)\.(\d+)",sys.argv[1]); sys.exit(0 if m and tuple(map(int,m.groups()))>=tuple(map(int,sys.argv[2].split("."))) else 1)' "$agy_version" 1.5.22 && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
 
-*Adopt-on-trigger cloud watch note (pruned from active registry `2026-12-05`, zero live consumers):* `e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, and `@cloudflare/sandbox` + `wrangler` are unpinned until live Harbor or multi-tenant cloud trials require adopting a single supported backend.
+*Adopt-on-trigger cloud watch note (pruned from active registry `2026-12-05`, zero live consumers):* `e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, and `@cloudflare/sandbox` + `wrangler` are unpinned until isolated `Inspect AI` / OCI or multi-tenant cloud trials require adopting a single supported backend (standalone `Harbor` retired `2026-12-08` under `ADR-0011`).
 
 **Thin-Adapter Boundary:** Repository code supplies only declarative sandbox configuration—an **operator template** (`.agents/templates/permissions.baseline.json`, whose `/Users/<your-user>/...` placeholders MUST be substituted with resolved absolute host paths before deploying into AGY's OS sandbox and validating live mount/egress isolation on disposable paths) plus the read-only `scripts/wsl_storage.py` mount-table preflight. Never vendor container runtimes, mutate host Docker daemons, or re-implement syscall filtering.
 

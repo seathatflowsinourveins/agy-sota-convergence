@@ -3,7 +3,7 @@ id: ADR-0010
 layer: L8
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-08)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -53,7 +53,7 @@ Specifically, Layer `L8` mandates:
 - **Date:** `2026-12-08`
 - **Evidence:** Owner `2026-12-08` Cross-Plane SOTA Charter propagation plus prior `2026-12-06` C5 template/telemetry receipts (`AGENTS.md <= 45L / <= 1,600c`, `0` HTML comments, `0` duplicate `SOUL`/`AGENTS` templates, pinned `opentelemetry-sdk==1.45.2`/`mlflow==3.18.0`/`inspect-ai==0.3.292`, `tests/test_v11_templates_and_consumers.py`, `bash scripts/check.sh` `15/15` zero-skip).
 - **Consequence:** Enforces four fail-closed `L8` boundaries in place (prior states remain traceable in Git): (1) **Basic Non-Bureaucratic Security Hygiene** — zero raw secrets, loopback-only local listeners (`127.0.0.1`), `MAC_BROKER_PORTS=0` (outbound-only Mac), pinned supply chain (`gitleaks`, `zizmor`, `actionlint`, `syft`/`osv-scanner`), and zero custom global hooks over-engineering; (2) **Irreducible Human Gates & Unthrottled SIM/PAPER** — resolve autonomously and reserve only irreducible human gates (login/credentials, real-capital LIVE orders, destructive restarts, OS UAC, physical consent) for the owner without gating or throttling sandboxed SIM/PAPER experimental lanes (`ADR-0002`); (3) **Strict Anti-False-Green Empirical Grading** — completion claims require fresh verbatim gate/command output (`bash scripts/check.sh`, zero skipped), never partial or unverified runs; and (4) **Template Hygiene & Split OTel Boundary** — short root `AGENTS.md` pointer (`<= 45L / <= 1,600c`), single canonical `templates/SOUL.template.md` + `templates/AGENTS.template.md` (`delete_to_add_policy`), and allowlist-redacted OTel `gen_ai.*` metrics -> Prometheus/Grafana, traces -> MLflow `3.18.0` OTLP (`127.0.0.1:5000` WSL), and eval logs -> Inspect View via `templates/consumers/otel_genai_routing.py`.
-- **Revisit condition:** Amend in place when AGY updates customization discovery limits, when a pinned L8 static scanner or OTel package clears cooldown and is promoted, or when a live pre-export OTel redaction processor is measured in production.
+- **Revisit condition:** Amend in place when AGY updates customization discovery limits, when a pinned L8 static scanner or OTel package clears cooldown and is promoted, when a live pre-export OTel redaction processor is measured in production, or when the `2026-12-08`/`2026-12-10` Cross-Plane SOTA Charter (irreducible human gates, non-bureaucratic hygiene, `MAC_BROKER_PORTS=0`, or anti-false-green verification gates) is revised by the owner.
 
 ### Consequences
 
