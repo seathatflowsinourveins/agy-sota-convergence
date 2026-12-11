@@ -26,8 +26,8 @@ FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
 )
 FORBIDDEN_PATH_PARTS: frozenset[str] = frozenset("upstream .ssh .aws .docker .kube .gnupg".split())
 VALID_RULE_TRIGGERS: frozenset[str] = frozenset("always_on model_decision glob manual".split())
-RETIRED_SHIM_NAMES: frozenset[str] = frozenset("qmd omc omx muse dsh rtk".split())
-EXCLUDED_HARNESS_BINS: frozenset[str] = frozenset(("omp",))
+RETIRED_SHIM_NAMES: frozenset[str] = frozenset("qmd omc omx omo muse dsh rtk".split())
+EXCLUDED_HARNESS_BINS: frozenset[str] = frozenset(("openclaw",))
 SHIM_EXEC_SUFFIXES: frozenset[str] = frozenset(("", ".cmd", ".ps1", ".exe", ".bat", ".sh"))
 RETIRED_PLIST_RE = re.compile(r"(?:^com\.mac-sota\.|qmd)", re.IGNORECASE)
 
@@ -358,8 +358,16 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
     seen_unreadable: set[str] = set()
     md_files_scanned = 0
 
+    g_root, a_root = roots["gemini_skills"], roots["agents_skills"]
+    try:
+        g_alias = g_root.is_symlink() and a_root.exists() and g_root.resolve() == a_root.resolve()
+    except (OSError, RuntimeError):
+        g_alias = False
+
     for label, root in roots.items():
-        if not _safe_isdir(root, "skill", unreadable, findings, True, seen_unreadable):
+        if (label == "gemini_skills" and g_alias) or not _safe_isdir(
+            root, "skill", unreadable, findings, True, seen_unreadable
+        ):
             root_counts[label] = 0
             continue
         direct_count = 0
@@ -463,16 +471,9 @@ def audit_skills_and_scans(home: Path) -> tuple[dict[str, Any], list[dict[str, s
             md_files_scanned += 1
             _scan_md_patterns(text, gfile.name, retiring_model_hits, legacy_hits)
 
-    hard_copied_dups = [
-        n
-        for n, locs in sorted(by_skill.items())
-        if len(locs) > 1 and len({v[1] for v in locs.values()}) > 1
-    ]
-    divergent_hashes = [
-        n
-        for n, locs in sorted(by_skill.items())
-        if len(locs) > 1 and len({v[2] for v in locs.values()}) > 1
-    ]
+    s_items = [(n, locs) for n, locs in sorted(by_skill.items()) if len(locs) > 1]
+    hard_copied_dups = [n for n, locs in s_items if len({v[1] for v in locs.values()}) > 1]
+    divergent_hashes = [n for n, locs in s_items if len({v[2] for v in locs.values()}) > 1]
 
     g_cnt, c_cnt = root_counts.get("gemini_skills", 0), root_counts.get("cli_skills", 0)
     if g_cnt > 0 or c_cnt > 0:

@@ -3313,15 +3313,17 @@ class TestCompoundingManifestV2(unittest.TestCase):
             launch_agents = fake_home / "Library" / "LaunchAgents"
             for d in (shims, lbin, npm_bin, launch_agents):
                 d.mkdir(parents=True)
-            # Clean approved shims, non-executable docs, directories & LaunchAgents must PASS
+            # Clean approved shims (including retained omp 19.4.10 per ADR-0004 2026-12-10),
+            # non-executable docs, directories & LaunchAgents must PASS
             (shims / "agy").write_text("", encoding="utf-8")
             (shims / "omniroute").write_text("", encoding="utf-8")
+            (shims / "omp").write_text("", encoding="utf-8")
             (lbin / "xerj").write_text("", encoding="utf-8")
-            (npm_bin / "omp.md").write_text("# benign doc\n", encoding="utf-8")
-            (npm_bin / "omp").mkdir()
+            (npm_bin / "openclaw.md").write_text("# benign doc\n", encoding="utf-8")
+            (npm_bin / "openclaw").mkdir()
             benign_dir = fake_home / "benign_dir"
             benign_dir.mkdir()
-            (lbin / "omp").symlink_to(benign_dir)
+            (lbin / "openclaw").symlink_to(benign_dir)
             (shims / "qmd.md").write_text("# benign doc\n", encoding="utf-8")
             (shims / "qmd").mkdir()
             for ok_plist in (
@@ -3345,17 +3347,18 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(rep_ok["retired_host_artifacts"]["excluded_harness_bins"], [])
             self.assertEqual(rep_ok["retired_host_artifacts"]["retired_shims"], [])
 
-            # Retired shims, excluded standalone peer binaries (omp + symlink), & LaunchAgents -> HIGH
-            (npm_bin / "omp").rmdir()
+            # Retired shims (qmd/omc/omo), excluded wrapper binaries (openclaw + symlink), & LaunchAgents -> HIGH
+            (npm_bin / "openclaw").rmdir()
             (shims / "qmd").rmdir()
-            real_omp_target = fake_home / "real_omp_exec"
-            real_omp_target.write_text("#!/bin/sh\n", encoding="utf-8")
-            (npm_bin / "omp").symlink_to(real_omp_target)
+            real_oc_target = fake_home / "real_openclaw_exec"
+            real_oc_target.write_text("#!/bin/sh\n", encoding="utf-8")
+            (npm_bin / "openclaw").symlink_to(real_oc_target)
             (shims / "qmd").write_text("", encoding="utf-8")
             (npm_bin / "omc").write_text("", encoding="utf-8")
-            (lbin / "omp.cmd").write_text("", encoding="utf-8")
-            (lbin / "omp.sh").symlink_to(fake_home / "dangling_omp_target")
-            (shims / "omp").symlink_to(shims / "omp")
+            (npm_bin / "omo").write_text("", encoding="utf-8")
+            (lbin / "openclaw.cmd").write_text("", encoding="utf-8")
+            (lbin / "openclaw.sh").symlink_to(fake_home / "dangling_openclaw_target")
+            (shims / "openclaw").symlink_to(shims / "openclaw")
             (launch_agents / "com.mac-sota.omniroute-local.plist").write_text("", encoding="utf-8")
             (launch_agents / "local.qmd.plist").write_text("", encoding="utf-8")
             p_bad = subprocess.run(
@@ -3370,25 +3373,84 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn("RETIRED_GLOBAL_SHIM", high_codes)
             self.assertIn("EXCLUDED_HARNESS_GLOBAL_BIN", high_codes)
             self.assertIn("RETIRED_LAUNCH_AGENT", high_codes)
-            self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 2)
+            self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_shims"]), 3)
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["excluded_harness_bins"]), 4)
             self.assertIn(
-                str(npm_bin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+                str(npm_bin / "openclaw"),
+                rep_bad["retired_host_artifacts"]["excluded_harness_bins"],
             )
             self.assertIn(
-                str(shims / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+                str(shims / "openclaw"),
+                rep_bad["retired_host_artifacts"]["excluded_harness_bins"],
             )
             self.assertNotIn(
-                str(lbin / "omp"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+                str(lbin / "openclaw"),
+                rep_bad["retired_host_artifacts"]["excluded_harness_bins"],
             )
             self.assertNotIn(
-                str(npm_bin / "omp.md"), rep_bad["retired_host_artifacts"]["excluded_harness_bins"]
+                str(npm_bin / "openclaw.md"),
+                rep_bad["retired_host_artifacts"]["excluded_harness_bins"],
+            )
+            self.assertNotIn(
+                str(shims / "omp"),
+                rep_bad["retired_host_artifacts"]["excluded_harness_bins"],
             )
             self.assertEqual(len(rep_bad["retired_host_artifacts"]["retired_launch_agents"]), 2)
             self.assertNotIn(
                 str(launch_agents / "local.omp.plist"),
                 rep_bad["retired_host_artifacts"]["retired_launch_agents"],
             )
+
+        # Canonical ~/.gemini/skills -> ~/.agents/skills symlink must NOT trigger CLI_SHADOW_SKILL_ROOT_NONEMPTY
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            agents_skills = fake_home / ".agents" / "skills"
+            for sname, sdesc in (
+                ("impeccable", "Design polish and UI review skill."),
+                ("archify", "Architecture diagram and explainer skill."),
+            ):
+                sdir = agents_skills / sname
+                sdir.mkdir(parents=True)
+                (sdir / "SKILL.md").write_text(
+                    f"---\nname: {sname}\ndescription: {sdesc}\n---\n# {sname}\n",
+                    encoding="utf-8",
+                )
+            gemini_dir = fake_home / ".gemini"
+            gemini_dir.mkdir(parents=True)
+            gemini_skills = gemini_dir / "skills"
+            gemini_skills.symlink_to(agents_skills)
+            p_sym = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_sym.returncode, 0, msg=p_sym.stdout + p_sym.stderr)
+            rep_sym = json.loads(p_sym.stdout)
+            self.assertEqual(rep_sym["summary"]["total_findings"], 0, msg=rep_sym["findings"])
+            self.assertEqual(rep_sym["skills"]["unique_user_skills"], 2)
+            self.assertEqual(rep_sym["skills"]["root_counts"]["agents_skills"], 2)
+            self.assertEqual(rep_sym["skills"]["root_counts"]["gemini_skills"], 0)
+            self.assertEqual(rep_sym["skills"]["md_files_scanned"], 2)
+
+            # Replacing the canonical symlink with a separate directory must still flag CLI_SHADOW_SKILL_ROOT_NONEMPTY
+            gemini_skills.unlink()
+            shadow = gemini_skills / "shadow-only"
+            shadow.mkdir(parents=True)
+            (shadow / "SKILL.md").write_text(
+                "---\nname: shadow-only\ndescription: Shadow CLI skill.\n---\n# shadow\n",
+                encoding="utf-8",
+            )
+            p_shadow = subprocess.run(
+                [sys.executable, str(audit_script), "--home", str(fake_home), "--json", "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_shadow.returncode, 0, msg=p_shadow.stdout + p_shadow.stderr)
+            rep_shadow = json.loads(p_shadow.stdout)
+            shadow_codes = {f["code"] for f in rep_shadow["findings"]}
+            self.assertIn("CLI_SHADOW_SKILL_ROOT_NONEMPTY", shadow_codes)
 
     def test_53_manifest_guide_prek_and_zero_runtime_deps_parity(self) -> None:
         # 1. prek.toml <-> mise.toml <-> docs/clean-install-registry.md (Section 1 & Section 3 rows)

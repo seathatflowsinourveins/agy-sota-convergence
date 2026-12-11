@@ -3,7 +3,7 @@ id: ADR-0004
 layer: L2
 status: accepted
 date: 2026-12-03
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-09)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -37,6 +37,12 @@ Without a strict `L2` architecture decision, teams suffer three failure modes: (
 ## Decision Outcome
 
 Chosen option: **Option 1 — Unified AGY Multi-Surface Harness with Shared Customization Graph & Native ACP**, because it aligns every surface to one verified upstream runtime, eliminates editor lock-in via `agy acp` and 7 official IDE extensions, cleanly enforces Enterprise auth boundaries, and replaces all legacy Gemini CLI and custom PTY glue while documenting symmetric, upstream-verified convergence rationales for every peer runtime in `manifest/compounding_manifest.v2.json` (`runtime_convergence_rationale`).
+
+**2026-12-10 L2 Living ADR Amendment (7 Kept Native Orca Runtimes, Wave 42 Blind Benchmark & Third-Party Wrapper Retirement):**
+- **Date:** `2026-12-10`
+- **Evidence:** Wave 42 blind 7-runtime benchmark across native Orca harnesses (`AGY 20/20 (93.4) > Claude 19/20 (90.7) > Codex 17/20 (87.4) > Pi/OpenCode/OMP 15/20 > Hermes 10/20`, with `OMP` as the sole `5/5` Ultra heavy-refactor runtime) and cross-host fleet parity readback as of `2026-12-10` (`20/20` bot-to-directory parity across paired hosts, `0` paused, `0` Codex bots).
+- **Consequence:** Standardizes the multi-surface Orca fleet on exactly **`7` kept native Orca runtimes** — **`Antigravity`** (`AGY`), **`Claude Code`**, **`Codex`** (on-demand / `0` bots), **`OpenCode 2.5.1`**, **`Pi 1.9.0`**, **`OMP 19.4.10`** (retained in `scripts/audit_ecosystem_hygiene.py` allowed workstation runtimes for heavy-refactor workloads while remaining outside Layer-A repo lockfile configs under Gate `[18]`), and headless **`Hermes v1.0.0`** — and formally retires all third-party wrapper harnesses (**`OMC`**, **`OMX`**, **`OMO`**, **`OpenClaw`**). Repository lockfile/CI pins remain strictly governed by the 7-day supply-chain cooldown (preserving `agy >= 1.5.22` availability checks and cooled Wave 2 refs until cooldown clears). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when a future blind multi-runtime benchmark changes tier rankings, when a kept native Orca runtime alters its CLI/ACP/sandbox contract, or when held supply-chain lockfile pins clear cooldown.
 
 **2026-12-09 L2 Living ADR Amendment (Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine Rule, Cross-Linked with `ADR-0006`):**
 - **Date:** `2026-12-09`

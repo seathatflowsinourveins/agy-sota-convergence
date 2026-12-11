@@ -3,7 +3,7 @@ id: ADR-0007
 layer: L5
 status: accepted
 date: 2026-12-03
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-06)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -31,6 +31,12 @@ Connecting AI agents downward to databases, issue trackers, cloud APIs, memory s
 ## Decision Outcome
 
 Chosen option: **Option 1 — MCP `2026-07-28` Stateless Core + Formal Extensions (`Tasks` & `MCP Apps SEP-1865`) + Lazy Loading / Code Mode**, because it aligns 1:1 with Linux Foundation AAIF governance, AGY App `v2.37.0` (MCP OAuth offline refresh tokens introduced in `v2.36.0` + `ui://` MCP Apps) / CLI `1.5.22` / SDK native MCP support, and late-2026 token-efficiency economics (up to 99.9% schema overhead reduction via Code Mode / lazy loading).
+
+**2026-12-10 L5 Living ADR Amendment (`<= 3` Eager MCP Budget, Global Mac AGY Plugin Trim & Pinned Apache-2.0 Design/Diagram Skills):**
+- **Date:** `2026-12-10`
+- **Evidence:** Global Mac AGY eager MCP/plugin trim (`7 -> <= 3`), stateless Streamable HTTP + lazy discovery (`call_mcp_tool`) + `SEP-2577` enforcement, and `0o600` `.pin-receipt.json` provenance receipts for two domain-neutral Apache-2.0 skills under `~/.agents/skills/`: `pbakaus/impeccable` (commit `bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382`, receipt SHA-256 `dd80f5bb8a275859b3579e089ab7994d94693ca78a604bd2f90af32d630c32c6`, `gitleaks_exit: 0`) and `tt-a1i/archify` (commit `528adc47b50aae0bc4bf04fe1e6c1c3c465b6e45`, receipt SHA-256 `620d9be012a78f02d534559afe33ccc4f067fd0b0ccd3eab46708b02889178e3`, `gitleaks_exit: 0`).
+- **Consequence:** Reaffirms the hard `<= 3` eager MCP tool budget (stateless Streamable HTTP, lazy discovery, zero `SEP-2577` primitives), records the global Mac AGY eager MCP/plugin trim (`7 -> <= 3`), and registers pinned Apache-2.0 domain-neutral shared design (`impeccable`) and architecture-diagram (`archify`) skills under `~/.agents/skills/` with mode `0o600` `.pin-receipt.json` provenance and `gitleaks_exit: 0` verification (keeping `~/.gemini/skills -> ~/.agents/skills` canonical symlink parity without shadow-root drift). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when MCP `SEP-2640` or `@modelcontextprotocol/ext-apps` clears review, when AGY first-request eager-schema telemetry is captured, or when a pinned shared skill under `~/.agents/skills/` is rotated or retired.
 
 Canonical global `L5` plugin, host-registry & gateway posture (live-verified `2026-12-02`):
 
