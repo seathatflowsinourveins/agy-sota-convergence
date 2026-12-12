@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import errno
 import hashlib
 import importlib.util
 import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +20,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS_DIR = REPO_ROOT / ".agents"
@@ -1294,6 +1297,400 @@ class TestCrossSessionHooks(unittest.TestCase):
                     self.assertCountEqual(
                         scratch.iterdir(), [scratch / "handoff_packet.draft.json", checkpoint]
                     )
+
+    @staticmethod
+    def _load_seal_checkpoint_module() -> Any:
+        path = HANDOFF_SKILL / "scripts" / "seal_checkpoint.py"
+        spec = importlib.util.spec_from_file_location("seal_checkpoint_under_test", path)
+        assert spec is not None and spec.loader is not None
+        mod: Any = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_seal_checkpoint_posix_root_fd_refuses_root_symlink_and_survives_post_chdir_swap(
+        self,
+    ) -> None:
+        """POSIX seal_checkpoint retains an O_DIRECTORY|O_NOFOLLOW root FD before chdir, refuses symlink roots, survives post-chdir swaps, and closes root FD on all paths."""
+        if os.name != "posix" or not (hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW")):
+            return
+        seal = _handoff_recipe("HANDOFF_SEALED")
+        mod = self._load_seal_checkpoint_module()
+        genuine = b"genuine original root artifact bytes\n"
+        decoy_bytes = b"decoy redirected artifact bytes\n"
+        good_sha = _sha(genuine)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            ws = base / "ws"
+            decoy = base / "decoy"
+            ws_link = base / "ws-link"
+            for root_dir, data in ((ws, genuine), (decoy, decoy_bytes)):
+                (root_dir / ".agents/scratch").mkdir(parents=True)
+                (root_dir / "out/sub").mkdir(parents=True)
+                (root_dir / "out/sub/report.txt").write_bytes(data)
+            ws_link.symlink_to(ws, target_is_directory=True)
+
+            packet = _build_handoff_packet("Root FD verification")
+            packet["completed_artifacts"] = [
+                {"path": "out/sub/report.txt", "role": "report", "sha256": good_sha}
+            ]
+            packet["payload_sha256"] = _canonical(packet)
+            (ws / ".agents/scratch/handoff_packet.draft.json").write_text(json.dumps(packet))
+            subprocess.run(seal, cwd=ws, capture_output=True, text=True, check=True)
+
+            # 1. Direct symlink-root refusal on POSIX via O_NOFOLLOW.
+            with self.assertRaises(OSError):
+                mod.open_artifact_regular(str(ws_link), ["out", "sub", "report.txt"])
+
+            plugin_scripts = str(REPO_ROOT / "plugins/agy-sota-practice/scripts")
+            sys.path.insert(0, plugin_scripts)
+            try:
+                with self.assertRaisesRegex(
+                    ValueError, r"Artifact not locally resolvable: out/sub/report\.txt"
+                ):
+                    mod.linked_artifacts(str(ws_link), packet)
+            finally:
+                if sys.path and sys.path[0] == plugin_scripts:
+                    sys.path.pop(0)
+
+            # 2. main() refuses symlink root returned by getcwd() and leaks zero FDs.
+            reject_root_link = textwrap.dedent("""\
+                import os, runpy, sys
+                from unittest.mock import patch
+
+                script, link_root = sys.argv[1], sys.argv[2]
+                sys.argv = [script, "--verify"]
+                real_open, real_close = os.open, os.close
+                live_fds = set()
+                def track_open(path, flags, *args, **kwargs):
+                    fd = real_open(path, flags, *args, **kwargs)
+                    live_fds.add(fd)
+                    return fd
+                def track_close(fd):
+                    live_fds.discard(fd)
+                    return real_close(fd)
+                with (
+                    patch("os.getcwd", return_value=link_root),
+                    patch("os.open", side_effect=track_open),
+                    patch("os.close", side_effect=track_close),
+                ):
+                    try:
+                        runpy.run_path(script, run_name="__main__")
+                    except SystemExit as exc:
+                        assert exc.code != 0, f"expected failure, got {exc.code!r}"
+                        assert not live_fds, f"leaked FDs: {live_fds!r}"
+                        print("ROOT_SYMLINK_REFUSED_CLEANLY")
+                        sys.exit(0)
+                raise AssertionError("expected SystemExit on symlink root")
+            """)
+            proc_link = subprocess.run(
+                [*seal[:-1], "-c", reject_root_link, seal[-1], str(ws_link)],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(proc_link.returncode, 0, proc_link.stdout + proc_link.stderr)
+            self.assertIn("ROOT_SYMLINK_REFUSED_CLEANLY", proc_link.stdout)
+
+            # 3. Post-chdir root path replacement cannot redirect verification, and root_fd closes cleanly.
+            swap_after_chdir = textwrap.dedent("""\
+                import os, runpy, sys
+                from unittest.mock import patch
+
+                script, ws_path, moved_path, decoy_path = sys.argv[1:5]
+                sys.argv = [script, "--verify"]
+                real_open, real_close, real_chdir = os.open, os.close, os.chdir
+                open_dir_fds = set()
+                root_open_events = []
+                chdir_count = 0
+
+                def track_open(path, flags, *args, **kwargs):
+                    fd = real_open(path, flags, *args, **kwargs)
+                    if flags & os.O_DIRECTORY:
+                        open_dir_fds.add(fd)
+                        if path == ws_path and "dir_fd" not in kwargs:
+                            root_open_events.append((chdir_count, flags))
+                    return fd
+
+                def track_close(fd):
+                    open_dir_fds.discard(fd)
+                    return real_close(fd)
+
+                def swap_on_scratch(target):
+                    global chdir_count
+                    real_chdir(target)
+                    chdir_count += 1
+                    if target == "scratch":
+                        os.rename(ws_path, moved_path)
+                        os.symlink(decoy_path, ws_path, target_is_directory=True)
+
+                with (
+                    patch("os.open", side_effect=track_open),
+                    patch("os.close", side_effect=track_close),
+                    patch("os.chdir", side_effect=swap_on_scratch),
+                ):
+                    runpy.run_path(script, run_name="__main__")
+
+                assert len(root_open_events) == 1, f"expected 1 root open, got {root_open_events!r}"
+                opened_at_chdir, opened_flags = root_open_events[0]
+                assert opened_at_chdir == 0, "root FD must open before chdir"
+                assert opened_flags & os.O_NOFOLLOW, "root FD must enforce O_NOFOLLOW"
+                assert not open_dir_fds, f"leaked directory FDs: {open_dir_fds!r}"
+                print("POST_CHDIR_SWAP_IMMUNE_ZERO_LEAKS")
+            """)
+            ws_moved = base / "ws-moved"
+            proc_swap = subprocess.run(
+                [
+                    *seal[:-1],
+                    "-c",
+                    swap_after_chdir,
+                    seal[-1],
+                    str(ws),
+                    str(ws_moved),
+                    str(decoy),
+                ],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(proc_swap.returncode, 0, proc_swap.stdout + proc_swap.stderr)
+            self.assertIn("HANDOFF_VERIFIED_OK:", proc_swap.stdout)
+            self.assertIn("POST_CHDIR_SWAP_IMMUNE_ZERO_LEAKS", proc_swap.stdout)
+
+            # 4. Retained root_fd closes cleanly even on verification error exit paths.
+            (ws_moved / "out/sub/report.txt").write_bytes(b"tampered bytes\n")
+            error_cleanup = textwrap.dedent("""\
+                import os, runpy, sys
+                from unittest.mock import patch
+
+                script = sys.argv[1]
+                sys.argv = [script, "--verify"]
+                real_open, real_close = os.open, os.close
+                open_dir_fds = set()
+
+                def track_open(path, flags, *args, **kwargs):
+                    fd = real_open(path, flags, *args, **kwargs)
+                    if flags & os.O_DIRECTORY:
+                        open_dir_fds.add(fd)
+                    return fd
+
+                def track_close(fd):
+                    open_dir_fds.discard(fd)
+                    return real_close(fd)
+
+                with (
+                    patch("os.open", side_effect=track_open),
+                    patch("os.close", side_effect=track_close),
+                ):
+                    try:
+                        runpy.run_path(script, run_name="__main__")
+                    except SystemExit as exc:
+                        assert "Artifact digest mismatch" in str(exc.code), repr(exc.code)
+                        assert not open_dir_fds, f"leaked directory FDs on error: {open_dir_fds!r}"
+                        print("ERROR_PATH_ZERO_FD_LEAKS")
+                        sys.exit(0)
+                raise AssertionError("expected digest mismatch SystemExit")
+            """)
+            proc_err = subprocess.run(
+                [*seal[:-1], "-c", error_cleanup, seal[-1]],
+                cwd=ws_moved,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(proc_err.returncode, 0, proc_err.stdout + proc_err.stderr)
+            self.assertIn("ERROR_PATH_ZERO_FD_LEAKS", proc_err.stdout)
+
+    def test_seal_checkpoint_non_posix_fallback_enforces_stable_parents(self) -> None:
+        """Non-POSIX fallback requires stable non-symlink/non-reparse root and parents, fails closed on swaps or zero inodes, and restores CWD cleanly."""
+        mod = self._load_seal_checkpoint_module()
+        with patch.object(mod.os, "name", "nt"):
+            self.assertIsNone(mod._posix_open_flags())
+
+        body = b"non-posix verified artifact\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            ws = base / "ws"
+            other = base / "other"
+            (ws / "out/sub").mkdir(parents=True)
+            (ws / "out/sub/report.txt").write_bytes(body)
+            (other / "out/sub").mkdir(parents=True)
+            (other / "out/sub/report.txt").write_bytes(b"other\n")
+            ws_link = base / "ws-link"
+            ws_link.symlink_to(ws, target_is_directory=True)
+            (ws / "linked").symlink_to(other / "out", target_is_directory=True)
+            scratch = ws / ".agents/scratch"
+            scratch.mkdir(parents=True)
+
+            orig_cwd = os.getcwd()
+            os.chdir(scratch)
+            try:
+                with patch.object(mod, "_posix_open_flags", return_value=None):
+                    # Valid stable hierarchy succeeds and restores CWD.
+                    root_stat = os.lstat(ws)
+                    with mod.open_artifact_regular(
+                        str(ws), ["out", "sub", "report.txt"], root_stat=root_stat
+                    ) as fh:
+                        self.assertEqual(fh.read(), body)
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+
+                    # Symlink root refused.
+                    with self.assertRaises(OSError):
+                        mod.open_artifact_regular(str(ws_link), ["out", "sub", "report.txt"])
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+
+                    # Symlink intermediate parent refused.
+                    with self.assertRaises(OSError):
+                        mod.open_artifact_regular(str(ws), ["linked", "sub", "report.txt"])
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+
+                    # Post-chdir root replacement detected via root_stat.
+                    with self.assertRaisesRegex(OSError, "Checkpoint directory changed"):
+                        mod.open_artifact_regular(
+                            str(ws), ["out", "sub", "report.txt"], root_stat=os.lstat(other)
+                        )
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+
+                    # Simulated Windows reparse-point parent fails closed.
+                    real_lstat = os.lstat
+
+                    class _ReparseStat:
+                        def __init__(self, inner: os.stat_result) -> None:
+                            self.st_mode = inner.st_mode
+                            self.st_ino = inner.st_ino
+                            self.st_dev = inner.st_dev
+                            self.st_file_attributes = stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+                    def lstat_reparse(path: str | bytes | os.PathLike[str]):
+                        st = real_lstat(path)
+                        if os.fspath(path) == "out":
+                            return _ReparseStat(st)
+                        return st
+
+                    with (
+                        patch.object(mod.os, "lstat", side_effect=lstat_reparse),
+                        self.assertRaisesRegex(OSError, "Unexpected checkpoint path type"),
+                    ):
+                        mod.open_artifact_regular(str(ws), ["out", "sub", "report.txt"])
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+
+                    # Unverifiable directory identity (st_ino == 0) fails closed.
+                    class _ZeroInoStat:
+                        def __init__(self, inner: os.stat_result) -> None:
+                            self.st_mode = inner.st_mode
+                            self.st_ino = 0
+                            self.st_dev = inner.st_dev
+
+                    def lstat_zero_ino(path: str | bytes | os.PathLike[str]):
+                        st = real_lstat(path)
+                        if os.fspath(path) == "out":
+                            return _ZeroInoStat(st)
+                        return st
+
+                    with (
+                        patch.object(mod.os, "lstat", side_effect=lstat_zero_ino),
+                        self.assertRaisesRegex(OSError, "Cannot verify stable directory identity"),
+                    ):
+                        mod.open_artifact_regular(str(ws), ["out", "sub", "report.txt"])
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+
+                    # Concurrent parent directory swap detected after open and closes handle without leaking.
+                    opened_handles: list[Any] = []
+                    real_open_regular = mod.open_regular
+
+                    def swap_parent_on_open(name: str):
+                        fh = real_open_regular(name)
+                        opened_handles.append(fh)
+                        (ws / "out").rename(ws / "out-swapped")
+                        (ws / "out").mkdir()
+                        return fh
+
+                    with (
+                        patch.object(mod, "open_regular", side_effect=swap_parent_on_open),
+                        self.assertRaisesRegex(OSError, "Checkpoint directory changed"),
+                    ):
+                        mod.open_artifact_regular(str(ws), ["out", "sub", "report.txt"])
+                    self.assertEqual(len(opened_handles), 1)
+                    self.assertTrue(opened_handles[0].closed)
+                    self.assertEqual(Path(os.getcwd()).resolve(), scratch)
+            finally:
+                os.chdir(orig_cwd)
+
+    def test_seal_checkpoint_posix_fd_ownership_transfer_on_close_failure(self) -> None:
+        """Injecting an OSError from os.close during directory traversal leaks zero FDs and propagates the original error without EBADF masking."""
+        if os.name != "posix" or not (hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW")):
+            return
+        mod = self._load_seal_checkpoint_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            (ws / "a/b").mkdir(parents=True)
+            (ws / "a/b/report.txt").write_bytes(b"payload\n")
+
+            def _exercise_close_failure(use_caller_root_fd: bool) -> None:
+                real_open = os.open
+                real_close = os.close
+                caller_fd: int | None = None
+                if use_caller_root_fd:
+                    caller_fd = real_open(
+                        str(ws),
+                        os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                    )
+                opened_fds: list[int] = []
+                live_fds: set[int] = set()
+                close_counts: dict[int, int] = {}
+                injected_fd: list[int] = []
+
+                def track_open(path, flags, *args, **kwargs):
+                    fd = real_open(path, flags, *args, **kwargs)
+                    opened_fds.append(fd)
+                    live_fds.add(fd)
+                    return fd
+
+                def fail_first_close(fd: int) -> None:
+                    close_counts[fd] = close_counts.get(fd, 0) + 1
+                    if not injected_fd:
+                        injected_fd.append(fd)
+                        # On POSIX, close() returning EIO has already released the descriptor;
+                        # a second close() in cleanup would fail with EBADF and mask EIO.
+                        live_fds.discard(fd)
+                        real_close(fd)
+                        raise OSError(errno.EIO, "simulated close failure")
+                    live_fds.discard(fd)
+                    real_close(fd)
+
+                try:
+                    with (
+                        patch.object(mod.os, "open", side_effect=track_open),
+                        patch.object(mod.os, "close", side_effect=fail_first_close),
+                        self.assertRaises(OSError) as ctx,
+                    ):
+                        mod.open_artifact_regular(
+                            str(ws), ["a", "b", "report.txt"], root_fd=caller_fd
+                        )
+                    self.assertEqual(ctx.exception.errno, errno.EIO)
+                    self.assertIn("simulated close failure", str(ctx.exception))
+                    self.assertEqual(len(injected_fd), 1)
+                    self.assertEqual(len(opened_fds), 2)
+                    failed_old_fd, child_fd = opened_fds
+                    self.assertEqual(injected_fd[0], failed_old_fd)
+                    self.assertEqual(close_counts.get(failed_old_fd), 1)
+                    self.assertEqual(close_counts.get(child_fd), 1)
+                    self.assertEqual(live_fds, set())
+                    with self.assertRaises(OSError) as fstat_ctx:
+                        os.fstat(child_fd)
+                    self.assertEqual(fstat_ctx.exception.errno, errno.EBADF)
+                    if caller_fd is not None:
+                        self.assertEqual(close_counts.get(caller_fd, 0), 0)
+                        self.assertTrue(stat.S_ISDIR(os.fstat(caller_fd).st_mode))
+                finally:
+                    if caller_fd is not None:
+                        real_close(caller_fd)
+
+            for use_caller_root_fd in (False, True):
+                with self.subTest(use_caller_root_fd=use_caller_root_fd):
+                    _exercise_close_failure(use_caller_root_fd)
 
 
 class TestAgentsConfigsAndTemplates(unittest.TestCase):
