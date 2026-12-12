@@ -109,6 +109,7 @@ def open_artifact_regular(
             parent_fd = owned_fd
         else:
             parent_fd = root_fd
+        source = None
         try:
             for part in parts[:-1]:
                 next_fd = _open_dir_nofollow(part, dir_flags, dir_fd=parent_fd)
@@ -123,13 +124,19 @@ def open_artifact_regular(
             try:
                 if not stat.S_ISREG(os.fstat(file_fd).st_mode):
                     raise OSError(f"Unexpected checkpoint path type: {'/'.join(parts)}")
-                return os.fdopen(file_fd, "rb")
+                source = os.fdopen(file_fd, "rb")
             except BaseException:
                 os.close(file_fd)
                 raise
+            return source
         finally:
             if owned_fd is not None:
-                os.close(owned_fd)
+                try:
+                    os.close(owned_fd)
+                except BaseException:
+                    if source is not None:
+                        source.close()
+                    raise
 
     # Non-POSIX fallback: require verified stable non-symlink/non-reparse root and parents.
     saved_cwd = os.getcwd()
@@ -177,21 +184,99 @@ def open_artifact_regular(
     return source
 
 
+def _root_matches_fd(root: str, root_fd: int) -> bool:
+    """Return True only when pathname root still identifies the retained root_fd without symlinks."""
+    try:
+        return os.path.samestat(os.fstat(root_fd), os.lstat(root))
+    except OSError:
+        return False
+
+
+def _resolve_anchored_root(
+    root: str,
+    *,
+    root_fd: int | None = None,
+    root_real: str | None = None,
+) -> str:
+    """Resolve and verify the canonical worktree path bound to the retained root_fd."""
+    if root_real is not None:
+        return root_real
+    candidate = os.path.realpath(root)
+    if root_fd is not None:
+        fd_stat = os.fstat(root_fd)
+        if not os.path.samestat(fd_stat, os.lstat(root)) or not os.path.samestat(
+            fd_stat, os.stat(candidate)
+        ):
+            raise OSError("Checkpoint root directory changed")
+    return candidate
+
+
+def _is_protected_anchored_path(
+    guard: object,
+    anchored_root: str,
+    raw_root: str,
+    parts: list[str],
+) -> bool:
+    """Enforce pre_tool_fail_closed read protections directly on anchored lexical components.
+
+    Because open_artifact_regular refuses symlinks on root, every parent directory, and the leaf,
+    evaluating protections against a non-existent sentinel root plus the anchored canonical
+    worktree root and literal relative parts cannot be bypassed by replacing the worktree
+    pathname with a decoy symlink targeting an unprotected file.
+    """
+    is_protected = getattr(guard, "is_protected_path", None)
+    if callable(is_protected):
+        sentinel_root = os.path.join(os.path.sep, f"__agy_anchored_{uuid.uuid4().hex}__")
+        if is_protected("/".join(parts), [sentinel_root], is_write=False):
+            return True
+    else:
+        return True
+
+    protected_suffixes = getattr(guard, "PROTECTED_SUFFIXES", ())
+    protected_prefixes = getattr(guard, "PROTECTED_PREFIXES", ())
+    lexical_root = os.path.normpath(os.path.abspath(os.path.expanduser(raw_root)))
+    candidate_bases = (
+        (anchored_root,) if lexical_root == anchored_root else (anchored_root, lexical_root)
+    )
+    for base in candidate_bases:
+        anchored_path = os.path.join(base, *parts)
+        anchored_cf = anchored_path.casefold()
+        anchored_posix = anchored_cf.replace("\\", "/")
+        for sfx in protected_suffixes:
+            if anchored_posix.endswith(sfx) or f"{sfx}/" in anchored_posix:
+                return True
+        for pfx in protected_prefixes:
+            if anchored_cf == pfx or anchored_cf.startswith(pfx + os.sep):
+                return True
+    return False
+
+
 def linked_artifacts(
     root: str,
     packet: dict,
     *,
     root_fd: int | None = None,
     root_stat: os.stat_result | None = None,
+    root_real: str | None = None,
 ) -> int:
     """Require every completed artifact to be current, unique, permitted bytes inside the worktree."""
     guard = importlib.import_module("pre_tool_fail_closed")
     seen_paths: set[str] = set()
+    anchored_root: str | None = None
     for artifact in packet["completed_artifacts"]:
         name = artifact["path"]
         parts = name.split("/")
-        if any(p in ("", ".", "..") or ":" in p or "\\" in p for p in parts) or (
-            guard.is_protected_path(name, [root], is_write=False)
+        if any(p in ("", ".", "..") or ":" in p or "\\" in p or "\x00" in p for p in parts):
+            raise ValueError(f"Artifact not locally resolvable or permitted: {name}")
+        if anchored_root is None:
+            try:
+                anchored_root = _resolve_anchored_root(root, root_fd=root_fd, root_real=root_real)
+            except OSError:
+                raise ValueError(f"Artifact not locally resolvable or permitted: {name}") from None
+        if _is_protected_anchored_path(guard, anchored_root, root, parts):
+            raise ValueError(f"Artifact not locally resolvable or permitted: {name}")
+        if (root_fd is None or _root_matches_fd(root, root_fd)) and guard.is_protected_path(
+            name, [anchored_root], is_write=False
         ):
             raise ValueError(f"Artifact not locally resolvable or permitted: {name}")
         try:
@@ -223,13 +308,22 @@ def main(verify: bool) -> None:
         root_fd = _open_dir_nofollow(root, posix_flags[0])
     else:
         root_stat = _verify_stable_dir(root)
+    success_line: str | None = None
+    published_digest: str | None = None
+    prior_exc: BaseException | None = None
     try:
         cwd_stat = os.stat(".")
+        root_real = os.path.realpath(root)
         if root_fd is not None:
-            if not os.path.samestat(os.fstat(root_fd), cwd_stat):
+            root_fd_stat = os.fstat(root_fd)
+            if not os.path.samestat(root_fd_stat, cwd_stat) or not os.path.samestat(
+                root_fd_stat, os.stat(root_real)
+            ):
                 raise OSError("Checkpoint root directory changed")
         elif root_stat is not None and (
-            not cwd_stat.st_ino or not os.path.samestat(root_stat, cwd_stat)
+            not cwd_stat.st_ino
+            or not os.path.samestat(root_stat, cwd_stat)
+            or not os.path.samestat(root_stat, os.stat(root_real))
         ):
             raise OSError("Checkpoint root directory changed")
 
@@ -250,50 +344,71 @@ def main(verify: bool) -> None:
             packet, status, detail = hooks.validate_handoff_packet(wire)
             if packet is None:
                 raise ValueError(f"Invalid checkpoint ({status}): {detail}")
-            count = linked_artifacts(root, packet, root_fd=root_fd, root_stat=root_stat)
-            print(f"HANDOFF_VERIFIED_OK: {detail} ({count} linked artifacts)")
-            return
+            count = linked_artifacts(
+                root, packet, root_fd=root_fd, root_stat=root_stat, root_real=root_real
+            )
+            success_line = f"HANDOFF_VERIFIED_OK: {detail} ({count} linked artifacts)"
+        else:
+            raw = read_packet("handoff_packet.draft.json", hooks.MAX_HANDOFF_BYTES)
+            packet = json.loads(raw.decode("utf-8"))
+            if not isinstance(packet, dict):
+                raise ValueError("Expected a handoff object")
+            packet["payload_sha256"] = hooks.canonical_payload_sha256(packet)
+            wire = json.dumps(packet, indent=2, ensure_ascii=False).encode("utf-8")
+            if len(wire) > hooks.MAX_HANDOFF_BYTES:
+                raise ValueError("Sealed checkpoint exceeds handoff size limit")
+            valid, status, detail = hooks.validate_handoff_packet(wire)
+            if valid is None:
+                raise ValueError(f"Invalid checkpoint ({status}): {detail}")
+            linked_artifacts(root, valid, root_fd=root_fd, root_stat=root_stat, root_real=root_real)
 
-        raw = read_packet("handoff_packet.draft.json", hooks.MAX_HANDOFF_BYTES)
-        packet = json.loads(raw.decode("utf-8"))
-        if not isinstance(packet, dict):
-            raise ValueError("Expected a handoff object")
-        packet["payload_sha256"] = hooks.canonical_payload_sha256(packet)
-        wire = json.dumps(packet, indent=2, ensure_ascii=False).encode("utf-8")
-        if len(wire) > hooks.MAX_HANDOFF_BYTES:
-            raise ValueError("Sealed checkpoint exceeds handoff size limit")
-        valid, status, detail = hooks.validate_handoff_packet(wire)
-        if valid is None:
-            raise ValueError(f"Invalid checkpoint ({status}): {detail}")
-        linked_artifacts(root, valid, root_fd=root_fd, root_stat=root_stat)
-
-        temp = Path(f".handoff-{uuid.uuid4().hex}")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-        fd = os.open(temp, flags, 0o600)
-        try:
-            with os.fdopen(fd, "wb") as out:
-                out.write(wire)
-                out.flush()
-                os.fsync(out.fileno())
-            os.replace(temp, "handoff_packet.json")
-        finally:
-            temp.unlink(missing_ok=True)
-        if os.name == "posix":
+            temp = Path(f".handoff-{uuid.uuid4().hex}")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+            fd = os.open(temp, flags, 0o600)
             try:
-                fd = os.open(".", os.O_RDONLY)
+                with os.fdopen(fd, "wb") as out:
+                    out.write(wire)
+                    out.flush()
+                    os.fsync(out.fileno())
+                os.replace(temp, "handoff_packet.json")
+                published_digest = str(packet["payload_sha256"])
+            finally:
+                temp.unlink(missing_ok=True)
+            if os.name == "posix":
                 try:
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
-            except OSError as exc:
-                raise OSError(
-                    f"Checkpoint {packet['payload_sha256']} published. "
-                    f"Directory durability unconfirmed: {exc}"
-                ) from exc
-        print("HANDOFF_SEALED:", packet["payload_sha256"])
+                    fd = os.open(".", os.O_RDONLY)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+                except OSError as exc:
+                    raise OSError(
+                        f"Checkpoint {published_digest} published. "
+                        f"Directory durability unconfirmed: {exc}"
+                    ) from exc
+            success_line = f"HANDOFF_SEALED: {published_digest}"
+    except BaseException as exc:
+        prior_exc = exc
+        raise
     finally:
         if root_fd is not None:
-            os.close(root_fd)
+            try:
+                os.close(root_fd)
+            except OSError as close_exc:
+                if published_digest is not None:
+                    detail_msg = close_exc.strerror or str(close_exc)
+                    msg = (
+                        f"{prior_exc}; root directory cleanup also failed: {detail_msg}"
+                        if prior_exc is not None
+                        else f"Checkpoint {published_digest} published. "
+                        f"Root directory cleanup failed: {detail_msg}"
+                    )
+                    if close_exc.errno is not None:
+                        raise OSError(close_exc.errno, msg) from close_exc
+                    raise OSError(msg) from close_exc
+                raise
+    if success_line is not None:
+        print(success_line)
 
 
 if __name__ == "__main__":

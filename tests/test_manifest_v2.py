@@ -5108,6 +5108,24 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("per-machine upstream-stable interactive harness", l2_local)
         self.assertIn("0.177.3", l2_local)
         self.assertNotIn("codex 0.175.0 (Wave 4 cleared", l2_local)
+        registry_lines = (
+            (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8").splitlines()
+        )
+        codex_rows = [line for line in registry_lines if line.startswith("| **`codex`**")]
+        self.assertEqual(
+            len(codex_rows),
+            1,
+            msg="Expected exactly one codex parity row in clean-install-registry.md",
+        )
+        codex_row = codex_rows[0]
+        self.assertIn("`codex-cli 0.177.3`", codex_row)
+        self.assertIn("`0.175.0` baseline", codex_row)
+        self.assertIn("`gpt-6.3-astra` Standard service", codex_row)
+        self.assertIn('`service_tier="default"`', codex_row)
+        self.assertIn("`fast_mode=false`", codex_row)
+        self.assertNotIn("codex-cli 0.175.0", codex_row)
+        self.assertNotIn("Wave 4 ref", codex_row)
+        self.assertNotIn("gpt-6.2-astra", codex_row)
         self.assertIn("bubblewrap + seccomp", " ".join(decisions["codex"]["sota_strengths"]))
         self.assertIn("2.8.0 last evaluated", decisions["antigravity"]["verified_version"])
         self.assertIn("2.9.0", decisions["antigravity"]["verified_version"])
