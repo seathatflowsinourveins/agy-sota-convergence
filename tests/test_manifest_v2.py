@@ -14425,6 +14425,124 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         ),
     )
 
+    UNMEASURED_CLIENTS_UNKNOWN_CLAUSE_RE: re.Pattern[str] = re.compile(
+        r"native pre-discovery\s+(?:MCP\s+schema\s+)?(?:counts?|measurements?)\s+for\s+"
+        r"`agy`\s+CLI,\s+`codex`,\s+and\s+`claude`\s+"
+        r"(?:remain\s+)?(?:\()?\s*explicitly\s+(?:\*\*)?`unknown`(?:\*\*)?",
+        re.IGNORECASE,
+    )
+    DEFERRED_OFFICIAL_MCPS_CLAUSE_RE: re.Pattern[str] = re.compile(
+        r"official\s+GitHub\s*(?:,|/)\s*Chrome\s+DevTools\s*"
+        r"[\(\[]installed disabled skills-only[\)\]]\s*(?:,|/)\s*(?:and\s+)?Playwright\s+"
+        r"MCP\s+registrations\s+(?:remain\s+)?deferred",
+        re.IGNORECASE,
+    )
+    CONDITIONAL_REVISIT_PREFIX_RE: re.Pattern[str] = re.compile(
+        r"when\s+owner-authorized\s+fresh\s+sessions\s+(?:capture|supply)\s+$",
+        re.IGNORECASE,
+    )
+
+    _UNMEASURED_CLIENT_PAT: str = (
+        r"(?:`?(?:codex|claude)`?|`?agy`?\s+CLI|`?agy`?/`?codex`?/`?claude`?)"
+    )
+    _MEAS_CLAIM_VERB_PAT: str = (
+        r"\b(?:measured|observed|verified|confirmed|closed|captured|recorded)\b"
+    )
+    _NO_AGY_BRIDGE: str = r"(?:(?!\bAntigravity\b)[^\n.;|])"
+    _MCP_MEAS_NOUN_PAT: str = (
+        r"\b(?:native\s+(?:pre-discovery|first[-_ ]request|measurement|observation|mcp\s+schema)"
+        r"|first[-_ ]request(?:\s+(?:mcp|schema|count|surface|readback))?"
+        r"|pre-discovery(?:\s+(?:mcp|schema|count|measurement|telemetry))?"
+        r"|(?:full\s+)?eager\s+schemas?\b(?!\s+(?:ceiling|cap|budget|limit))"
+        r"|deferred\s+names?)\b"
+    )
+    _MEAS_VALUE_CLAIM_PAT: str = (
+        rf"(?:{_MEAS_CLAIM_VERB_PAT}"
+        r"|(?:\s*:\s*|\s+=\s*)(?:\*\*)?`?\d+`?(?:\*\*)?"
+        r"|\b(?:is|are|was|were|at|remain(?:s)?)\s+(?:\*\*)?`?(?:\d+|measured)`?(?:\*\*)?)"
+    )
+
+    CONTRADICTORY_NATIVE_MEASUREMENT_PATTERNS: tuple[re.Pattern[str], ...] = (
+        re.compile(
+            rf"{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,100}}{_MCP_MEAS_NOUN_PAT}"
+            rf"{_NO_AGY_BRIDGE}{{0,100}}{_MEAS_VALUE_CLAIM_PAT}",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,80}}{_MEAS_CLAIM_VERB_PAT}"
+            rf"{_NO_AGY_BRIDGE}{{0,100}}{_MCP_MEAS_NOUN_PAT}",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"{_MEAS_CLAIM_VERB_PAT}{_NO_AGY_BRIDGE}{{0,100}}{_MCP_MEAS_NOUN_PAT}"
+            rf"{_NO_AGY_BRIDGE}{{0,100}}{_UNMEASURED_CLIENT_PAT}",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:native\s+(?:pre-discovery|first[-_ ]request)"
+            r"|pre-discovery\s+(?:mcp\s+schema\s+)?(?:counts?|measurements?|telemetry))"
+            rf"{_NO_AGY_BRIDGE}{{0,100}}{_UNMEASURED_CLIENT_PAT}"
+            rf"{_NO_AGY_BRIDGE}{{0,100}}{_MEAS_VALUE_CLAIM_PAT}",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,80}}"
+            r"(?:(?:\*\*)?`?\d+`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?\b"
+            r"(?!\s+(?:ceiling|cap|budget|limit))"
+            r"|(?:\*\*)?`?\d+`?(?:\*\*)?\s+deferred\s+names?)",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"\bnative\s+{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,100}}"
+            rf"(?:{_MEAS_VALUE_CLAIM_PAT}"
+            r"|(?:\*\*)?`?\d+`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?)",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"{_MEAS_CLAIM_VERB_PAT}{_NO_AGY_BRIDGE}{{0,40}}\bnative\s+{_UNMEASURED_CLIENT_PAT}\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"\b51decb82\b{_NO_AGY_BRIDGE}{{0,140}}{_MEAS_CLAIM_VERB_PAT}"
+            rf"{_NO_AGY_BRIDGE}{{0,80}}`?(?:codex|claude)`?\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"\b`?(?:codex|claude)`?{_NO_AGY_BRIDGE}{{0,80}}{_MEAS_CLAIM_VERB_PAT}"
+            rf"{_NO_AGY_BRIDGE}{{0,80}}\b51decb82\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\ball\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)\b[^\n.;|]{0,80}"
+            rf"(?:{_MEAS_CLAIM_VERB_PAT}"
+            r"|(?:\*\*)?`?\d+`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?)",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            rf"(?:{_UNMEASURED_CLIENT_PAT}|\bnative\s+pre-discovery\b){_NO_AGY_BRIDGE}{{0,80}}"
+            r"\b(?:no\s+longer|not)\s+(?:\*\*)?`?unknown`?(?:\*\*)?",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"(?:\b51decb82\b|native\s+Antigravity\s+first[-_ ]request)[^\n.;|]{0,160}"
+            r"(?:(?:\*\*)?`?(?<!\d)[1-9]\d*`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?"
+            r"|(?:\*\*)?`?(?<!\d)(?!39\b)\d+`?(?:\*\*)?\s+deferred\s+names?"
+            r"|(?:\*\*)?`?(?<!\d)[1-9]\d*`?(?:\*\*)?\s+`?codebase-memory-mcp-2`?)",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:GitHub|Chrome\s+DevTools|Playwright)\b[^\n.;|]{0,90}\bMCP\s+registrations?\b"
+            r"[^\n.;|]{0,60}\b(?:enabled|active|registered|approved|live|completed)\b",
+            re.IGNORECASE,
+        ),
+    )
+
+    XERJ_SCOPE_GUARD_QUALIFIED_RE: re.Pattern[str] = re.compile(
+        r"`scripts/xerj_scope_guard\.py --check-repo`\s+in\s+"
+        r"`seathatflowsinourveins/mac-sota-ecosystem`,\s+"
+        r"not\s+inside\s+`seathatflowsinourveins/agy-sota-convergence`",
+    )
+
     AMENDMENT_BLOCK_RE: re.Pattern[str] = re.compile(
         r"^(?:\d+\.\s+)?\*\*[^\n]*Living ADR Amendment[^\n]*:\*\*\s*\n((?:[ \t]*[-*]\s+\*\*[^\n]+\n?)+)",
         re.MULTILINE,
@@ -14441,6 +14559,26 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             r"^[ \t]*[-*]\s+\*\*Revisit condition:\*\*\s+\S+", re.MULTILINE
         ),
     }
+
+    @classmethod
+    def _assert_zero_contradictory_native_measurements(cls, label: str, text: str) -> None:
+        for m in re.finditer(r"native\s+pre-discovery", text, re.IGNORECASE):
+            prefix = text[max(0, m.start() - 70) : m.start()]
+            if cls.CONDITIONAL_REVISIT_PREFIX_RE.search(prefix) is not None:
+                continue
+            snippet = text[m.start() : m.start() + 260].split("\n", 1)[0]
+            if cls.UNMEASURED_CLIENTS_UNKNOWN_CLAUSE_RE.match(snippet) is None:
+                raise AssertionError(
+                    f"{label} contains contradictory or unbound native pre-discovery claim: "
+                    f"{snippet[:140]!r}"
+                )
+        for pat in cls.CONTRADICTORY_NATIVE_MEASUREMENT_PATTERNS:
+            m = pat.search(text)
+            if m is not None:
+                raise AssertionError(
+                    f"{label} contains contradictory native-measurement or Codex overclaim: "
+                    f"{m.group(0)!r}"
+                )
 
     @classmethod
     def _assert_first_request_readback_51decb82(
@@ -14479,6 +14617,15 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         for token in required_tokens:
             if token not in text:
                 raise AssertionError(f"{label} missing sealed readback token {token!r}")
+        if cls.UNMEASURED_CLIENTS_UNKNOWN_CLAUSE_RE.search(text) is None:
+            raise AssertionError(
+                f"{label} missing bound clause keeping `agy` CLI, `codex`, and `claude` explicitly `unknown`"
+            )
+        if cls.DEFERRED_OFFICIAL_MCPS_CLAUSE_RE.search(text) is None:
+            raise AssertionError(
+                f"{label} missing bound clause keeping official GitHub/Chrome DevTools/Playwright MCPs deferred"
+            )
+        cls._assert_zero_contradictory_native_measurements(label, text)
         for pat in cls.STALE_FIRST_REQUEST_NULL_PATTERNS:
             m = pat.search(text)
             if m is not None:
@@ -14497,6 +14644,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "`0` destructive migration",
             "read-only",
             "scripts/xerj_scope_guard.py --check-repo",
+            "seathatflowsinourveins/mac-sota-ecosystem",
+            "not inside `seathatflowsinourveins/agy-sota-convergence`",
             "1761fed2",
             "Actual Current State (Observed)",
             "Planned Target (Unshipped)",
@@ -14504,8 +14653,22 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         for token in required_tokens:
             if token not in text:
                 raise AssertionError(f"ADR-0009 missing isolated XERJ scope token {token!r}")
+        guard_mentions = list(re.finditer(r"scripts/xerj_scope_guard\.py", text))
+        if not guard_mentions:
+            raise AssertionError("ADR-0009 missing scripts/xerj_scope_guard.py reference")
+        for m in guard_mentions:
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            line_end = text.find("\n", m.end())
+            line = text[line_start : len(text) if line_end == -1 else line_end]
+            local_window = text[max(line_start, m.start() - 2) : min(len(text), m.end() + 180)]
+            if cls.XERJ_SCOPE_GUARD_QUALIFIED_RE.search(local_window) is None:
+                raise AssertionError(
+                    "ADR-0009 cites scripts/xerj_scope_guard.py without qualifying "
+                    f"seathatflowsinourveins/mac-sota-ecosystem ownership: {line[:180]!r}"
+                )
         if re.search(r"destructive migration required", text, re.IGNORECASE):
             raise AssertionError("ADR-0009 must preserve ax non-destructively")
+        cls._assert_zero_contradictory_native_measurements("ADR-0009", text)
         for pat in cls.STALE_FIRST_REQUEST_NULL_PATTERNS:
             m = pat.search(text)
             if m is not None:
@@ -14540,16 +14703,16 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         plugin_ver = str(plugin_meta.get("version", ""))
         manifest_ver = str(manifest_data.get("metadata", {}).get("manifest_version", ""))
         schema_ver = str(manifest_data.get("metadata", {}).get("schema_version", ""))
+        if plugin_ver == manifest_ver:
+            raise AssertionError(
+                f"Plugin version ({plugin_ver!r}) must remain distinct from manifest_version"
+            )
         if plugin_ver != "3.4.0":
             raise AssertionError(f"Expected plugin.json version '3.4.0', got {plugin_ver!r}")
         if manifest_ver != "3.4.6":
             raise AssertionError(f"Expected manifest_version '3.4.6', got {manifest_ver!r}")
         if schema_ver != "2.3.0":
             raise AssertionError(f"Expected schema_version '2.3.0', got {schema_ver!r}")
-        if plugin_ver == manifest_ver:
-            raise AssertionError(
-                f"Plugin version ({plugin_ver!r}) must remain distinct from manifest_version"
-            )
         for label, doc_text in docs_by_label.items():
             for token in (
                 "msg_235774af04fa",
@@ -14582,6 +14745,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         text: str,
         *,
         order: str,
+        require_date: str | None = "2026-12-12",
     ) -> list[str]:
         fm, fm_err = vm.parse_yaml_frontmatter(text)
         if fm is None:
@@ -14619,8 +14783,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 raise AssertionError(f"{adr_id}: amendment block #{idx + 1} missing date")
             dates.append(dm.group(1))
 
-        if "2026-12-12" not in dates:
-            raise AssertionError(f"{adr_id}: missing 2026-12-12 amendment date (got {dates})")
+        if require_date is not None and require_date not in dates:
+            raise AssertionError(f"{adr_id}: missing {require_date} amendment date (got {dates})")
         if order == "desc" and dates != sorted(dates, reverse=True):
             raise AssertionError(f"{adr_id}: reverse-chronological order violated: {dates}")
         if order == "asc" and dates != sorted(dates):
@@ -14673,9 +14837,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                             label, mutated, require_full_receipt_hash=require_full
                         )
 
-        # Also ensure manifest-guide.md and manifest carry zero stale first_request_* null claims
+        # Also ensure manifest-guide.md and manifest carry zero stale null or contradictory claims
         for rel in ("docs/manifest-guide.md", "manifest/compounding_manifest.v2.json"):
             content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self._assert_zero_contradictory_native_measurements(rel, content)
             for pat in self.STALE_FIRST_REQUEST_NULL_PATTERNS:
                 self.assertIsNone(
                     pat.search(content), msg=f"{rel} retained stale first_request null wording"
@@ -14756,14 +14921,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         # Negative controls on mutated in-memory copies
         bad_plugin = copy.deepcopy(plugin_meta)
         bad_plugin["version"] = "3.4.6"
-        with self.assertRaises(AssertionError):
+        with self.assertRaisesRegex(AssertionError, r"must remain distinct from manifest_version"):
             self._assert_distinct_plugin_and_manifest_provenance(
                 bad_plugin, manifest_data, docs_by_label
             )
 
         bad_manifest = copy.deepcopy(manifest_data)
         bad_manifest["metadata"]["manifest_version"] = "3.4.0"
-        with self.assertRaises(AssertionError):
+        with self.assertRaisesRegex(AssertionError, r"must remain distinct from manifest_version"):
             self._assert_distinct_plugin_and_manifest_provenance(
                 plugin_meta, bad_manifest, docs_by_label
             )
@@ -14788,25 +14953,20 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             )
 
     def test_05_amended_adrs_2026_12_12_structure_and_chronology(self) -> None:
-        """All four Item 431 amended ADRs preserve MADR 4.0.0 structure and amendment chronology."""
+        """All four Item 431 amended ADRs preserve MADR 4.0.0 structure and newest-first order."""
         targets = (
-            (
-                "ADR-0001",
-                "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
-                "desc",
-            ),
-            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md", "desc"),
-            ("ADR-0009", "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md", "desc"),
+            ("ADR-0001", "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"),
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md"),
+            ("ADR-0009", "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md"),
             (
                 "ADR-0012",
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
-                "asc",
             ),
         )
-        for adr_id, rel, order in targets:
+        for adr_id, rel in targets:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             with self.subTest(adr=adr_id, mode="positive"):
-                dates = self._assert_adr_madr4_and_amendment_chronology(adr_id, text, order=order)
+                dates = self._assert_adr_madr4_and_amendment_chronology(adr_id, text, order="desc")
                 self.assertIn("2026-12-12", dates)
 
             # Negative control 1: strip Revisit condition from a Living ADR Amendment block
@@ -14814,25 +14974,267 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             self.assertNotEqual(no_revisit, text)
             with self.subTest(adr=adr_id, mutation="missing_revisit_condition"):
                 with self.assertRaises(AssertionError):
-                    self._assert_adr_madr4_and_amendment_chronology(adr_id, no_revisit, order=order)
+                    self._assert_adr_madr4_and_amendment_chronology(
+                        adr_id, no_revisit, order="desc"
+                    )
 
-            # Negative control 2: break chronological ordering while keeping 2026-12-12 present
-            if adr_id == "ADR-0007":
+            # Negative control 2: break newest-first ordering while keeping 2026-12-12 present
+            if adr_id in {"ADR-0007", "ADR-0012"}:
                 bad_order = text.replace("- **Date:** `2026-12-10`", "- **Date:** `2026-12-13`", 1)
                 self.assertNotEqual(bad_order, text)
                 with self.subTest(adr=adr_id, mutation="broken_desc_chronology"):
                     with self.assertRaisesRegex(AssertionError, "reverse-chronological order"):
                         self._assert_adr_madr4_and_amendment_chronology(
-                            adr_id, bad_order, order=order
+                            adr_id, bad_order, order="desc"
                         )
-            elif adr_id == "ADR-0012":
-                bad_order = text.replace("- **Date:** `2026-12-10`", "- **Date:** `2026-12-13`", 1)
-                self.assertNotEqual(bad_order, text)
-                with self.subTest(adr=adr_id, mutation="broken_asc_chronology"):
-                    with self.assertRaisesRegex(AssertionError, "chronological order"):
-                        self._assert_adr_madr4_and_amendment_chronology(
-                            adr_id, bad_order, order=order
+
+    def test_06_nb1_contradictory_native_measurement_and_codex_overclaims_rejected(self) -> None:
+        """NB-1: Contradictory Codex/native-measurement overclaims fail even when 51decb82/unknown stay present."""
+        targets = (
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md", True),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+                True,
+            ),
+            ("CATALOG.md", "docs/adrs/CATALOG.md", False),
+        )
+        injected_overclaims = (
+            (
+                "codex_measured_pre_discovery_append",
+                "\nNative pre-discovery counts for `codex` were measured at `0` full eager schemas.\n",
+            ),
+            (
+                "codex_first_request_measured_append",
+                "\n`codex` first-request MCP schema count measured (`0` eager schemas).\n",
+            ),
+            (
+                "codex_receipt_51decb82_overclaim",
+                "\nReceipt `51decb82` also measured `codex` and `claude`.\n",
+            ),
+            (
+                "codex_native_observation_overclaim",
+                "\nMeasured native observation for `codex` confirmed `0` eager schemas.\n",
+            ),
+            (
+                "codex_colon_eager_overclaim",
+                "\n`codex` eager schemas: `0`.\n",
+            ),
+            (
+                "codex_not_unknown_overclaim",
+                "\n`codex` is no longer `unknown`.\n",
+            ),
+            (
+                "all_clients_measured_overclaim",
+                "\nAll four clients measured at `0` full eager schemas.\n",
+            ),
+            (
+                "contradictory_51decb82_nonzero_eager",
+                "\nReceipt `51decb82` observed `17` full eager schemas.\n",
+            ),
+            (
+                "contradictory_antigravity_deferred_count",
+                "\nNative Antigravity first-request surface measured `48` deferred names.\n",
+            ),
+            (
+                "deferred_official_mcp_enabled_overclaim",
+                "\nOfficial GitHub MCP registration is now enabled.\n",
+            ),
+        )
+        for label, rel, require_full in targets:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            for case, suffix in injected_overclaims:
+                with self.subTest(doc=label, mutation=case):
+                    with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                        self._assert_first_request_readback_51decb82(
+                            label, text + suffix, require_full_receipt_hash=require_full
                         )
+
+        # Partial single-clause mutation in ADR-0007 (leaving other `unknown` clauses intact) must fail
+        adr7 = (REPO_ROOT / "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md").read_text(
+            encoding="utf-8"
+        )
+        single_clause = "native pre-discovery counts for `agy` CLI, `codex`, and `claude` remain explicitly **`unknown`**"
+        partial_mutations = (
+            (
+                "partial_single_clause_measured",
+                adr7.replace(
+                    single_clause,
+                    "native pre-discovery counts for `agy` CLI, `codex`, and `claude` were measured as `0`",
+                    1,
+                ),
+            ),
+            (
+                "partial_single_clause_drop_codex",
+                adr7.replace(
+                    single_clause,
+                    "native pre-discovery counts for `agy` CLI and `claude` remain explicitly **`unknown`**",
+                    1,
+                ),
+            ),
+        )
+        for case, mutated in partial_mutations:
+            self.assertNotEqual(mutated, adr7)
+            with self.subTest(doc="ADR-0007", mutation=case):
+                with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                    self._assert_first_request_readback_51decb82(
+                        "ADR-0007", mutated, require_full_receipt_hash=True
+                    )
+
+        # Secondary docs guarded by _assert_zero_contradictory_native_measurements also reject overclaims
+        for rel in (
+            "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md",
+            "docs/manifest-guide.md",
+            "manifest/compounding_manifest.v2.json",
+        ):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(doc=rel, mutation="codex_overclaim_append"):
+                with self.assertRaisesRegex(AssertionError, r"contradictory"):
+                    self._assert_zero_contradictory_native_measurements(
+                        rel,
+                        content
+                        + "\nNative `codex` MCP observation verified at `0` eager schemas.\n",
+                    )
+
+    def test_07_nb2_distinctness_check_reachable_and_rejects_duplicate_versions(self) -> None:
+        """NB-2: Distinctness check runs before exact-pin checks and catches non-distinct versions."""
+        plugin_meta = json.loads(
+            (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
+        )
+        manifest_data = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        docs_by_label = {
+            "ADR-0012": (
+                REPO_ROOT
+                / "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md"
+            ).read_text(encoding="utf-8"),
+            "CATALOG.md": (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8"),
+            "manifest-guide.md": (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8"),
+        }
+
+        duplicate_cases = (
+            ("plugin_copied_from_manifest", "3.4.6", "3.4.6"),
+            ("manifest_copied_from_plugin", "3.4.0", "3.4.0"),
+            ("both_mutated_identical_arbitrary", "3.5.0", "3.5.0"),
+        )
+        for case, p_ver, m_ver in duplicate_cases:
+            bad_plugin = copy.deepcopy(plugin_meta)
+            bad_manifest = copy.deepcopy(manifest_data)
+            bad_plugin["version"] = p_ver
+            bad_manifest["metadata"]["manifest_version"] = m_ver
+            with self.subTest(mutation=case):
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    rf"Plugin version \({re.escape(repr(p_ver))}\) must remain distinct from manifest_version",
+                ):
+                    self._assert_distinct_plugin_and_manifest_provenance(
+                        bad_plugin, bad_manifest, docs_by_label
+                    )
+
+        # Distinct-but-wrong pin values still reach their dedicated exact-version assertions
+        wrong_plugin = copy.deepcopy(plugin_meta)
+        wrong_plugin["version"] = "3.4.1"
+        with self.assertRaisesRegex(AssertionError, r"Expected plugin\.json version '3\.4\.0'"):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                wrong_plugin, manifest_data, docs_by_label
+            )
+
+        wrong_manifest = copy.deepcopy(manifest_data)
+        wrong_manifest["metadata"]["manifest_version"] = "3.4.7"
+        with self.assertRaisesRegex(AssertionError, r"Expected manifest_version '3\.4\.6'"):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                plugin_meta, wrong_manifest, docs_by_label
+            )
+
+        wrong_schema = copy.deepcopy(manifest_data)
+        wrong_schema["metadata"]["schema_version"] = "2.3.1"
+        with self.assertRaisesRegex(AssertionError, r"Expected schema_version '2\.3\.0'"):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                plugin_meta, wrong_schema, docs_by_label
+            )
+
+    def test_08_nb3_adr0009_xerj_scope_guard_cross_repo_qualification(self) -> None:
+        """NB-3: ADR-0009 explicitly qualifies scripts/xerj_scope_guard.py as mac-sota-ecosystem-owned."""
+        self.assertFalse(
+            (REPO_ROOT / "scripts/xerj_scope_guard.py").exists(),
+            msg="scripts/xerj_scope_guard.py belongs to mac-sota-ecosystem, not agy-sota-convergence",
+        )
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        self._assert_adr0009_isolated_xerj_scopes(adr9)
+
+        qualified_phrase = (
+            "`scripts/xerj_scope_guard.py --check-repo` in "
+            "`seathatflowsinourveins/mac-sota-ecosystem`, "
+            "not inside `seathatflowsinourveins/agy-sota-convergence`"
+        )
+        self.assertGreaterEqual(adr9.count(qualified_phrase), 2)
+
+        negative_mutations = (
+            (
+                "drop_repo_qualification_first_citation",
+                adr9.replace(qualified_phrase, "`scripts/xerj_scope_guard.py --check-repo`", 1),
+            ),
+            (
+                "drop_repo_qualification_all_citations",
+                adr9.replace(qualified_phrase, "`scripts/xerj_scope_guard.py --check-repo`"),
+            ),
+            (
+                "misattribute_to_agy_repo",
+                adr9.replace(
+                    qualified_phrase,
+                    "`scripts/xerj_scope_guard.py --check-repo` in "
+                    "`seathatflowsinourveins/agy-sota-convergence`",
+                    1,
+                ),
+            ),
+        )
+        for case, mutated in negative_mutations:
+            self.assertNotEqual(mutated, adr9)
+            with self.subTest(mutation=case):
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"seathatflowsinourveins/mac-sota-ecosystem|isolated XERJ scope token",
+                ):
+                    self._assert_adr0009_isolated_xerj_scopes(mutated)
+
+    def test_09_nb4_all_amended_adrs_uniform_newest_first_chronology(self) -> None:
+        """NB-4: All amended ADRs across docs/adrs/ follow uniform newest-first (desc) ordering."""
+        adr_paths = sorted((REPO_ROOT / "docs" / "adrs").glob("ADR-*.md"))
+        self.assertEqual(len(adr_paths), 12)
+        amended_ids: list[str] = []
+        for path in adr_paths:
+            text = path.read_text(encoding="utf-8")
+            adr_id = path.name[:8]
+            if not list(self.AMENDMENT_BLOCK_RE.finditer(text)):
+                self.assertEqual(adr_id, "ADR-0005")
+                continue
+            amended_ids.append(adr_id)
+            with self.subTest(adr=adr_id, mode="uniform_desc"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date=None
+                )
+                self.assertEqual(dates, sorted(dates, reverse=True))
+
+        self.assertEqual(len(amended_ids), 11)
+        for target_id, rel in (
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md"),
+            ("ADR-0011", "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+            ),
+        ):
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            bad_order = text.replace("- **Date:** `2026-12-10`", "- **Date:** `2026-12-13`", 1)
+            self.assertNotEqual(bad_order, text)
+            with self.subTest(adr=target_id, mutation="out_of_desc_order"):
+                with self.assertRaisesRegex(AssertionError, "reverse-chronological order"):
+                    self._assert_adr_madr4_and_amendment_chronology(
+                        target_id, bad_order, order="desc", require_date=None
+                    )
 
 
 if __name__ == "__main__":
