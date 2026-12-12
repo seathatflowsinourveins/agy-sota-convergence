@@ -2812,8 +2812,15 @@ class TestLaunchCapacity(unittest.TestCase):
             self.assertIsNone(rec["ORCA_REMOTE_PAIRING"], rec)
             self.assertEqual(rec["SAFE_FIXTURE_VAR"], "kept", rec)
 
-    def test_signed_out_marker_fail_closed_on_inactive_alternate_and_agy_cached(self):
-        # Inactive alternate with signedOutAt cannot be promoted on Codex or Claude.
+    def test_non_ok_sign_out_reading_fail_closed_on_inactive_alternate_and_agy_cached(self):
+        """Hold Orca non-ok sign-out readings (carrying usageMetadata.signedOutAt) via status/error.
+
+        dispatch_route.py holds fail-closed on non-ok status/error rather than inspecting
+        usageMetadata.signedOutAt alone, covering Orca sign-out readings on active and inactive
+        accounts with zero claims created.
+        """
+        # Non-ok sign-out reading (carrying signedOutAt) on inactive alternate cannot be promoted
+        # on Codex or Claude.
         for provider in ("codex", "claude"):
             with self.subTest(provider=provider):
                 self.set_provider(provider)
@@ -2829,8 +2836,8 @@ class TestLaunchCapacity(unittest.TestCase):
                 self.decision("no-eligible-alternate")
                 self.assertEqual(list(self.claims.iterdir()), [])
 
-        # Antigravity inactive cached row with signedOutAt holds no-eligible-alternate;
-        # active cached row with signedOutAt holds evidence even if live row looks ok.
+        # Antigravity non-ok sign-out cached row (carrying signedOutAt) holds no-eligible-alternate
+        # on inactive accounts and evidence on the active account even if the live row looks ok.
         self.set_provider("antigravity")
         self.meter["buckets"][1]["usedPercent"] = 90
         self.limits["antigravityAccounts"][0]["rateLimits"]["buckets"][1]["usedPercent"] = 90
