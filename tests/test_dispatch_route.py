@@ -2479,6 +2479,415 @@ class TestLaunchCapacity(unittest.TestCase):
         subprocess.run(raw, check=True, capture_output=True)
         self.assertEqual((self.home / "launches").read_text().splitlines(), ["worker"] * 3)
 
+    def test_folder_workspace_selector_validation(self):
+        reads = self.home / "reads"
+        # Empty folder: selector fails authorization before workspace, catalog, or account reads.
+        self.scope["workspace"] = self.grant["scope"]["workspace"] = "folder:   "
+        self.decision("authorization")
+        self.assertEqual(
+            reads.read_text(encoding="utf-8").splitlines(), ["version", "status", "host"]
+        )
+
+        # folder: selector mismatches a bare worktree.id that does not match literally.
+        folder_sel = "folder:/fixture/workspace/repo"
+        self.scope["workspace"] = self.grant["scope"]["workspace"] = folder_sel
+        self.responses["workspace"]["result"]["worktree"] = {
+            "hostId": "local",
+            "id": "fixture-worktree",
+        }
+        self.decision("workspace")
+
+        # Matching local worktree.id admits cleanly; non-local hostId holds workspace.
+        self.responses["workspace"]["result"]["worktree"] = {
+            "hostId": "local",
+            "id": folder_sel,
+        }
+        self.decision("admit")
+        self.responses["workspace"]["result"]["worktree"] = {
+            "hostId": "remote-peer",
+            "id": folder_sel,
+        }
+        self.decision("workspace")
+
+    def test_usage_reader_attribution_and_retry_controls(self):
+        # Codex/Claude reading attribution, slot runtime/distro, retryAtMs, and failure flags.
+        for provider in ("codex", "claude"):
+            with self.subTest(provider=provider):
+                self.set_provider(provider)
+                self.decision("admit")
+                meta = self.meter["usageMetadata"]
+                saved_attempted = copy.deepcopy(meta["attemptedAccount"])
+                meta["attemptedAccount"]["accountId"] = "sample-b"
+                self.decision("evidence")
+                meta["attemptedAccount"] = saved_attempted
+
+                meta["readingAccount"]["runtime"] = "wsl"
+                self.decision("evidence")
+                meta["readingAccount"]["runtime"] = "host"
+                meta["readingAccount"]["wslDistro"] = "Ubuntu"
+                self.decision("evidence")
+                meta["readingAccount"]["wslDistro"] = None
+
+                for bad_retry in (self.now + 60_000, True, "later"):
+                    meta["retryAtMs"] = bad_retry
+                    self.decision("evidence")
+                meta["retryAtMs"] = self.now - 1
+                self.decision("admit")
+                del meta["retryAtMs"]
+
+                for flag in ("authFailureAccount", "unverifiableOwner", "ownerNotSetUp"):
+                    meta[flag] = "fixture-flag"
+                    self.decision("evidence")
+                    del meta[flag]
+
+        # Antigravity attemptedAccount mismatch holds, and min(cached, live) constrains admission.
+        self.set_provider("antigravity")
+        self.decision("admit")
+        self.meter["usageMetadata"]["attemptedAccount"] = {
+            "accountId": "sample-b",
+            "runtime": "host",
+            "wslDistro": None,
+        }
+        self.decision("evidence")
+        del self.meter["usageMetadata"]["attemptedAccount"]
+        cached_buckets = self.limits["antigravityAccounts"][0]["rateLimits"]["buckets"]
+        live_buckets = self.meter["buckets"]
+        live_buckets[1]["usedPercent"] = 10
+        cached_buckets[1]["usedPercent"] = 86  # 14% left in cached row < 15% rotation floor
+        self.decision("no-eligible-alternate")
+        cached_buckets[1]["usedPercent"] = 10
+        self.decision("admit")
+
+    def test_unused_pool_null_reset_on_inactive_alternate_and_non_agy(self):
+        # Antigravity inactive alternate with fresh unused pool (usedPercent=0, resetsAt=None).
+        self.set_provider("antigravity")
+        self.meter["buckets"][1]["usedPercent"] = 90
+        self.limits["antigravityAccounts"][0]["rateLimits"]["buckets"][1]["usedPercent"] = 90
+        alt_meter = copy.deepcopy(self.meter)
+        alt_meter.pop("usageMetadata", None)
+        for bucket in alt_meter["buckets"]:
+            bucket["usedPercent"] = 0
+            bucket["resetsAt"] = None
+        self.limits["antigravityAccounts"][1]["rateLimits"] = alt_meter
+        self.decision("owner-selection-required")
+
+        # Non-zero usage or disabled bucket with resetsAt=None disqualifies the alternate.
+        alt_meter["buckets"][1]["usedPercent"] = 1
+        self.decision("no-eligible-alternate")
+        alt_meter["buckets"][1]["usedPercent"] = 0
+        alt_meter["buckets"][1]["disabled"] = True
+        self.decision("no-eligible-alternate")
+
+        # Non-Antigravity alternates still require a future reset even when usedPercent=0.
+        for provider in ("codex", "claude"):
+            with self.subTest(provider=provider):
+                self.set_provider(provider)
+                self.meter["weekly"] = self.window(10, 10080)
+                alt = self.inactive[0]["rateLimits"]
+                alt.update(status="ok", error=None)
+                alt["usageMetadata"].pop("failureKind", None)
+                alt["weekly"] = {
+                    "usedPercent": 0,
+                    "windowMinutes": 10080,
+                    "resetsAt": None,
+                    "resetDescription": None,
+                }
+                if provider == "claude":
+                    alt["fableWeekly"] = self.window(90, 10080)
+                self.decision("no-eligible-alternate")
+
+    def test_invalid_claim_directory_and_posix_owner_mode_checks(self):
+        import importlib.util
+        from types import SimpleNamespace
+
+        # Relative and non-string claimDirectory values hold claim with zero claims written.
+        self.grant["claimDirectory"] = "relative/claims"
+        self.decision("claim")
+        self.assertEqual(list(self.claims.iterdir()), [])
+        self.grant["claimDirectory"] = 123
+        self.decision("claim")
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+        # Missing path, regular file, and symlink claimDirectory hold evidence fail-closed.
+        missing_dir = self.home / "missing-claims"
+        self.grant["claimDirectory"] = str(missing_dir)
+        self.decision("evidence")
+        file_target = self.home / "claim-file"
+        file_target.write_text("not-a-dir", encoding="utf-8")
+        self.grant["claimDirectory"] = str(file_target)
+        self.decision("evidence")
+        if not WIN32:
+            link_target = self.home / "claim-link"
+            link_target.symlink_to(self.claims)
+            self.grant["claimDirectory"] = str(link_target)
+            self.decision("evidence")
+
+            # Group/world-accessible modes on POSIX hold claim; 0o700 admits.
+            self.grant["claimDirectory"] = str(self.claims)
+            for bad_mode in (0o755, 0o770):
+                self.claims.chmod(bad_mode)
+                self.decision("claim")
+                self.assertEqual(list(self.claims.iterdir()), [])
+            self.claims.chmod(0o700)
+            self.decision("admit")
+
+            # Direct POSIX owner check via mocked st_uid != geteuid() without plugin bytecode.
+            spec = importlib.util.spec_from_file_location("dispatch_route_posix_check", CHECK)
+            assert spec is not None and spec.loader is not None
+            mod = importlib.util.module_from_spec(spec)
+            with patch.object(sys, "dont_write_bytecode", True):
+                spec.loader.exec_module(mod)
+            wrong_owner = SimpleNamespace(st_uid=os.geteuid() + 1, st_mode=0o40700)
+            with patch.object(mod.os, "fstat", return_value=wrong_owner):
+                self.assertFalse(mod.claim_posix(str(self.claims), "owner-mismatch-key"))
+            self.assertEqual(list(self.claims.iterdir()), [])
+
+    def test_alternate_window_fit_required_by_window_and_choose_precedence(self):
+        self.set_provider("claude")
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-fable-5-2"
+        )
+        self.grant["requiredPercent"] = 15
+        self.meter["fableWeekly"] = self.window(10, 10080)
+        alt_meter = self.inactive[0]["rateLimits"]
+        alt_meter.update(status="ok", error=None)
+        alt_meter["usageMetadata"].pop("failureKind", None)
+        alt_meter["weekly"] = self.window(80, 10080)
+        alt_meter["fableWeekly"] = self.window(20, 10080)
+        self.grant["profiles"]["sample-b"]["requiredByWindow"] = {"weekly": 12, "fableWeekly": 24}
+        # Alternate has 20% headroom (>= 15%) but misses its own 24% fableWeekly requirement.
+        self.decision("no-eligible-alternate")
+
+        # Meeting requiredByWindow promotes the alternate to owner-selection-required.
+        alt_meter["fableWeekly"] = self.window(24, 10080)
+        self.decision("owner-selection-required")
+
+        # In choose, owner-selection-required on candidate 1 is preserved even when candidate 2
+        # holds with no-eligible-alternate, and zero claims are created.
+        cand1 = copy.deepcopy(self.grant)
+        cand2 = copy.deepcopy(self.grant)
+        cand2["profiles"]["sample-b"]["requiredByWindow"] = {"weekly": 12, "fableWeekly": 40}
+        policy = {
+            "purpose": "model-specific",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [cand1, cand2],
+        }
+        chosen = self.choose(policy)
+        self.assertEqual(chosen, {"decision": "hold", "reason": "owner-selection-required"})
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+    def test_scrubbed_process_environment_across_native_capacity_and_choose(self):
+        env_log = self.home / "child-env.jsonl"
+        env_orca = self.home / "env-orca"
+        write_orca(
+            env_orca,
+            f"#!{sys.executable}\n"
+            "import json, os, pathlib, sys\n"
+            "root = pathlib.Path(__file__).parent\n"
+            "args = sys.argv[1:]\n"
+            "seen = {\n"
+            "    'argv': args,\n"
+            "    'ORCA_ENVIRONMENT': os.environ.get('ORCA_ENVIRONMENT'),\n"
+            "    'ORCA_PAIRING_CODE': os.environ.get('ORCA_PAIRING_CODE'),\n"
+            "    'ORCA_REMOTE_PAIRING': os.environ.get('ORCA_REMOTE_PAIRING'),\n"
+            "    'SAFE_FIXTURE_VAR': os.environ.get('SAFE_FIXTURE_VAR'),\n"
+            "}\n"
+            "with (root / 'child-env.jsonl').open('a', encoding='utf-8') as out:\n"
+            "    out.write(json.dumps(seen) + '\\n')\n"
+            "state = json.loads((root / 'responses').read_text(encoding='utf-8'))\n"
+            "if args == ['--version']: print(state['version'])\n"
+            "elif args == ['status', '--environment', 'local', '--json']: print(json.dumps(state['status']))\n"
+            "elif args == ['host', 'name', '--environment', 'local', '--json']: print(json.dumps(state['host']))\n"
+            "elif args[:2] == ['worktree', 'show']: print(json.dumps(state['workspace']))\n"
+            "elif args[:2] == ['agent', 'models']: print(json.dumps(state['catalog']))\n"
+            "elif args == ['account', 'list', '--json']: print(json.dumps(state['accounts']))\n"
+            "elif args[:3] == ['account', 'list', '--agent']: print(json.dumps(state['native_accounts']))\n"
+            "else: sys.exit(9)\n",
+        )
+        self.responses["native_accounts"] = {
+            "ok": True,
+            "_meta": {"runtimeId": self.scope["runtime_id"]},
+            "result": self.state,
+        }
+        (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+        tainted_env = {
+            **fixture_env(),
+            "ORCA_ENVIRONMENT": "remote-untrusted",
+            "ORCA_PAIRING_CODE": "fixture-env-scrub-check",
+            "ORCA_REMOTE_PAIRING": "1",
+            "SAFE_FIXTURE_VAR": "kept",
+        }
+        # 1. native mode (on macOS/non-Windows host where MAC_ORCA_VERSION applies)
+        if not WIN32:
+            native_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    str(CHECK),
+                    "native",
+                    *orca_options(env_orca),
+                    "--runtime-id",
+                    self.scope["runtime_id"],
+                    "--provider",
+                    "codex",
+                    "--allowed",
+                    "sample-a",
+                ],
+                env=tainted_env,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(native_proc.returncode, 0, native_proc.stderr)
+            self.assertEqual(json.loads(native_proc.stdout)["decision"], "selected")
+
+        # 2. capacity mode
+        cap_proc = subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                str(CHECK),
+                "capacity",
+                *orca_options(env_orca),
+                "--runtime-id",
+                self.scope["runtime_id"],
+                "--launch",
+                self.scope["launch"],
+                "--workload",
+                "task_env_cap",
+                "--provider",
+                self.scope["provider"],
+                "--workspace",
+                self.scope["workspace"],
+                "--model",
+                self.scope["model"],
+                "--effort",
+                self.scope["effort"],
+            ],
+            input=json.dumps({**self.grant, "scope": {**self.scope, "workload": "task_env_cap"}}),
+            env=tainted_env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(cap_proc.returncode, 0, cap_proc.stderr)
+        self.assertEqual(json.loads(cap_proc.stdout), {"decision": "admit"})
+
+        # 3. choose mode
+        choose_grant = {**self.grant, "scope": {**self.scope, "workload": "task_env_choose"}}
+        choose_policy = {
+            "purpose": "model-specific",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [choose_grant],
+        }
+        choose_proc = subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                str(CHECK),
+                "choose",
+                *orca_options(env_orca),
+                "--runtime-id",
+                self.scope["runtime_id"],
+                "--workspace",
+                self.scope["workspace"],
+                "--workload",
+                "task_env_choose",
+                "--launch",
+                self.scope["launch"],
+            ],
+            input=json.dumps(choose_policy),
+            env=tainted_env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(choose_proc.returncode, 0, choose_proc.stderr)
+        self.assertEqual(json.loads(choose_proc.stdout)["decision"], "admit")
+
+        records = [json.loads(line) for line in env_log.read_text(encoding="utf-8").splitlines()]
+        self.assertGreaterEqual(len(records), 10)
+        for rec in records:
+            self.assertIsNone(rec["ORCA_ENVIRONMENT"], rec)
+            self.assertIsNone(rec["ORCA_PAIRING_CODE"], rec)
+            self.assertIsNone(rec["ORCA_REMOTE_PAIRING"], rec)
+            self.assertEqual(rec["SAFE_FIXTURE_VAR"], "kept", rec)
+
+    def test_signed_out_marker_fail_closed_on_inactive_alternate_and_agy_cached(self):
+        # Inactive alternate with signedOutAt cannot be promoted on Codex or Claude.
+        for provider in ("codex", "claude"):
+            with self.subTest(provider=provider):
+                self.set_provider(provider)
+                self.meter["weekly"] = self.window(10, 10080)
+                alt = self.inactive[0]["rateLimits"]
+                alt.update(status="ok", error=None, weekly=self.window(90, 10080))
+                alt["usageMetadata"].pop("failureKind", None)
+                if provider == "claude":
+                    alt["fableWeekly"] = self.window(90, 10080)
+                self.decision("owner-selection-required")
+                alt.update(status="unavailable", error="Not signed in")
+                alt["usageMetadata"]["signedOutAt"] = self.now - 5000
+                self.decision("no-eligible-alternate")
+                self.assertEqual(list(self.claims.iterdir()), [])
+
+        # Antigravity inactive cached row with signedOutAt holds no-eligible-alternate;
+        # active cached row with signedOutAt holds evidence even if live row looks ok.
+        self.set_provider("antigravity")
+        self.meter["buckets"][1]["usedPercent"] = 90
+        self.limits["antigravityAccounts"][0]["rateLimits"]["buckets"][1]["usedPercent"] = 90
+        alt_cached = copy.deepcopy(self.meter)
+        alt_cached["buckets"][1]["usedPercent"] = 10
+        alt_cached.update(
+            status="unavailable",
+            error="Not signed in",
+            usageMetadata={"account": {"id": "sample-b", "email": None}, "signedOutAt": self.now},
+        )
+        self.limits["antigravityAccounts"][1]["rateLimits"] = alt_cached
+        self.decision("no-eligible-alternate")
+
+        self.meter["buckets"][1]["usedPercent"] = 10
+        self.limits["antigravityAccounts"][0]["rateLimits"].update(
+            status="unavailable",
+            error="Not signed in",
+            usageMetadata={"account": {"id": "sample-a", "email": None}, "signedOutAt": self.now},
+        )
+        self.decision("evidence")
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+    def test_stale_probe_catalog_vs_fresh_usage_meter_fail_closed(self):
+        thirty_min_ms = 30 * 60 * 1000
+        reads = self.home / "reads"
+
+        # 1. origin="probe" catalog >30m old (within upstream 24h probe TTL) + fresh meter -> stale
+        # before reading account list.
+        self.grant["maxAgeMs"] = thirty_min_ms
+        self.catalog["origin"] = "probe"
+        self.catalog["fetchedAt"] = self.now - (thirty_min_ms + 1)
+        self.meter["updatedAt"] = self.now
+        self.decision("stale")
+        self.assertNotIn("accounts", reads.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+        # 2. Grant maxAgeMs > 30m ceiling fails authorization before workspace/catalog/account reads.
+        reads.unlink()
+        self.grant["maxAgeMs"] = thirty_min_ms + 1
+        self.decision("authorization")
+        self.assertEqual(
+            reads.read_text(encoding="utf-8").splitlines(), ["version", "status", "host"]
+        )
+
+        # 3. Fresh origin="probe" catalog + stale meter (>30m) holds evidence.
+        self.grant["maxAgeMs"] = thirty_min_ms
+        self.catalog["fetchedAt"] = self.now
+        self.meter["updatedAt"] = self.now - (thirty_min_ms + 1)
+        self.decision("evidence")
+
+        # 4. origin="fallback" catalog holds model before reading account list even when fresh.
+        reads.unlink()
+        self.meter["updatedAt"] = self.now
+        self.catalog["origin"] = "fallback"
+        self.decision("model")
+        self.assertNotIn("accounts", reads.read_text(encoding="utf-8").splitlines())
+
 
 class TestFundedAPI(unittest.TestCase):
     def setUp(self):

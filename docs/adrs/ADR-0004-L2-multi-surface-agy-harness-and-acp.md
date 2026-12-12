@@ -3,7 +3,7 @@ id: ADR-0004
 layer: L2
 status: accepted
 date: 2026-12-03
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -37,6 +37,12 @@ Without a strict `L2` architecture decision, teams suffer three failure modes: (
 ## Decision Outcome
 
 Chosen option: **Option 1 — Unified AGY Multi-Surface Harness with Shared Customization Graph & Native ACP**, because it aligns every surface to one verified upstream runtime, eliminates editor lock-in via `agy acp` and 7 official IDE extensions, cleanly enforces Enterprise auth boundaries, and replaces all legacy Gemini CLI and custom PTY glue while documenting symmetric, upstream-verified convergence rationales for every peer runtime in `manifest/compounding_manifest.v2.json` (`runtime_convergence_rationale`).
+
+**2026-12-12 L2 Living ADR Amendment (Balanced Tri-Runtime Orchestration, Codex `0.177.3` / `GPT-6.3 Astra`, Split Orca Host Pins & Zero-Bot-Home-Code-Monolith Rule):**
+- **Date:** `2026-12-12`
+- **Evidence:** Owner `2026-12-12 02:21 EST` constitutional directive (`adr-madr4-review`, `0` `ADR-0013`) paired with verified December 2026 OSI upstream baselines (`Antigravity App 2.37.0` / `agy 1.5.27` with retained `1.5.22` repo baseline in `mise prune.exclude`, `Claude Code 2.1.x` [`2.1.337` cleared; `2.1.341` Mac live], `Codex 0.177.3` running `gpt-6.3-astra` Standard service alongside `0.175.0` Wave 4 baseline, Mac `Orca 1.4.304` vs split Windows pin `WINDOWS_HOST_VERSION = "1.4.295"` / `WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"` vs observed `1.4.302` held fail-closed pending Windows 11/NTFS physical qualification).
+- **Consequence:** Codifies three permanent `L2` harness boundaries in place: (1) **Balanced tri-runtime orchestration** across **Antigravity**, **Claude Code `2.1.x`**, and **Codex `0.177.3` / `GPT-6.3 Astra`** enforcing Standard service (`service_tier="default"`, `features.fast_mode=false`), standing `high` default reasoning effort, and opt-in bounded persistent mode strictly with mandatory immediate Stop/Yield and revert-to-`high`; (2) **Orca `1.4.304` Mac host pin alongside the split Windows host/distro pin** (`1.4.295` / `1.4.285` vs observed `1.4.302` awaiting Windows 11/NTFS physical qualification), strictly distinguishing Orca's `origin: probe` 24h catalog cache TTL from `dispatch_route.py`'s strict `<= 30m` live usage-meter freshness ceiling; and (3) the **zero-bot-home-code-monolith rule** — bot homes hold strictly notes-only state (`SOUL.md`, `MEMORY.md`, Markdown notes, and bot-owned `skills/<name>/SKILL.md`), while any kept thin adapters reside exclusively in versioned, CI-gated repositories passing the 5-Question Zero-Self-Invention Gate (`ADR-0001`). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when `win32/1.4.302` completes physical Windows 11/NTFS qualification, when Codex/Claude/AGY alter CLI effort or sandbox contracts, or when future multi-runtime benchmarks alter tier assignments.
 
 **2026-12-10 L2 Living ADR Amendment (7 Kept Native Orca Runtimes, Wave 42 Blind Benchmark & Third-Party Wrapper Retirement):**
 - **Date:** `2026-12-10`
@@ -138,7 +144,7 @@ Aligned 1:1 with [`../clean-install-registry.md`](../clean-install-registry.md) 
   uv run --group sdk python -c "import google.antigravity, sys, importlib.metadata as m; v = m.version('google-antigravity'); print(v); sys.exit(v != '0.1.24')"
   ```
 - **ACP Protocol Note (No Active IDE-Surface Registry Pins):** Headless Orca + CLI is the active fleet surface; the 5 IDE-surface registry rows (`l2_antigravity_ide` [standalone IDE `2.8.0`], `l2_ext_vscode` [VS Code `1.13.0`], `l2_ext_visual_studio` [Visual Studio `1.0.261116.0`], `l2_ext_eclipse` [Eclipse `1.2.0`], and `l2_ext_acp_editors` [shared ACP Registry row covering 4 editors: JetBrains, Zed, Xcode, Android Studio]) were pruned from `clean_install_registry` / `UPSTREAM.md` on `2026-12-05`. If an ACP-compliant editor is adopted later, bind `agy acp` via the verified CLI binary (`agy --version >= 1.5.22`).
-- **Thin Adapter Boundary:** Repository customizations stay strictly declarative inside `.agents/` (`AGENTS.md`, `rules/*.md`, `skills/<name>/SKILL.md`, `hooks.json`, `mcp_config.json`, `plugins/`) and `<repo>/.gemini/config.json`. Never wrap `agy` inside custom interactive PTY harnesses, never hand-edit atomic `~/.gemini/config/config.json`, and never install `google-antigravity` from raw GitHub source without its PyPI runtime wheel.
+- **Thin Adapter Boundary:** Repository customizations stay strictly declarative inside `.agents/` (`AGENTS.md`, `rules/*.md`, `skills/<name>/SKILL.md`, `hooks.json`, `mcp_config.json`, `plugins/`) and `<repo>/.gemini/config.json`. Under the **zero-bot-home-code-monolith rule**, bot homes hold only `SOUL.md`, `MEMORY.md`, Markdown notes, and bot-owned `skills/<name>/SKILL.md`; kept thin adapters belong strictly in versioned, CI-gated repositories passing the 5-Question Zero-Self-Invention Gate (`ADR-0001`). Never wrap `agy` inside custom interactive PTY harnesses, never hand-edit atomic `~/.gemini/config/config.json`, and never install `google-antigravity` from raw GitHub source without its PyPI runtime wheel.
 
 ## More Information
 

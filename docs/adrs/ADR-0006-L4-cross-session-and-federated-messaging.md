@@ -3,7 +3,7 @@ id: ADR-0006
 layer: L4
 status: accepted
 date: 2026-12-03
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -46,6 +46,12 @@ Chosen option: **Option 1 — Scoped Upstream Cross-Session Transport Matrix**, 
    - **Tier 5 (Durable Execution & Protocol Notes):** `DBOS 3.7.0` (sole durable engine at `L6`), **ACP** (`agy acp`), and **A2A v1.0** protocol note (`a2a-sdk` / `@a2a-js/sdk` pins pruned `2026-12-05` — zero cross-org agents exist and Orca carries cross-host traffic).
 
 ### Cross-Plane Harness vs. Lockfile Governance
+
+**2026-12-12 L4 Living ADR Amendment (Balanced Tri-Runtime Dispatch, Split Orca Pins, Freshness Separation & Zero-Bot-Home-Code-Monolith Rule):**
+- **Date:** `2026-12-12`
+- **Evidence:** Owner `2026-12-12 02:21 EST` constitutional directive (`adr-madr4-review`, `0` `ADR-0013`), Mac Orca `v1.4.304` qualification (`4bc25c26`), split Windows pin audit (`WINDOWS_HOST_VERSION = "1.4.295"`, `WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"` vs observed `1.4.302` held fail-closed pending Windows 11/NTFS physical qualification), and `dispatch_route.py` (`e79e34da...`) contract review.
+- **Consequence:** Codifies four cross-session `L4` invariants in place: (1) **Balanced tri-runtime orchestration** across **Antigravity**, **Claude Code `2.1.x`**, and **Codex `0.177.3` / `GPT-6.3 Astra`** (`service_tier="default"`, `features.fast_mode=false`, standing `high` default effort, opt-in bounded persistent mode strictly with mandatory immediate Stop/Yield and revert-to-`high`); (2) **Orca `1.4.304` Mac host pin alongside the split Windows host/distro pin** (`1.4.295` / `1.4.285` vs observed `1.4.302` awaiting physical Windows 11/NTFS qualification); (3) **Strict freshness separation** between Orca's upstream `origin: probe` 24h catalog cache TTL and `dispatch_route.py`'s strict `<= 30m` live usage-meter and catalog freshness enforcement (`maxAgeMs <= 30 * 60 * 1000`, holding stale `origin: probe` catalogs and `usageMetadata.signedOutAt` non-ok readings fail-closed); and (4) the **zero-bot-home-code-monolith rule** — bot homes contain strictly `SOUL.md`, `MEMORY.md`, Markdown notes, and bot-owned `skills/<name>/SKILL.md`, whereas kept thin adapters live exclusively in versioned, CI-gated repositories under the 5-Question Zero-Self-Invention Gate (`ADR-0001`). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place after physical Windows 11/NTFS qualification of `win32/1.4.302`, when `MAC_ORCA_VERSION` advances under an owner-authorized restart, or when Orca changes catalog/meter freshness or account-selection RPC contracts.
 
 **2026-12-09 Cross-Plane Living ADR Amendment (Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine Rule & Dated Host `mise 2026.12.4` / `uv 0.13.13` Waivers, Cross-Linked with `ADR-0004`):**
 - **Date:** `2026-12-09`
@@ -102,7 +108,7 @@ python3 scripts/verify_manifest.py --verify
 
 *Pruned zero-consumer pins (`2026-12-05`):* `a2a-sdk` (`1.4.0`) and `@a2a-js/sdk` (`1.3.0`) were pruned from `pyproject.toml`, `UPSTREAM.md`, and `clean_install_registry` because no cross-org agents exist and Orca carries cross-host traffic.
 
-**Thin-Adapter Boundary:** Project repositories supply only `.agents/schemas/handoff_packet.schema.json`, `.agents/hooks.json` + `.agents/scripts/cross_session_hooks.py`, and `.agents/templates/sidecar.*.json`. Zero custom message brokers or PTY scrapers.
+**Thin-Adapter Boundary:** Project repositories supply only `.agents/schemas/handoff_packet.schema.json`, `.agents/hooks.json` + `.agents/scripts/cross_session_hooks.py`, `.agents/templates/sidecar.*.json`, and versioned CI-gated skill scripts (`dispatch_route.py`, `seal_checkpoint.py`) passing the 5-Question Zero-Self-Invention Gate (`ADR-0001`). Under the **zero-bot-home-code-monolith rule**, bot homes hold only `SOUL.md`, `MEMORY.md`, Markdown notes, and bot-owned `skills/<name>/SKILL.md`. Zero custom message brokers or PTY scrapers.
 
 ## More Information
 

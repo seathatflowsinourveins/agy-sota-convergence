@@ -3,7 +3,7 @@ id: ADR-0003
 layer: L1
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-06)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -41,12 +41,18 @@ How should `L1` standardize quality-priority frontier model utilization across a
 
 Chosen option: **Option 1 — Native AGY Post-Nov-30 Frontier Lineup + Native `Orchestrator` + Explicit Effort Tiers + Local Embedding Plane** *(with SDK `LiteRTAgentConfig` / `LocalOpenAIAgentConfig` available in `google-antigravity==0.1.24`, not adopted)*, because it maximizes reasoning quality per quota unit using zero-glue native AGY primitives while deterministically guaranteeing zero `2026-11-30` sunset breakage and dedicating local Apple Silicon GPU strictly to embeddings.
 
+**2026-12-12 L1 Living ADR Amendment (Balanced Tri-Runtime Frontier Roster & Codex `0.177.3` / `GPT-6.3 Astra` Standard-Service Effort Governance):**
+- **Date:** `2026-12-12`
+- **Evidence:** Owner `2026-12-12 02:21 EST` constitutional directive (`adr-madr4-review`, `0` `ADR-0013`) and December 2026 live workstation harness verification (`Antigravity App 2.37.0` / `agy 1.5.27`, `Claude Code 2.1.x` [`2.1.337` cleared; `2.1.341` Mac live], and `Codex 0.177.3` running `gpt-6.3-astra` on Standard service).
+- **Consequence:** Codifies balanced tri-runtime frontier orchestration across **Antigravity**, **Claude Code `2.1.x`**, and **Codex `0.177.3` / `GPT-6.3 Astra`** under explicit Standard-service effort controls: Codex enforces `service_tier="default"` and `features.fast_mode=false` with a standing `high` default reasoning effort, permitting opt-in bounded persistent execution strictly with mandatory immediate Stop/Yield and automatic revert-to-`high` once the bounded task completes. Retains zero sub-frontier coding spillover and strict `2026-11-30` sunset enforcement across all three vendor families (`Gemini <-> Claude <-> GPT`). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when frontier model rosters, `GPT-6.3 Astra` / `Claude 5.x` / `Gemini 4` effort calibrations, or provider Standard-service tier semantics change.
+
 Canonical active `L1` quality-priority frontier roster (live-verified `2026-11-28`, Artificial Analysis `II v5.0.2` / `CAI`, strictly post-Nov-30 compliant):
 
 | Slot / Role | Canonical Active Selection | Live Benchmark (`2026-11-28`) & Effort Calibration | Plan / Surface Scope |
 | :--- | :--- | :--- | :--- |
 | **#1 Frontier Architect & Claude Code Primary** | **`claude-fable-5-2`** (1M ctx) | **II `64.8`** (Max) · **CAI `58.2`** (`high`; `high`/`xhigh` outperforms `max` `55.7` on multi-step agent loops; `xhigh`/`max` for single-turn proofs) | Claude Code `2.1.332` (`5` accounts = `4` Orca + `1` system; `advisorModel: claude-fable-5-2`), conditional Pi `1.7.0` |
-| **#2 Frontier Deep Coder & Adversarial Reviewer** | **`gpt-6.2-astra`** (1M ctx) + **`codex -p sol`** (`gpt-6.2-sol`) | **Astra II `62.2`** · **CAI `53.1`** (`xhigh`, TB-Sci `78.1%`); **Sol II `57.3`** (`xhigh` + `ultrafast_mode` for rapid Tier-1 sweeps) | Codex CLI `0.172.0` (`3/5` paid frontier-capable Orca accounts out of `5` total; `2/5` Free-tier excluded from `gpt-6.2-*` turns), `codex@openai-codex v1.0.6`, Pi `1.7.0` |
+| **#2 Frontier Deep Coder & Adversarial Reviewer** | **`gpt-6.3-astra`** (Standard service) + **`gpt-6.2-astra`** (1M ctx) / **`codex -p sol`** (`gpt-6.2-sol`) | **Codex `0.177.3` / `GPT-6.3 Astra`:** `service_tier="default"`, `features.fast_mode=false`, standing `high` default (opt-in bounded persistent mode strictly with immediate Stop/Yield and revert-to-`high`); prior `2026-11-28` baselines: **Astra II `62.2`** · **CAI `53.1`** (`xhigh`, TB-Sci `78.1%`); **Sol II `57.3`** (`xhigh` for rapid Tier-1 sweeps) | Codex CLI `0.177.3` Mac live upstream-stable (`0.175.0` Wave 4 baseline; `3/5` paid frontier-capable Orca accounts out of `5` total; `2/5` Free-tier excluded from frontier turns), `codex@openai-codex v1.0.6`, conditional Pi harness |
 | **#3 AGY Primary Interactive Default** | **`gemini-4-neon`** (`gemini-4-neon-xhigh`, 512K ctx in AGY) | **II `61.5`** (`XHigh`), FC 2.0 `44.4%` (`low`/`medium`/`high`/`xhigh`/`max`) | Paid Google AI Pro, Ultra, Gemini Enterprise (`App 2.37.0`, `agy 1.5.22`, IDE Extensions) |
 | **#4 Long-Horizon SWE / Science / >512K Ctx** | **`gemini-4-carbon`** (`gemini-4-carbon-high`) | **II `60.1`** (`High`), TB 4.1 `66.2%`, **CAI `55.5`** | Paid Pro, Ultra, Gemini Enterprise (AGY) |
 | **#5 Hosted Cross-Vendor Reviewer & Subagent Lead** | **`claude-opus-5-5`** / **`claude-sonnet-5-5`** (thinking) | **Opus II `59.1`** / **CAI `58.2`** (Max) / GDPval `1866`; **Sonnet II `54.7`** / **CAI `56.3`** | AGY hosted partner roster (`claude-opus-5-5-high`), Claude Code `teammateDefaultModel: opus` & `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: claude-opus-5-5` |

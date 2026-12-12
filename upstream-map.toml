@@ -1,5 +1,5 @@
 schema_version = "1.0.0"
-as_of_date = "2026-12-11"
+as_of_date = "2026-12-12"
 doctrine = "upstream_only_native_first_thin_layer"
 upstream_registry = "UPSTREAM.md"
 manifest_path = "manifest/compounding_manifest.v2.json"

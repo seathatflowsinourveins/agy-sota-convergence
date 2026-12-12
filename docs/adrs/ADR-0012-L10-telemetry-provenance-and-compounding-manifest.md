@@ -3,7 +3,7 @@ id: ADR-0012
 layer: L10
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -89,6 +89,12 @@ Specifically, Layer `L10` mandates:
    - **Evidence:** Live Option-A observability verification against WSL Prometheus on loopback `:19090` paired with Mac manifest `b3009117` (`SOTA_FRAMEWORKS_API_EVAL HEALTHY 6/8 wired`), plus Wave 4 (`9509b249`, `2026-12-11T19:46Z`) 7-day cooldown clearance of `zensical==0.1.5` (`2026-12-02`, `0` yanks) while keeping host-side operational scripts (`sota_invoke_rate_snapshot.py`, `precheck_guard.py`, `deadman_precheck.sh`) explicitly outside this Layer-A repository.
    - **Consequence:** Confirms live Option-A vertical observability health (`Prometheus :19090` + Mac manifest `b3009117`, `SOTA_FRAMEWORKS_API_EVAL HEALTHY 6/8 wired`) under `MAC_BROKER_PORTS=0` outbound-only posture, advances the Layer-A docs portal pin to `zensical==0.1.5`, and clarifies that operational snapshot/guard scripts are host-side artifacts rather than files shipped inside `agy-sota-convergence`. Prior states remain traceable in Git.
    - **Revisit condition:** Amend in place when the remaining `2/8` optional framework probes wire into `SOTA_FRAMEWORKS_API_EVAL`, when Prometheus/MLflow/Grafana container digests advance past cooldown, or when `zensical` clears its next cooldown wave.
+
+9. **2026-12-12 L10 Living ADR Amendment (Claude Code `2.1.x` Built-In OpenTelemetry Zero-Dead-Socket Posture Superseding Custom Telemetry Hooks):**
+   - **Date:** `2026-12-12`
+   - **Evidence:** Owner `2026-12-12 02:21 EST` constitutional convergence directive (`adr-madr4-review`, `0` `ADR-0013`) paired with verified December 2026 Claude Code `2.1.x` native OpenTelemetry support (`CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOG_USER_PROMPTS=0`, OTLP HTTP `http://127.0.0.1:4318`) and `MAC_BROKER_PORTS=0` outbound-only Mac host posture (`Home 242/e7532`).
+   - **Consequence:** Standardizes Claude Code `2.1.x` observability on its built-in OpenTelemetry telemetry pipeline (`CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOG_USER_PROMPTS=0`) rather than custom Claude telemetry hooks under **Delete-to-Add** (cross-linked with `ADR-0010` native `permissions.deny`). Routes OTLP export to `http://127.0.0.1:4318` **strictly on hosts where a verified local collector is actively listening** (e.g., WSL `compose.sota.yml` OTel Collector `:4318`), and mandates **zero-dead-socket** exporter suppression (`OTEL_METRICS_EXPORTER=none` and `OTEL_LOGS_EXPORTER=none`) on hosts without a local collector (such as Mac under `MAC_BROKER_PORTS=0`) so no harness retries against dead sockets or opens local listener ports. Prior states remain traceable in Git.
+   - **Revisit condition:** Amend in place if Claude Code `2.1.x` updates built-in OpenTelemetry environment variables or prompt-redaction controls, or if a verified local collector posture changes on any governed host.
 
 ### Consequences
 
