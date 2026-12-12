@@ -2104,8 +2104,8 @@ class TestCrossSessionHooks(unittest.TestCase):
             return
         seal = _handoff_recipe("HANDOFF_SEALED")
         mod = self._load_seal_checkpoint_module()
-        secret_bytes = b"TOP_SECRET_KEY=never-open-or-hash\n"
-        nested_secret = b"NESTED_SECRET_KEY=never-open-or-hash\n"
+        root_fixture_bytes = b"SYNTHETIC_ROOT_FIXTURE=do-not-open\n"
+        nested_fixture_bytes = b"SYNTHETIC_NESTED_FIXTURE=do-not-open\n"
 
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
@@ -2114,8 +2114,8 @@ class TestCrossSessionHooks(unittest.TestCase):
             decoy = base / "decoy"
             (ws / ".agents/scratch").mkdir(parents=True)
             (ws / "sub").mkdir()
-            (ws / ".env").write_bytes(secret_bytes)
-            (ws / "sub/.env.local").write_bytes(nested_secret)
+            (ws / ".env").write_bytes(root_fixture_bytes)
+            (ws / "sub/.env.local").write_bytes(nested_fixture_bytes)
             (ws / "report.txt").write_bytes(b"ordinary artifact\n")
 
             (decoy / "sub").mkdir(parents=True)
@@ -2174,7 +2174,7 @@ class TestCrossSessionHooks(unittest.TestCase):
 
             env_packet = _build_handoff_packet("Protected .env decoy swap")
             env_packet["completed_artifacts"] = [
-                {"path": ".env", "role": "secret", "sha256": _sha(secret_bytes)}
+                {"path": ".env", "role": "claimed", "sha256": _sha(root_fixture_bytes)}
             ]
             env_packet["payload_sha256"] = _canonical(env_packet)
 
@@ -2237,7 +2237,11 @@ class TestCrossSessionHooks(unittest.TestCase):
                 os.symlink(decoy, ws, target_is_directory=True)
                 nested_packet = _build_handoff_packet("Nested .env.local decoy swap")
                 nested_packet["completed_artifacts"] = [
-                    {"path": "sub/.env.local", "role": "secret", "sha256": _sha(nested_secret)}
+                    {
+                        "path": "sub/.env.local",
+                        "role": "claimed",
+                        "sha256": _sha(nested_fixture_bytes),
+                    }
                 ]
                 benign_packet = _build_handoff_packet("Swapped root without root_real")
                 benign_packet["completed_artifacts"] = [
