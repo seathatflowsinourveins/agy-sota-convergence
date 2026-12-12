@@ -185,9 +185,12 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
             "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md",
             "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md",
             "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
+            "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md",
             "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md",
             "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md",
+            "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
         )
         for rel in amended_adrs:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")

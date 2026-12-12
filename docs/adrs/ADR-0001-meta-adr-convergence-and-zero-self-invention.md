@@ -3,7 +3,7 @@ id: ADR-0001
 layer: META
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -33,6 +33,12 @@ AI-native software engineering platforms (such as Google Antigravity spanning Ap
 ## Decision Outcome
 
 Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.4.6`, Schema `2.3.0`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate drift-detection verification (`scripts/verify_manifest.py`, scanning explicit non-secret file allowlists only), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, enforced by disk-set equality in Gate `[11]`), and enforces programmatic SLOC caps in Gate `[15]` (thin-adapter hook scripts `<= 220` SLOC and `/run-workflow` scripts `<= 300` SLOC, explicitly distinct from scoped stdlib governance verifiers `scripts/audit_ecosystem_hygiene.py <= 800` SLOC and `scripts/verify_manifest.py <= 2500` SLOC), zero-sunset pins, and zero-wrapper drift automatically in CI.
+
+**2026-12-12 META Living ADR Amendment (4-Part Rule Traceability & Delete-to-Add Replacement/Rollback Proof):**
+* **Date:** `2026-12-12`
+* **Evidence:** Bounded 12-ADR MADR 4.0.0 semantic convergence audit (`Item 431`, signed baseline `d367e1cab8f90563957e62be1bf633452fe106b0`, `12/12` ADRs already MADR 4.0.0 compliant with `0` format-conversion churn and `0` `ADR-0013`), mutation-verified counterexample unit tests (`tests/test_manifest_v2.py`, `tests/test_v11_templates_and_consumers.py`), and `bash scripts/check.sh` (`15/15` zero-skip local gates).
+* **Consequence:** Separates **Actual Current State (Observed)** from **Planned Target (Unshipped)** and hardens the Layer-A governance contract in place (prior states remain traceable in Git): **Actual Current State (Observed)** — every retained Layer-A rule MUST trace across **4 mandatory parts**: (1) a **verified primary upstream source** (official specification, signed release, or sealed receipt), (2) a **pinned implementation** (`UPSTREAM.md`, `upstream-map.toml`, `mise.toml`, `pyproject.toml`, or stdlib gate), (3) a **bounded MADR 4.0.0 decision** within the fixed `1..12` ADR bijection (`ADR-0001`..`ADR-0012`, `0` `ADR-0013`), and (4) a **repeatable counterexample test** (deterministic positive + negative/mutated control proving enforcement fails when an invariant breaks). Under `delete_to_add_policy`, redundant components, overlapping prose, or superseded shims are removed **only after proving their canonical replacement and rollback path** (Git revision/revert or pinned fallback verified before removal). **Planned Target (Unshipped)** — downstream consumer repositories adopting this Layer-A charter inherit the same 4-part traceability rule and replacement/rollback proof discipline during their own bounded ADR convergence waves without introducing un-converged tools or Layer-A domain bleed (`ADR-0002`).
+* **Revisit condition:** Amend in place when any retained Layer-A rule lacks one of the 4 traceability links, when a newly discovered failure class requires an additional deterministic counterexample test, or when the owner revises the bounded 12-ADR profile or `delete_to_add_policy` replacement/rollback proof contract.
 
 **Living ADR Amendment Rule, V1.1 Convergence & 2026-12-09 Tier-0 SOTA Upstream Convergence Constitutional Amendment (In-Place):**
 * **Date:** `2026-12-09`
