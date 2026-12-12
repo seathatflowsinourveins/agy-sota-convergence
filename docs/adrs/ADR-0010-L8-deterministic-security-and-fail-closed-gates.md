@@ -3,7 +3,7 @@ id: ADR-0010
 layer: L8
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -48,6 +48,12 @@ Specifically, Layer `L8` mandates:
 **Prospective Pi-only pilot.** The published `pi-warden@2.18.0` documents deterministic command checks and in-memory tracking from sensitive inputs to outbound actions in Pi. Evaluate only its offline subset in a disposable Pi 1.7.0 project. Leave cloud judgments and model downloads disabled. The separate Claude Code and Codex integrations have their own hook contracts. Neither inherits a Pi pilot result, and this release supplies no AGY integration for adoption here. Reject a global rollout. The similarly named `@y0usaf/pi-jev` and unscoped `pi-jev` identify different npm projects and neither is an approved enforcement dependency. [Pinned Warden modes](https://github.com/DevMortimer/pi-warden/blob/1b2d99bcbf1744a9d141c97cb46fed670bb74850/README.md) · [Claude hook scope](https://github.com/DevMortimer/pi-warden/blob/1b2d99bcbf1744a9d141c97cb46fed670bb74850/docs/claude-code.md) · [Codex hook scope](https://github.com/DevMortimer/pi-warden/blob/1b2d99bcbf1744a9d141c97cb46fed670bb74850/docs/codex.md) · [Scoped package](https://registry.npmjs.org/@y0usaf%2Fpi-jev/0.2.0) · [Unscoped package](https://registry.npmjs.org/pi-jev/0.8.0)
 
 **Evidence required.** Use synthetic fixtures with expected allow and hold outcomes, no real secrets or destructive effects. Record missed denials, false holds on ordinary edit/test work, latency and observed outbound connections. Require all prohibited fixtures to stop before effects, zero outbound connections and a recorded benign baseline. Separate deterministic checks from any later model-scoring experiment. Local weights and newer package versions require their own provenance, cooldown and measurements. The npm 2.18.2 release is eligible for cooldown review on December 4. No pilot measurements are available here. [Package release history](https://registry.npmjs.org/pi-warden)
+
+**2026-12-12 L8 Living ADR Amendment (Claude Code `2.1.x` Native `permissions.deny` & Built-In OTel Superseding Custom Claude Hooks Under Delete-to-Add):**
+- **Date:** `2026-12-12`
+- **Evidence:** Owner `2026-12-12 02:21 EST` constitutional convergence directive (`adr-madr4-review`, `0` `ADR-0013`) paired with verified December 2026 Claude Code `2.1.x` native permission-engine (`deny -> ask -> allow` precedence) and built-in OpenTelemetry configuration semantics (`CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOG_USER_PROMPTS=0`).
+- **Consequence:** Codifies **Claude Code `2.1.x` native `permissions.deny` (`deny -> ask -> allow`)** alongside AGY OS Seatbelt + `Deny > Ask > Allow` and Codex `workspace-write` as the deterministic workstation access boundary, superseding custom Claude security and telemetry hooks under **Delete-to-Add** (`ADR-0001`). Cross-links `ADR-0012` for built-in Claude Code OpenTelemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOG_USER_PROMPTS=0`, OTLP `http://127.0.0.1:4318` strictly where a verified local collector is actively listening, and zero-dead-socket `OTEL_METRICS_EXPORTER=none` / `OTEL_LOGS_EXPORTER=none` on hosts without a local collector, preserving `MAC_BROKER_PORTS=0`). Custom hooks remain strictly opt-in, disabled by default in `plugins/agy-sota-practice/hooks.json`, and scoped to regulated project repositories. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place if Claude Code `2.1.x` changes native `permissions.deny` evaluation precedence, if built-in OpenTelemetry exporter controls change defaults, or if a regulated repository requires an opt-in fail-closed hook beyond native permissions.
 
 **2026-12-11 L8 Living ADR Amendment (Mode A Technical Path-Deny & `srt` Mitigation + Wave 4 Scanner Pins):**
 - **Date:** `2026-12-11`

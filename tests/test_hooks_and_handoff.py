@@ -2138,17 +2138,22 @@ class TestCrossSessionHooks(unittest.TestCase):
                     sys.modules.pop("pre_tool_fail_closed", None)
 
             # 1. CLI seal and verify modes under post-chdir worktree rename + decoy symlink swap.
+            # Emit distinct exit codes and a structured verdict line so clean protected-path
+            # rejection (exit 10) is provably distinguished from an opened protected entry (exit 20).
             swap_attack = textwrap.dedent("""\
-                import os, runpy, sys
+                import json, os, runpy, sys
                 from unittest.mock import patch
 
-                script, ws_path, moved_path, decoy_path, mode = sys.argv[1:6]
+                script, ws_path, moved_path, decoy_path, mode, probe = sys.argv[1:7]
                 sys.argv = [script, "--verify"] if mode == "verify" else [script]
                 real_open, real_chdir = os.open, os.chdir
-                opened_paths = []
+                protected_basenames = {".env", ".env.local"}
+                opened_protected_entries = []
 
                 def track_open(path, flags, *args, **kwargs):
-                    opened_paths.append(os.fspath(path))
+                    entry_name = os.path.basename(os.fspath(path))
+                    if entry_name in protected_basenames:
+                        opened_protected_entries.append(entry_name)
                     return real_open(path, flags, *args, **kwargs)
 
                 def swap_on_scratch(target):
@@ -2157,20 +2162,46 @@ class TestCrossSessionHooks(unittest.TestCase):
                         os.rename(ws_path, moved_path)
                         os.symlink(decoy_path, ws_path, target_is_directory=True)
 
+                def emit_verdict(status, exit_code, code_out):
+                    payload = {
+                        "status": status,
+                        "protected_path_opened": bool(opened_protected_entries),
+                        "opened_protected_entries": opened_protected_entries,
+                        "exit_code": exit_code,
+                    }
+                    print("DECOY_VERDICT=" + json.dumps(payload, sort_keys=True), file=sys.stderr)
+                    sys.exit(code_out)
+
                 with (
+                    patch.object(sys, "dont_write_bytecode", True),
                     patch("os.open", side_effect=track_open),
                     patch("os.chdir", side_effect=swap_on_scratch),
                 ):
+                    if probe == "negative-control-open":
+                        fd = os.open(os.path.join(ws_path, ".env"), os.O_RDONLY)
+                        os.close(fd)
+                        emit_verdict("opened_protected_entry", "simulated-bypass", 20)
                     try:
                         runpy.run_path(script, run_name="__main__")
                     except SystemExit as exc:
-                        assert not any(
-                            os.path.basename(p) == ".env" for p in opened_paths
-                        ), f"opened protected .env: {opened_paths!r}"
-                        print(f"EXIT_CODE={exc.code!r}", file=sys.stderr)
-                        sys.exit(1 if exc.code else 0)
-                raise AssertionError("expected fail-closed SystemExit on decoy-symlink .env attack")
+                        if opened_protected_entries:
+                            emit_verdict("opened_protected_entry", repr(exc.code), 20)
+                        if exc.code:
+                            emit_verdict("clean_protected_rejection", repr(exc.code), 10)
+                        emit_verdict("unexpected_allow", repr(exc.code), 30)
+                if opened_protected_entries:
+                    emit_verdict("opened_protected_entry", None, 20)
+                emit_verdict("unexpected_allow", None, 30)
             """)
+
+            def parse_decoy_verdict(stderr_text: str) -> dict[str, object]:
+                verdict_lines = [
+                    line.partition("DECOY_VERDICT=")[2]
+                    for line in stderr_text.splitlines()
+                    if line.startswith("DECOY_VERDICT=")
+                ]
+                self.assertEqual(len(verdict_lines), 1, stderr_text)
+                return json.loads(verdict_lines[0])
 
             env_packet = _build_handoff_packet("Protected .env decoy swap")
             env_packet["completed_artifacts"] = [
@@ -2178,46 +2209,95 @@ class TestCrossSessionHooks(unittest.TestCase):
             ]
             env_packet["payload_sha256"] = _canonical(env_packet)
 
-            for mode in ("seal", "verify"):
-                with self.subTest(cli_mode=mode):
-                    if ws.is_symlink():
-                        ws.unlink()
-                    if ws_moved.exists() and not ws.exists():
-                        ws_moved.rename(ws)
-                    scratch = ws / ".agents/scratch"
-                    draft = scratch / "handoff_packet.draft.json"
-                    checkpoint = scratch / "handoff_packet.json"
-                    draft.unlink(missing_ok=True)
-                    checkpoint.unlink(missing_ok=True)
-                    if mode == "seal":
-                        draft.write_text(json.dumps(env_packet), encoding="utf-8")
-                    else:
-                        checkpoint.write_text(json.dumps(env_packet), encoding="utf-8")
+            nested_cli_packet = _build_handoff_packet("Protected sub/.env.local decoy swap")
+            nested_cli_packet["completed_artifacts"] = [
+                {"path": "sub/.env.local", "role": "claimed", "sha256": _sha(nested_fixture_bytes)}
+            ]
+            nested_cli_packet["payload_sha256"] = _canonical(nested_cli_packet)
 
-                    proc = subprocess.run(
-                        [
-                            *seal[:-1],
-                            "-c",
-                            swap_attack,
-                            seal[-1],
-                            str(ws),
-                            str(ws_moved),
-                            str(decoy),
-                            mode,
-                        ],
-                        cwd=ws,
-                        capture_output=True,
-                        text=True,
-                        timeout=15,
-                        check=False,
-                    )
-                    self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-                    self.assertEqual(proc.stdout, "")
-                    self.assertIn("Artifact not locally resolvable or permitted: .env", proc.stderr)
-                    if mode == "seal":
-                        self.assertFalse(
-                            (ws_moved / ".agents/scratch/handoff_packet.json").exists()
+            for rel_target, cli_packet in (
+                (".env", env_packet),
+                ("sub/.env.local", nested_cli_packet),
+            ):
+                for mode in ("seal", "verify"):
+                    with self.subTest(cli_mode=mode, target=rel_target):
+                        if ws.is_symlink():
+                            ws.unlink()
+                        if ws_moved.exists() and not ws.exists():
+                            ws_moved.rename(ws)
+                        scratch = ws / ".agents/scratch"
+                        draft = scratch / "handoff_packet.draft.json"
+                        checkpoint = scratch / "handoff_packet.json"
+                        draft.unlink(missing_ok=True)
+                        checkpoint.unlink(missing_ok=True)
+                        if mode == "seal":
+                            draft.write_text(json.dumps(cli_packet), encoding="utf-8")
+                        else:
+                            checkpoint.write_text(json.dumps(cli_packet), encoding="utf-8")
+
+                        proc = subprocess.run(
+                            [
+                                *seal[:-1],
+                                "-c",
+                                swap_attack,
+                                seal[-1],
+                                str(ws),
+                                str(ws_moved),
+                                str(decoy),
+                                mode,
+                                "cli-check",
+                            ],
+                            cwd=ws,
+                            capture_output=True,
+                            text=True,
+                            timeout=15,
+                            check=False,
                         )
+                        self.assertEqual(proc.returncode, 10, proc.stdout + proc.stderr)
+                        self.assertEqual(proc.stdout, "")
+                        verdict = parse_decoy_verdict(proc.stderr)
+                        self.assertEqual(verdict["status"], "clean_protected_rejection")
+                        self.assertIs(verdict["protected_path_opened"], False)
+                        self.assertEqual(verdict["opened_protected_entries"], [])
+                        self.assertIn(
+                            f"Artifact not locally resolvable or permitted: {rel_target}",
+                            proc.stderr,
+                        )
+                        if mode == "seal":
+                            self.assertFalse(
+                                (ws_moved / ".agents/scratch/handoff_packet.json").exists()
+                            )
+
+            # Negative-control proof: verify the same CLI harness returns exit 20 and
+            # opened_protected_entry when a protected synthetic fixture entry IS opened.
+            if ws.is_symlink():
+                ws.unlink()
+            if ws_moved.exists() and not ws.exists():
+                ws_moved.rename(ws)
+            neg_proc = subprocess.run(
+                [
+                    *seal[:-1],
+                    "-c",
+                    swap_attack,
+                    seal[-1],
+                    str(ws),
+                    str(ws_moved),
+                    str(decoy),
+                    "verify",
+                    "negative-control-open",
+                ],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(neg_proc.returncode, 20, neg_proc.stdout + neg_proc.stderr)
+            self.assertEqual(neg_proc.stdout, "")
+            neg_verdict = parse_decoy_verdict(neg_proc.stderr)
+            self.assertEqual(neg_verdict["status"], "opened_protected_entry")
+            self.assertIs(neg_verdict["protected_path_opened"], True)
+            self.assertEqual(neg_verdict["opened_protected_entries"], [".env"])
 
             # Restore clean workspace before direct linked_artifacts() checks.
             if ws.is_symlink():
