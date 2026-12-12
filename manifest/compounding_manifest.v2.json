@@ -1386,7 +1386,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "427bc3e00b23d89f38e5934d10dd66779f7e71bb8d0d048d8921ae684cb59a4e"
+        "sha256": "3fe1b9b5a7396571831d85dc36e9eea33049b2233431205db0110298732bed99"
       },
       {
         "id": "ADR-0010",
@@ -1406,7 +1406,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "9ce39d2cebb4fdf49db0b87ce6af2ec8ba7f0ef24c2fb3bddfd79b2237c0c59d"
+        "sha256": "66043ba9be562796a7560b27931ff69ba006bae0c3c3b8083ca8e88cbbe5bdb0"
       },
       {
         "id": "ADR-0012",
@@ -1416,7 +1416,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "147d84fcd0d725c1b58a05b0ea62ffa93cc9c6f9e4e3d3e5608a265a6d778f97"
+        "sha256": "26e730402a65b24df12196281203a368c2a1ca83408636884fa624f89ded7e73"
       }
     ]
   },
@@ -2394,6 +2394,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "bb3e65ed22d0d8d1b2362089189236b7ce391835dde201b53969d0e4d7ca77d3"
+    "sha256": "1452289472a112d159468d88bc9c30187fec192e1ee152077b59a03b4c8cf7f8"
   }
 }
