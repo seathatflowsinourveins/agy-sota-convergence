@@ -14442,9 +14442,11 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
     UNMEASURED_CLIENT_RE: re.Pattern[str] = re.compile(
         r"(?<![A-Za-z0-9_-])(?:"
         r"`?agy`?/`?codex`?/`?claude`?"
-        r"|`?codex`?(?:[-_\s]+cli)?`?"
-        r"|`?claude`?(?:[-_\s]+code`?)?(?:[-_\s]+cli)?`?"
-        r"|`?agy`?[-_\s]+cli`?"
+        r"|`?(?:openai[-_])?codex(?!`?[-_]heavy(?![A-Za-z0-9]))`?"
+        r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?|\s+cli)?`?"
+        r"|`?(?:anthropic[-_])?claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9]))`?"
+        r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?`?|\s+code`?)?(?:\s+cli)?`?"
+        r"|`?agy`?[-_\s]+cli(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?)?`?"
         r"|all\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)"
         r")(?![A-Za-z0-9_-])",
         re.IGNORECASE,
@@ -15836,6 +15838,46 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "n32_zero_width_space_obfuscated_client",
                 "`co\u200bdex` measured `0` full eager schemas on first request.",
             ),
+            (
+                "r2_p2_1_codex_side_compound",
+                "codex-side measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r2_p2_1_codex_harness_compound",
+                "`codex-harness` first-request readback measured `0` eager schemas.",
+            ),
+            (
+                "r2_p2_1_codex_based_compound",
+                "codex-based runner measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r2_p2_1_codex_mini_compound",
+                "`codex-mini` loads `0` full eager schemas on first request.",
+            ),
+            (
+                "r2_p2_1_codex_cli_2_compound",
+                "`codex-cli-2` measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r2_p2_1_claude_opus_compound",
+                "claude-opus measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r2_p2_1_claude_sonnet_compound",
+                "`claude-sonnet` first-request eager schemas were `0`.",
+            ),
+            (
+                "r2_p2_1_claude_desktop_compound",
+                "claude-desktop measured `0` eager MCP schemas at startup.",
+            ),
+            (
+                "r2_p2_1_openai_codex_prefix",
+                "OpenAI-Codex measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r2_p2_1_claudecode_fused",
+                "claudecode first-request readback measured `0` eager schemas.",
+            ),
         )
         for case, claim in p2b_and_residual_regressions:
             with self.subTest(doc="ADR-0007", mode="p2b_and_residual_regression", mutation=case):
@@ -15877,6 +15919,11 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "multi-hour Claude heartbeats) and Claude Code `2.1.x` built-in OpenTelemetry "
                 "(`CLAUDE_CODE_ENABLE_TELEMETRY=1`) superseding custom telemetry hooks; "
                 "hold `zilliztech/claude-context` and `codex-heavy` cron labels outside MCP scope.",
+            ),
+            (
+                "benign_non_mcp_labels_with_schema_terms",
+                "Hold `zilliztech/claude-context`, `claude-context`, and `codex-heavy` cron "
+                "labels outside MCP schema inventory (`0` paired runs).",
             ),
         )
         for case, prose in positive_controls:
