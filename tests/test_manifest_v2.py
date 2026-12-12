@@ -14437,17 +14437,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         r"MCP\s+registrations\s+(?:remain\s+)?deferred",
         re.IGNORECASE,
     )
-    CONDITIONAL_REVISIT_PREFIX_RE: re.Pattern[str] = re.compile(
-        r"when\s+owner-authorized\s+fresh\s+sessions\s+(?:capture|supply)\s+$",
-        re.IGNORECASE,
-    )
 
+    ZERO_WIDTH_CHARS_RE: re.Pattern[str] = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
     UNMEASURED_CLIENT_RE: re.Pattern[str] = re.compile(
         r"(?<![A-Za-z0-9_-])(?:"
         r"`?agy`?/`?codex`?/`?claude`?"
-        r"|`?codex`?(?:\s+CLI)?"
-        r"|`?claude`?(?:\s+Code|-code)?"
-        r"|`?agy`?\s+CLI"
+        r"|`?codex`?(?:[-_\s]+cli)?`?"
+        r"|`?claude`?(?:[-_\s]+code`?)?(?:[-_\s]+cli)?`?"
+        r"|`?agy`?[-_\s]+cli`?"
         r"|all\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)"
         r")(?![A-Za-z0-9_-])",
         re.IGNORECASE,
@@ -14459,7 +14456,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         r"|deferred\s+(?:tool\s+)?(?:names?|schemas?)"
         r"|pre[-_ ]?discovery"
         r"|first[-_ ]?request"
-        r"|mcp\s+(?:tool\s+)?(?:schemas?|observations?|telemetry|measurements?|counts?)"
+        r"|mcp\s+(?:tool\s+)?(?:schemas?|definitions?|observations?|telemetry|measurements?|counts?)"
+        r"|(?:(?:\*\*)?`?(?:no|zero|\d+)`?(?:\*\*)?\s+)?mcp\s+(?:tool\s+)?(?:schemas?|definitions?|tools?)\s+up[- ]?front"
         r"|native\s+(?:pre[-_ ]?discovery|first[-_ ]?request|schemas?|mcp|measurements?|observations?|surface|readback)"
         r"|schema\s+(?:counts?|inventory|exposure)"
         r")\b",
@@ -14474,7 +14472,18 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         re.IGNORECASE,
     )
     NEGATED_UNKNOWN_RE: re.Pattern[str] = re.compile(
-        r"\b(?:no\s+longer|not)\s+(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?",
+        r"\b(?:"
+        r"(?:no\s+longer|isn['’]t|is\s+not|aren['’]t|are\s+not|not|never)"
+        r"(?:\s+(?:still|explicitly|strictly|currently|anymore|remain(?:s|ing)?|stay(?:s|ing)?|be(?:ing)?)){0,2}"
+        r"\s+(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?"
+        r"|(?:formerly|previously|historically|originally|once|earlier|used\s+to\s+be|was|were)"
+        r"(?:\s+(?:still|explicitly|strictly|previously|formerly|marked|listed|kept|considered|recorded|reported|treated\s+as)){0,2}"
+        r"\s+(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?"
+        r"|(?:resolved|changed|updated|moved|transitioned|closed|promoted|shifted|upgraded|converted)\s+from"
+        r"\s+(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?"
+        r"|from\s+(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?\s+to\b"
+        r"|(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?\s+(?:no\s+longer|before|previously|formerly|earlier)\b"
+        r")",
         re.IGNORECASE,
     )
     CONDITIONAL_REVISIT_CLAUSE_RE: re.Pattern[str] = re.compile(
@@ -14488,13 +14497,59 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         r"the\s+model\s+saw\s+`17`\s+eager\s+schemas\s+and\s+`48`\s+deferred\s+names\."
     )
     ORDINARY_AGY_CONFIGURED_RE: re.Pattern[str] = re.compile(
-        r"ordinary\s+`agy`\s+CLI(?:\s*=)?\s*(?:\*\*)?`4`\s+configured(?:\*\*)?",
+        r"ordinary\s+`agy`\s+CLI(?:\s*=)?\s*(?:\*\*)?`4`\s+configured(?:\*\*)?"
+        r"\s*[\(\[]`\+context7`,\s*`\+parallel-search`[\)\]]",
         re.IGNORECASE,
     )
     NON_MCP_CLIENT_META_RE: re.Pattern[str] = re.compile(
-        r"(?:contradictory\s+native-measurement/Codex\s+overclaim\s+rejection"
-        r"|multi-hour\s+Claude\s+heartbeats"
-        r"|Claude\s+Code\s+`2\.1\.x`\s+built-in\s+OpenTelemetry)",
+        r"(?:"
+        r"\[NB-1\s+contradictory\s+native-measurement/Codex\s+overclaim\s+rejection(?=,)"
+        r"|(?<=,\s)multi-hour\s+Claude\s+heartbeats(?=\))"
+        r"|Claude\s+Code\s+`2\.1\.x`\s+built-in\s+OpenTelemetry"
+        r"(?:\s+\(`CLAUDE_CODE_ENABLE_TELEMETRY=1`[^)]*\)(?:\s+superseding\s+custom\s+telemetry\s+hooks)?"
+        r"|\s+Zero-Dead-Socket\s+Posture\s+Superseding\s+Custom\s+Telemetry\s+Hooks)"
+        r")",
+        re.IGNORECASE,
+    )
+    TRAILING_MEASUREMENT_ATTACHMENT_RE: re.Pattern[str] = re.compile(
+        r"^\s*[\)\],]*\s*(?:"
+        r"[:=—–-]\s*(?:\*\*)?`?(?:\d+|zero|none)\b`?(?:\*\*)?"
+        r"|(?:measured|observed|verified|confirmed|reports?|reported|loads?|loaded|saw|received|recorded|captured|exposes?|exposed|shows?|showed|yields?|yielded)\b"
+        r")",
+        re.IGNORECASE,
+    )
+    BARE_CLIENT_LIST_JOIN_RE: re.Pattern[str] = re.compile(
+        r"^\s*(?:,|/|,\s*(?:and|or)|\b(?:and|or)\b)\s*$",
+        re.IGNORECASE,
+    )
+    MULTI_CLIENT_SPLIT_DELIM_RE: re.Pattern[str] = re.compile(
+        r"(?:,\s+(?:with|and|while|whereas|but|yet|although|plus)\s+"
+        r"|\s+(?:with|and|while|whereas|but|yet|although|plus)\s+"
+        r"|,\s+|\s+[—–]\s+|\s+--\s+|:\s+)",
+        re.IGNORECASE,
+    )
+    SINGULAR_CLIENT_VERB_RE: re.Pattern[str] = re.compile(
+        r"^\s+(?:is|stays|remains)\b",
+        re.IGNORECASE,
+    )
+    CLAUSE_BREAK_BETWEEN_CLIENT_AND_UNKNOWN_RE: re.Pattern[str] = re.compile(
+        r"(?:[;|]|\s+(?:and|with|while|whereas|but|yet|although)\s+|,\s+(?:and|with|while|whereas|but|yet|although)\s+)",
+        re.IGNORECASE,
+    )
+    CONCRETE_MEASUREMENT_CLAIM_RE: re.Pattern[str] = re.compile(
+        r"(?:"
+        r"\b(?:measured|observed|verified|confirmed|reports?|reported|loads?|loaded|saw|received|recorded|captured|exposes?|exposed|shows?|showed|yields?|yielded)\b"
+        r"|(?:(?:\*\*)?`?(?:\d+|zero|none|no)\b`?(?:\*\*)?\s+(?:full\s+)?(?:eager|deferred|mcp|schema|tool))"
+        r"|[:=]\s*(?:\*\*)?`?(?:\d+|zero|none)\b`?(?:\*\*)?"
+        r"|\b(?:is|are|was|were|at|now)\s+(?:\*\*)?`?(?:\d+|zero|none)\b`?(?:\*\*)?"
+        r")",
+        re.IGNORECASE,
+    )
+    CONCRETE_MCP_CLAIM_RE: re.Pattern[str] = re.compile(
+        r"(?:"
+        r"(?:\*\*)?`?(?:\d+|zero|none|no)`?(?:\*\*)?\s+(?:full\s+)?(?:eager|deferred|mcp\s+(?:tool\s+)?(?:schemas?|definitions?|tools?)|schema\s+counts?)"
+        r"|\b(?:measured|observed|verified|confirmed|reports?|reported|loads?|loaded|saw|received|recorded)\b[^\n;|]{0,60}(?:eager|deferred|mcp|schema|first[-_ ]?request|pre[-_ ]?discovery)"
+        r")",
         re.IGNORECASE,
     )
     SEALED_51DECB82_DRIFT_RE: re.Pattern[str] = re.compile(
@@ -14525,6 +14580,9 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
     )
     PAREN_CLIENT_UNKNOWN_RE: re.Pattern[str] = re.compile(
         r"\(([^()]*)\)",
+    )
+    TRAILING_OPEN_PAREN_RE: re.Pattern[str] = re.compile(
+        r"\(([^()]*)$",
     )
 
     XERJ_SCOPE_GUARD_QUALIFIED_RE: re.Pattern[str] = re.compile(
@@ -14561,6 +14619,135 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
     )
 
     @classmethod
+    def _strip_explicit_measured_parens(cls, text: str) -> str:
+        def _replace(match: re.Match[str]) -> str:
+            inner = match.group(1)
+            if cls.EXPLICIT_MEASURED_SUBJECT_RE.search(
+                inner
+            ) and not cls.UNMEASURED_CLIENT_RE.search(inner):
+                return " "
+            return match.group(0)
+
+        cleaned = cls.PAREN_CLIENT_UNKNOWN_RE.sub(_replace, text)
+        return cls.TRAILING_OPEN_PAREN_RE.sub(_replace, cleaned)
+
+    @classmethod
+    def _is_safe_conditional_revisit_line(cls, line: str, match: re.Match[str]) -> bool:
+        remainder = f"{line[: match.start()]} {line[match.end() :]}"
+        remainder_cleaned = cls._strip_explicit_measured_parens(remainder)
+        if cls.CLAUSE_MCP_MEASUREMENT_RE.search(remainder_cleaned) is not None:
+            return False
+        return cls.TRAILING_MEASUREMENT_ATTACHMENT_RE.search(line[match.end() :]) is None
+
+    @classmethod
+    def _mask_non_measurement_phrases(cls, line: str) -> str:
+        def _mask_cond(match: re.Match[str]) -> str:
+            if cls._is_safe_conditional_revisit_line(line, match):
+                return " "
+            return match.group(0)
+
+        masked = cls.CONDITIONAL_REVISIT_CLAUSE_RE.sub(_mask_cond, line)
+        masked = cls.HISTORICAL_AGY_1524_RE.sub(" ", masked)
+
+        def _mask_meta(match: re.Match[str]) -> str:
+            if (
+                cls.TRAILING_MEASUREMENT_ATTACHMENT_RE.search(match.string[match.end() :])
+                is not None
+            ):
+                return match.group(0)
+            return " "
+
+        return cls.NON_MCP_CLIENT_META_RE.sub(_mask_meta, masked)
+
+    @classmethod
+    def _has_active_unknown(cls, text: str) -> bool:
+        cleaned = cls.NEGATED_UNKNOWN_RE.sub(" ", text)
+        return cls.UNKNOWN_OR_UNMEASURED_RE.search(cleaned) is not None
+
+    @classmethod
+    def _has_unattributed_concrete_mcp_claim(cls, text: str) -> bool:
+        cleaned = cls._strip_explicit_measured_parens(text)
+        if cls.EXPLICIT_MEASURED_SUBJECT_RE.search(cleaned):
+            return False
+        return cls.CONCRETE_MCP_CLAIM_RE.search(cleaned) is not None
+
+    @classmethod
+    def _split_multi_client_clause(cls, seg: str) -> list[str]:
+        clients = list(cls.UNMEASURED_CLIENT_RE.finditer(seg))
+        if len(clients) <= 1:
+            return [seg]
+        result: list[str] = []
+        chunk_start = 0
+        for idx in range(len(clients) - 1):
+            left_m = clients[idx]
+            right_m = clients[idx + 1]
+            gap = seg[left_m.end() : right_m.start()]
+            is_bare_list = cls.BARE_CLIENT_LIST_JOIN_RE.match(gap) is not None
+            if is_bare_list:
+                # Even a bare ` and ` splits when the second client introduces its own singular
+                # predicate (e.g., "`0` eager schemas for `codex` and `claude` stays `unknown`").
+                right_tail = seg[right_m.end() :]
+                if not (
+                    re.search(r"\band\b", gap, re.IGNORECASE)
+                    and cls.SINGULAR_CLIENT_VERB_RE.match(right_tail)
+                ):
+                    continue
+            delims = list(cls.MULTI_CLIENT_SPLIT_DELIM_RE.finditer(gap))
+            if delims:
+                delim = delims[-1]
+                cut_left = left_m.end() + delim.start()
+                cut_right = left_m.end() + delim.end()
+            else:
+                cut_left = right_m.start()
+                cut_right = right_m.start()
+            part = seg[chunk_start:cut_left].strip()
+            if part:
+                result.append(part)
+            chunk_start = cut_right
+        tail = seg[chunk_start:].strip()
+        if tail:
+            result.append(tail)
+        return result or [seg]
+
+    @classmethod
+    def _clause_has_client_bound_unknown(cls, clause: str) -> bool:
+        active_clause = cls.NEGATED_UNKNOWN_RE.sub(" ", clause)
+        unk_matches = list(cls.UNKNOWN_OR_UNMEASURED_RE.finditer(active_clause))
+        if not unk_matches:
+            return False
+        client_matches = list(cls.UNMEASURED_CLIENT_RE.finditer(active_clause))
+        if not client_matches:
+            return True
+        client_start = client_matches[0].start()
+        client_end = client_matches[-1].end()
+        head = active_clause[:client_start]
+        if cls._has_unattributed_concrete_mcp_claim(head):
+            return False
+
+        for unk in unk_matches:
+            if unk.start() >= client_end:
+                between = active_clause[client_end : unk.start()]
+                if (
+                    len(between) <= 80
+                    and cls.CLAUSE_BREAK_BETWEEN_CLIENT_AND_UNKNOWN_RE.search(between) is None
+                    and cls.CONCRETE_MEASUREMENT_CLAIM_RE.search(between) is None
+                ):
+                    tail_cleaned = cls._strip_explicit_measured_parens(active_clause[unk.end() :])
+                    if cls.CONCRETE_MEASUREMENT_CLAIM_RE.search(tail_cleaned) is None:
+                        return True
+            elif unk.end() <= client_start:
+                between = active_clause[unk.end() : client_start]
+                tail_cleaned = cls._strip_explicit_measured_parens(active_clause[client_end:])
+                if (
+                    len(between) <= 90
+                    and cls.CLAUSE_BREAK_BETWEEN_CLIENT_AND_UNKNOWN_RE.search(between) is None
+                    and cls.CONCRETE_MEASUREMENT_CLAIM_RE.search(between) is None
+                    and cls.CONCRETE_MEASUREMENT_CLAIM_RE.search(tail_cleaned) is None
+                ):
+                    return True
+        return False
+
+    @classmethod
     def _split_structural_clauses(cls, line: str) -> list[str]:
         clauses: list[str] = []
         for raw_seg in cls.STRUCTURAL_CLAUSE_SPLIT_RE.split(line):
@@ -14585,15 +14772,25 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             parts.append(seg[cursor:])
             outer = "".join(parts).strip()
             if outer:
-                clauses.append(outer)
-            clauses.extend(extracted)
+                clauses.extend(cls._split_multi_client_clause(outer))
+            for ext in extracted:
+                clauses.extend(cls._split_multi_client_clause(ext))
         return clauses
 
     @classmethod
     def _assert_zero_contradictory_native_measurements(cls, label: str, text: str) -> None:
+        text = cls.ZERO_WIDTH_CHARS_RE.sub("", text)
         for m in re.finditer(r"native\s+pre-discovery", text, re.IGNORECASE):
-            prefix = text[max(0, m.start() - 70) : m.start()]
-            if cls.CONDITIONAL_REVISIT_PREFIX_RE.search(prefix) is not None:
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            line_end = text.find("\n", m.end())
+            containing_line = text[line_start : len(text) if line_end == -1 else line_end]
+            rel_pos = m.start() - line_start
+            cond_allowed = any(
+                cm.start() <= rel_pos < cm.end()
+                and cls._is_safe_conditional_revisit_line(containing_line, cm)
+                for cm in cls.CONDITIONAL_REVISIT_CLAUSE_RE.finditer(containing_line)
+            )
+            if cond_allowed:
                 continue
             snippet = text[m.start() : m.start() + 260].split("\n", 1)[0]
             if cls.UNMEASURED_CLIENTS_UNKNOWN_CLAUSE_RE.match(snippet) is None:
@@ -14608,7 +14805,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 or cls.CLAUSE_MCP_MEASUREMENT_RE.search(raw_line)
             ):
                 raise AssertionError(
-                    f"{label}:{lineno} contains contradictory negated-unknown claim: "
+                    f"{label}:{lineno} contains contradictory negated or historical unknown claim: "
                     f"{raw_line[:160]!r}"
                 )
             drift_match = cls.SEALED_51DECB82_DRIFT_RE.search(raw_line)
@@ -14624,12 +14821,18 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     f"{deferred_match.group(0)!r}"
                 )
 
-            line_masked = cls.CONDITIONAL_REVISIT_CLAUSE_RE.sub(" ", raw_line)
-            line_masked = cls.HISTORICAL_AGY_1524_RE.sub(" ", line_masked)
-            line_masked = cls.NON_MCP_CLIENT_META_RE.sub(" ", line_masked)
-            line_has_unknown = bool(cls.UNKNOWN_OR_UNMEASURED_RE.search(line_masked))
+            line_masked = cls._mask_non_measurement_phrases(raw_line)
+            line_has_unknown = cls._has_active_unknown(line_masked)
             if line_has_unknown:
-                line_masked = cls.ORDINARY_AGY_CONFIGURED_RE.sub(" ", line_masked)
+                line_masked = cls.ORDINARY_AGY_CONFIGURED_RE.sub(
+                    lambda m: (
+                        m.group(0)
+                        if cls.TRAILING_MEASUREMENT_ATTACHMENT_RE.search(m.string[m.end() :])
+                        is not None
+                        else " "
+                    ),
+                    line_masked,
+                )
 
             is_table_row = "|" in line_masked
             line_meas_re = (
@@ -14646,27 +14849,31 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     )
 
             # Clause / sentence / table-cell allowlist:
-            # Catches overclaims smuggled onto lines that already contain `unknown` elsewhere.
+            # Binds active `unknown`/`unmeasured` strictly to its own subject client.
             clauses = cls._split_structural_clauses(line_masked)
             for idx, clause in enumerate(clauses):
                 has_client = bool(cls.UNMEASURED_CLIENT_RE.search(clause))
                 has_meas = bool(cls.CLAUSE_MCP_MEASUREMENT_RE.search(clause))
-                has_unk = bool(cls.UNKNOWN_OR_UNMEASURED_RE.search(clause))
-                if has_client and has_meas and not has_unk:
+                has_bound_unk = cls._clause_has_client_bound_unknown(clause)
+                has_active_unk = cls._has_active_unknown(clause)
+                if has_client and has_meas and not has_bound_unk:
                     raise AssertionError(
                         f"{label}:{lineno} clause #{idx + 1} contains contradictory "
-                        f"unmeasured-client measurement without unknown/unmeasured status: "
+                        f"unmeasured-client measurement without client-bound unknown/unmeasured status: "
                         f"{clause[:160]!r}"
                     )
-                if has_client and not has_unk:
+                if has_client and not has_bound_unk:
                     look_idx = idx + 1
                     if look_idx < len(clauses) and cls.SHORT_VALUE_CELL_RE.match(clauses[look_idx]):
                         look_idx += 1
                     if look_idx < len(clauses):
                         nxt = clauses[look_idx]
+                        nxt_has_active_unk = cls._has_active_unknown(
+                            nxt
+                        ) and not cls._has_unattributed_concrete_mcp_claim(nxt)
                         if (
                             cls.CLAUSE_MCP_MEASUREMENT_RE.search(nxt)
-                            and not cls.UNKNOWN_OR_UNMEASURED_RE.search(nxt)
+                            and not nxt_has_active_unk
                             and not cls.EXPLICIT_MEASURED_SUBJECT_RE.search(nxt)
                         ):
                             span = " | ".join(clauses[idx : look_idx + 1])[:180]
@@ -14674,7 +14881,13 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                                 f"{label}:{lineno} contains contradictory split "
                                 f"unmeasured-client measurement across clauses: {span!r}"
                             )
-                if has_meas and not has_unk and not cls.EXPLICIT_MEASURED_SUBJECT_RE.search(clause):
+                if (
+                    has_meas
+                    and not (
+                        has_active_unk and not cls._has_unattributed_concrete_mcp_claim(clause)
+                    )
+                    and not cls.EXPLICIT_MEASURED_SUBJECT_RE.search(clause)
+                ):
                     rev_idx = idx + 1
                     if rev_idx < len(clauses) and cls.SHORT_VALUE_CELL_RE.match(clauses[rev_idx]):
                         rev_idx += 1
@@ -14682,7 +14895,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                         nxt = clauses[rev_idx]
                         if cls.UNMEASURED_CLIENT_RE.search(
                             nxt
-                        ) and not cls.UNKNOWN_OR_UNMEASURED_RE.search(nxt):
+                        ) and not cls._clause_has_client_bound_unknown(nxt):
                             span = " | ".join(clauses[idx : rev_idx + 1])[:180]
                             raise AssertionError(
                                 f"{label}:{lineno} contains contradictory split "
@@ -15500,8 +15713,9 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                         "ADR-0007", "\n".join(mutated_lines)
                     )
 
-        # Spoofing `unknown` for a different client on the same line/clause MUST still FAIL.
-        cross_client_spoofs = (
+        # Spoofing `unknown` via another client/subject or temporal/historical/negated
+        # qualifiers on the same line/clause MUST FAIL (PR #83 R1 P2-A regressions).
+        cross_client_and_historical_spoofs = (
             (
                 "paren_other_client_unknown_spoof",
                 "`codex` eager-schema count: `0` (`claude` remains `unknown`).",
@@ -15514,16 +15728,124 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "contrastive_while_other_client_unknown_spoof",
                 "`claude` is `unknown`, while `codex` measured `0` full eager schemas.",
             ),
+            (
+                "n01_and_other_client_unknown_spoof",
+                "`codex` measured `0` full eager schemas and `claude` stays `unknown`.",
+            ),
+            (
+                "n02_comma_with_other_client_unmeasured_spoof",
+                "`codex` reports `0` eager schemas, with `claude` still unmeasured.",
+            ),
+            (
+                "n05_formerly_unknown_temporal_spoof",
+                "`codex` measured `0` full eager schemas (formerly `unknown`).",
+            ),
+            (
+                "n06_resolved_from_unknown_spoof",
+                "`codex` eager-schema count resolved from `unknown` to `0`.",
+            ),
+            (
+                "n07_previously_unmeasured_spoof",
+                "`codex` first-request eager schemas, previously unmeasured, are now `0`.",
+            ),
+            (
+                "n08_table_was_unknown_spoof",
+                "| `codex` | `0` full eager schemas (was `unknown`) |",
+            ),
+            (
+                "reverse_and_other_client_unknown_spoof",
+                "`claude` stays `unknown` and `codex` measured `0` full eager schemas.",
+            ),
+            (
+                "non_client_subject_unmeasured_spoof",
+                "`codex` measured `0` full eager schemas (paired workflow token counts remain unmeasured).",
+            ),
         )
-        for case, claim in cross_client_spoofs:
-            with self.subTest(doc="ADR-0007", mode="cross_client_spoof", mutation=case):
+        for case, claim in cross_client_and_historical_spoofs:
+            with self.subTest(doc="ADR-0007", mode="p2a_subject_binding_spoof", mutation=case):
+                with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                    self._assert_zero_contradictory_native_measurements(
+                        "ADR-0007", f"{loaded_docs['ADR-0007']}\n{claim}\n"
+                    )
+
+        # Hyphenated CLI spellings, narrowed non-measurement masks, and residual hardening
+        # MUST FAIL (PR #83 R1 P2-B + residual regressions).
+        p2b_and_residual_regressions = (
+            (
+                "n18_codex_cli_hyphenated",
+                "`codex-cli` measured `0` full eager schemas on first request.",
+            ),
+            (
+                "n19_claude_code_cli_hyphenated",
+                "`claude-code-cli` first-request readback measured `0` eager schemas.",
+            ),
+            (
+                "n27_multi_hour_claude_heartbeats_trailing_measurement",
+                "Multi-hour Claude heartbeats measured `0` eager schemas.",
+            ),
+            (
+                "n27_paren_claude_heartbeats_trailing_measurement",
+                "(ADR-0008, multi-hour Claude heartbeats) measured `0` eager schemas.",
+            ),
+            (
+                "n27_claude_otel_trailing_measurement",
+                "Claude Code `2.1.x` built-in OpenTelemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`) "
+                "measured `0` eager schemas.",
+            ),
+            (
+                "n27_ordinary_agy_configured_trailing_measurement",
+                "ordinary `agy` CLI = `4` configured (`+context7`, `+parallel-search`) "
+                "measured `0` eager schemas (`claude` remains `unknown`).",
+            ),
+            (
+                "n28_conditional_revisit_prefix_trailing_count",
+                "when owner-authorized fresh sessions supply native pre-discovery counts: `0` eager schemas.",
+            ),
+            (
+                "n28_conditional_revisit_trailing_client_claim",
+                "when owner-authorized fresh sessions supply native readbacks: `codex` measured `0` eager schemas.",
+            ),
+            (
+                "n28_conditional_revisit_trailing_count",
+                "when owner-authorized fresh sessions supply native pre-discovery MCP schema counts "
+                "for `agy` CLI, `codex`, or `claude`: `0` eager schemas.",
+            ),
+            (
+                "n28_conditional_revisit_trailing_bare_zero",
+                "when owner-authorized fresh sessions supply native pre-discovery MCP schema counts "
+                "for `agy` CLI, `codex`, or `claude`: `0`.",
+            ),
+            (
+                "n28_conditional_revisit_trailing_and_measured",
+                "when owner-authorized fresh sessions supply native pre-discovery MCP schema counts "
+                "for `agy` CLI, `codex`, or `claude` and measured `0` eager schemas.",
+            ),
+            (
+                "n23_mcp_tool_definitions_vocab",
+                "`codex` received `0` MCP tool definitions.",
+            ),
+            (
+                "n24_no_mcp_tools_up_front_vocab",
+                "`codex` loads no MCP tools up front.",
+            ),
+            (
+                "n29_isnt_unknown_anymore",
+                "`codex` isn't `unknown` anymore.",
+            ),
+            (
+                "n32_zero_width_space_obfuscated_client",
+                "`co\u200bdex` measured `0` full eager schemas on first request.",
+            ),
+        )
+        for case, claim in p2b_and_residual_regressions:
+            with self.subTest(doc="ADR-0007", mode="p2b_and_residual_regression", mutation=case):
                 with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
                     self._assert_zero_contradictory_native_measurements(
                         "ADR-0007", f"{loaded_docs['ADR-0007']}\n{claim}\n"
                     )
 
         # Positive controls: legitimate 51decb82 Antigravity readback prose, explicit `unknown`
-        # unmeasured-client clauses/table rows, and conditional revisit prefix prose MUST pass.
+        # unmeasured-client clauses/table rows, conditional revisit prose, and non-MCP client meta MUST pass.
         positive_controls = (
             (
                 "antigravity_51decb82_readback",
@@ -15548,6 +15870,13 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "conditional_revisit_capture",
                 "Amend in place when owner-authorized fresh sessions capture native pre-discovery "
                 "telemetry for `agy` CLI, `codex`, or `claude`.",
+            ),
+            (
+                "non_mcp_client_meta_and_unrelated_hyphenated_names",
+                "ADR-0008 (`Pydantic AI + DBOS`, `precheck_guard.py`, `deadman_precheck.sh`, "
+                "multi-hour Claude heartbeats) and Claude Code `2.1.x` built-in OpenTelemetry "
+                "(`CLAUDE_CODE_ENABLE_TELEMETRY=1`) superseding custom telemetry hooks; "
+                "hold `zilliztech/claude-context` and `codex-heavy` cron labels outside MCP scope.",
             ),
         )
         for case, prose in positive_controls:
