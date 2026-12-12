@@ -5092,6 +5092,40 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn(
             "Mac live upstream-stable 2.1.341", decisions["claude_code"]["verified_version"]
         )
+        self.assertTrue(decisions["codex"]["verified_version"].startswith("rust-v0.175.0"))
+        self.assertIn(
+            "per-machine upstream-stable interactive harness",
+            decisions["codex"]["verified_version"],
+        )
+        self.assertIn("Mac live upstream-stable 0.177.3", decisions["codex"]["verified_version"])
+        self.assertIn("gpt-6.3-astra", decisions["codex"]["verified_version"])
+        self.assertNotIn("Wave 4 cleared", decisions["codex"]["verified_version"])
+        l2_local = " ".join(
+            next(layer for layer in manifest["layers"] if layer["id"] == "L2")[
+                "canonical_upstream_local"
+            ]
+        )
+        self.assertIn("per-machine upstream-stable interactive harness", l2_local)
+        self.assertIn("0.177.3", l2_local)
+        self.assertNotIn("codex 0.175.0 (Wave 4 cleared", l2_local)
+        registry_lines = (
+            (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8").splitlines()
+        )
+        codex_rows = [line for line in registry_lines if line.startswith("| **`codex`**")]
+        self.assertEqual(
+            len(codex_rows),
+            1,
+            msg="Expected exactly one codex parity row in clean-install-registry.md",
+        )
+        codex_row = codex_rows[0]
+        self.assertIn("`codex-cli 0.177.3`", codex_row)
+        self.assertIn("`0.175.0` baseline", codex_row)
+        self.assertIn("`gpt-6.3-astra` Standard service", codex_row)
+        self.assertIn('`service_tier="default"`', codex_row)
+        self.assertIn("`fast_mode=false`", codex_row)
+        self.assertNotIn("codex-cli 0.175.0", codex_row)
+        self.assertNotIn("Wave 4 ref", codex_row)
+        self.assertNotIn("gpt-6.2-astra", codex_row)
         self.assertIn("bubblewrap + seccomp", " ".join(decisions["codex"]["sota_strengths"]))
         self.assertIn("2.8.0 last evaluated", decisions["antigravity"]["verified_version"])
         self.assertIn("2.9.0", decisions["antigravity"]["verified_version"])
@@ -7148,6 +7182,8 @@ SKIPPED=2
             {key: value for key, value in provider.items() if key != "check"},
             provider | {canary + "-key": "extra"},
         )
+        # Non-object deeply nested array; genuine decoder RecursionError coverage lives in
+        # test_gate11_decoder_recursion_error_sanitized_and_mutation_sensitive.
         deep_nested_json = "[" * 1200 + "]" * 1200
         malformed = (
             "invalid JSON " + canary,
@@ -7266,6 +7302,130 @@ SKIPPED=2
                     self.assertNotIn(canary, proc.stdout + proc.stderr)
                     diagnostic = f"[ERROR] Tier 3 health-check (exit {rc}): {reason}\n"
                     self.assertEqual(proc.stderr, diagnostic if reason else "")
+
+    def test_gate11_decoder_recursion_error_sanitized_and_mutation_sensitive(self) -> None:
+        """Gate 11 genuinely catches JSON decoder RecursionError, emits sanitized stderr, runs strict validators, and fails if RecursionError is removed."""
+        expected_skills = self._expected_skill_dirs()
+        probe_call = ["health-check --tier 3 --json"]
+        strict_calls = [f"tier3 validate {d} --strict" for d in expected_skills]
+        canary = "marigold-recursion-canary"
+        payloads = (
+            ("nested_objects", '{"a":' * 1200 + f'"{canary}"' + "}" * 1200),
+            ("nested_arrays", "[" * 1200 + f'"{canary}"' + "]" * 1200),
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bin_dir = root / "bin"
+            _prepare_isolated_cli_bin(bin_dir, utilities=(), include_python=False)
+            driver = root / "py_scanner_driver.py"
+            driver.write_text(
+                (
+                    "import json\n"
+                    "import json.scanner\n"
+                    "import sys\n"
+                    "\n"
+                    "# Force stdlib pure-Python JSON scanner so nested JSON reliably hits\n"
+                    "# sys.getrecursionlimit() -> RecursionError across CPython 3.12-3.15.\n"
+                    "json.scanner.make_scanner = json.scanner.py_make_scanner\n"
+                    "if len(sys.argv) < 2 or sys.argv[1] != '-':\n"
+                    "    raise SystemExit(f'unexpected python3 args: {sys.argv[1:]!r}')\n"
+                    "source = sys.stdin.read()\n"
+                    "sys.argv = sys.argv[1:]\n"
+                    "exec(compile(source, '<gate11-tier3-probe>', 'exec'), {'__name__': '__main__'})\n"
+                ),
+                encoding="utf-8",
+            )
+            _write_executable(
+                bin_dir / "python3",
+                f'#!/bin/sh\nexec "{sys.executable}" "{driver}" "$@"\n',
+            )
+            calls_log = root / "skillevaluator.calls"
+            self._write_skillevaluator_stub(bin_dir, calls_log, handle_tier1=False)
+
+            for label, payload in payloads:
+                for probe_rc in (1, 0):
+                    with self.subTest(payload=label, probe_rc=probe_rc):
+                        calls_log.unlink(missing_ok=True)
+                        proc = subprocess.run(
+                            [
+                                "bash",
+                                str(REPO_ROOT / "scripts" / "check.sh"),
+                                "--validate-skill-datasets",
+                            ],
+                            env={
+                                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                                "CI": "1",
+                                "REPORT": payload,
+                                "PROBE_RC": str(probe_rc),
+                                "FAIL_CALL": "",
+                                "VALIDATE_RC": "0",
+                            },
+                            capture_output=True,
+                            text=True,
+                            timeout=30,
+                        )
+                        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                        self.assertEqual(
+                            calls_log.read_text(encoding="utf-8").splitlines(),
+                            probe_call + strict_calls,
+                        )
+                        self.assertEqual(
+                            proc.stderr,
+                            f"[ERROR] Tier 3 health-check (exit {probe_rc}): malformed report\n",
+                        )
+                        self.assertNotIn(canary, proc.stdout + proc.stderr)
+                        self.assertNotIn("RecursionError", proc.stdout + proc.stderr)
+                        self.assertNotIn("Traceback", proc.stdout + proc.stderr)
+                        self.assertNotIn("PASS", proc.stdout)
+
+            # Mutation control: removing RecursionError from scripts/check.sh must fail decisively.
+            script = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+            skills = script[script.index("SKILL_DIRS=(") : script.index("REQUIRED_OLLAMA_MODELS=")]
+            gate = script[
+                script.index("validate_skill_datasets()") : script.index("if [[ $# -gt 0")
+            ]
+            target = "except (IndexError, KeyError, RecursionError, TypeError, ValueError):"
+            replacement = "except (IndexError, KeyError, TypeError, ValueError):"
+            self.assertIn(target, gate)
+            mutated_gate = gate.replace(target, replacement, 1)
+            self.assertNotEqual(mutated_gate, gate)
+
+            for label, payload in payloads:
+                with self.subTest(mutation_control=label):
+                    mutated_tmp = root / f"mutated-tmp-{label}"
+                    mutated_tmp.mkdir()
+                    calls_log.unlink(missing_ok=True)
+                    mutated = subprocess.run(
+                        [
+                            "bash",
+                            "-euo",
+                            "pipefail",
+                            "-c",
+                            skills + mutated_gate + "validate_skill_datasets\n",
+                        ],
+                        env={
+                            "PATH": f"{bin_dir}:/usr/bin:/bin",
+                            "TMP_DIR": str(mutated_tmp),
+                            "CI": "1",
+                            "REPORT": payload,
+                            "PROBE_RC": "1",
+                            "FAIL_CALL": "",
+                            "VALIDATE_RC": "0",
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertNotEqual(mutated.returncode, 0)
+                    self.assertIn("RecursionError", mutated.stderr)
+                    self.assertNotIn(
+                        "[ERROR] Tier 3 health-check (exit 1): malformed report", mutated.stderr
+                    )
+                    self.assertEqual(
+                        calls_log.read_text(encoding="utf-8").splitlines(),
+                        probe_call,
+                    )
 
     def test_validate_skill_datasets_cli_entry_point(self) -> None:
         """Real `bash scripts/check.sh --validate-skill-datasets` enforces probe, strict loop, exit codes & exact temp cleanup."""
