@@ -14396,5 +14396,444 @@ def socket_closed_port():
     yield port
 
 
+class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
+    """Mutation-verified counterexample tests for Item 431 semantic ADR invariants."""
+
+    STALE_FIRST_REQUEST_NULL_PATTERNS: tuple[re.Pattern[str], ...] = (
+        re.compile(
+            r"first_request_[a-z_*]+[^\n.]{0,120}\b(?:remain|remains|all)\b[^\n.]{0,40}\bnull\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"first-request schema counts?[^\n.]{0,120}\b(?:remain|remains)\b[^\n.]{0,60}\bnull\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"first-request schema counts?\s*\(`?null`?,\s*`?79/e6226`?\)",
+            re.IGNORECASE,
+        ),
+    )
+
+    VERSION_EQUATION_PATTERNS: tuple[re.Pattern[str], ...] = (
+        re.compile(
+            r"plugin\.json[^\n.]{0,60}(?:equals|same as|==|=)\s*`?manifest_version`?",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"plugin\.json[^\n.]{0,40}\"version\"\s*:\s*\"3\.4\.6\"",
+            re.IGNORECASE,
+        ),
+    )
+
+    AMENDMENT_BLOCK_RE: re.Pattern[str] = re.compile(
+        r"^(?:\d+\.\s+)?\*\*[^\n]*Living ADR Amendment[^\n]*:\*\*\s*\n((?:[ \t]*[-*]\s+\*\*[^\n]+\n?)+)",
+        re.MULTILINE,
+    )
+    AMENDMENT_DATE_RE: re.Pattern[str] = re.compile(
+        r"^[ \t]*[-*]\s+\*\*Date:\*\*\s+`(\d{4}-\d{2}-\d{2})`\s*$",
+        re.MULTILINE,
+    )
+    AMENDMENT_REQUIRED_FIELDS: dict[str, re.Pattern[str]] = {
+        "Date": re.compile(r"^[ \t]*[-*]\s+\*\*Date:\*\*\s+`\d{4}-\d{2}-\d{2}`\s*$", re.MULTILINE),
+        "Evidence": re.compile(r"^[ \t]*[-*]\s+\*\*Evidence:\*\*\s+\S+", re.MULTILINE),
+        "Consequence": re.compile(r"^[ \t]*[-*]\s+\*\*Consequence:\*\*\s+\S+", re.MULTILINE),
+        "Revisit condition": re.compile(
+            r"^[ \t]*[-*]\s+\*\*Revisit condition:\*\*\s+\S+", re.MULTILINE
+        ),
+    }
+
+    @classmethod
+    def _assert_first_request_readback_51decb82(
+        cls,
+        label: str,
+        text: str,
+        *,
+        require_full_receipt_hash: bool,
+    ) -> None:
+        required_tokens = [
+            "51decb82",
+            "P228-MAC-UNSHARED-3P-OPUS",
+            "904f92d8",
+            "`0` full eager schemas",
+            "`39` deferred names",
+            "`codebase-memory-mcp`: `17`",
+            "`xerj`: `22`",
+            "`0` `codebase-memory-mcp-2`",
+            "`agy` CLI",
+            "`codex`",
+            "`claude`",
+            "`unknown`",
+            "MAC_BROKER_PORTS=0",
+            "GitHub",
+            "Chrome DevTools",
+            "Playwright",
+        ]
+        if require_full_receipt_hash:
+            required_tokens.extend(
+                [
+                    "51decb823dee17f2bbb4e6fcd2dbe2321338cd02fb1e19123cff72eb6bbd4992",
+                    "Actual Current State (Observed)",
+                    "Planned Target (Unshipped)",
+                ]
+            )
+        for token in required_tokens:
+            if token not in text:
+                raise AssertionError(f"{label} missing sealed readback token {token!r}")
+        for pat in cls.STALE_FIRST_REQUEST_NULL_PATTERNS:
+            m = pat.search(text)
+            if m is not None:
+                raise AssertionError(
+                    f"{label} retains stale Antigravity first_request_* null claim: {m.group(0)!r}"
+                )
+
+    @classmethod
+    def _assert_adr0009_isolated_xerj_scopes(cls, text: str) -> None:
+        required_tokens = (
+            "v1-agy-sota-convergence",
+            "v1-mac-sota-ecosystem",
+            "--no-graph",
+            "d367e1cab8f90563957e62be1bf633452fe106b0",
+            "`1` AGY + `5` Mac",
+            "`0` destructive migration",
+            "read-only",
+            "scripts/xerj_scope_guard.py --check-repo",
+            "1761fed2",
+            "Actual Current State (Observed)",
+            "Planned Target (Unshipped)",
+        )
+        for token in required_tokens:
+            if token not in text:
+                raise AssertionError(f"ADR-0009 missing isolated XERJ scope token {token!r}")
+        if re.search(r"destructive migration required", text, re.IGNORECASE):
+            raise AssertionError("ADR-0009 must preserve ax non-destructively")
+        for pat in cls.STALE_FIRST_REQUEST_NULL_PATTERNS:
+            m = pat.search(text)
+            if m is not None:
+                raise AssertionError(
+                    f"ADR-0009 retains stale first_request null claim: {m.group(0)!r}"
+                )
+
+    @classmethod
+    def _assert_adr0001_traceability_and_rollback(cls, text: str) -> None:
+        required_tokens = (
+            "4 mandatory parts",
+            "verified primary upstream source",
+            "pinned implementation",
+            "bounded MADR 4.0.0 decision",
+            "repeatable counterexample test",
+            "canonical replacement and rollback path",
+            "delete_to_add_policy",
+            "Actual Current State (Observed)",
+            "Planned Target (Unshipped)",
+        )
+        for token in required_tokens:
+            if token not in text:
+                raise AssertionError(f"ADR-0001 missing traceability/rollback token {token!r}")
+
+    @classmethod
+    def _assert_distinct_plugin_and_manifest_provenance(
+        cls,
+        plugin_meta: dict[str, Any],
+        manifest_data: dict[str, Any],
+        docs_by_label: dict[str, str],
+    ) -> None:
+        plugin_ver = str(plugin_meta.get("version", ""))
+        manifest_ver = str(manifest_data.get("metadata", {}).get("manifest_version", ""))
+        schema_ver = str(manifest_data.get("metadata", {}).get("schema_version", ""))
+        if plugin_ver != "3.4.0":
+            raise AssertionError(f"Expected plugin.json version '3.4.0', got {plugin_ver!r}")
+        if manifest_ver != "3.4.6":
+            raise AssertionError(f"Expected manifest_version '3.4.6', got {manifest_ver!r}")
+        if schema_ver != "2.3.0":
+            raise AssertionError(f"Expected schema_version '2.3.0', got {schema_ver!r}")
+        if plugin_ver == manifest_ver:
+            raise AssertionError(
+                f"Plugin version ({plugin_ver!r}) must remain distinct from manifest_version"
+            )
+        for label, doc_text in docs_by_label.items():
+            for token in (
+                "msg_235774af04fa",
+                "3.4.0",
+                "3.4.6",
+                "d367e1ca",
+                "b3d6dba6",
+                "distinct",
+            ):
+                if token not in doc_text:
+                    raise AssertionError(f"{label} missing provenance token {token!r}")
+            if label != "CATALOG.md":
+                for full_sha in (
+                    "d367e1cab8f90563957e62be1bf633452fe106b0",
+                    "b3d6dba6674475d5fa7c2eb76b84b71da52c269e",
+                ):
+                    if full_sha not in doc_text:
+                        raise AssertionError(f"{label} missing full provenance SHA {full_sha!r}")
+            for pat in cls.VERSION_EQUATION_PATTERNS:
+                m = pat.search(doc_text)
+                if m is not None:
+                    raise AssertionError(
+                        f"{label} improperly equates plugin and manifest versions: {m.group(0)!r}"
+                    )
+
+    @classmethod
+    def _assert_adr_madr4_and_amendment_chronology(
+        cls,
+        adr_id: str,
+        text: str,
+        *,
+        order: str,
+    ) -> list[str]:
+        fm, fm_err = vm.parse_yaml_frontmatter(text)
+        if fm is None:
+            raise AssertionError(f"{adr_id}: invalid YAML frontmatter: {fm_err}")
+        for key in vm.REQUIRED_FRONTMATTER_KEYS:
+            if not fm.get(key):
+                raise AssertionError(f"{adr_id}: missing frontmatter key {key!r}")
+        stripped = [ln.strip() for ln in text.splitlines()]
+        last_pos = -1
+        for heading in vm.REQUIRED_MADR4_HEADINGS:
+            if heading not in stripped:
+                raise AssertionError(f"{adr_id}: missing MADR 4.0.0 heading {heading!r}")
+            pos = stripped.index(heading)
+            if pos < last_pos:
+                raise AssertionError(f"{adr_id}: MADR 4.0.0 heading out of order: {heading!r}")
+            last_pos = pos
+
+        blocks = list(cls.AMENDMENT_BLOCK_RE.finditer(text))
+        if not blocks:
+            raise AssertionError(f"{adr_id}: missing Living ADR Amendment blocks")
+        dates: list[str] = []
+        for idx, match in enumerate(blocks):
+            block = match.group(1)
+            for field_name, pattern in cls.AMENDMENT_REQUIRED_FIELDS.items():
+                if pattern.search(block) is None:
+                    raise AssertionError(
+                        f"{adr_id}: amendment block #{idx + 1} missing {field_name!r}"
+                    )
+            if "traceable in git" not in block.lower():
+                raise AssertionError(
+                    f"{adr_id}: amendment block #{idx + 1} missing 'traceable in Git'"
+                )
+            dm = cls.AMENDMENT_DATE_RE.search(block)
+            if dm is None:
+                raise AssertionError(f"{adr_id}: amendment block #{idx + 1} missing date")
+            dates.append(dm.group(1))
+
+        if "2026-12-12" not in dates:
+            raise AssertionError(f"{adr_id}: missing 2026-12-12 amendment date (got {dates})")
+        if order == "desc" and dates != sorted(dates, reverse=True):
+            raise AssertionError(f"{adr_id}: reverse-chronological order violated: {dates}")
+        if order == "asc" and dates != sorted(dates):
+            raise AssertionError(f"{adr_id}: chronological order violated: {dates}")
+        return dates
+
+    def test_01_sealed_51decb82_readback_and_zero_stale_first_request_null(self) -> None:
+        """ADR-0007, ADR-0012, and CATALOG.md seal 51decb82 and carry zero stale null claims."""
+        targets = (
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md", True),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+                True,
+            ),
+            ("CATALOG.md", "docs/adrs/CATALOG.md", False),
+        )
+        for label, rel, require_full in targets:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(doc=label, mode="positive"):
+                self._assert_first_request_readback_51decb82(
+                    label, text, require_full_receipt_hash=require_full
+                )
+            negative_mutations = (
+                (
+                    "stale_first_request_star_null",
+                    text + "\nfirst_request_* fields remain null.\n",
+                ),
+                (
+                    "stale_79_e6226_null",
+                    text + "\nAGY 1.5.25 first-request schema count remains null under 79/e6226.\n",
+                ),
+                (
+                    "missing_receipt_51decb82",
+                    text.replace("51decb82", "00000000"),
+                ),
+                (
+                    "missing_unknown_honest_scope",
+                    text.replace("`unknown`", "`measured`"),
+                ),
+                (
+                    "tampered_deferred_count",
+                    text.replace("`39` deferred names", "`48` deferred names"),
+                ),
+            )
+            for case, mutated in negative_mutations:
+                with self.subTest(doc=label, mutation=case):
+                    with self.assertRaises(AssertionError):
+                        self._assert_first_request_readback_51decb82(
+                            label, mutated, require_full_receipt_hash=require_full
+                        )
+
+        # Also ensure manifest-guide.md and manifest carry zero stale first_request_* null claims
+        for rel in ("docs/manifest-guide.md", "manifest/compounding_manifest.v2.json"):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            for pat in self.STALE_FIRST_REQUEST_NULL_PATTERNS:
+                self.assertIsNone(
+                    pat.search(content), msg=f"{rel} retained stale first_request null wording"
+                )
+
+    def test_02_adr0009_v1_isolated_xerj_scopes_and_ax_preservation(self) -> None:
+        """ADR-0009 pins v1-agy-sota-convergence and v1-mac-sota-ecosystem with read-only ax."""
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        self._assert_adr0009_isolated_xerj_scopes(adr9)
+
+        negative_mutations = (
+            ("missing_agy_scope", adr9.replace("v1-agy-sota-convergence", "ax")),
+            ("missing_mac_scope", adr9.replace("v1-mac-sota-ecosystem", "ax")),
+            (
+                "missing_scope_guard",
+                adr9.replace("scripts/xerj_scope_guard.py --check-repo", "echo ok"),
+            ),
+            (
+                "destructive_migration",
+                adr9.replace("`0` destructive migration", "destructive migration required"),
+            ),
+        )
+        for case, mutated in negative_mutations:
+            with self.subTest(mutation=case):
+                with self.assertRaises(AssertionError):
+                    self._assert_adr0009_isolated_xerj_scopes(mutated)
+
+    def test_03_adr0001_four_part_traceability_and_rollback_proof(self) -> None:
+        """ADR-0001 codifies 4-part traceability and replacement/rollback proof before deletion."""
+        adr1 = (
+            REPO_ROOT / "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+        ).read_text(encoding="utf-8")
+        self._assert_adr0001_traceability_and_rollback(adr1)
+
+        negative_mutations = (
+            (
+                "drop_upstream_source",
+                adr1.replace("verified primary upstream source", "informal note"),
+            ),
+            ("drop_pinned_impl", adr1.replace("pinned implementation", "floating script")),
+            ("drop_madr4_decision", adr1.replace("bounded MADR 4.0.0 decision", "chat thread")),
+            (
+                "drop_counterexample_test",
+                adr1.replace("repeatable counterexample test", "manual review"),
+            ),
+            (
+                "drop_rollback_proof",
+                adr1.replace("canonical replacement and rollback path", "ad-hoc removal"),
+            ),
+        )
+        for case, mutated in negative_mutations:
+            with self.subTest(mutation=case):
+                with self.assertRaises(AssertionError):
+                    self._assert_adr0001_traceability_and_rollback(mutated)
+
+    def test_04_plugin_and_manifest_version_provenance_distinct(self) -> None:
+        """Plugin semver 3.4.0 and manifest_version 3.4.6 are strictly distinguished."""
+        plugin_meta = json.loads(
+            (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
+        )
+        manifest_data = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        docs_by_label = {
+            "ADR-0012": (
+                REPO_ROOT
+                / "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md"
+            ).read_text(encoding="utf-8"),
+            "CATALOG.md": (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8"),
+            "manifest-guide.md": (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8"),
+        }
+        self._assert_distinct_plugin_and_manifest_provenance(
+            plugin_meta, manifest_data, docs_by_label
+        )
+
+        # Negative controls on mutated in-memory copies
+        bad_plugin = copy.deepcopy(plugin_meta)
+        bad_plugin["version"] = "3.4.6"
+        with self.assertRaises(AssertionError):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                bad_plugin, manifest_data, docs_by_label
+            )
+
+        bad_manifest = copy.deepcopy(manifest_data)
+        bad_manifest["metadata"]["manifest_version"] = "3.4.0"
+        with self.assertRaises(AssertionError):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                plugin_meta, bad_manifest, docs_by_label
+            )
+
+        missing_tree_docs = dict(docs_by_label)
+        missing_tree_docs["ADR-0012"] = docs_by_label["ADR-0012"].replace(
+            "b3d6dba6674475d5fa7c2eb76b84b71da52c269e", "0000000000000000000000000000000000000000"
+        )
+        with self.assertRaises(AssertionError):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                plugin_meta, manifest_data, missing_tree_docs
+            )
+
+        conflated_docs = dict(docs_by_label)
+        conflated_docs["manifest-guide.md"] = (
+            docs_by_label["manifest-guide.md"]
+            + '\nplugin.json version equals manifest_version "3.4.6".\n'
+        )
+        with self.assertRaises(AssertionError):
+            self._assert_distinct_plugin_and_manifest_provenance(
+                plugin_meta, manifest_data, conflated_docs
+            )
+
+    def test_05_amended_adrs_2026_12_12_structure_and_chronology(self) -> None:
+        """All four Item 431 amended ADRs preserve MADR 4.0.0 structure and amendment chronology."""
+        targets = (
+            (
+                "ADR-0001",
+                "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+                "desc",
+            ),
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md", "desc"),
+            ("ADR-0009", "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md", "desc"),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+                "asc",
+            ),
+        )
+        for adr_id, rel, order in targets:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="positive"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(adr_id, text, order=order)
+                self.assertIn("2026-12-12", dates)
+
+            # Negative control 1: strip Revisit condition from a Living ADR Amendment block
+            no_revisit = self.AMENDMENT_REQUIRED_FIELDS["Revisit condition"].sub("", text, count=1)
+            self.assertNotEqual(no_revisit, text)
+            with self.subTest(adr=adr_id, mutation="missing_revisit_condition"):
+                with self.assertRaises(AssertionError):
+                    self._assert_adr_madr4_and_amendment_chronology(adr_id, no_revisit, order=order)
+
+            # Negative control 2: break chronological ordering while keeping 2026-12-12 present
+            if adr_id == "ADR-0007":
+                bad_order = text.replace("- **Date:** `2026-12-10`", "- **Date:** `2026-12-13`", 1)
+                self.assertNotEqual(bad_order, text)
+                with self.subTest(adr=adr_id, mutation="broken_desc_chronology"):
+                    with self.assertRaisesRegex(AssertionError, "reverse-chronological order"):
+                        self._assert_adr_madr4_and_amendment_chronology(
+                            adr_id, bad_order, order=order
+                        )
+            elif adr_id == "ADR-0012":
+                bad_order = text.replace("- **Date:** `2026-12-10`", "- **Date:** `2026-12-13`", 1)
+                self.assertNotEqual(bad_order, text)
+                with self.subTest(adr=adr_id, mutation="broken_asc_chronology"):
+                    with self.assertRaisesRegex(AssertionError, "chronological order"):
+                        self._assert_adr_madr4_and_amendment_chronology(
+                            adr_id, bad_order, order=order
+                        )
+
+
 if __name__ == "__main__":
     unittest.main()
