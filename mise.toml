@@ -1,15 +1,17 @@
-# mise.toml — Deterministic pinned CLI toolchain (verified 2026-12-08)
+# mise.toml — Deterministic pinned CLI toolchain (verified 2026-12-11)
 # Zero floating tags; aligns 1:1 with docs/clean-install-registry.md and manifest/compounding_manifest.v2.json
 # Note: trivy is pruned strictly in agy-sota-convergence (0 gate consumers; noesis retains trivy in L8).
+# Note: zizmor and ruff are intentionally co-pinned in mise.toml (PATH provisioning for scripts/check.sh)
+# and pyproject.toml [dependency-groups].dev (Gate 13 OSV-Scanner PyPI pin coverage + uv dev-group parity).
 
 [tools]
-uv = "0.13.11"
+uv = "0.13.12"
 prek = "0.6.0"
 ruff = "0.17.6"
 ast-grep = "0.51.3"
 gitleaks = "8.30.1"
 actionlint = "1.7.12"
 osv-scanner = "2.7.1"
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 zizmor = "1.33.1"
 syft = "1.57.2"

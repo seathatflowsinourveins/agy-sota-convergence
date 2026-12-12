@@ -134,11 +134,11 @@ make seal
 
 ## Publishing the Zensical ADR Portal
 
-This repository ships a strict-verified `zensical.toml` configuration targeting **Zensical `0.1.4`** (the Rust-core successor to Material for MkDocs):
+This repository ships a strict-verified `zensical.toml` configuration targeting **Zensical `0.1.5`** (the Rust-core successor to Material for MkDocs):
 
 ```bash
 # Provision Zensical cleanly in an isolated tool environment (zero global pip)
-uv tool install "zensical==0.1.4" && zensical --version
+uv tool install "zensical==0.1.5" && zensical --version
 
 # Preview locally with live reload or execute a strict CI build (outputs to ignored site/)
 make docs-serve   # zensical serve

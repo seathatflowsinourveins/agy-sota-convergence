@@ -1,6 +1,6 @@
 # GitHub SOTA Workflows & Live Public Ecosystem Governance Standard
 
-**As-of Date:** 2026-12-05
+**As-of Date:** 2026-12-11
 
 **Manifest Baseline:** `v3.4.6` / Schema `2.3.0` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
 
@@ -27,7 +27,7 @@ Every repository in the ecosystem adheres to one non-overlapping ownership bound
 Every workflow under `.github/workflows/*.yml` MUST satisfy all eight deterministic supply-chain controls, enforced mechanically by `scripts/verify_manifest.py` Gate `[17]` and `zizmor --strict-collection --offline .github/workflows/`:
 
 1. **40-Character Commit SHA Pinning (Zero Floating Tags):** Every external `uses:` reference MUST pin an exact immutable 40-hex commit SHA accompanied by a version comment (never `@v4`, `@main`, or floating branches).
-2. **Runtime Egress Hardening (`step-security/harden-runner`):** Every job starts with `step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0` configured with `egress-policy: audit` (or strict allowlist for locked-down release jobs).
+2. **Runtime Egress Hardening (`step-security/harden-runner`):** Every job starts with `step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0` configured with `egress-policy: audit` (or strict allowlist for locked-down release jobs).
 3. **Least-Privilege Token Scoping:** Declare top-level `permissions: {}` and grant only the minimum per-job scope required (typically `permissions: { contents: read }`). Always set `persist-credentials: false` on `actions/checkout`.
 4. **Zero Template Injection (`zizmor` Clean):** Never interpolate `${{ inputs.* }}`, `${{ github.event.* }}`, or untrusted context expressions directly inside `run:` shell scripts. Pass all dynamic values via `env:` variables and quote them safely.
 5. **Bounded Concurrency & Timeouts:** Declare `concurrency` (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`) and explicit `timeout-minutes` (`<= 15`) on every job to prevent runaway runners.
@@ -41,18 +41,18 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator[tier2,tier3]==1.3.1` + `skillspector==2.13.7` (hosted Tier 1 `--no-llm` and pinned CPU `bge-small` Tier 2 across `10` governed skills plus `4/4` strict Tier 3 dataset validations)
-   - `ruff==0.17.6`, `ty==1.0.0`, `ast-grep-cli==0.51.3`, `shellcheck@0.11.0`, `zensical==0.1.4`
+   - `ruff==0.17.6`, `ty==1.1.0`, `ast-grep-cli==0.51.3`, `shellcheck@0.12.0`, `zensical==0.1.5`
 8. **Repository Governance Metadata:** Every repository ships `.github/CODEOWNERS`, `.github/dependabot.yml` (weekly `uv` + `github-actions`, `open-pull-requests-limit: 5`), and `.github/pull_request_template.md`.
 
-### Pinned GitHub Action Reference Table (`2026-11-28`)
+### Pinned GitHub Action Reference Table (`2026-12-11`)
 
 | Action | Immutable 40-Char SHA Pin | Release Comment | Role |
 | :--- | :--- | :--- | :--- |
-| `step-security/harden-runner` | `aebdcf6156ab6691adf63218240e476564a1ed4c` | `# v2.23.0` | Runner network egress telemetry & hardening |
+| `step-security/harden-runner` | `a0aec960f8e7f7f2a0335a089fb53d28a4bedeab` | `# v2.24.0` | Runner network egress telemetry & hardening |
 | `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `# v7.0.1` | Repo checkout (`persist-credentials: false`) |
 | `actions/setup-python` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | `# v7.1.0` | Python `3.12` runtime setup |
-| `astral-sh/setup-uv` | `2a39bcff78b189a5800d31cfcf0205c7a3e8381e` | `# v10.4.1` | Pinned `uv 0.13.11` isolated runner (`uv 0.13.12` checksums first appear in `setup-uv v10.4.2`, eligible `2026-12-10T10:31Z`) |
-| `jdx/mise-action` | `7e2b3c3d1450331892809a84e22e30e3f52c1e92` | `# v5.5.0` | Pinned `mise 2026.12.0` & `mise.toml` CLI toolchain provisioning (`v5.6.0` / `2026.12.1–2026.12.5` deferred) |
+| `astral-sh/setup-uv` | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | `# v10.4.2` | Pinned `uv 0.13.12` isolated runner (`0.13.13` held: `setup-uv@v10.4.2` `known-checksums.json` covers up to `0.13.12` only) |
+| `jdx/mise-action` | `7e2b3c3d1450331892809a84e22e30e3f52c1e92` | `# v5.5.0` | Pinned `mise 2026.12.3` & `mise.toml` CLI toolchain provisioning |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `# v7.0.2` | Zensical strict portal artifact (`retention-days: 14`) |
 
 ---
@@ -61,8 +61,8 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.3.1` + `skillspector==2.13.7` (`10` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `4/4` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.4`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
-| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.4 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.3.1` + `skillspector==2.13.7` (`10` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `4/4` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.5`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.5 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
 

@@ -3,7 +3,7 @@ id: ADR-0007
 layer: L5
 status: accepted
 date: 2026-12-03
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-10)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-11)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -31,6 +31,12 @@ Connecting AI agents downward to databases, issue trackers, cloud APIs, memory s
 ## Decision Outcome
 
 Chosen option: **Option 1 — MCP `2026-07-28` Stateless Core + Formal Extensions (`Tasks` & `MCP Apps SEP-1865`) + Lazy Loading / Code Mode**, because it aligns 1:1 with Linux Foundation AAIF governance, AGY App `v2.37.0` (MCP OAuth offline refresh tokens introduced in `v2.36.0` + `ui://` MCP Apps) / CLI `1.5.22` / SDK native MCP support, and late-2026 token-efficiency economics (up to 99.9% schema overhead reduction via Code Mode / lazy loading).
+
+**2026-12-11 L5 Living ADR Amendment (`xerj mcp --http` Loopback Streamable HTTP & `astral-sh/agent-plugins@5909ea5a` `mise [skills]` Pin):**
+- **Date:** `2026-12-11`
+- **Evidence:** Wave 4 `L5` transport & skill-pinning convergence confirming `xerj mcp --http` loopback Streamable HTTP transport (`127.0.0.1` only, alongside `--disable-feedback` / `XERJ_DISABLE_FEEDBACK=true`) and pinned upstream `astral-sh/agent-plugins@5909ea5a` via declarative `mise [skills]`.
+- **Consequence:** Admits `xerj mcp --http` as an explicit loopback-only Streamable HTTP transport option alongside `stdio` (preserving `<= 3` project-wide eager MCP tools and zero non-loopback binds) and records the exact commit-pinned `astral-sh/agent-plugins@5909ea5a` `mise [skills]` provisioning entry without introducing unpinned plugin registries or wrapper shims. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when `xerj` updates its MCP protocol default or `astral-sh/agent-plugins` advances to a new verified commit SHA past cooldown.
 
 **2026-12-10 L5 Living ADR Amendment (`<= 3` Eager MCP Budget, Global Mac AGY Plugin Trim & Pinned Apache-2.0 Design/Diagram Skills):**
 - **Date:** `2026-12-10`

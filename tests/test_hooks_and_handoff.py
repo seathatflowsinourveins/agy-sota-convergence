@@ -1177,6 +1177,11 @@ class TestCrossSessionHooks(unittest.TestCase):
             cases: list[tuple[str, Any, str]] = [
                 ("stale", lambda ws: (ws / "out/report.txt").write_bytes(b"later\n"), "mismatch"),
                 ("missing", lambda ws: (ws / "out/report.txt").unlink(), "Artifact missing"),
+                (
+                    "duplicate",
+                    lambda ws: reseal_checkpoint(ws, completed_artifacts=linked * 2),
+                    "Duplicate artifact path: out/report.txt",
+                ),
                 ("legacy", lambda ws: reseal_checkpoint(ws, schema_version="0.9.0"), "schema"),
                 (
                     "unavailable checkpoint",
@@ -1253,7 +1258,18 @@ class TestCrossSessionHooks(unittest.TestCase):
             good = _sha(body)
             cases = [
                 ("out/report.txt", "0" * 64, "Artifact digest mismatch: out/report.txt"),
+                ("out/report.txt", good, "Duplicate artifact path: out/report.txt"),
                 ("out/absent.txt", good, "Artifact missing: out/absent.txt"),
+                (
+                    "missing-dir/sub/report.txt",
+                    good,
+                    "Artifact missing: missing-dir/sub/report.txt",
+                ),
+                (
+                    "out/report.txt/nested.txt",
+                    good,
+                    "not locally resolvable: out/report.txt/nested.txt",
+                ),
                 ("out/redirect.txt", good, "not locally resolvable: out/redirect.txt"),
                 ("linked-dir/real.txt", good, "not locally resolvable: linked-dir/real.txt"),
                 (".env.local", good, "not locally resolvable or permitted: .env.local"),

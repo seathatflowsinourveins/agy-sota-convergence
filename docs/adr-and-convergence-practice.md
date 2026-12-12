@@ -22,7 +22,7 @@ This guide defines the Architectural Knowledge Management (AKM) doctrine, bounde
 
 | Tool / Control | Pinned Upstream (`2026-11-28`) | Governance Function |
 | :--- | :--- | :--- |
-| **Zensical Docs Portal** | `zensical==0.1.4` ([zensical.org](https://zensical.org/), [GitHub](https://github.com/zensical/zensical)) | Rust-core successor to Material for MkDocs; publishes `docs/` and `docs/adrs/` via `zensical.toml`. |
+| **Zensical Docs Portal** | `zensical==0.1.5` ([zensical.org](https://zensical.org/), [GitHub](https://github.com/zensical/zensical)) | Rust-core successor to Material for MkDocs; publishes `docs/` and `docs/adrs/` via `zensical.toml`. |
 | **AST & ADR MCP Server** | `codebase-memory-mcp==0.12.1` ([GitHub](https://github.com/DeusData/codebase-memory-mcp)) | Exposes tree-sitter call graphs plus index-stored `manage_adr` CRUD (separate from Git Markdown SSOT) so coding agents query architectural constraints before editing. |
 | **Hybrid Local Search MCP** | `xerj` `v1.0.0-rc.105` ([GitHub](https://github.com/xerj-org/xerj)) | Single-binary Rust BM25 + kNN index over ADRs, specs, and corpus docs (`xerj autoindex`). |
 | **Bounded ADR Set (`N = 12`)** | `docs/adrs/ADR-0001..ADR-0012.md` | Strict bijection: `ADR-0001` (`META`) + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, eliminating ADR sprawl and conflicting retrieval noise. |
