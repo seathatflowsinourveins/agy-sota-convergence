@@ -14442,99 +14442,89 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         re.IGNORECASE,
     )
 
-    _UNMEASURED_CLIENT_PAT: str = (
-        r"(?:`?(?:codex|claude)`?|`?agy`?\s+CLI|`?agy`?/`?codex`?/`?claude`?)"
+    UNMEASURED_CLIENT_RE: re.Pattern[str] = re.compile(
+        r"(?<![A-Za-z0-9_-])(?:"
+        r"`?agy`?/`?codex`?/`?claude`?"
+        r"|`?codex`?(?:\s+CLI)?"
+        r"|`?claude`?(?:\s+Code|-code)?"
+        r"|`?agy`?\s+CLI"
+        r"|all\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)"
+        r")(?![A-Za-z0-9_-])",
+        re.IGNORECASE,
     )
-    _MEAS_CLAIM_VERB_PAT: str = (
-        r"\b(?:measured|observed|verified|confirmed|closed|captured|recorded)\b"
+    STRICT_MCP_MEASUREMENT_RE: re.Pattern[str] = re.compile(
+        r"\b(?:"
+        r"eager(?:[-_ ]?(?:mcp|schemas?|tools?|load\w*|cap|ceiling|count\w*|inventory))?"
+        r"|eagerly"
+        r"|deferred\s+(?:tool\s+)?(?:names?|schemas?)"
+        r"|pre[-_ ]?discovery"
+        r"|first[-_ ]?request"
+        r"|mcp\s+(?:tool\s+)?(?:schemas?|observations?|telemetry|measurements?|counts?)"
+        r"|native\s+(?:pre[-_ ]?discovery|first[-_ ]?request|schemas?|mcp|measurements?|observations?|surface|readback)"
+        r"|schema\s+(?:counts?|inventory|exposure)"
+        r")\b",
+        re.IGNORECASE,
     )
-    _NO_AGY_BRIDGE: str = r"(?:(?!\bAntigravity\b)[^\n.;|])"
-    _MCP_MEAS_NOUN_PAT: str = (
-        r"\b(?:native\s+(?:pre-discovery|first[-_ ]request|measurement|observation|mcp\s+schema)"
-        r"|first[-_ ]request(?:\s+(?:mcp|schema|count|surface|readback))?"
-        r"|pre-discovery(?:\s+(?:mcp|schema|count|measurement|telemetry))?"
-        r"|(?:full\s+)?eager\s+schemas?\b(?!\s+(?:ceiling|cap|budget|limit))"
-        r"|deferred\s+names?)\b"
+    CLAUSE_MCP_MEASUREMENT_RE: re.Pattern[str] = re.compile(
+        rf"(?:{STRICT_MCP_MEASUREMENT_RE.pattern}|\b51decb82\b|\bmcp\s+readback\b)",
+        re.IGNORECASE,
     )
-    _MEAS_VALUE_CLAIM_PAT: str = (
-        rf"(?:{_MEAS_CLAIM_VERB_PAT}"
-        r"|(?:\s*:\s*|\s+=\s*)(?:\*\*)?`?\d+`?(?:\*\*)?"
-        r"|\b(?:is|are|was|were|at|remain(?:s)?)\s+(?:\*\*)?`?(?:\d+|measured)`?(?:\*\*)?)"
+    UNKNOWN_OR_UNMEASURED_RE: re.Pattern[str] = re.compile(
+        r"\b(?:unknown|unmeasured|do\s+not\s+establish\s+eager[-_ ]schema\s+counts?)\b",
+        re.IGNORECASE,
     )
-
-    CONTRADICTORY_NATIVE_MEASUREMENT_PATTERNS: tuple[re.Pattern[str], ...] = (
-        re.compile(
-            rf"{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,100}}{_MCP_MEAS_NOUN_PAT}"
-            rf"{_NO_AGY_BRIDGE}{{0,100}}{_MEAS_VALUE_CLAIM_PAT}",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,80}}{_MEAS_CLAIM_VERB_PAT}"
-            rf"{_NO_AGY_BRIDGE}{{0,100}}{_MCP_MEAS_NOUN_PAT}",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"{_MEAS_CLAIM_VERB_PAT}{_NO_AGY_BRIDGE}{{0,100}}{_MCP_MEAS_NOUN_PAT}"
-            rf"{_NO_AGY_BRIDGE}{{0,100}}{_UNMEASURED_CLIENT_PAT}",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            r"\b(?:native\s+(?:pre-discovery|first[-_ ]request)"
-            r"|pre-discovery\s+(?:mcp\s+schema\s+)?(?:counts?|measurements?|telemetry))"
-            rf"{_NO_AGY_BRIDGE}{{0,100}}{_UNMEASURED_CLIENT_PAT}"
-            rf"{_NO_AGY_BRIDGE}{{0,100}}{_MEAS_VALUE_CLAIM_PAT}",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,80}}"
-            r"(?:(?:\*\*)?`?\d+`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?\b"
-            r"(?!\s+(?:ceiling|cap|budget|limit))"
-            r"|(?:\*\*)?`?\d+`?(?:\*\*)?\s+deferred\s+names?)",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"\bnative\s+{_UNMEASURED_CLIENT_PAT}{_NO_AGY_BRIDGE}{{0,100}}"
-            rf"(?:{_MEAS_VALUE_CLAIM_PAT}"
-            r"|(?:\*\*)?`?\d+`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?)",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"{_MEAS_CLAIM_VERB_PAT}{_NO_AGY_BRIDGE}{{0,40}}\bnative\s+{_UNMEASURED_CLIENT_PAT}\b",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"\b51decb82\b{_NO_AGY_BRIDGE}{{0,140}}{_MEAS_CLAIM_VERB_PAT}"
-            rf"{_NO_AGY_BRIDGE}{{0,80}}`?(?:codex|claude)`?\b",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"\b`?(?:codex|claude)`?{_NO_AGY_BRIDGE}{{0,80}}{_MEAS_CLAIM_VERB_PAT}"
-            rf"{_NO_AGY_BRIDGE}{{0,80}}\b51decb82\b",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            r"\ball\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)\b[^\n.;|]{0,80}"
-            rf"(?:{_MEAS_CLAIM_VERB_PAT}"
-            r"|(?:\*\*)?`?\d+`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?)",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            rf"(?:{_UNMEASURED_CLIENT_PAT}|\bnative\s+pre-discovery\b){_NO_AGY_BRIDGE}{{0,80}}"
-            r"\b(?:no\s+longer|not)\s+(?:\*\*)?`?unknown`?(?:\*\*)?",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            r"(?:\b51decb82\b|native\s+Antigravity\s+first[-_ ]request)[^\n.;|]{0,160}"
-            r"(?:(?:\*\*)?`?(?<!\d)[1-9]\d*`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?"
-            r"|(?:\*\*)?`?(?<!\d)(?!39\b)\d+`?(?:\*\*)?\s+deferred\s+names?"
-            r"|(?:\*\*)?`?(?<!\d)[1-9]\d*`?(?:\*\*)?\s+`?codebase-memory-mcp-2`?)",
-            re.IGNORECASE,
-        ),
-        re.compile(
-            r"\b(?:GitHub|Chrome\s+DevTools|Playwright)\b[^\n.;|]{0,90}\bMCP\s+registrations?\b"
-            r"[^\n.;|]{0,60}\b(?:enabled|active|registered|approved|live|completed)\b",
-            re.IGNORECASE,
-        ),
+    NEGATED_UNKNOWN_RE: re.Pattern[str] = re.compile(
+        r"\b(?:no\s+longer|not)\s+(?:\*\*)?`?(?:unknown|unmeasured)`?(?:\*\*)?",
+        re.IGNORECASE,
+    )
+    CONDITIONAL_REVISIT_CLAUSE_RE: re.Pattern[str] = re.compile(
+        r"when\s+owner-authorized\s+fresh\s+sessions\s+(?:capture|supply)\s+"
+        r"native\s+pre-discovery\s+(?:MCP\s+schema\s+)?(?:counts?|measurements?|telemetry)\s+for\s+"
+        r"`agy`\s+CLI,\s+`codex`,\s+or\s+`claude`",
+        re.IGNORECASE,
+    )
+    HISTORICAL_AGY_1524_RE: re.Pattern[str] = re.compile(
+        r"In\s+an\s+AGY\s+CLI\s+`1\.5\.24`\s+session\s+observed\s+on\s+`2026-12-05`,\s+"
+        r"the\s+model\s+saw\s+`17`\s+eager\s+schemas\s+and\s+`48`\s+deferred\s+names\."
+    )
+    ORDINARY_AGY_CONFIGURED_RE: re.Pattern[str] = re.compile(
+        r"ordinary\s+`agy`\s+CLI(?:\s*=)?\s*(?:\*\*)?`4`\s+configured(?:\*\*)?",
+        re.IGNORECASE,
+    )
+    NON_MCP_CLIENT_META_RE: re.Pattern[str] = re.compile(
+        r"(?:contradictory\s+native-measurement/Codex\s+overclaim\s+rejection"
+        r"|multi-hour\s+Claude\s+heartbeats"
+        r"|Claude\s+Code\s+`2\.1\.x`\s+built-in\s+OpenTelemetry)",
+        re.IGNORECASE,
+    )
+    SEALED_51DECB82_DRIFT_RE: re.Pattern[str] = re.compile(
+        r"(?:\b51decb82\b|native\s+Antigravity\s+first[-_ ]request)[^\n;|]{0,160}"
+        r"(?:(?:\*\*)?`?(?<!\d)[1-9]\d*`?(?:\*\*)?\s+(?:full\s+)?eager\s+schemas?"
+        r"|(?:\*\*)?`?(?<!\d)(?!39\b)\d+`?(?:\*\*)?\s+deferred\s+names?"
+        r"|(?:\*\*)?`?(?<!\d)[1-9]\d*`?(?:\*\*)?\s+`?codebase-memory-mcp-2`?)",
+        re.IGNORECASE,
+    )
+    DEFERRED_MCP_ENABLED_RE: re.Pattern[str] = re.compile(
+        r"\b(?:GitHub|Chrome\s+DevTools|Playwright)\b[^\n.;|]{0,90}\bMCP\s+registrations?\b"
+        r"[^\n.;|]{0,60}\b(?:enabled|active|registered|approved|live|completed)\b",
+        re.IGNORECASE,
+    )
+    STRUCTURAL_CLAUSE_SPLIT_RE: re.Pattern[str] = re.compile(
+        r"\s*\|\s*|\s*;\s*"
+        r"|(?<!\bvs)(?<!\bincl)(?<!\bcond)(?<!\d)[.?!]\s+"
+        r"|,\s+(?:while|whereas|but|yet|although)\s+",
+        re.IGNORECASE,
+    )
+    EXPLICIT_MEASURED_SUBJECT_RE: re.Pattern[str] = re.compile(
+        r"\b(?:Antigravity|AGY\s+`?1\.5\.24|WSL\s+Hygiene)\b",
+        re.IGNORECASE,
+    )
+    SHORT_VALUE_CELL_RE: re.Pattern[str] = re.compile(
+        r"^[`*\s]*(?:\d+|zero|none|null)[`*\s]*$",
+        re.IGNORECASE,
+    )
+    PAREN_CLIENT_UNKNOWN_RE: re.Pattern[str] = re.compile(
+        r"\(([^()]*)\)",
     )
 
     XERJ_SCOPE_GUARD_QUALIFIED_RE: re.Pattern[str] = re.compile(
@@ -14560,6 +14550,45 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         ),
     }
 
+    INLINE_AMENDMENT_DATE_RE: re.Pattern[str] = re.compile(
+        r"\(`?Date`?:\s*`?\d{4}-\d{2}-\d{2}`?\)",
+        re.IGNORECASE,
+    )
+    BULLET_AMENDMENT_LINE_RE: re.Pattern[str] = re.compile(
+        r"^[ \t]*[-*]\s+(?!\*\*(?:Date|Evidence|Consequence|Revisit condition):\*\*)"
+        r"(?:\*\*)?[^\n]*Living ADR Amendment(?!\s+Rule\b)[^\n]*",
+        re.IGNORECASE | re.MULTILINE,
+    )
+
+    @classmethod
+    def _split_structural_clauses(cls, line: str) -> list[str]:
+        clauses: list[str] = []
+        for raw_seg in cls.STRUCTURAL_CLAUSE_SPLIT_RE.split(line):
+            seg = raw_seg.strip()
+            if not seg:
+                continue
+            # Separate self-contained parentheticals that name an unmeasured client and
+            # `unknown`/`unmeasured` (e.g., "(`claude` remains `unknown`)") so they cannot
+            # shield an unmarked measurement claim for another client outside the parentheses.
+            extracted: list[str] = []
+            parts: list[str] = []
+            cursor = 0
+            for match in cls.PAREN_CLIENT_UNKNOWN_RE.finditer(seg):
+                inner = match.group(1).strip()
+                if cls.UNMEASURED_CLIENT_RE.search(inner) and cls.UNKNOWN_OR_UNMEASURED_RE.search(
+                    inner
+                ):
+                    parts.append(seg[cursor : match.start()])
+                    parts.append(" ")
+                    cursor = match.end()
+                    extracted.append(inner)
+            parts.append(seg[cursor:])
+            outer = "".join(parts).strip()
+            if outer:
+                clauses.append(outer)
+            clauses.extend(extracted)
+        return clauses
+
     @classmethod
     def _assert_zero_contradictory_native_measurements(cls, label: str, text: str) -> None:
         for m in re.finditer(r"native\s+pre-discovery", text, re.IGNORECASE):
@@ -14572,13 +14601,93 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     f"{label} contains contradictory or unbound native pre-discovery claim: "
                     f"{snippet[:140]!r}"
                 )
-        for pat in cls.CONTRADICTORY_NATIVE_MEASUREMENT_PATTERNS:
-            m = pat.search(text)
-            if m is not None:
+
+        for lineno, raw_line in enumerate(text.splitlines(), 1):
+            if cls.NEGATED_UNKNOWN_RE.search(raw_line) and (
+                cls.UNMEASURED_CLIENT_RE.search(raw_line)
+                or cls.CLAUSE_MCP_MEASUREMENT_RE.search(raw_line)
+            ):
                 raise AssertionError(
-                    f"{label} contains contradictory native-measurement or Codex overclaim: "
-                    f"{m.group(0)!r}"
+                    f"{label}:{lineno} contains contradictory negated-unknown claim: "
+                    f"{raw_line[:160]!r}"
                 )
+            drift_match = cls.SEALED_51DECB82_DRIFT_RE.search(raw_line)
+            if drift_match is not None:
+                raise AssertionError(
+                    f"{label}:{lineno} contains contradictory 51decb82/Antigravity count: "
+                    f"{drift_match.group(0)!r}"
+                )
+            deferred_match = cls.DEFERRED_MCP_ENABLED_RE.search(raw_line)
+            if deferred_match is not None:
+                raise AssertionError(
+                    f"{label}:{lineno} contains contradictory deferred official MCP status: "
+                    f"{deferred_match.group(0)!r}"
+                )
+
+            line_masked = cls.CONDITIONAL_REVISIT_CLAUSE_RE.sub(" ", raw_line)
+            line_masked = cls.HISTORICAL_AGY_1524_RE.sub(" ", line_masked)
+            line_masked = cls.NON_MCP_CLIENT_META_RE.sub(" ", line_masked)
+            line_has_unknown = bool(cls.UNKNOWN_OR_UNMEASURED_RE.search(line_masked))
+            if line_has_unknown:
+                line_masked = cls.ORDINARY_AGY_CONFIGURED_RE.sub(" ", line_masked)
+
+            is_table_row = "|" in line_masked
+            line_meas_re = (
+                cls.CLAUSE_MCP_MEASUREMENT_RE if is_table_row else cls.STRICT_MCP_MEASUREMENT_RE
+            )
+
+            # Structural line / Markdown table-row allowlist:
+            # No Antigravity exemption; no bypass via '.', ';', ':', or '|'.
+            if cls.UNMEASURED_CLIENT_RE.search(line_masked) and line_meas_re.search(line_masked):
+                if not line_has_unknown:
+                    raise AssertionError(
+                        f"{label}:{lineno} contains contradictory unmeasured-client measurement "
+                        f"without explicit unknown/unmeasured status: {raw_line[:160]!r}"
+                    )
+
+            # Clause / sentence / table-cell allowlist:
+            # Catches overclaims smuggled onto lines that already contain `unknown` elsewhere.
+            clauses = cls._split_structural_clauses(line_masked)
+            for idx, clause in enumerate(clauses):
+                has_client = bool(cls.UNMEASURED_CLIENT_RE.search(clause))
+                has_meas = bool(cls.CLAUSE_MCP_MEASUREMENT_RE.search(clause))
+                has_unk = bool(cls.UNKNOWN_OR_UNMEASURED_RE.search(clause))
+                if has_client and has_meas and not has_unk:
+                    raise AssertionError(
+                        f"{label}:{lineno} clause #{idx + 1} contains contradictory "
+                        f"unmeasured-client measurement without unknown/unmeasured status: "
+                        f"{clause[:160]!r}"
+                    )
+                if has_client and not has_unk:
+                    look_idx = idx + 1
+                    if look_idx < len(clauses) and cls.SHORT_VALUE_CELL_RE.match(clauses[look_idx]):
+                        look_idx += 1
+                    if look_idx < len(clauses):
+                        nxt = clauses[look_idx]
+                        if (
+                            cls.CLAUSE_MCP_MEASUREMENT_RE.search(nxt)
+                            and not cls.UNKNOWN_OR_UNMEASURED_RE.search(nxt)
+                            and not cls.EXPLICIT_MEASURED_SUBJECT_RE.search(nxt)
+                        ):
+                            span = " | ".join(clauses[idx : look_idx + 1])[:180]
+                            raise AssertionError(
+                                f"{label}:{lineno} contains contradictory split "
+                                f"unmeasured-client measurement across clauses: {span!r}"
+                            )
+                if has_meas and not has_unk and not cls.EXPLICIT_MEASURED_SUBJECT_RE.search(clause):
+                    rev_idx = idx + 1
+                    if rev_idx < len(clauses) and cls.SHORT_VALUE_CELL_RE.match(clauses[rev_idx]):
+                        rev_idx += 1
+                    if rev_idx < len(clauses):
+                        nxt = clauses[rev_idx]
+                        if cls.UNMEASURED_CLIENT_RE.search(
+                            nxt
+                        ) and not cls.UNKNOWN_OR_UNMEASURED_RE.search(nxt):
+                            span = " | ".join(clauses[idx : rev_idx + 1])[:180]
+                            raise AssertionError(
+                                f"{label}:{lineno} contains contradictory split "
+                                f"unmeasured-client measurement across clauses: {span!r}"
+                            )
 
     @classmethod
     def _assert_first_request_readback_51decb82(
@@ -14762,6 +14871,19 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             if pos < last_pos:
                 raise AssertionError(f"{adr_id}: MADR 4.0.0 heading out of order: {heading!r}")
             last_pos = pos
+
+        inline_date_match = cls.INLINE_AMENDMENT_DATE_RE.search(text)
+        if inline_date_match is not None:
+            raise AssertionError(
+                f"{adr_id}: unparsed inline amendment date bullet detected: "
+                f"{inline_date_match.group(0)!r}"
+            )
+        bullet_amend_match = cls.BULLET_AMENDMENT_LINE_RE.search(text)
+        if bullet_amend_match is not None:
+            raise AssertionError(
+                f"{adr_id}: unparsed bullet-style Living ADR Amendment entry detected: "
+                f"{bullet_amend_match.group(0)[:140]!r}"
+            )
 
         blocks = list(cls.AMENDMENT_BLOCK_RE.finditer(text))
         if not blocks:
@@ -15219,6 +15341,57 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 self.assertEqual(dates, sorted(dates, reverse=True))
 
         self.assertEqual(len(amended_ids), 11)
+        adr6_path = REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        adr6_text = adr6_path.read_text(encoding="utf-8")
+        adr6_dates = self._assert_adr_madr4_and_amendment_chronology(
+            "ADR-0006", adr6_text, order="desc", require_date=None
+        )
+        self.assertEqual(
+            adr6_dates,
+            ["2026-12-12", "2026-12-11", "2026-12-09", "2026-12-08", "2026-12-07"],
+            msg=f"ADR-0006 must parse all 5 canonical newest-first amendment blocks, got {adr6_dates}",
+        )
+
+        # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
+        # and out-of-order entries must fail chronology/coverage verification.
+        adr6_negative_mutations = (
+            (
+                "unparsed_inline_date_bullet",
+                adr6_text
+                + "\n- **Living ADR Amendment — Unparsed Entry (`Date`: `2026-12-11`):**\n"
+                + "  - **Evidence:** synthetic\n",
+                r"unparsed inline amendment date|unparsed bullet-style Living ADR Amendment",
+            ),
+            (
+                "unparsed_plain_bullet_amendment",
+                adr6_text
+                + "\n- Historical Living ADR Amendment — Unparsed Entry (`Date`: `2026-12-07`): synthetic.\n",
+                r"unparsed inline amendment date|unparsed bullet-style Living ADR Amendment",
+            ),
+            (
+                "out_of_desc_order_adr0006",
+                adr6_text.replace("- **Date:** `2026-12-09`", "- **Date:** `2026-12-13`", 1),
+                r"reverse-chronological order",
+            ),
+            (
+                "swapped_2026_12_11_after_2026_12_09",
+                adr6_text.replace("- **Date:** `2026-12-11`", "- **Date:** `2026-12-08`", 1),
+                r"reverse-chronological order",
+            ),
+        )
+        for case, mutated, expected_err in adr6_negative_mutations:
+            self.assertNotEqual(mutated, adr6_text)
+            with self.subTest(adr="ADR-0006", mutation=case):
+                with self.assertRaisesRegex(AssertionError, expected_err):
+                    self._assert_adr_madr4_and_amendment_chronology(
+                        "ADR-0006", mutated, order="desc", require_date=None
+                    )
+
+        # NB-2: CATALOG.md uses accurate newest-first amendment-order wording (no stale wording)
+        catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
+        self.assertNotIn("chronological amendment order", catalog_text)
+        self.assertIn("amendment-order cleanup (now newest-first)", catalog_text)
+
         for target_id, rel in (
             ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md"),
             ("ADR-0011", "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"),
@@ -15235,6 +15408,151 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     self._assert_adr_madr4_and_amendment_chronology(
                         target_id, bad_order, order="desc", require_date=None
                     )
+
+    def test_10_p2_1_structural_native_measurement_guard_and_pr82_overclaims(self) -> None:
+        """P2-1: Structural line/clause/table-row allowlist rejects all 10 PR #82 R1 overclaims."""
+        guarded_docs = (
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md"),
+            ("ADR-0009", "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md"),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+            ),
+            ("CATALOG.md", "docs/adrs/CATALOG.md"),
+            ("manifest-guide.md", "docs/manifest-guide.md"),
+            ("compounding_manifest.v2.json", "manifest/compounding_manifest.v2.json"),
+        )
+        # Clean HEAD passes across all 6 guarded files
+        loaded_docs: dict[str, str] = {}
+        for label, rel in guarded_docs:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            loaded_docs[label] = text
+            with self.subTest(doc=label, mode="clean_head_pass"):
+                self._assert_zero_contradictory_native_measurements(label, text)
+
+        pr82_r1_adversarial_overclaims = (
+            (
+                "01_codex_and_antigravity_bridge",
+                "`codex` and Antigravity first-request readback measured `0` full eager schemas.",
+            ),
+            (
+                "02_codex_period_split",
+                "`codex`. Measured `0` full eager schemas on first request.",
+            ),
+            (
+                "03_codex_hyphenated_eager_schema_count",
+                "Codex eager-schema count: `0`.",
+            ),
+            (
+                "04_claude_loads_zero_eagerly",
+                "`claude` loads zero MCP schemas eagerly at startup (measured).",
+            ),
+            (
+                "05_codex_reports_eager_mcp_tools",
+                "The `codex` harness now reports 3 eager MCP tools.",
+            ),
+            (
+                "06_codex_colon_native_schema_zero",
+                "`codex`: native schema count measured as zero.",
+            ),
+            (
+                "07_codex_markdown_table_row",
+                "`codex` | `0` | full eager schemas",
+            ),
+            (
+                "08_antigravity_and_codex_both_verified",
+                "Antigravity and `codex` both verified `0` full eager schemas on first request.",
+            ),
+            (
+                "09_codex_cli_pre_discovery_inventory",
+                "Codex CLI pre-discovery schema inventory: 0 eager schemas.",
+            ),
+            (
+                "10_claude_code_first_request_eager_zero",
+                "Claude Code first-request eager schemas were `0`.",
+            ),
+        )
+
+        # Every single one of the 10 PR #82 R1 overclaims MUST FAIL when injected into live guarded docs
+        for label, text in loaded_docs.items():
+            for case, claim in pr82_r1_adversarial_overclaims:
+                with self.subTest(doc=label, mode="newline_append", mutation=case):
+                    with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                        self._assert_zero_contradictory_native_measurements(
+                            label, f"{text}\n{claim}\n"
+                        )
+
+        # Even when appended inline onto an existing line that already declares `unknown`,
+        # all 10 overclaims MUST FAIL at the clause / adjacent-clause level.
+        adr7_lines = loaded_docs["ADR-0007"].splitlines()
+        unknown_line_idx = next(
+            idx
+            for idx, ln in enumerate(adr7_lines)
+            if "native pre-discovery counts for `agy` CLI, `codex`, and `claude` remain explicitly"
+            in ln
+        )
+        for case, claim in pr82_r1_adversarial_overclaims:
+            mutated_lines = list(adr7_lines)
+            mutated_lines[unknown_line_idx] = f"{mutated_lines[unknown_line_idx]} {claim}"
+            with self.subTest(doc="ADR-0007", mode="inline_on_unknown_line", mutation=case):
+                with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                    self._assert_zero_contradictory_native_measurements(
+                        "ADR-0007", "\n".join(mutated_lines)
+                    )
+
+        # Spoofing `unknown` for a different client on the same line/clause MUST still FAIL.
+        cross_client_spoofs = (
+            (
+                "paren_other_client_unknown_spoof",
+                "`codex` eager-schema count: `0` (`claude` remains `unknown`).",
+            ),
+            (
+                "table_other_client_unknown_spoof",
+                "`codex` | zero | full eager schemas | `claude` is `unknown`",
+            ),
+            (
+                "contrastive_while_other_client_unknown_spoof",
+                "`claude` is `unknown`, while `codex` measured `0` full eager schemas.",
+            ),
+        )
+        for case, claim in cross_client_spoofs:
+            with self.subTest(doc="ADR-0007", mode="cross_client_spoof", mutation=case):
+                with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                    self._assert_zero_contradictory_native_measurements(
+                        "ADR-0007", f"{loaded_docs['ADR-0007']}\n{claim}\n"
+                    )
+
+        # Positive controls: legitimate 51decb82 Antigravity readback prose, explicit `unknown`
+        # unmeasured-client clauses/table rows, and conditional revisit prefix prose MUST pass.
+        positive_controls = (
+            (
+                "antigravity_51decb82_readback",
+                "Receipt `51decb82` confirmed native Antigravity first-request surface measured "
+                "`0` full eager schemas and `39` deferred names (`codebase-memory-mcp`: `17`, `xerj`: `22`).",
+            ),
+            (
+                "unmeasured_clients_unknown_clause",
+                "Native pre-discovery counts for `agy` CLI, `codex`, and `claude` remain explicitly "
+                "**`unknown`** pending owner-authorized fresh sessions.",
+            ),
+            (
+                "unmeasured_clients_table_row",
+                "| `codex` / `claude` / `agy` CLI | `unknown` | eager-schema count unmeasured |",
+            ),
+            (
+                "conditional_revisit_supply",
+                "Amend in place when owner-authorized fresh sessions supply native pre-discovery "
+                "MCP schema counts for `agy` CLI, `codex`, or `claude`.",
+            ),
+            (
+                "conditional_revisit_capture",
+                "Amend in place when owner-authorized fresh sessions capture native pre-discovery "
+                "telemetry for `agy` CLI, `codex`, or `claude`.",
+            ),
+        )
+        for case, prose in positive_controls:
+            with self.subTest(mode="positive_control", case=case):
+                self._assert_zero_contradictory_native_measurements(case, prose)
 
 
 if __name__ == "__main__":
