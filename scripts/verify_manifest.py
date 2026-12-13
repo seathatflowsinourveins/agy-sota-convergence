@@ -145,6 +145,9 @@ PLUGIN_ALLOWED_AGENT_TOOLS = set(
     "read_file grep_search find_by_name list_dir run_command send_message".split()
 )
 _RO_AGENT_TOOLS = frozenset("read_file grep_search find_by_name send_message".split())
+PLUGIN_AGENT_ALLOWED_KEYS: frozenset[str] = frozenset(
+    "name description model mainAgent subagent commandExecutionPolicy inheritMcp tools".split()
+)
 PLUGIN_AGENT_ROLE_BINDINGS: dict[str, tuple[str, frozenset[str]]] = {
     "adr-steward": ("off", _RO_AGENT_TOOLS),
     "sota-auditor": ("sandbox", _RO_AGENT_TOOLS | {"run_command"}),
@@ -540,6 +543,29 @@ def _validate_extra_agent_args(
     return errors
 
 
+def _scan_eval_args(rest: list[str]) -> tuple[list[str], bool]:
+    pos, has_cfg, i = [], False, 0
+    while i < len(rest):
+        tok = rest[i]
+        nxt = rest[i + 1] if i + 1 < len(rest) else ""
+        if tok in {"-c", "--config"} and nxt and not nxt.startswith("-") and nxt.strip():
+            has_cfg, i = True, i + 2
+        elif tok.startswith(("-c=", "--config=")) and tok.split("=", 1)[1].strip():
+            has_cfg, i = True, i + 1
+        elif tok.startswith("-"):
+            step = (
+                2
+                if "=" not in tok and tok not in EVAL_BOOL_FLAGS and nxt and not nxt.startswith("-")
+                else 1
+            )
+            i += step
+        else:
+            if tok.strip():
+                pos.append(tok.strip())
+            i += 1
+    return pos, has_cfg
+
+
 def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
     stripped = gate_cmd.strip()
     if not stripped:
@@ -590,90 +616,27 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
 
         head = (tokens[0], tokens[1])
         if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
-            rest = tokens[2:]
-            if head[1] == "tier3" and rest and rest[0] == "evaluate":
-                rest = rest[1:]
-            positionals: list[str] = []
-            i = 0
-            while i < len(rest):
-                tok = rest[i]
-                if head[1] == "tier3" and (
-                    tok == "--output-dir" or tok.startswith("--output-dir=")
-                ):
-                    errors.append(
-                        f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'"
-                    )
-                if tok.startswith("-"):
-                    if "=" not in tok and tok not in EVAL_BOOL_FLAGS:
-                        if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
-                            i += 2
-                        else:
-                            i += 1
-                    else:
-                        i += 1
-                else:
-                    if tok.strip():
-                        positionals.append(tok.strip())
-                    i += 1
-            if not positionals:
+            rest = tokens[3:] if head[1] == "tier3" and tokens[2:3] == ["evaluate"] else tokens[2:]
+            if head[1] == "tier3":
+                for tok in rest:
+                    if tok == "--output-dir" or tok.startswith("--output-dir="):
+                        errors.append(
+                            f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'"
+                        )
+            if not _scan_eval_args(rest)[0]:
                 errors.append(
                     f"{cid}: skillevaluator {head[1]} requires a non-flag SKILL_PATH target in "
                     f"gate_command={gate_cmd!r}"
                 )
         elif head == ("inspect", "eval"):
-            rest = tokens[2:]
-            positionals = []
-            i = 0
-            while i < len(rest):
-                tok = rest[i]
-                if tok.startswith("-"):
-                    if "=" not in tok and tok not in EVAL_BOOL_FLAGS:
-                        if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
-                            i += 2
-                        else:
-                            i += 1
-                    else:
-                        i += 1
-                else:
-                    if tok.strip():
-                        positionals.append(tok.strip())
-                    i += 1
-            if not positionals:
+            if not _scan_eval_args(tokens[2:])[0]:
                 errors.append(
                     f"{cid}: inspect eval requires a task target path/name in "
                     f"gate_command={gate_cmd!r}"
                 )
         elif head == ("promptfoo", "eval"):
-            rest = tokens[2:]
-            has_config = False
-            positionals = []
-            i = 0
-            while i < len(rest):
-                tok = rest[i]
-                if (
-                    tok in {"-c", "--config"}
-                    and i + 1 < len(rest)
-                    and not rest[i + 1].startswith("-")
-                    and rest[i + 1].strip()
-                ):
-                    has_config = True
-                    i += 2
-                elif tok.startswith(("-c=", "--config=")) and tok.split("=", 1)[1].strip():
-                    has_config = True
-                    i += 1
-                elif tok.startswith("-"):
-                    if "=" not in tok and tok not in EVAL_BOOL_FLAGS:
-                        if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
-                            i += 2
-                        else:
-                            i += 1
-                    else:
-                        i += 1
-                else:
-                    if tok.strip():
-                        positionals.append(tok.strip())
-                    i += 1
-            if not has_config and not positionals:
+            pos, has_cfg = _scan_eval_args(tokens[2:])
+            if not has_cfg and not pos:
                 errors.append(
                     f"{cid}: promptfoo eval requires --config/-c or target path in "
                     f"gate_command={gate_cmd!r}"
@@ -832,41 +795,55 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
     lines = markdown_text.splitlines()
     if not lines or lines[0].strip() != "---":
         return None, "missing opening '---' YAML frontmatter delimiter"
-    end_idx: int | None = None
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
-            end_idx = idx
-            break
+    end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
     if end_idx is None:
         return None, "missing closing '---' YAML frontmatter delimiter"
 
     fm: dict[str, Any] = {}
+    seen_keys: set[str] = set()
     current_list_key: str | None = None
     for raw_line in lines[1:end_idx]:
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
             continue
+        if "\t" in raw_line[: len(raw_line) - len(raw_line.lstrip())]:
+            return None, f"tab indentation is invalid YAML: {raw_line!r}"
         if stripped.startswith("- ") and current_list_key is not None:
-            item = stripped[2:].strip().strip('"').strip("'")
-            if item:
+            if item := stripped[2:].strip().strip('"').strip("'"):
                 fm[current_list_key].append(item)
             continue
         if ":" not in raw_line:
             return None, f"unparseable frontmatter line: {raw_line!r}"
-        key, val = raw_line.split(":", 1)
-        key = key.strip()
-        val = val.strip()
+        key, val = (part.strip() for part in raw_line.split(":", 1))
+        norm = key[1:-1] if len(key) >= 2 and key[0] == key[-1] and key[0] in {'"', "'"} else key
+        if key in fm or norm in seen_keys:
+            return None, f"duplicate frontmatter key: {key!r}"
+        seen_keys.add(norm)
         if not val:
-            fm[key] = []
-            current_list_key = key
+            fm[key], current_list_key = [], key
         elif val.startswith("[") and val.endswith("]"):
-            inner = val[1:-1].strip()
-            items = [x.strip().strip('"').strip("'") for x in inner.split(",") if x.strip()]
-            fm[key] = items
+            inner, quote, idx = val[1:-1].strip(), None, 0
+            while idx < len(inner):
+                ch = inner[idx]
+                if quote:
+                    if (quote == '"' and ch == "\\") or (
+                        quote == "'" and ch == "'" and inner[idx + 1 : idx + 2] == "'"
+                    ):
+                        idx += 2
+                        continue
+                    if ch == ",":
+                        return None, f"quoted flow-list item contains comma in {key!r}"
+                    if ch == quote:
+                        quote = None
+                elif ch in {'"', "'"}:
+                    quote = ch
+                idx += 1
+            if quote is not None:
+                return None, f"unterminated quote in flow list for {key!r}"
+            fm[key] = [x.strip().strip('"').strip("'") for x in inner.split(",") if x.strip()]
             current_list_key = None
         else:
-            fm[key] = val.strip('"').strip("'")
-            current_list_key = None
+            fm[key], current_list_key = val.strip('"').strip("'"), None
     return fm, ""
 
 
@@ -881,22 +858,22 @@ def _resolve_ref(ref: str, root_schema: dict[str, Any]) -> dict[str, Any]:
     return node
 
 
+_SCHEMA_TYPE_MAP: dict[str, type | tuple[type, ...]] = {
+    "object": dict,
+    "array": list,
+    "string": str,
+    "boolean": bool,
+    "integer": int,
+    "number": (int, float),
+    "null": type(None),
+}
+
+
 def _check_type(value: Any, expected_type: str) -> bool:
-    if expected_type == "object":
-        return isinstance(value, dict)
-    if expected_type == "array":
-        return isinstance(value, list)
-    if expected_type == "string":
-        return isinstance(value, str)
-    if expected_type == "boolean":
-        return isinstance(value, bool)
-    if expected_type == "integer":
-        return isinstance(value, int) and not isinstance(value, bool)
-    if expected_type == "number":
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
-    if expected_type == "null":
-        return value is None
-    return False
+    if expected_type in {"integer", "number"} and isinstance(value, bool):
+        return False
+    target = _SCHEMA_TYPE_MAP.get(expected_type)
+    return target is not None and isinstance(value, target)
 
 
 def validate_against_schema(
@@ -2052,6 +2029,10 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         if fm is None:
             err(f"{rel}: {fm_err}")
             continue
+        if extra_keys := sorted(set(fm) - PLUGIN_AGENT_ALLOWED_KEYS):
+            err(f"{rel}: disallowed frontmatter key(s): {extra_keys}")
+        if missing_keys := sorted(PLUGIN_AGENT_ALLOWED_KEYS - set(fm)):
+            err(f"{rel}: missing required frontmatter key(s): {missing_keys}")
         if RETIRING_NOV30_RE.search(str(fm.get("model", ""))):
             err(f"{rel}: retiring model {fm['model']!r}")
         for flag, want in (("subagent", "true"), ("mainAgent", "false"), ("inheritMcp", "false")):
