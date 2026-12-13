@@ -759,7 +759,7 @@ def parse_yaml_frontmatter(
     markdown_text: str, *, scalar_kinds: dict[str, str] | None = None
 ) -> tuple[dict[str, Any] | None, str]:
     """Parse standard YAML frontmatter (scalars, inline lists, block lists) using stdlib."""
-    lines = [ln.rstrip("\r") for ln in markdown_text.split("\n")]
+    lines = markdown_text.replace("\r\n", "\n").split("\n")
     if not lines or lines[0].rstrip(" \t") != "---":
         return None, "missing opening '---' YAML frontmatter delimiter"
     end_idx = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), None)
