@@ -31,7 +31,7 @@ from test_hooks_and_handoff import (
 SKILL = Path(os.environ.get("AGY_DISPATCH_FIXTURE_SKILL", HANDOFF_SKILL)).resolve()
 CHECK = SKILL / "scripts/dispatch_route.py"
 WIN32 = sys.platform == "win32"
-HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.304"
+HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.308"
 
 
 def write_orca(path, source):
@@ -95,7 +95,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
-        self.set_runtime("darwin", "1.4.304")
+        self.set_runtime("darwin", "1.4.308")
         self.caller_env = {}
         self.status_override: dict | None = None
         self.status_exit = 0
@@ -305,20 +305,26 @@ class TestDispatchRoute(unittest.TestCase):
         platform_hold = [*app_hold, "host"]
         admitted = [*platform_hold, "account"]
         for distro, platform, cli, app, expected_reads in (
-            (None, "darwin", "1.4.304", "1.4.304", admitted),
-            # Prior Mac pins and the deferred newer 1.4.305 release hold fail-closed.
+            (None, "darwin", "1.4.308", "1.4.308", admitted),
+            # Prior Mac pins and unpinned newer releases hold fail-closed.
+            (None, "darwin", "1.4.304", "1.4.304", cli_hold),
             (None, "darwin", "1.4.297", "1.4.297", cli_hold),
             (None, "darwin", "1.4.295", "1.4.295", cli_hold),
             (None, "darwin", "1.4.295", "1.4.297", cli_hold),
-            (None, "darwin", "1.4.295", "1.4.304", cli_hold),
-            (None, "darwin", "1.4.297", "1.4.304", cli_hold),
+            (None, "darwin", "1.4.295", "1.4.308", cli_hold),
+            (None, "darwin", "1.4.297", "1.4.308", cli_hold),
+            (None, "darwin", "1.4.304", "1.4.308", cli_hold),
             (None, "darwin", "1.4.305", "1.4.305", cli_hold),
-            (None, "darwin", "1.4.305", "1.4.304", cli_hold),
-            (None, "darwin", "1.4.304", "1.4.295", app_hold),
-            (None, "darwin", "1.4.304", "1.4.297", app_hold),
-            (None, "darwin", "1.4.304", "1.4.305", app_hold),
-            (None, "win32", "1.4.304", "1.4.304", platform_hold),
-            (None, "linux", "1.4.304", "1.4.304", platform_hold),
+            (None, "darwin", "1.4.309", "1.4.309", cli_hold),
+            (None, "darwin", "1.4.309", "1.4.308", cli_hold),
+            (None, "darwin", "1.4.308", "1.4.295", app_hold),
+            (None, "darwin", "1.4.308", "1.4.297", app_hold),
+            (None, "darwin", "1.4.308", "1.4.304", app_hold),
+            (None, "darwin", "1.4.308", "1.4.309", app_hold),
+            (None, "win32", "1.4.308", "1.4.308", platform_hold),
+            (None, "linux", "1.4.308", "1.4.308", platform_hold),
+            (None, "win32", "1.4.304", "1.4.304", cli_hold),
+            (None, "linux", "1.4.304", "1.4.304", cli_hold),
             (None, "win32", "1.4.297", "1.4.297", cli_hold),
             (None, "linux", "1.4.297", "1.4.297", cli_hold),
             (None, "darwin", "1.4.288", "1.4.288", cli_hold),
@@ -353,10 +359,15 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "win32", "1.4.304", "1.4.304", cli_hold),
             ("Ubuntu", "linux", "1.4.304", "1.4.304", cli_hold),
             ("Ubuntu", "darwin", "1.4.304", "1.4.304", cli_hold),
+            ("Ubuntu", "win32", "1.4.308", "1.4.308", cli_hold),
+            ("Ubuntu", "linux", "1.4.308", "1.4.308", cli_hold),
+            ("Ubuntu", "darwin", "1.4.308", "1.4.308", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.297", app_hold),
             ("Ubuntu", "win32", "1.4.297", "1.4.285", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.304", app_hold),
             ("Ubuntu", "win32", "1.4.304", "1.4.285", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.308", app_hold),
+            ("Ubuntu", "win32", "1.4.308", "1.4.285", cli_hold),
             ("Ubuntu", "linux", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "darwin", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.288", app_hold),
@@ -504,7 +515,7 @@ class TestDispatchRoute(unittest.TestCase):
             ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
         ):
             with self.subTest(key=key, value=value):
-                self.set_runtime("darwin", "1.4.304")
+                self.set_runtime("darwin", "1.4.308")
                 self.caller_env = {}
                 self.assertEqual(self.native(host), "selected")
                 self.caller_env = {key: value}
@@ -1189,7 +1200,7 @@ class TestDispatchRoute(unittest.TestCase):
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.304")
+            self.set_runtime("darwin", "1.4.308")
 
         # Positive path 3: failed worker report + confirmed worker-release (released + failed Task).
         with (
@@ -1669,7 +1680,7 @@ class TestLaunchCapacity(unittest.TestCase):
         # 2026-12-08 v1.4.297 parseResetsAt normalizes zero-value 1970-01-01 reset_time to null.
         # Enabled unused Antigravity bucket (usedPercent=0, resetsAt=None) admits alongside a
         # measured healthy weekly bucket (matching live 3p-5h on Mac 1.4.297; the zero-to-null
-        # mapping is unchanged on 1.4.304), while usedPercent>0
+        # mapping is unchanged on 1.4.304 and 1.4.308), while usedPercent>0
         # or boolean False holds fail-closed.
         self.meter["usageMetadata"]["readingAccount"]["accountId"] = "sample-a"
         self.profile["buckets"][2]["applicable"] = True
@@ -1712,7 +1723,7 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("admit")
 
     def test_reading_with_signed_out_marker_holds_for_every_provider(self):
-        # v1.4.304 adds usageMetadata.signedOutAt to non-ok readings of a login last seen signed
+        # v1.4.304+ adds usageMetadata.signedOutAt to non-ok readings of a login last seen signed
         # out. Admission already requires an ok reading with no error, so the marker holds.
         for provider in ("codex", "claude", "antigravity"):
             with self.subTest(provider=provider):
@@ -1722,7 +1733,30 @@ class TestLaunchCapacity(unittest.TestCase):
                 self.meter["usageMetadata"]["signedOutAt"] = self.now - 1000
                 self.decision("evidence")
 
-    def test_mac_14304_and_windows_14295_split_pin_compatibility(self):
+    def test_reading_with_api_key_billing_marker_holds_fail_closed(self):
+        # v1.4.308 adds optional usageMetadata.apiKeyBilling on non-ok readings paired with
+        # failureKind='usage-unavailable' (and optional apiSpend). Admission holds with 0 claims.
+        for provider in ("codex", "claude"):
+            with self.subTest(provider=provider):
+                self.set_provider(provider)
+                self.decision("admit")
+                self.meter.update(
+                    status="unavailable",
+                    error="API-key billing has no subscription plan windows",
+                    apiSpend={
+                        "day": "2026-12-13",
+                        "costUsd": 1.25,
+                        "partlyUnpriced": False,
+                        "tokens": 1000,
+                        "pricesKnown": True,
+                    },
+                )
+                self.meter["usageMetadata"]["failureKind"] = "usage-unavailable"
+                self.meter["usageMetadata"]["apiKeyBilling"] = True
+                self.decision("evidence")
+                self.assertEqual(list(self.claims.iterdir()), [])
+
+    def test_mac_14308_and_windows_14295_split_pin_compatibility(self):
         import importlib.util
         from contextlib import contextmanager
 
@@ -1731,7 +1765,7 @@ class TestLaunchCapacity(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         with patch.object(sys, "dont_write_bytecode", True):
             spec.loader.exec_module(mod)
-        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.304")
+        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.308")
         self.assertEqual(mod.WINDOWS_HOST_VERSION, "1.4.295")
         self.assertEqual(mod.WINDOWS_DISTRO_COMPAT_VERSION, "1.4.285")
 
@@ -1740,10 +1774,10 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("host")
         self.responses["status"]["result"]["runtime"]["runtimeId"] = self.scope["runtime_id"]
 
-        # Verify darwin/1.4.304 admits while darwin/1.4.297 and darwin/1.4.295 hold fail-closed.
+        # Verify darwin/1.4.308 admits while stale darwin/1.4.304, 1.4.297, 1.4.295 hold fail-closed.
         mac_responses = copy.deepcopy(self.responses)
-        mac_responses["version"] = "1.4.304"
-        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.304"
+        mac_responses["version"] = "1.4.308"
+        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.308"
         mac_responses["host"] = {
             "ok": True,
             "_meta": {"runtimeId": self.scope["runtime_id"]},
@@ -1796,13 +1830,15 @@ class TestLaunchCapacity(unittest.TestCase):
         ):
             for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
                 mod.os.environ.pop(key, None)
-            # Prior Mac pins, the intentionally deferred 1.4.305 and a CLI/app mismatch all hold.
+            # Prior Mac pins (including stale 1.4.304), unpinned versions, and CLI/app mismatches hold.
             for cli_version, app_version in (
                 ("1.4.295", "1.4.295"),
                 ("1.4.297", "1.4.297"),
+                ("1.4.304", "1.4.304"),
                 ("1.4.305", "1.4.305"),
-                ("1.4.304", "1.4.297"),
-                ("1.4.297", "1.4.304"),
+                ("1.4.309", "1.4.309"),
+                ("1.4.308", "1.4.304"),
+                ("1.4.304", "1.4.308"),
             ):
                 mac_responses["version"] = cli_version
                 mac_responses["status"]["result"]["runtime"]["appVersion"] = app_version
@@ -1811,8 +1847,9 @@ class TestLaunchCapacity(unittest.TestCase):
                     {"decision": "hold", "reason": "host"},
                     msg=(cli_version, app_version),
                 )
-            mac_responses["version"] = "1.4.304"
-            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.304"
+            self.assertEqual(list(self.claims.iterdir()), [])
+            mac_responses["version"] = "1.4.308"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.308"
             self.assertEqual(
                 mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
                 {
@@ -1823,7 +1860,7 @@ class TestLaunchCapacity(unittest.TestCase):
                 },
             )
 
-        # Verify win32/1.4.295 capacity preview and choose admission while win32/1.4.304 holds.
+        # Verify win32/1.4.295 capacity preview and choose admission while win32/1.4.308 & 1.4.304 hold.
         win_responses = copy.deepcopy(self.responses)
         win_responses["version"] = "1.4.295"
         win_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.295"
@@ -1890,9 +1927,9 @@ class TestLaunchCapacity(unittest.TestCase):
         ):
             for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
                 mod.os.environ.pop(key, None)
-            # win32/1.4.304, win32/1.4.302 (an unqualified live Windows build) and
+            # win32/1.4.308, win32/1.4.304, win32/1.4.302 (unqualified Windows builds) and
             # win32/1.4.288 must hold fail-closed until a separate Windows qualification.
-            for bad_win_ver in ("1.4.304", "1.4.302", "1.4.297", "1.4.288"):
+            for bad_win_ver in ("1.4.308", "1.4.304", "1.4.302", "1.4.297", "1.4.288"):
                 win_responses["version"] = bad_win_ver
                 win_responses["status"]["result"]["runtime"]["appVersion"] = bad_win_ver
                 self.assertEqual(
@@ -2129,11 +2166,11 @@ class TestLaunchCapacity(unittest.TestCase):
 
     def test_cooperating_worker_prelaunch_deduplicates_or_holds_before_launcher(self):
         stale_versions = (
-            ("1.4.287", "1.4.288", "1.4.297", "1.4.304")
+            ("1.4.287", "1.4.288", "1.4.297", "1.4.304", "1.4.308")
             if WIN32
-            else ("1.4.287", "1.4.288", "1.4.295", "1.4.297", "1.4.305")
+            else ("1.4.287", "1.4.288", "1.4.295", "1.4.297", "1.4.304", "1.4.305", "1.4.309")
         )
-        mismatch_app = "1.4.288" if WIN32 else "1.4.297"
+        mismatch_app = "1.4.288" if WIN32 else "1.4.304"
         for stale_version in stale_versions:
             with self.subTest(stale_version=stale_version):
                 self.responses["version"] = stale_version

@@ -5146,6 +5146,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "https://github.com/stablyai/orca/releases/tag/v1.4.295",
             "https://github.com/stablyai/orca/releases/tag/v1.4.297",
             "https://github.com/stablyai/orca/releases/tag/v1.4.304",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.308",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5164,7 +5165,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.304 (Mac)",
+            "v1.4.308 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -5206,7 +5207,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             encoding="utf-8"
         )
         for tok in (
-            "Orca `1.4.304` Host-Wide MCP Registry",
+            "Orca `1.4.308` Host-Wide MCP Registry",
             "orca mcp list --environment local --json",
             "domain-neutral servers",
             "orca mcp env",
@@ -5226,11 +5227,17 @@ class TestCompoundingManifestV2(unittest.TestCase):
 
         # Dated remote-host residual and host-wide Orca MCP residual in manifest
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
+        self.assertIn("qualified at official stablyai/orca v1.4.308", residuals)
+        self.assertIn("darwin CLI/app 1.4.308 ready and graph ready", residuals)
+        self.assertIn("28/39 URL-cited paths byte-identical", residuals)
         self.assertIn("qualified at official stablyai/orca v1.4.304", residuals)
         self.assertIn("darwin CLI/app 1.4.304 ready and graph ready", residuals)
         self.assertIn("23/39 cited Orca source paths are byte-identical to v1.4.297", residuals)
         self.assertIn("newer official v1.4.305", residuals)
-        self.assertIn("native Windows pin v1.4.295 with 1.4.302 observed live", residuals)
+        self.assertIn(
+            "native Windows pin v1.4.295 with WSL 1.4.304 & Windows viewer 1.4.308 unqualified",
+            residuals,
+        )
         self.assertIn("upgraded to official stablyai/orca v1.4.297", residuals)
         self.assertIn("darwin CLI/app 1.4.297 ready and graph ready", residuals)
         self.assertIn("paired native Windows then remained on win32/1.4.295", residuals)
@@ -5248,7 +5255,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("headless WSL was last measured on linux 1.4.285", residuals)
         self.assertIn("isolated 1.4.288 control qualifies no deployed WSL route", residuals)
         self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
-        self.assertIn("Orca 1.4.304 host-wide MCP registry audit", residuals)
+        self.assertIn("Orca 1.4.308 host-wide MCP registry audit", residuals)
 
         # Practice manual synced to App 2.37.0 / CLI 1.5.22
         practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
@@ -15566,8 +15573,16 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         self.assertEqual(
             adr6_dates,
-            ["2026-12-13", "2026-12-12", "2026-12-11", "2026-12-09", "2026-12-08", "2026-12-07"],
-            msg=f"ADR-0006 must parse all 6 canonical newest-first amendment blocks, got {adr6_dates}",
+            [
+                "2026-12-13",
+                "2026-12-13",
+                "2026-12-12",
+                "2026-12-11",
+                "2026-12-09",
+                "2026-12-08",
+                "2026-12-07",
+            ],
+            msg=f"ADR-0006 must parse all 7 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -16049,6 +16064,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     'MAC_ORCA_VERSION = "1.4.304"',
                     'WINDOWS_HOST_VERSION = "1.4.295"',
                     'WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"',
+                    "4f4d3d3d8501da40cb5b4960e33f35c7d473a8fc",
+                    "f232782805dccfebbb5bf3cf5e47166b8608818b",
+                    "6f96f1131a1245507f77e0934921620ae23541b054d4bd8b3110b958b7be27d5",
+                    "1797138209290",
                 ),
             ),
             (
