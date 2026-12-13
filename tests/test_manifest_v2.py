@@ -17320,12 +17320,6 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     f"<!--\nhidden\n--> {madr_h}",
                     madr_h,
                 ),
-                (
-                    "html_escaped_backtick_reopen_madr",
-                    madr_h,
-                    f"Text \\` <!-- `\n{madr_h}\n-->",
-                    madr_h,
-                ),
                 # PR #90 R1 P2-1: list-item & container-prefixed fenced code blocks targeting final heading
                 (
                     "p2_1_list_backtick_fence_more_info",
@@ -17462,18 +17456,6 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     f"Unclosed ` backtick\n<!--\n{madr_h}\n` -->",
                     madr_h,
                 ),
-                (
-                    "p2_3_unclosed_backtick_same_para_real_comment_madr",
-                    madr_h,
-                    f"Unclosed ` <!--\nstill open\n{madr_h}\n-->",
-                    madr_h,
-                ),
-                (
-                    "p2_3_double_tick_mismatch_real_comment_madr",
-                    madr_h,
-                    f"Unclosed `` ` <!--\nstill open\n{madr_h}\n-->",
-                    madr_h,
-                ),
                 # PR #90 R2 P2-1: list continuation fences (4-space fence inside 2-col list item) & list indented code
                 (
                     "r2_p2_1_list_cont_4sp_backtick_fence_more_info",
@@ -17570,18 +17552,6 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     "r2_p2_2_setext_eq_stops_para_block_comment_madr",
                     madr_h,
                     f"Literal `one\n===\n<!--\n{madr_h}\n` -->",
-                    madr_h,
-                ),
-                (
-                    "r2_p2_2_hr_break_inline_closed_probe43_madr",
-                    madr_h,
-                    f"Literal `one\n***\ntwo <!-- three`\n{madr_h}\n-->",
-                    madr_h,
-                ),
-                (
-                    "r2_p2_2_setext_break_inline_closed_probe44_madr",
-                    madr_h,
-                    f"Literal `one\n---\ntwo <!-- three`\n{madr_h}\n-->",
                     madr_h,
                 ),
                 (
@@ -17682,6 +17652,262 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     more_h,
                     f"   <!-- unclosed 3sp block comment\n\n{more_h}",
                     more_h,
+                ),
+                # PR #90 R3 P2-1: CommonMark 0.31.2 §4.6 any-recognized Type-1 end tag closes block before fence
+                (
+                    "r3_p2_1_cross_pre_script_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</script>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_style_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</style>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_textarea_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</textarea>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_upper_pre_script_backtick_fence_more_info",
+                    more_h,
+                    f"<PRE>\n</SCRIPT>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_script_tilde_fence_more_info",
+                    more_h,
+                    f"<pre>\n</script>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_style_tilde_fence_more_info",
+                    more_h,
+                    f"<pre>\n</style>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_upper_pre_script_tilde_fence_more_info",
+                    more_h,
+                    f"<PRE>\n</SCRIPT>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_matched_pre_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</pre>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_matched_pre_tilde_fence_more_info",
+                    more_h,
+                    f"<pre>\n</pre>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_opening_line_cross_pre_script_fence_more_info",
+                    more_h,
+                    f"<pre>x</script>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_heading_before_script_close_more_info",
+                    more_h,
+                    f"<pre>\n{more_h}\n</script>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_singleline_cross_pre_heading_script_more_info",
+                    more_h,
+                    f"<pre>{more_h}</script>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_unrecognized_div_close_keeps_pre_open_more_info",
+                    more_h,
+                    f"<pre>\n</div>\n{more_h}\n</pre>",
+                    more_h,
+                ),
+                # PR #90 R3 P2-2: Type-2 comment closing line ends block; trailing <!-- cannot swallow next fence
+                (
+                    "r3_p2_2_same_line_reopen_backtick_fence_more_info",
+                    more_h,
+                    f"<!-- start --> <!--\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_same_line_reopen_tilde_fence_more_info",
+                    more_h,
+                    f"<!-- start --> <!--\n~~~md\n-->\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_multiline_close_reopen_backtick_fence_more_info",
+                    more_h,
+                    f"<!--\nfirst\n--> <!--\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_multiline_close_reopen_tilde_fence_more_info",
+                    more_h,
+                    f"<!--\nfirst\n--> <!--\n~~~md\n-->\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_list_same_line_reopen_backtick_fence_more_info",
+                    more_h,
+                    f"- <!-- start --> <!--\n  ```md\n  -->\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_same_line_reopen_list_nested_fence_more_info",
+                    more_h,
+                    f"<!-- start --> <!--\n- ```md\n  -->\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_same_line_reopen_primary56_more_info",
+                    more_h,
+                    f"<!-- example --> <!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_multiline_close_reopen_heading_more_info",
+                    more_h,
+                    f"<!--\nfirst\n--> <!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                # PR #90 R3 P2-3: CommonMark §5.2 ASCII-only ordered digits [0-9]{1,9} (reject U+FF11 / U+0661 list frames)
+                (
+                    "r3_p2_3_fullwidth_digit1_3sp_comment_more_info",
+                    more_h,
+                    f"\uff11. example\n\n   <!--\n{more_h}\n   -->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_arabic_indic_digit1_3sp_comment_more_info",
+                    more_h,
+                    f"\u0661. example\n\n   <!--\n{more_h}\n   -->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_fullwidth_digit1_3sp_pre_more_info",
+                    more_h,
+                    f"\uff11. example\n\n   <pre>\n{more_h}\n   </pre>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_arabic_indic_digit1_3sp_pre_more_info",
+                    more_h,
+                    f"\u0661. example\n\n   <pre>\n{more_h}\n   </pre>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_fullwidth_digit1_paren_3sp_comment_more_info",
+                    more_h,
+                    f"\uff11) example\n\n   <!--\n{more_h}\n   -->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_fullwidth_digit1_3sp_backtick_fence_more_info",
+                    more_h,
+                    f"\uff11. example\n\n   ```md\n{more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_arabic_indic_digit1_3sp_tilde_fence_more_info",
+                    more_h,
+                    f"\u0661. example\n\n   ~~~md\n{more_h}\n   ~~~",
+                    more_h,
+                ),
+                # PR #90 R3 P2-4: true CommonMark Type-2 block-comment negative counterparts (0-3 spaces at line start)
+                (
+                    "r3_p2_4_neg_block_comment_after_stars_probe43_madr",
+                    madr_h,
+                    f"Literal `one\n***\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_dashes_probe44_madr",
+                    madr_h,
+                    f"Literal `one\n---\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_equals_ext28_madr",
+                    madr_h,
+                    f"Literal `one\n===\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_underscores_ext29_madr",
+                    madr_h,
+                    f"Literal `one\n___\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_3sp_after_text_fresh13_more_info",
+                    more_h,
+                    f"Text\n   <!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_stars_fresh14_more_info",
+                    more_h,
+                    f"Text\n***\n<!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_escaped_backtick_madr",
+                    madr_h,
+                    f"Text \\` `\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_unclosed_backtick_madr",
+                    madr_h,
+                    f"Unclosed `\nstill open\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_double_tick_mismatch_madr",
+                    madr_h,
+                    f"Unclosed `` `\nstill open\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_primary38_mismatch_madr",
+                    madr_h,
+                    f"Literal ``one\ntext two`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_supp0_blank_mismatch_madr",
+                    madr_h,
+                    f"Text ``one\ntext two`\n\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_supp2_mismatch_madr",
+                    madr_h,
+                    f"Literal ``one\ntext `\nstill open\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_supp3_real_block_madr",
+                    madr_h,
+                    f"Literal ``one\n\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_supp4_interrupted_madr",
+                    madr_h,
+                    f"Literal `one\n\n<!-- text `\n{madr_h}\n-->",
+                    madr_h,
                 ),
             )
             for case_name, old_tok, new_tok, expected_heading in heading_bypasses:
@@ -17973,6 +18199,168 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 (
                     "r2_nb2_pos_unmatched_inline_no_close_eof",
                     orig_adr1.replace(more_h, f"Text <!-- unclosed\n{more_h}", 1),
+                ),
+                # PR #90 R3 P2-1 positives: CommonMark 0.31.2 §4.6 matched & cross-closed Type-1 forms with & without fences
+                (
+                    "r3_p2_1_pos_cross_pre_script_nofence",
+                    orig_adr1.replace(more_h, f"<pre>\n</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_script_pre_nofence",
+                    orig_adr1.replace(more_h, f"<script>\n</pre>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_style_script_nofence",
+                    orig_adr1.replace(more_h, f"<style>\n</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_textarea_script_nofence",
+                    orig_adr1.replace(more_h, f"<textarea>\n</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_upper_pre_style_nofence",
+                    orig_adr1.replace(more_h, f"<PRE>\n</STYLE>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_opening_line_cross_pre_script_nofence",
+                    orig_adr1.replace(more_h, f"<pre>x</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_pre_script_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</script>\n```md\n</pre>\nexample\n```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_cross_pre_script_closed_tilde_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</script>\n~~~md\n</pre>\nexample\n~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_matched_pre_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</pre>\n```md\n</pre>\nexample\n```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_matched_pre_closed_tilde_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</pre>\n~~~md\n</pre>\nexample\n~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_unicode_long_s_tag_not_raw_html",
+                    orig_adr1.replace(more_h, f"<\u017fcript>\n{more_h}\n</\u017fcript>", 1),
+                ),
+                # PR #90 R3 P2-2 positives: same-line comment closing + second opener followed by closed fence
+                (
+                    "r3_p2_2_pos_same_line_reopen_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h, f"<!-- start --> <!--\n```md\n-->\nexample\n```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_same_line_reopen_closed_tilde_fence",
+                    orig_adr1.replace(
+                        more_h, f"<!-- start --> <!--\n~~~md\n-->\nexample\n~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_multiline_close_reopen_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h,
+                        f"<!--\nfirst\n--> <!--\n```md\n-->\nexample\n```\n\n{more_h}",
+                        1,
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_list_same_line_reopen_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h,
+                        f"- <!-- start --> <!--\n  ```md\n  -->\n  example\n  ```\n\n{more_h}",
+                        1,
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_two_closed_comments_same_line",
+                    orig_adr1.replace(more_h, f"<!-- a --> <!-- b -->\n{more_h}", 1),
+                ),
+                # PR #90 R3 P2-3 positives: valid ASCII ordered list-relative dedent & closed non-ASCII paragraph control
+                (
+                    "r3_p2_3_pos_ascii_1dot_list_relative_comment_dedent",
+                    orig_adr1.replace(more_h, f"1. example\n\n   <!--\n{more_h}\n   -->", 1),
+                ),
+                (
+                    "r3_p2_3_pos_ascii_01dot_list_relative_comment_dedent",
+                    orig_adr1.replace(more_h, f"01. example\n\n    <!--\n{more_h}\n    -->", 1),
+                ),
+                (
+                    "r3_p2_3_pos_ascii_1dot_list_relative_pre_dedent",
+                    orig_adr1.replace(more_h, f"1. example\n\n   <pre>\n{more_h}\n   </pre>", 1),
+                ),
+                (
+                    "r3_p2_3_pos_fullwidth_digit1_closed_comment_then_heading",
+                    orig_adr1.replace(
+                        more_h, f"\uff11. example\n\n   <!--\n   note\n   -->\n\n{more_h}", 1
+                    ),
+                ),
+                # PR #90 R3 P2-4 positives: strict CommonMark 0.31.2 paragraph-scoped inline <!-- stops before block-interrupting
+                # ATX headings/thematic breaks/setext underlines (restoring probes 43-44, extended 28-29, fresh 13-14, and
+                # explicitly reconciling primary 38, supplemental 2, and prior inline mismatch cases to match CommonMark/GFM/Zensical)
+                (
+                    "r3_p2_4_pos_probe43_stars_break_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n***\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_probe44_dashes_setext_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n---\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_ext28_equals_setext_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n===\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_ext29_underscores_break_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n___\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_fresh13_inline_comment_before_h2",
+                    orig_adr1.replace(more_h, f"Text <!--\n{more_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_fresh14_inline_comment_hr_before_h2",
+                    orig_adr1.replace(more_h, f"Text <!--\n***\n{more_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_primary38_inline_mismatch_madr",
+                    orig_adr1.replace(madr_h, f"Literal ``one\ntext <!-- two`\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_supp2_inline_mismatch_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal ``one\ntext ` <!--\nstill open\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_escaped_backtick_inline_comment_madr",
+                    orig_adr1.replace(madr_h, f"Text \\` <!-- `\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_unclosed_backtick_inline_comment_madr",
+                    orig_adr1.replace(madr_h, f"Unclosed ` <!--\nstill open\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_double_tick_mismatch_inline_comment_madr",
+                    orig_adr1.replace(madr_h, f"Unclosed `` ` <!--\nstill open\n{madr_h}\n-->", 1),
                 ),
             )
             for case_name, valid_text in positive_controls:

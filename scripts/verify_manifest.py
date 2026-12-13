@@ -64,11 +64,13 @@ REQUIRED_MADR4_HEADINGS = [
 ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
 _MD_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 _MD_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
-_MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)")
+_MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|([0-9]{1,9})[.)])(?=[ \t]|$)")
 _MD_THEMATIC_BREAK_RE = re.compile(r"^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _MD_SETEXT_UNDERLINE_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
-_MD_RAW_HTML_OPEN_RE = re.compile(r"^<(pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE)
-_MD_ASCII_PUNCT: frozenset[str] = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+_MD_RAW_HTML_OPEN_RE = re.compile(
+    r"^<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.ASCII | re.IGNORECASE
+)
+_MD_RAW_HTML_CLOSE_RE = re.compile(r"</(?:pre|script|style|textarea)>", re.ASCII | re.IGNORECASE)
 VALID_RULE_TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 
 AGENTS_MD_MAX_LINES = 45
@@ -935,41 +937,22 @@ def _match_containers(
     return len(frames), cur, col
 
 
-def _has_unclosed_html_comment(text: str) -> bool:
-    """Return True if text leaves an HTML comment open (CommonMark escapes & code spans)."""
-    pos, n = 0, len(text)
-    while pos < n:
-        ch = text[pos]
-        if ch == "\\" and pos + 1 < n and text[pos + 1] in _MD_ASCII_PUNCT:
-            pos += 2
-        elif ch == "`":
-            run_end = pos + 1
-            while run_end < n and text[run_end] == "`":
-                run_end += 1
-            ticks, scan = run_end - pos, run_end
-            while (scan := text.find("`", scan)) >= 0:
-                cend = scan + 1
-                while cend < n and text[cend] == "`":
-                    cend += 1
-                if cend - scan == ticks:
-                    pos = cend
-                    break
-                scan = cend
-            else:
-                pos = run_end
-        elif text.startswith("<!--", pos):
-            if (end := text.find("-->", pos + 4)) < 0:
-                return True
-            pos = end + 3
-        else:
-            pos += 1
+def _has_unclosed_raw_comment(tail: str) -> bool:
+    """Return True if a Type-2 HTML block closing-line suffix leaves a raw comment open."""
+    pos = 0
+    while (open_pos := tail.find("<!--", pos)) >= 0:
+        if (close_pos := tail.find("-->", open_pos + 4)) < 0:
+            return True
+        pos = close_pos + 3
     return False
 
 
-def _is_block_interrupt(text: str, col: int, *, in_para: bool, inline_end: bool = False) -> bool:
+def _is_block_interrupt(text: str, col: int, *, in_para: bool, suffix_scan: bool = False) -> bool:
     lead, rest, _ = _lead_ws(text, col)
-    if not rest or lead > 3:
-        return not rest
+    if not rest:
+        return not suffix_scan
+    if lead > 3:
+        return suffix_scan
     if (
         rest.startswith(">")
         or _MD_RAW_HTML_OPEN_RE.match(rest)
@@ -977,7 +960,7 @@ def _is_block_interrupt(text: str, col: int, *, in_para: bool, inline_end: bool 
         or _strip_list_marker(text, col, in_para=in_para)
     ):
         return True
-    if inline_end:
+    if suffix_scan:
         return False
     return rest.startswith("<!--") or bool(
         _MD_ATX_HEADING_RE.match(rest) or _MD_THEMATIC_BREAK_RE.match(rest)
@@ -994,24 +977,33 @@ def _extract_markdown_headings(markdown_text: str) -> list[str]:
     headings: list[str] = []
     containers: list[tuple[str, int, bool]] = []
     fence: tuple[str, int, tuple[tuple[str, int, bool], ...]] | None = None
-    html_block: tuple[str, str, tuple[tuple[str, int, bool], ...]] | None = None
+    html_block: tuple[str, tuple[tuple[str, int, bool], ...]] | None = None
 
     def _close_block_comment(
         src: str, start_at: int, frames: tuple[tuple[str, int, bool], ...]
-    ) -> None:
+    ) -> int:
         nonlocal html_block
-        end_pos = src.find("-->", start_at)
-        keep = end_pos < 0 or _has_unclosed_html_comment(src[end_pos + 3 :])
-        html_block = ("comment", "-->", frames) if keep else None
-
-    def _find_inline_close(start_j: int, frames: tuple[tuple[str, int, bool], ...]) -> int | None:
-        for k in range(start_j, n_lines):
-            m, sc, scol = _match_containers(lines[k], frames)
-            if m < len(frames) or _is_block_interrupt(sc, scol, in_para=True, inline_end=True):
-                return None
-            if "-->" in sc:
-                return k
-        return None
+        if (end_pos := src.find("-->", start_at)) < 0:
+            html_block = ("comment", frames)
+            return idx + 1
+        html_block = None
+        next_idx, tail = idx + 1, src[end_pos + 3 :]
+        while _has_unclosed_raw_comment(tail):
+            close_k: int | None = None
+            for k in range(next_idx, n_lines):
+                m, sc, scol = _match_containers(lines[k], frames)
+                if m < len(frames) or _is_block_interrupt(
+                    sc, scol, in_para=False, suffix_scan=True
+                ):
+                    break
+                if "-->" in sc:
+                    close_k = k
+                    break
+            if close_k is None:
+                break
+            _, c_cur, _ = _match_containers(lines[close_k], frames)
+            next_idx, tail = close_k + 1, c_cur[c_cur.find("-->") + 3 :]
+        return next_idx
 
     while idx < n_lines:
         line = lines[idx]
@@ -1027,14 +1019,15 @@ def _extract_markdown_headings(markdown_text: str) -> list[str]:
             idx += 1
             continue
         if html_block is not None:
-            kind, end_tok, frames = html_block
+            kind, frames = html_block
             m, inner, _ = _match_containers(line, frames)
             if m < len(frames):
                 html_block = None
                 continue
             if kind == "comment":
-                _close_block_comment(inner, 0, frames)
-            elif end_tok in inner.lower():
+                idx = _close_block_comment(inner, 0, frames)
+                continue
+            if _MD_RAW_HTML_CLOSE_RE.search(inner):
                 html_block = None
             idx += 1
             continue
@@ -1065,12 +1058,11 @@ def _extract_markdown_headings(markdown_text: str) -> list[str]:
             fence, idx = (opened[0], opened[1], frames), idx + 1
             continue
         if rest.startswith("<!--"):
-            _close_block_comment(rest, 4, frames)
-            idx += 1
+            idx = _close_block_comment(rest, 4, frames)
             continue
-        if (rm := _MD_RAW_HTML_OPEN_RE.match(rest)) is not None:
-            if (end_tok := f"</{rm.group(1).lower()}>") not in rest.lower():
-                html_block = ("raw", end_tok, frames)
+        if _MD_RAW_HTML_OPEN_RE.match(rest) is not None:
+            if _MD_RAW_HTML_CLOSE_RE.search(rest) is None:
+                html_block = ("raw", frames)
             idx += 1
             continue
         if _MD_ATX_HEADING_RE.match(rest):
@@ -1079,7 +1071,7 @@ def _extract_markdown_headings(markdown_text: str) -> list[str]:
                 headings.append(raw_rest.rstrip(" \t"))
             idx += 1
             continue
-        para_lines, j, is_setext = [cur], idx + 1, False
+        j = idx + 1
         while j < n_lines:
             m, sc, scol = _match_containers(lines[j], frames)
             if m == len(frames):
@@ -1087,20 +1079,13 @@ def _extract_markdown_headings(markdown_text: str) -> list[str]:
                 if not sr:
                     break
                 if sl <= 3 and _MD_SETEXT_UNDERLINE_RE.match(sr):
-                    is_setext, j = True, j + 1
+                    j += 1
                     break
                 if _is_block_interrupt(sc, scol, in_para=True):
                     break
             elif _is_block_interrupt(sc, scol, in_para=False):
                 break
-            para_lines.append(sc)
             j += 1
-        if not is_setext and _has_unclosed_html_comment("\n".join(para_lines)):
-            while (close_k := _find_inline_close(j, frames)) is not None:
-                _, c_cur, _ = _match_containers(lines[close_k], frames)
-                j = close_k + 1
-                if not _has_unclosed_html_comment(c_cur[c_cur.find("-->") + 3 :]):
-                    break
         idx = j
     return headings
 
