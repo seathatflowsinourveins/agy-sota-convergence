@@ -14444,9 +14444,9 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
     UNMEASURED_CLIENT_RE: re.Pattern[str] = re.compile(
         r"(?<![A-Za-z0-9_-])(?:"
         r"`?agy`?/`?codex`?/`?claude`?"
-        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}codex(?!`?[-_]heavy(?![A-Za-z0-9_-]))`?"
+        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}codex(?!`?[-_]heavy(?![A-Za-z0-9._-]))`?"
         r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?|\s+cli)?`?"
-        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9_-]))`?"
+        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9._-]))`?"
         r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?`?|\s+code`?)?(?:\s+cli)?`?"
         r"|`?agy`?[-_\s]+cli(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?)?`?"
         r"|all\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)"
@@ -15547,9 +15547,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         for path in adr_paths:
             text = path.read_text(encoding="utf-8")
             adr_id = path.name[:8]
-            if not list(self.AMENDMENT_BLOCK_RE.finditer(text)):
-                self.assertEqual(adr_id, "ADR-0005")
-                continue
+            self.assertTrue(
+                list(self.AMENDMENT_BLOCK_RE.finditer(text)),
+                msg=f"{adr_id} missing Living ADR Amendment block",
+            )
             amended_ids.append(adr_id)
             with self.subTest(adr=adr_id, mode="uniform_desc"):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
@@ -15557,7 +15558,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 )
                 self.assertEqual(dates, sorted(dates, reverse=True))
 
-        self.assertEqual(len(amended_ids), 11)
+        self.assertEqual(len(amended_ids), 12)
         adr6_path = REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
         adr6_text = adr6_path.read_text(encoding="utf-8")
         adr6_dates = self._assert_adr_madr4_and_amendment_chronology(
@@ -15565,8 +15566,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         self.assertEqual(
             adr6_dates,
-            ["2026-12-12", "2026-12-11", "2026-12-09", "2026-12-08", "2026-12-07"],
-            msg=f"ADR-0006 must parse all 5 canonical newest-first amendment blocks, got {adr6_dates}",
+            ["2026-12-13", "2026-12-12", "2026-12-11", "2026-12-09", "2026-12-08", "2026-12-07"],
+            msg=f"ADR-0006 must parse all 6 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -15916,6 +15917,18 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "r3_nb_1_claude_context_engine_compound",
                 "`claude-context-engine` loads `0` full eager schemas on first request.",
             ),
+            (
+                "r4_nb_1_4seg_prefix_upper_bound_rejected",
+                "`a-b-c-d-codex` measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r4_nb_2_codex_heavy_dotted_compound",
+                "`codex-heavy.runner` measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r4_nb_2_claude_context_dotted_compound",
+                "`claude-context.engine` first-request readback measured `0` eager schemas.",
+            ),
         )
         for case, claim in p2b_and_residual_regressions:
             with self.subTest(doc="ADR-0007", mode="p2b_and_residual_regression", mutation=case):
@@ -15923,6 +15936,19 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     self._assert_zero_contradictory_native_measurements(
                         "ADR-0007", f"{loaded_docs['ADR-0007']}\n{claim}\n"
                     )
+
+        # R4 NB-1 boundary-pin pair: 4-segment prefix matches the documented {0,4} upper bound
+        # and fails, whereas a 5-segment prefix falls past the intentional ReDoS-safe cliff.
+        with self.subTest(mode="r4_nb_1_quantifier_boundary_pin"):
+            four_seg_claim = "`a-b-c-d-codex` measured `0` full eager schemas on first request."
+            five_seg_claim = "`a-b-c-d-e-codex` measured `0` full eager schemas on first request."
+            self.assertIsNotNone(self.UNMEASURED_CLIENT_RE.search(four_seg_claim))
+            with self.assertRaisesRegex(AssertionError, r"contradictory|unbound"):
+                self._assert_zero_contradictory_native_measurements("ADR-0007", four_seg_claim)
+            self.assertIsNone(self.UNMEASURED_CLIENT_RE.search(five_seg_claim))
+            self._assert_zero_contradictory_native_measurements(
+                "r4_nb_1_5seg_cliff", five_seg_claim
+            )
 
         # Positive controls: legitimate 51decb82 Antigravity readback prose, explicit `unknown`
         # unmeasured-client clauses/table rows, conditional revisit prose, and non-MCP client meta MUST pass.
@@ -15967,6 +15993,103 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         for case, prose in positive_controls:
             with self.subTest(mode="positive_control", case=case):
                 self._assert_zero_contradictory_native_measurements(case, prose)
+
+    def test_11_item444_repo_authority_skill_selection_and_orca_catalog_age_adrs(self) -> None:
+        """Item 444: ADR-0001/0005/0006/0009 codify Repository Authority, role binding, and Orca catalog-age gates."""
+        adr_requirements: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+            (
+                "ADR-0001",
+                "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+                (
+                    "Repository Authority",
+                    "unreported_by_runtime",
+                    "codex_skill_selection_20261212.md",
+                    "item444_which_skill_ran_20261213.md",
+                    "~/.agents/skills/",
+                    "7.0.2",
+                    "superpowers:*",
+                    "plugin-absent negative control",
+                    "tested rollback",
+                ),
+            ),
+            (
+                "ADR-0005",
+                "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md",
+                (
+                    "PLUGIN_AGENT_ROLE_BINDINGS",
+                    "adr-steward",
+                    "sota-auditor",
+                    "commandExecutionPolicy: off",
+                    "commandExecutionPolicy: sandbox",
+                    "subagent inventory",
+                    "source selection",
+                    "child use",
+                    "unreported_by_runtime",
+                    "list neither subagent as a main agent",
+                ),
+            ),
+            (
+                "ADR-0006",
+                "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+                (
+                    "orca_catalog_evidence_pr64564_20261213.md",
+                    "b21e5518f16f92e2a8995db9f733fe45eb0c30f2e930c6922956dde53a692df5",
+                    "4bc25c26",
+                    "Refresh models",
+                    "maxAgeMs=1800000",
+                    "PR `#64564`",
+                    "946594cd",
+                    "v1.4.306",
+                    "v1.4.308",
+                    "793dd75a",
+                    "fetchedAt",
+                    "verifiedAt",
+                    "1.4.304` rollback",
+                    "at most `18` inclusive percentage points, strictly not `19`",
+                    'MAC_ORCA_VERSION = "1.4.304"',
+                    'WINDOWS_HOST_VERSION = "1.4.295"',
+                    'WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"',
+                ),
+            ),
+            (
+                "ADR-0009",
+                "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md",
+                (
+                    "Repository Authority",
+                    "codex_skill_selection_20261212.md",
+                    "unreported_by_runtime",
+                    "5 shared `~/.agents/skills/`",
+                    "7.0.2",
+                    "superpowers:*",
+                    "plugin-absent negative control",
+                    "tested rollback",
+                ),
+            ),
+        )
+
+        def _assert_adr_tokens(label: str, doc_text: str, required: tuple[str, ...]) -> None:
+            for tok in required:
+                if tok not in doc_text:
+                    raise AssertionError(f"{label} missing Item 444 token {tok!r}")
+            if vm.WORKSTATION_PATH_RE.search(doc_text) is not None:
+                raise AssertionError(f"{label} leaked private workstation path")
+
+        for adr_id, rel, tokens in adr_requirements:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="positive"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date="2026-12-13"
+                )
+                self.assertEqual(dates[0], "2026-12-13")
+                _assert_adr_tokens(adr_id, text, tokens)
+            with self.subTest(adr=adr_id, mode="negative_drop_token"):
+                mutated = text.replace(tokens[0], "REDACTED_TOKEN")
+                with self.assertRaisesRegex(AssertionError, r"missing Item 444 token"):
+                    _assert_adr_tokens(adr_id, mutated, tokens)
+            with self.subTest(adr=adr_id, mode="negative_workstation_path_leak"):
+                synthetic_path = "/" + "Users/example/private/archive.md"
+                with self.assertRaisesRegex(AssertionError, r"leaked private workstation path"):
+                    _assert_adr_tokens(adr_id, f"{text}\n{synthetic_path}\n", tokens)
 
 
 if __name__ == "__main__":
