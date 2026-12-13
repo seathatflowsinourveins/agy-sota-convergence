@@ -15578,13 +15578,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-13",
                 "2026-12-13",
                 "2026-12-13",
+                "2026-12-13",
                 "2026-12-12",
                 "2026-12-11",
                 "2026-12-09",
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 8 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 9 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -17158,11 +17159,21 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 self.assertEqual(opening, b"")
                 head = b"---\n" + header
                 variants = (
-                    ("crlf_valid", src.replace(b"\n", b"\r\n"), True),
-                    ("double_open_reject", src.replace(b"---\n", b"---\r\r\n", 1), False),
-                    ("terminal_cr_reject", head + b"---\r", False),
+                    ("crlf_valid", src.replace(b"\n", b"\r\n"), True, ""),
+                    (
+                        "double_open_reject",
+                        src.replace(b"---\n", b"---\r\r\n", 1),
+                        False,
+                        "missing opening '---' YAML frontmatter delimiter",
+                    ),
+                    (
+                        "terminal_cr_reject",
+                        head + b"---\r",
+                        False,
+                        "missing closing '---' YAML frontmatter delimiter",
+                    ),
                 )
-                for variant_name, payload, expected_ok in variants:
+                for variant_name, payload, expected_ok, expected_reason in variants:
                     with self.subTest(caller=label, variant=variant_name):
                         try:
                             target.write_bytes(payload)
@@ -17171,12 +17182,472 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                                 ok, expected_ok, msg=f"{label}/{variant_name}: {detail}"
                             )
                             if not expected_ok:
+                                self.assertIn(rel_path, detail)
+                                if label == "adr_gate11":
+                                    self.assertIn("ADR-0001", detail)
                                 self.assertIn("frontmatter", detail)
+                                self.assertIn(expected_reason, detail)
                         finally:
                             target.write_bytes(src)
                 self.assertEqual(target.read_bytes(), src)
                 _, restored_ok, restored_detail = gate_fn(troot)
                 self.assertTrue(restored_ok, msg=f"{label} restore failed: {restored_detail}")
+
+    def test_19_item473_gate11_adr_disk_set_and_markdown_heading_hardening(self) -> None:
+        """Item 473: Gate [11] recursive case-insensitive ADR disk-set scan and Markdown-aware heading extractor."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        adr1_rel = "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+
+        with tempfile.TemporaryDirectory(prefix="item473_adr_hardening_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+            )
+            _, clean_ok, clean_detail = vm.check_adr_governance(manifest, troot)[0]
+            self.assertTrue(clean_ok, msg=clean_detail)
+
+            # 1. Disk-set completeness negative controls: lowercase/mixed-case, nested, and stray *.md files
+            disk_bypasses = (
+                ("lowercase_adr", "docs/adrs/adr-0013-rogue.md"),
+                ("mixed_case_adr", "docs/adrs/Adr-0013-Rogue.MD"),
+                ("nested_adr", "docs/adrs/nested/ADR-0013-hidden.md"),
+                ("deep_nested_non_adr", "docs/adrs/nested/deep/notes.md"),
+                ("nested_catalog_copy", "docs/adrs/nested/CATALOG.md"),
+                ("stray_non_adr", "docs/adrs/stray-notes.md"),
+                ("stray_upper_ext", "docs/adrs/STRAY.MD"),
+                ("stray_hidden_md", "docs/adrs/.hidden.md"),
+            )
+            for case_name, rel_path in disk_bypasses:
+                with self.subTest(section="disk_set_bypass", case=case_name):
+                    target = troot / rel_path
+                    created_parents: list[Path] = []
+                    cur = target.parent
+                    while not cur.exists():
+                        created_parents.append(cur)
+                        cur = cur.parent
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        target.write_text("# Stray Markdown\n", encoding="utf-8")
+                        _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn("disk-set mismatch", detail)
+                        self.assertIn(rel_path, detail)
+                    finally:
+                        if target.exists():
+                            target.unlink()
+                        for parent in created_parents:
+                            if parent.exists():
+                                parent.rmdir()
+
+            # Wrong-case CATALOG.md replacement (catalog.md) must fail disk-set completeness
+            with self.subTest(section="disk_set_bypass", case="wrong_case_catalog_md"):
+                cat_path = troot / "docs" / "adrs" / "CATALOG.md"
+                tmp_cat = troot / "docs" / "adrs" / "CATALOG.tmp"
+                bad_cat = troot / "docs" / "adrs" / "catalog.md"
+                try:
+                    cat_path.rename(tmp_cat)
+                    tmp_cat.rename(bad_cat)
+                    _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                    self.assertFalse(ok, msg=f"wrong_case_catalog_md unexpectedly passed: {detail}")
+                    self.assertIn("disk-set mismatch", detail)
+                    self.assertIn("docs/adrs/catalog.md", detail)
+                finally:
+                    if bad_cat.exists():
+                        bad_cat.rename(tmp_cat)
+                    if tmp_cat.exists():
+                        tmp_cat.rename(cat_path)
+
+            # 2. Markdown-aware heading extraction negative controls (H1 + required MADR 4.0 headings)
+            adr1_path = troot / adr1_rel
+            orig_adr1 = adr1_path.read_text(encoding="utf-8")
+            h1_line = next(ln for ln in orig_adr1.splitlines() if ln.startswith("# ADR-0001:"))
+            madr_h = "### Confirmation"
+
+            heading_bypasses: tuple[tuple[str, str, str, str], ...] = (
+                ("backtick_fence_h1", h1_line, f"```md\n{h1_line}\n```", "# ADR-0001:"),
+                ("tilde_fence_h1", h1_line, f"~~~md\n{h1_line}\n~~~", "# ADR-0001:"),
+                ("indented_4sp_h1", h1_line, f"\n    {h1_line}\n", "# ADR-0001:"),
+                ("indented_tab_h1", h1_line, f"\n\t{h1_line}\n", "# ADR-0001:"),
+                ("indented_space_tab_h1", h1_line, f"\n \t{h1_line}\n", "# ADR-0001:"),
+                ("html_singleline_h1", h1_line, f"<!-- {h1_line} -->", "# ADR-0001:"),
+                ("html_multiline_h1", h1_line, f"<!--\n{h1_line}\n-->", "# ADR-0001:"),
+                ("backtick_fence_madr", madr_h, f"```md\n{madr_h}\n```", madr_h),
+                (
+                    "four_backtick_decoy_three_madr",
+                    madr_h,
+                    f"````md\n```\n{madr_h}\n````",
+                    madr_h,
+                ),
+                ("tilde_fence_madr", madr_h, f"~~~md\n{madr_h}\n~~~", madr_h),
+                (
+                    "tilde_fence_decoy_backtick_madr",
+                    madr_h,
+                    f"~~~md\n```\n{madr_h}\n~~~",
+                    madr_h,
+                ),
+                (
+                    "fence_closing_info_decoy_madr",
+                    madr_h,
+                    f"```md\n```bash\n{madr_h}\n```",
+                    madr_h,
+                ),
+                ("indented_4sp_madr", madr_h, f"\n    {madr_h}\n", madr_h),
+                (
+                    "indented_4sp_continuation_madr",
+                    madr_h,
+                    f"\n    code_line()\n\n    {madr_h}\n",
+                    madr_h,
+                ),
+                ("indented_tab_madr", madr_h, f"\n\t{madr_h}\n", madr_h),
+                ("paragraph_4sp_cont_madr", madr_h, f"Paragraph text\n    {madr_h}", madr_h),
+                ("html_singleline_madr", madr_h, f"<!-- {madr_h} -->", madr_h),
+                ("html_multiline_madr", madr_h, f"<!--\n{madr_h}\n-->", madr_h),
+                (
+                    "html_close_then_reopen_madr",
+                    madr_h,
+                    f"<!-- ok --> <!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "html_trailing_close_same_line_madr",
+                    madr_h,
+                    f"<!--\nhidden\n--> {madr_h}",
+                    madr_h,
+                ),
+                (
+                    "html_escaped_backtick_reopen_madr",
+                    madr_h,
+                    f"Text \\` <!-- `\n{madr_h}\n-->",
+                    madr_h,
+                ),
+            )
+            for case_name, old_tok, new_tok, expected_heading in heading_bypasses:
+                with self.subTest(section="heading_bypass", case=case_name):
+                    mutated = orig_adr1.replace(old_tok, new_tok, 1)
+                    self.assertNotEqual(mutated, orig_adr1)
+                    try:
+                        adr1_path.write_text(mutated, encoding="utf-8")
+                        _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn("ADR-0001", detail)
+                        self.assertIn(adr1_rel, detail)
+                        self.assertIn(expected_heading, detail)
+                    finally:
+                        adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # Frontmatter YAML comment cannot spoof H1
+            with self.subTest(section="heading_bypass", case="yaml_frontmatter_comment_h1"):
+                mutated = orig_adr1.replace(f"\n{h1_line}\n", "\nPlain intro text\n", 1).replace(
+                    "informed: [verifier, coordinator]\n---",
+                    f"informed: [verifier, coordinator]\n{h1_line}\n---",
+                    1,
+                )
+                self.assertNotEqual(mutated, orig_adr1)
+                try:
+                    adr1_path.write_text(mutated, encoding="utf-8")
+                    _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                    self.assertFalse(ok, msg=detail)
+                    self.assertIn("ADR-0001", detail)
+                    self.assertIn(adr1_rel, detail)
+                    self.assertIn("# ADR-0001:", detail)
+                finally:
+                    adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # 4-space indented H1 at very start of body (immediately after closing frontmatter '---')
+            with self.subTest(section="heading_bypass", case="indented_4sp_start_of_body_h1"):
+                mutated = orig_adr1.replace(f"---\n\n{h1_line}", f"---\n    {h1_line}", 1)
+                self.assertNotEqual(mutated, orig_adr1)
+                try:
+                    adr1_path.write_text(mutated, encoding="utf-8")
+                    _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                    self.assertFalse(ok, msg=detail)
+                    self.assertIn("ADR-0001", detail)
+                    self.assertIn(adr1_rel, detail)
+                    self.assertIn("# ADR-0001:", detail)
+                finally:
+                    adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # 3. Positive controls: real headings after closed comments, fences, code spans, 3-space indent, CRLF
+            positive_controls: tuple[tuple[str, str], ...] = (
+                (
+                    "after_closed_singleline_comment",
+                    orig_adr1.replace(madr_h, f"<!-- closed note -->\n{madr_h}", 1),
+                ),
+                (
+                    "after_fence_containing_unclosed_comment",
+                    orig_adr1.replace(
+                        madr_h, f"```html\n<!-- unclosed inside code\n```\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "after_comment_containing_decoy_fence",
+                    orig_adr1.replace(madr_h, f"<!--\n```md\n-->\n\n{madr_h}", 1),
+                ),
+                (
+                    "after_indented_code_containing_decoy_comment_and_fence",
+                    orig_adr1.replace(madr_h, f"\n    ```md\n    <!--\n\n{madr_h}", 1),
+                ),
+                (
+                    "after_inline_code_span_comment_token",
+                    orig_adr1.replace(madr_h, f"Ignore literal `<!--` token.\n\n{madr_h}", 1),
+                ),
+                (
+                    "after_escaped_html_comment_opener",
+                    orig_adr1.replace(madr_h, f"Ignore literal \\<!-- token.\n\n{madr_h}", 1),
+                ),
+                (
+                    "three_space_indented_valid_atx_heading",
+                    orig_adr1.replace(madr_h, f"   {madr_h}", 1),
+                ),
+                ("crlf_line_endings", orig_adr1.replace("\n", "\r\n")),
+            )
+            for case_name, valid_text in positive_controls:
+                with self.subTest(section="heading_positive", case=case_name):
+                    try:
+                        adr1_path.write_bytes(valid_text.encode("utf-8"))
+                        _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                        self.assertTrue(ok, msg=f"{case_name} unexpectedly failed: {detail}")
+                    finally:
+                        adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            _, restored_ok, restored_detail = vm.check_adr_governance(manifest, troot)[0]
+            self.assertTrue(restored_ok, msg=restored_detail)
+
+    def test_20_item473_gate18_skill_negative_case_coverage_predicate(self) -> None:
+        """Item 473: Gate [18] pure-stdlib negative skill eval case predicate, local policy, and full matrix."""
+        # 1. Direct helper checks (explicit flag, absent-flag null, local empty-string refusal, malformed non-bools)
+        direct_cases: tuple[tuple[str, Any, bool], ...] = (
+            ("false_null", {"should_trigger": False, "expected_skill": None}, True),
+            ("false_only", {"should_trigger": False}, True),
+            ("null_only", {"expected_skill": None}, True),
+            ("both_missing", {}, False),
+            ("true_only", {"should_trigger": True}, False),
+            ("true_null", {"should_trigger": True, "expected_skill": None}, False),
+            (
+                "named_positive",
+                {"should_trigger": True, "expected_skill": "adr-madr4-review"},
+                False,
+            ),
+            ("empty_string_local_policy_refusal", {"expected_skill": ""}, False),
+            ("malformed_int_zero", {"should_trigger": 0}, False),
+            ("malformed_int_zero_with_null", {"should_trigger": 0, "expected_skill": None}, False),
+            ("malformed_empty_str", {"should_trigger": ""}, False),
+            (
+                "malformed_empty_str_with_null",
+                {"should_trigger": "", "expected_skill": None},
+                False,
+            ),
+            ("malformed_str_false", {"should_trigger": "false"}, False),
+            (
+                "malformed_str_false_with_null",
+                {"should_trigger": "false", "expected_skill": None},
+                False,
+            ),
+            ("malformed_none", {"should_trigger": None}, False),
+            ("malformed_none_with_null", {"should_trigger": None, "expected_skill": None}, False),
+            ("malformed_list", {"should_trigger": [], "expected_skill": None}, False),
+            ("malformed_dict", {"should_trigger": {}, "expected_skill": None}, False),
+            ("non_dict_none", None, False),
+            ("non_dict_list", [], False),
+            ("non_dict_str", "false", False),
+        )
+        for case_name, payload, expected in direct_cases:
+            with self.subTest(section="helper_predicate", case=case_name):
+                self.assertIs(vm._is_negative_skill_eval_case(payload), expected)
+
+        # 2. Full Gate [18] matrix across all 3 bundled skills in forward + reversed case order
+        skills = ("adr-madr4-review", "cross-session-handoff", "sota-practice-audit")
+        expected_sizes = dict(zip(skills, (10, 13, 10), strict=True))
+        label_matrix: dict[str, tuple[dict[str, Any], bool]] = {
+            # 9 all-positive bundle variants (3 skills x 3 variants) -> FAIL
+            "both_missing": ({}, False),
+            "true_only": ({"should_trigger": True}, False),
+            "true_null": ({"should_trigger": True, "expected_skill": None}, False),
+            # 12 agreed outcomes (3 skills x 4 variants)
+            "named_positive": ({"should_trigger": True, "expected_skill": "NAME"}, False),
+            "false_null": ({"should_trigger": False, "expected_skill": None}, True),
+            "false_only": ({"should_trigger": False}, True),
+            "null_only": ({"expected_skill": None}, True),
+            # 3 empty-string local static policy refusals (3 skills x 1 variant) -> FAIL closed
+            "empty_string": ({"expected_skill": ""}, False),
+            # Malformed non-bool should_trigger controls paired with expected_skill=None -> FAIL closed
+            "malformed_zero_null": ({"should_trigger": 0, "expected_skill": None}, False),
+            "malformed_empty_null": ({"should_trigger": "", "expected_skill": None}, False),
+            "malformed_str_false_null": (
+                {"should_trigger": "false", "expected_skill": None},
+                False,
+            ),
+            "malformed_none_null": ({"should_trigger": None, "expected_skill": None}, False),
+        }
+
+        with tempfile.TemporaryDirectory(prefix="item473_skill_neg_cov_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+            )
+            _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                troot
+            )
+            self.assertTrue(clean_ok, msg=clean_detail)
+
+            for skill in skills:
+                erel = f"plugins/agy-sota-practice/skills/{skill}/evals/evals.json"
+                evals_path = troot / erel
+                orig_bytes = evals_path.read_bytes()
+                orig_sha = hashlib.sha256(orig_bytes).hexdigest()
+
+                for label, (pattern, expected_ok) in label_matrix.items():
+                    for reverse in (False, True):
+                        with self.subTest(skill=skill, label=label, reverse=reverse):
+                            body = json.loads(orig_bytes.decode("utf-8"))
+                            cases = body["evals"]
+                            self.assertEqual(len(cases), expected_sizes[skill])
+                            replaced = 0
+                            for case in cases:
+                                if case.get("should_trigger") is False:
+                                    replaced += 1
+                                    self.assertIsNone(case.pop("expected_skill"))
+                                    del case["should_trigger"]
+                                    case.update(
+                                        {k: skill if v == "NAME" else v for k, v in pattern.items()}
+                                    )
+                            self.assertEqual(replaced, 2)
+                            if reverse:
+                                cases.reverse()
+                            try:
+                                evals_path.write_text(
+                                    json.dumps(body, allow_nan=False), encoding="utf-8"
+                                )
+                                gname, ok, detail = (
+                                    vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+                                )
+                                self.assertEqual(
+                                    gname, "agy_practice_plugin_and_zero_wrapper_contract"
+                                )
+                                self.assertEqual(
+                                    ok,
+                                    expected_ok,
+                                    msg=f"{skill}/{label}/rev={reverse}: expected ok={expected_ok}, got {ok}: {detail}",
+                                )
+                                if not expected_ok:
+                                    self.assertIn(erel, detail)
+                                    self.assertIn(skill, detail)
+                                    self.assertIn("requires >=1 negative trigger case", detail)
+                                    self.assertIn("found 0", detail)
+                            finally:
+                                evals_path.write_bytes(orig_bytes)
+
+                self.assertEqual(hashlib.sha256(evals_path.read_bytes()).hexdigest(), orig_sha)
+
+            _, restored_ok, restored_detail = (
+                vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+            )
+            self.assertTrue(restored_ok, msg=restored_detail)
+
+    def test_21_item473_adr0006_single_publisher_and_owner_governance_sync(self) -> None:
+        """Item 473: ADR-0006 single-publisher alignment and ADR-0001/ADR-0003 Owner 09:43 EST / 478 sync."""
+        checks: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+            (
+                "ADR-0006",
+                "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+                (
+                    "Mac PR #75",
+                    "cf3d7295",
+                    "MASTER 945 e27738",
+                    "6320597085",
+                    "6320597896",
+                    "one single publishing chat",
+                    "strictly read-only",
+                    "Orca item",
+                    "two concurrent deliveries",
+                    "exactly one publication plus separate readback",
+                    "explicit writer handoff",
+                    "ambiguous",
+                    "Mandatory Fresh Review",
+                    "head SHA",
+                ),
+            ),
+            (
+                "ADR-0003",
+                "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+                (
+                    "2026-12-13 09:43 EST",
+                    "gpt-6.3-astra",
+                    'effort="persistent"',
+                    'service_tier="default"',
+                    "fast_mode=false",
+                    "--effort high",
+                    "TPS",
+                    "seathatflowsinourveins/agy-sota-convergence",
+                    "ADR-0001..0012",
+                    "seathatflowsinourveins/mac-sota-ecosystem",
+                    "ADR-0001..0008",
+                    "MAC MASter",
+                    "UPSTREAM-CONVERGER",
+                    "MAC-CI-SEC",
+                    "MAC-RELEASE-HYGIENE",
+                    "MAC_BROKER_PORTS=0",
+                    ":20128",
+                    "strictly WSL-side",
+                ),
+            ),
+            (
+                "ADR-0001",
+                "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+                (
+                    "seathatflowsinourveins/agy-sota-convergence",
+                    "ADR-0001..0012",
+                    "seathatflowsinourveins/mac-sota-ecosystem",
+                    "ADR-0001..0008",
+                    "MAC MASter",
+                    "UPSTREAM-CONVERGER",
+                    "MAC-CI-SEC",
+                    "MAC-RELEASE-HYGIENE",
+                    "MAC_BROKER_PORTS=0",
+                    ":20128",
+                    "strictly WSL-side",
+                    "docs/adrs/CATALOG.md",
+                ),
+            ),
+        )
+
+        def _check_tokens(label: str, doc_text: str, required: tuple[str, ...]) -> None:
+            for tok in required:
+                if tok not in doc_text:
+                    raise AssertionError(f"{label} missing Item 473 token {tok!r}")
+            if vm.WORKSTATION_PATH_RE.search(doc_text) is not None:
+                raise AssertionError(f"{label} leaked private workstation path")
+
+        for adr_id, rel, tokens in checks:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="positive"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date="2026-12-13"
+                )
+                self.assertEqual(dates[0], "2026-12-13")
+                _check_tokens(adr_id, text, tokens)
+            with self.subTest(adr=adr_id, mode="negative_drop_token"):
+                drop_tok = tokens[0]
+                mutated = text.replace(drop_tok, "REDACTED_ITEM473")
+                self.assertNotEqual(mutated, text)
+                with self.assertRaisesRegex(AssertionError, r"missing Item 473 token"):
+                    _check_tokens(adr_id, mutated, tokens)
+
+        guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
+        with self.subTest(doc="docs/manifest-guide.md", mode="local_policy_documented"):
+            for tok in (
+                '{"expected_skill": ""}',
+                "should_trigger",
+                "docs/adrs/CATALOG.md",
+                "Item 473",
+            ):
+                self.assertIn(tok, guide_text)
 
 
 if __name__ == "__main__":
