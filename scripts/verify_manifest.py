@@ -62,9 +62,12 @@ REQUIRED_MADR4_HEADINGS = [
     "## More Information",
 ]
 ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
-_MD_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-_MD_ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
-_MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d{1,9}[.)])(?=[ \t])")
+_MD_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+_MD_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
+_MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)")
+_MD_THEMATIC_BREAK_RE = re.compile(r"^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+_MD_SETEXT_UNDERLINE_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
+_MD_RAW_HTML_OPEN_RE = re.compile(r"^<(pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE)
 _MD_ASCII_PUNCT: frozenset[str] = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 VALID_RULE_TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 
@@ -363,14 +366,10 @@ def _validate_extra_agent_args(
     reviewer_provider: str = "",
 ) -> list[str]:
     errors: list[str] = []
-    err = errors.append
-    stripped = extra_args.strip()
+    err, stripped = errors.append, extra_args.strip()
     if provider == "opencode":
-        return (
-            [f"{cid}: provider 'opencode' does not support --extra-agent-args= in Orca automations"]
-            if stripped
-            else errors
-        )
+        msg = f"{cid}: provider 'opencode' does not support --extra-agent-args= in Orca automations"
+        return [msg] if stripped else errors
     if not stripped:
         return [f"{cid}: provider {provider!r} requires non-empty extra_agent_args"]
     try:
@@ -378,83 +377,77 @@ def _validate_extra_agent_args(
     except ValueError as exc:
         return [f"{cid}: malformed extra_agent_args ({exc})"]
 
-    allowed = ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset())
-    parsed_model = parsed_effort = None
-    idx = 0
+    allowed, parsed_model, parsed_effort, idx = (
+        ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset()),
+        None,
+        None,
+        0,
+    )
+    ban = ("-p=", "--profile=", "--reuse-session=")
     while idx < len(tokens):
-        tok = tokens[idx]
-        if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(
-            ("-p=", "--profile=", "--reuse-session=")
-        ):
+        tok, nxt = tokens[idx], idx + 1
+        if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(ban):
             err(f"{cid}: forbidden option {tok!r} in extra_agent_args")
-            idx += 1
-            continue
-        if not tok.startswith("-"):
+        elif not tok.startswith("-"):
             err(f"{cid}: unexpected positional token {tok!r} in extra_agent_args")
-            idx += 1
-            continue
-        flag_name, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
-        next_idx = idx + 1
-        if flag_name not in allowed:
-            err(
-                f"{cid}: disallowed flag {flag_name!r} for provider {provider!r} (allowed: {sorted(allowed)})"
-            )
-            idx = next_idx
-            continue
-        if raw_val is None:
-            if idx + 1 >= len(tokens) or tokens[idx + 1].startswith("-"):
-                err(f"{cid}: flag {flag_name!r} missing value in extra_agent_args")
-                idx += 1
-                continue
-            flag_val, next_idx = tokens[idx + 1].strip(), idx + 2
         else:
-            flag_val = raw_val.strip()
-        if not flag_val or flag_val.startswith("-"):
-            err(
-                f"{cid}: flag {flag_name!r} has empty or flag-prefixed value {flag_val!r} in extra_agent_args"
-            )
-            idx = next_idx
-            continue
-        if flag_name in {"--model", "-m"}:
-            if parsed_model is not None:
-                err(f"{cid}: duplicate model flag {flag_name!r} in extra_agent_args")
-            parsed_model = flag_val
-        elif flag_name in {"--effort", "--thinking"}:
-            if parsed_effort is not None:
-                err(f"{cid}: duplicate effort flag {flag_name!r} in extra_agent_args")
-            if flag_val not in ALLOWED_EFFORT_LEVELS:
+            f, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
+            if f not in allowed:
                 err(
-                    f"{cid}: invalid effort {flag_val!r} in extra_agent_args (allowed: {sorted(ALLOWED_EFFORT_LEVELS)})"
-                )
-            parsed_effort = flag_val
-        elif flag_name == "--add-dir":
-            if not _is_safe_repo_relative_dir(flag_val):
-                err(
-                    f"{cid}: --add-dir {flag_val!r} must be a safe repo-relative path (no leading '/', '~', or '..')"
-                )
-        elif provider == "codex" and flag_name in {"-c", "--config"}:
-            if "=" not in flag_val:
-                err(
-                    f"{cid}: codex {flag_name!r} value {flag_val!r} must be 'model_reasoning_effort=<level>'"
+                    f"{cid}: disallowed flag {f!r} for provider {provider!r} (allowed: {sorted(allowed)})"
                 )
             else:
-                cfg_key, cfg_val = flag_val.split("=", 1)
-                cfg_key, cfg_val_clean = cfg_key.strip(), cfg_val.strip().strip('"').strip("'")
-                if cfg_key != "model_reasoning_effort":
-                    err(
-                        f"{cid}: disallowed codex config key {cfg_key!r} in extra_agent_args "
-                        "(only 'model_reasoning_effort' is allowed by Orca)"
-                    )
-                elif cfg_val_clean not in CODEX_ALLOWED_EFFORTS:
-                    err(
-                        f"{cid}: invalid codex model_reasoning_effort={cfg_val_clean!r} "
-                        f"(allowed: {sorted(CODEX_ALLOWED_EFFORTS)})"
-                    )
-                elif parsed_effort is not None:
-                    err(f"{cid}: duplicate model_reasoning_effort override in extra_agent_args")
+                if raw_val is None:
+                    if nxt >= len(tokens) or tokens[nxt].startswith("-"):
+                        err(f"{cid}: flag {f!r} missing value in extra_agent_args")
+                        idx = nxt
+                        continue
+                    v, nxt = tokens[nxt].strip(), idx + 2
                 else:
-                    parsed_effort = cfg_val_clean
-        idx = next_idx
+                    v = raw_val.strip()
+                if not v or v.startswith("-"):
+                    err(
+                        f"{cid}: flag {f!r} has empty or flag-prefixed value {v!r} in extra_agent_args"
+                    )
+                elif f in {"--model", "-m"}:
+                    if parsed_model is not None:
+                        err(f"{cid}: duplicate model flag {f!r} in extra_agent_args")
+                    parsed_model = v
+                elif f in {"--effort", "--thinking"}:
+                    if parsed_effort is not None:
+                        err(f"{cid}: duplicate effort flag {f!r} in extra_agent_args")
+                    if v not in ALLOWED_EFFORT_LEVELS:
+                        al = sorted(ALLOWED_EFFORT_LEVELS)
+                        err(f"{cid}: invalid effort {v!r} in extra_agent_args (allowed: {al})")
+                    parsed_effort = v
+                elif f == "--add-dir" and not _is_safe_repo_relative_dir(v):
+                    tail = "must be a safe repo-relative path (no leading '/', '~', or '..')"
+                    err(f"{cid}: --add-dir {v!r} {tail}")
+                elif provider == "codex" and f in {"-c", "--config"}:
+                    if "=" not in v:
+                        err(
+                            f"{cid}: codex {f!r} value {v!r} must be 'model_reasoning_effort=<level>'"
+                        )
+                    else:
+                        ck, cv = v.split("=", 1)
+                        ck, cv = ck.strip(), cv.strip().strip('"').strip("'")
+                        if ck != "model_reasoning_effort":
+                            tail = "(only 'model_reasoning_effort' is allowed by Orca)"
+                            err(
+                                f"{cid}: disallowed codex config key {ck!r} in extra_agent_args {tail}"
+                            )
+                        elif cv not in CODEX_ALLOWED_EFFORTS:
+                            al = sorted(CODEX_ALLOWED_EFFORTS)
+                            err(
+                                f"{cid}: invalid codex model_reasoning_effort={cv!r} (allowed: {al})"
+                            )
+                        elif parsed_effort is not None:
+                            err(
+                                f"{cid}: duplicate model_reasoning_effort override in extra_agent_args"
+                            )
+                        else:
+                            parsed_effort = cv
+        idx = nxt
 
     if expected_model and parsed_model != expected_model:
         err(
@@ -464,22 +457,20 @@ def _validate_extra_agent_args(
         err(
             f"{cid}: extra_agent_args effort={parsed_effort!r} does not match cycle.effort={expected_effort!r}"
         )
-    effective_model = parsed_model or expected_model
-    mv = _model_vendor(effective_model) if effective_model else None
-    allowed_vendors = {
+    eff_m = parsed_model or expected_model
+    mv = _model_vendor(eff_m) if eff_m else None
+    vmap = {
         "codex": {None, "openai"},
         "claude": {None, "anthropic"},
         "antigravity": {None, "google", "anthropic"},
     }
-    if provider in allowed_vendors and mv not in allowed_vendors[provider]:
-        err(f"{cid}: {provider} provider incompatible with model {effective_model!r} ({mv})")
-    rev_vendor = _provider_vendor(reviewer_provider) if reviewer_provider else None
-    author_vendor = mv or _provider_vendor(provider)
-    if author_vendor is not None and rev_vendor is not None and author_vendor == rev_vendor:
-        err(
-            f"{cid}: cross-vendor separation violated (model/provider vendor={author_vendor!r} "
-            f"matches reviewer_provider={reviewer_provider!r})"
-        )
+    if provider in vmap and mv not in vmap[provider]:
+        err(f"{cid}: {provider} provider incompatible with model {eff_m!r} ({mv})")
+    rv = _provider_vendor(reviewer_provider) if reviewer_provider else None
+    av = mv or _provider_vendor(provider)
+    if av is not None and rv is not None and av == rv:
+        tail = f"matches reviewer_provider={reviewer_provider!r})"
+        err(f"{cid}: cross-vendor separation violated (model/provider vendor={av!r} {tail}")
     return errors
 
 
@@ -593,33 +584,24 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
     if not isinstance(cadence, dict):
         return ["compounding_flywheel.multi_hour_cadence must be an object"]
     for bk in (
-        "cross_vendor_author_reviewer_required",
-        "precheck_watermark_gating_required",
-        "human_merge_required",
-        "zero_global_hook_bloat",
-    ):
+        "cross_vendor_author_reviewer_required precheck_watermark_gating_required "
+        "human_merge_required zero_global_hook_bloat"
+    ).split():
         if cadence.get(bk) is not True:
             err(f"multi_hour_cadence.{bk} must be true")
     cycles = cadence.get("cycles")
     if not isinstance(cycles, list) or len(cycles) < 4:
         return errors + ["multi_hour_cadence.cycles must contain at least 4 cycle entries"]
 
-    seen_ids: set[str] = set()
-    seen_names: set[str] = set()
-    covered_stages: set[str] = set()
+    seen_ids, seen_names, covered_stages = set(), set(), set()
     ckeys = "id automation_name provider model effort reviewer_provider host_scope deployment_state trigger_cron gate_command".split()
     for idx, cycle in enumerate(cycles):
         if not isinstance(cycle, dict):
             err(f"multi_hour_cadence.cycles[{idx}] must be an object")
             continue
         c = {k: str(cycle.get(k, "")).strip() for k in ckeys}
-        cid, aname, provider, reviewer = (
-            c["id"],
-            c["automation_name"],
-            c["provider"],
-            c["reviewer_provider"],
-        )
-        host_scope, dep_state = c["host_scope"], c["deployment_state"]
+        cid, aname, prov, rev = c["id"], c["automation_name"], c["provider"], c["reviewer_provider"]
+        hs, ds = c["host_scope"], c["deployment_state"]
         if not cid or cid in seen_ids:
             err(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate id {cid!r}")
         else:
@@ -628,34 +610,24 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
             err(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate automation_name {aname!r}")
         else:
             seen_names.add(aname)
-        if not provider or not reviewer or provider == reviewer:
+        if not prov or not rev or prov == rev:
             err(
-                f"{cid}: cross-vendor review violated (provider={provider!r} == reviewer_provider={reviewer!r})"
+                f"{cid}: cross-vendor review violated (provider={prov!r} == reviewer_provider={rev!r})"
             )
         if not _is_valid_5field_cron(c["trigger_cron"]):
             err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
-        errors.extend(
-            _validate_extra_agent_args(
-                provider,
-                str(cycle.get("extra_agent_args", "")),
-                cid,
-                expected_model=c["model"],
-                expected_effort=c["effort"],
-                reviewer_provider=reviewer,
-            )
-        )
-        if host_scope == "mac_local" and dep_state != "active_mac":
-            err(f"{cid}: host_scope='mac_local' incompatible with deployment_state={dep_state!r}")
-        elif host_scope == "noesis_remote" and dep_state not in {"active_noesis", "queued_noesis"}:
-            err(
-                f"{cid}: host_scope='noesis_remote' incompatible with deployment_state={dep_state!r}"
-            )
+        ea = str(cycle.get("extra_agent_args", ""))
+        errors.extend(_validate_extra_agent_args(prov, ea, cid, c["model"], c["effort"], rev))
+        if hs == "mac_local" and ds != "active_mac":
+            err(f"{cid}: host_scope='mac_local' incompatible with deployment_state={ds!r}")
+        elif hs == "noesis_remote" and ds not in {"active_noesis", "queued_noesis"}:
+            err(f"{cid}: host_scope='noesis_remote' incompatible with deployment_state={ds!r}")
         errors.extend(_validate_gate_command(c["gate_command"], cid))
         if isinstance(stages_val := cycle.get("flywheel_stages", []), list):
             covered_stages.update(st for st in stages_val if isinstance(st, str))
 
-    if missing_stages := [s for s in EXPECTED_FLYWHEEL_STAGES if s not in covered_stages]:
-        err(f"multi_hour_cadence.cycles must cover all 7 flywheel stages; missing={missing_stages}")
+    if missing := [s for s in EXPECTED_FLYWHEEL_STAGES if s not in covered_stages]:
+        err(f"multi_hour_cadence.cycles must cover all 7 flywheel stages; missing={missing}")
     return errors
 
 
@@ -887,6 +859,14 @@ def _walk_strings(node: Any, path: str = "$") -> list[tuple[str, str]]:
     return []
 
 
+def _lead_ws(text: str, col: int = 0) -> tuple[int, str, int]:
+    idx, start = 0, col
+    while idx < len(text) and text[idx] in " \t":
+        col += 1 if text[idx] == " " else 4 - (col % 4)
+        idx += 1
+    return col - start, text[idx:], col
+
+
 def _strip_indent_cols(text: str, need: int, col: int = 0) -> tuple[str, int] | None:
     idx, start = 0, col
     while idx < len(text) and col - start < need:
@@ -905,53 +885,54 @@ def _strip_indent_cols(text: str, need: int, col: int = 0) -> tuple[str, int] | 
 
 
 def _strip_bq_marker(text: str, col: int = 0) -> tuple[str, int] | None:
-    sl = text.lstrip(" ")
-    lead = len(text) - len(sl)
-    if lead > 3 or not sl.startswith(">"):
+    lead, rest, mcol = _lead_ws(text, col)
+    if lead > 3 or not rest.startswith(">"):
         return None
-    rest, col = sl[1:], col + lead + 1
+    rest, col = rest[1:], mcol + 1
     if rest[:1] in {" ", "\t"}:
         pad = "" if rest[0] == " " else " " * (3 - (col % 4))
         return pad + rest[1:], col + 1
     return rest, col
 
 
-def _parse_fence_open(line: str) -> tuple[str, int, tuple[tuple[str, int], ...]] | None:
-    """Return (fence_char, fence_len, container_frames) if line opens a fenced code block."""
-    cur, col = line, 0
-    frames: list[tuple[str, int]] = []
-    while True:
-        if (m := _MD_FENCE_OPEN_RE.match(cur)) and (m.group(1)[0] == "~" or "`" not in m.group(2)):
-            return (m.group(1)[0], len(m.group(1)), tuple(frames))
-        if (bq := _strip_bq_marker(cur, col)) is not None:
-            cur, col = bq
-            frames.append(("bq", 0))
-            continue
-        sl = cur.lstrip(" ")
-        lead = len(cur) - len(sl)
-        if lead > 3 or not (lm := _MD_LIST_MARKER_RE.match(sl)):
-            return None
-        mlen, mcol = lm.end(), col + lead + lm.end()
-        after_m, ws_cols, wi = sl[mlen:], 0, 0
-        while wi < len(after_m) and after_m[wi] in " \t":
-            ws_cols += 1 if after_m[wi] == " " else 4 - ((mcol + ws_cols) % 4)
-            wi += 1
-        if wi == len(after_m) or ws_cols > 4:
-            return None
-        frames.append(("list", lead + mlen + ws_cols))
-        cur, col = after_m[wi:], mcol + ws_cols
+def _parse_fence_opener(rest: str) -> tuple[str, int] | None:
+    if (m := _MD_FENCE_OPEN_RE.match(rest)) and (m.group(1)[0] == "~" or "`" not in m.group(2)):
+        return m.group(1)[0], len(m.group(1))
+    return None
 
 
-def _strip_fence_containers(line: str, frames: tuple[tuple[str, int], ...]) -> str | None:
-    if not line.strip(" \t"):
-        return None if any(kind == "bq" for kind, _ in frames) else ""
+def _strip_list_marker(
+    text: str, col: int = 0, *, in_para: bool = False
+) -> tuple[int, str, int, bool] | None:
+    lead, rest, mstart = _lead_ws(text, col)
+    if lead > 3 or _MD_THEMATIC_BREAK_RE.match(rest) or not (lm := _MD_LIST_MARKER_RE.match(rest)):
+        return None
+    after = rest[lm.end() :]
+    if in_para and (not after.strip(" \t") or (lm.group(1) is not None and int(lm.group(1)) != 1)):
+        return None
+    mcol = mstart + lm.end()
+    ws_cols, inner, icol = _lead_ws(after, mcol)
+    if not inner:
+        return lead + lm.end() + 1, "", mcol + 1, True
+    if ws_cols > 4 and (res := _strip_indent_cols(after, 1, mcol)) is not None:
+        return lead + lm.end() + 1, res[0], res[1], False
+    return lead + lm.end() + ws_cols, inner, icol, False
+
+
+def _match_containers(
+    line: str, frames: list[tuple[str, int, bool]] | tuple[tuple[str, int, bool], ...]
+) -> tuple[int, str, int]:
     cur, col = line, 0
-    for kind, need in frames:
+    for i, (kind, need, _) in enumerate(frames):
+        if not cur.strip(" \t"):
+            while i < len(frames) and frames[i][0] == "list" and not frames[i][2]:
+                i += 1
+            return i, "", col
         res = _strip_bq_marker(cur, col) if kind == "bq" else _strip_indent_cols(cur, need, col)
         if res is None:
-            return None
+            return i, cur, col
         cur, col = res
-    return cur
+    return len(frames), cur, col
 
 
 def _has_unclosed_html_comment(text: str) -> bool:
@@ -985,90 +966,142 @@ def _has_unclosed_html_comment(text: str) -> bool:
     return False
 
 
-def _is_md_para_stop(line: str) -> bool:
-    if not line.strip(" \t") or _MD_ATX_HEADING_RE.match(line) or _parse_fence_open(line):
+def _is_block_interrupt(text: str, col: int, *, in_para: bool, inline_end: bool = False) -> bool:
+    lead, rest, _ = _lead_ws(text, col)
+    if not rest or lead > 3:
+        return not rest
+    if (
+        rest.startswith(">")
+        or _MD_RAW_HTML_OPEN_RE.match(rest)
+        or _parse_fence_opener(rest)
+        or _strip_list_marker(text, col, in_para=in_para)
+    ):
         return True
-    sl = line.lstrip(" ")
-    return len(line) - len(sl) <= 3 and (
-        sl.startswith("<!--") or bool(_MD_LIST_MARKER_RE.match(sl))
+    if inline_end:
+        return False
+    return rest.startswith("<!--") or bool(
+        _MD_ATX_HEADING_RE.match(rest) or _MD_THEMATIC_BREAK_RE.match(rest)
     )
 
 
 def _extract_markdown_headings(markdown_text: str) -> list[str]:
-    """Extract Markdown ATX headings outside frontmatter, code blocks, and HTML comments."""
+    """Extract Markdown ATX headings outside frontmatter, code blocks, and HTML blocks/comments."""
     lines = markdown_text.replace("\r\n", "\n").split("\n")
-    idx = 0
+    idx, n_lines = 0, len(lines)
     if lines and lines[0].rstrip(" \t") == "---":
-        end_fm = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), None)
-        if end_fm is not None:
-            idx = end_fm + 1
+        end_fm = next((i for i in range(1, n_lines) if lines[i].rstrip(" \t") == "---"), None)
+        idx = end_fm + 1 if end_fm is not None else 0
     headings: list[str] = []
-    fence: tuple[str, int, tuple[tuple[str, int], ...]] | None = None
-    comment_mode, in_indented = 0, False
-    can_indent, n_lines = True, len(lines)
+    containers: list[tuple[str, int, bool]] = []
+    fence: tuple[str, int, tuple[tuple[str, int, bool], ...]] | None = None
+    html_block: tuple[str, str, tuple[tuple[str, int, bool], ...]] | None = None
 
-    def _scan_para(first: str, next_idx: int) -> tuple[int, int]:
-        j = next_idx
-        while j < n_lines and not _is_md_para_stop(lines[j]):
-            j += 1
-        unclosed = _has_unclosed_html_comment("\n".join([first, *lines[next_idx:j]]))
-        return (1 if unclosed else 0), j
+    def _close_block_comment(
+        src: str, start_at: int, frames: tuple[tuple[str, int, bool], ...]
+    ) -> None:
+        nonlocal html_block
+        end_pos = src.find("-->", start_at)
+        keep = end_pos < 0 or _has_unclosed_html_comment(src[end_pos + 3 :])
+        html_block = ("comment", "-->", frames) if keep else None
 
-    def _close_comment(src: str, start_at: int, col0: bool) -> None:
-        nonlocal comment_mode, can_indent, idx
-        if (end_pos := src.find("-->", start_at)) < 0:
-            comment_mode, idx = (2 if col0 else comment_mode), idx + 1
-            return
-        tail = src[end_pos + 3 :]
-        if not tail.strip(" \t"):
-            comment_mode, can_indent, idx = 0, True, idx + 1
-            return
-        comment_mode, idx = _scan_para(tail, idx + 1)
-        can_indent = col0 and comment_mode == 0 and tail.strip(" \t").endswith("-->")
+    def _find_inline_close(start_j: int, frames: tuple[tuple[str, int, bool], ...]) -> int | None:
+        for k in range(start_j, n_lines):
+            m, sc, scol = _match_containers(lines[k], frames)
+            if m < len(frames) or _is_block_interrupt(sc, scol, in_para=True, inline_end=True):
+                return None
+            if "-->" in sc:
+                return k
+        return None
 
     while idx < n_lines:
         line = lines[idx]
         if fence is not None:
             fch, flen, frames = fence
-            inner = _strip_fence_containers(line, frames)
-            if inner is None:
-                fence, can_indent = None, True
+            m, inner, icol = _match_containers(line, frames)
+            if m < len(frames):
+                fence = None
                 continue
-            sl = inner.lstrip(" ")
-            if (
-                len(inner) - len(sl) <= 3
-                and sl.startswith(fch * flen)
-                and not sl.lstrip(fch).strip(" \t")
-            ):
-                fence, can_indent = None, True
+            lead, rest, _ = _lead_ws(inner, icol)
+            if lead <= 3 and rest.startswith(fch * flen) and not rest.lstrip(fch).strip(" \t"):
+                fence = None
             idx += 1
             continue
-        if comment_mode:
-            if comment_mode == 1 and (opened := _parse_fence_open(line)) is not None:
-                fence, can_indent, idx = opened, False, idx + 1
+        if html_block is not None:
+            kind, end_tok, frames = html_block
+            m, inner, _ = _match_containers(line, frames)
+            if m < len(frames):
+                html_block = None
                 continue
-            _close_comment(line, 0, False)
+            if kind == "comment":
+                _close_block_comment(inner, 0, frames)
+            elif end_tok in inner.lower():
+                html_block = None
+            idx += 1
             continue
-        if not line.strip(" \t"):
-            can_indent, idx = True, idx + 1
+        matched, cur, col = _match_containers(line, containers)
+        del containers[matched:]
+        if not cur.strip(" \t"):
+            idx += 1
             continue
-        if (can_indent or in_indented) and _strip_indent_cols(line, 4) is not None:
-            in_indented, can_indent, idx = True, False, idx + 1
+        while True:
+            if (bq := _strip_bq_marker(cur, col)) is not None:
+                cur, col = bq
+                containers.append(("bq", 0, False))
+            elif (lm := _strip_list_marker(cur, col, in_para=False)) is not None:
+                containers.append(("list", lm[0], lm[3]))
+                cur, col = lm[1], lm[2]
+            else:
+                break
+        lead, rest, _ = _lead_ws(cur, col)
+        if not rest:
+            idx += 1
             continue
-        in_indented = False
-        if (opened := _parse_fence_open(line)) is not None:
-            fence, can_indent, idx = opened, False, idx + 1
+        containers = [(k, n, False) for k, n, _ in containers]
+        if lead >= 4 or _MD_THEMATIC_BREAK_RE.match(rest):
+            idx += 1
             continue
-        sl = line.lstrip(" ")
-        if len(line) - len(sl) <= 3 and sl.startswith("<!--"):
-            _close_comment(sl, 4, True)
+        frames = tuple(containers)
+        if (opened := _parse_fence_opener(rest)) is not None:
+            fence, idx = (opened[0], opened[1], frames), idx + 1
             continue
-        if _MD_ATX_HEADING_RE.match(line):
-            headings.append(sl.rstrip(" \t"))
-            can_indent, idx = True, idx + 1
+        if rest.startswith("<!--"):
+            _close_block_comment(rest, 4, frames)
+            idx += 1
             continue
-        comment_mode, idx = _scan_para(line, idx + 1)
-        can_indent = False
+        if (rm := _MD_RAW_HTML_OPEN_RE.match(rest)) is not None:
+            if (end_tok := f"</{rm.group(1).lower()}>") not in rest.lower():
+                html_block = ("raw", end_tok, frames)
+            idx += 1
+            continue
+        if _MD_ATX_HEADING_RE.match(rest):
+            raw_lead, raw_rest, _ = _lead_ws(line, 0)
+            if raw_lead <= 3 and _MD_ATX_HEADING_RE.match(raw_rest):
+                headings.append(raw_rest.rstrip(" \t"))
+            idx += 1
+            continue
+        para_lines, j, is_setext = [cur], idx + 1, False
+        while j < n_lines:
+            m, sc, scol = _match_containers(lines[j], frames)
+            if m == len(frames):
+                sl, sr, _ = _lead_ws(sc, scol)
+                if not sr:
+                    break
+                if sl <= 3 and _MD_SETEXT_UNDERLINE_RE.match(sr):
+                    is_setext, j = True, j + 1
+                    break
+                if _is_block_interrupt(sc, scol, in_para=True):
+                    break
+            elif _is_block_interrupt(sc, scol, in_para=False):
+                break
+            para_lines.append(sc)
+            j += 1
+        if not is_setext and _has_unclosed_html_comment("\n".join(para_lines)):
+            while (close_k := _find_inline_close(j, frames)) is not None:
+                _, c_cur, _ = _match_containers(lines[close_k], frames)
+                j = close_k + 1
+                if not _has_unclosed_html_comment(c_cur[c_cur.find("-->") + 3 :]):
+                    break
+        idx = j
     return headings
 
 
@@ -1329,58 +1362,47 @@ def check_upstream_registry_and_map_parity(
     if not upstream_md.is_file():
         err("UPSTREAM.md missing at repo root")
     else:
-        for lineno, raw_line in enumerate(
-            upstream_md.read_text(encoding="utf-8").splitlines(), start=1
-        ):
+        for lineno, raw_line in enumerate(upstream_md.read_text("utf-8").splitlines(), start=1):
             if not (stripped := raw_line.strip()).startswith("| **L"):
                 continue
+            pfx = f"UPSTREAM.md:{lineno}"
             if not (match := UPSTREAM_ROW_RE.match(stripped)):
-                err(f"UPSTREAM.md:{lineno}: malformed layer table row")
+                err(f"{pfx}: malformed layer table row")
                 continue
-            layer, winner_id, url, spdx, pinned_version, role = match.groups()
-            spdx_clean, pver_clean = spdx.strip(), pinned_version.strip()
-            if winner_id in upstream_layers_by_id:
-                err(f"UPSTREAM.md:{lineno}: duplicate winner id {winner_id!r}")
+            layer, wid, url, spdx, pver, role = match.groups()
+            sc, pv = spdx.strip(), pver.strip()
+            if wid in upstream_layers_by_id:
+                err(f"{pfx}: duplicate winner id {wid!r}")
                 continue
             if not HTTPS_RE.match(url):
-                err(f"UPSTREAM.md:{lineno}: invalid HTTPS URL {url!r}")
-            if spdx_clean not in VALID_SPDX_LICENSES:
-                err(
-                    f"UPSTREAM.md:{lineno}: unrecognized SPDX license {spdx_clean!r} for {winner_id!r}"
-                )
-            if winner_id == "l4_orca_cli" and spdx_clean != "MIT":
-                err(f"UPSTREAM.md:{lineno}: l4_orca_cli SPDX must be 'MIT', got {spdx_clean!r}")
-            if not pver_clean or PLACEHOLDER_RE.search(pver_clean):
-                err(f"UPSTREAM.md:{lineno}: unpinned/placeholder version {pver_clean!r}")
+                err(f"{pfx}: invalid HTTPS URL {url!r}")
+            if sc not in VALID_SPDX_LICENSES:
+                err(f"{pfx}: unrecognized SPDX license {sc!r} for {wid!r}")
+            if wid == "l4_orca_cli" and sc != "MIT":
+                err(f"{pfx}: l4_orca_cli SPDX must be 'MIT', got {sc!r}")
+            if not pv or PLACEHOLDER_RE.search(pv):
+                err(f"{pfx}: unpinned/placeholder version {pv!r}")
             if not role.strip():
-                err(f"UPSTREAM.md:{lineno}: empty role for {winner_id!r}")
-            upstream_layers_by_id[winner_id] = layer
-            if winner_id in manifest_entries_by_id:
-                m_entry = manifest_entries_by_id[winner_id]
-                m_ver, m_url = (
-                    str(m_entry.get("pinned_version", "")).strip(),
-                    str(m_entry.get("official_url", "")).strip(),
+                err(f"{pfx}: empty role for {wid!r}")
+            upstream_layers_by_id[wid] = layer
+            if wid in manifest_entries_by_id:
+                me = manifest_entries_by_id[wid]
+                mv, mu = (
+                    str(me.get("pinned_version", "")).strip(),
+                    str(me.get("official_url", "")).strip(),
                 )
-                if pver_clean != m_ver:
-                    err(
-                        f"UPSTREAM.md:{lineno} version drift for {winner_id!r}: "
-                        f"UPSTREAM.md={pver_clean!r} != manifest={m_ver!r}"
-                    )
-                if url != m_url:
-                    err(
-                        f"UPSTREAM.md:{lineno} URL drift for {winner_id!r}: "
-                        f"UPSTREAM.md={url!r} != manifest={m_url!r}"
-                    )
+                if pv != mv:
+                    err(f"{pfx} version drift for {wid!r}: UPSTREAM.md={pv!r} != manifest={mv!r}")
+                if url != mu:
+                    err(f"{pfx} URL drift for {wid!r}: UPSTREAM.md={url!r} != manifest={mu!r}")
 
         if missing_up := sorted(set(manifest_layers_by_id) - set(upstream_layers_by_id)):
             err(f"UPSTREAM.md missing manifest winner IDs: {missing_up}")
         if extra_up := sorted(set(upstream_layers_by_id) - set(manifest_layers_by_id)):
             err(f"UPSTREAM.md contains undocumented winner IDs: {extra_up}")
-        for wid, expected_layer in manifest_layers_by_id.items():
-            if (
-                obs_layer := upstream_layers_by_id.get(wid)
-            ) is not None and obs_layer != expected_layer:
-                err(f"UPSTREAM.md layer mismatch for {wid!r}: {obs_layer!r} != {expected_layer!r}")
+        for wid, exp_l in manifest_layers_by_id.items():
+            if (obs_l := upstream_layers_by_id.get(wid)) is not None and obs_l != exp_l:
+                err(f"UPSTREAM.md layer mismatch for {wid!r}: {obs_l!r} != {exp_l!r}")
 
     # 2. upstream-map.toml 1:1 bijection with all runtime .py files under scripts/, workflows/, .agents/scripts/
     discovered_py = {
@@ -1738,65 +1760,56 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
     """Validate parsed orca.yaml mapping against strict 3-key + type + duplicate invariants."""
     if not isinstance(doc, dict) or not doc:
         return errors or ["orca.yaml declares no valid top-level mapping"]
-    err = errors.append
+    err, p = errors.append, "orca.yaml"
     for key in doc:
         if key == "defaultTabs":
-            err("orca.yaml must not declare forbidden 'defaultTabs:' key")
+            err(f"{p} must not declare forbidden 'defaultTabs:' key")
         elif key not in ORCA_ALLOWED_TOP_KEYS:
-            err(
-                f"orca.yaml: unknown top-level key {key!r} (allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})"
-            )
+            err(f"{p}: unknown top-level key {key!r} (allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})")
     if "setupAgentStartupPolicy" not in doc:
-        err("orca.yaml: missing required lifecycle key 'setupAgentStartupPolicy'")
+        err(f"{p}: missing required lifecycle key 'setupAgentStartupPolicy'")
     else:
         pval = doc["setupAgentStartupPolicy"]
         if not isinstance(pval, str) or not pval.strip():
             if not any("setupAgentStartupPolicy" in e for e in errors):
-                err("orca.yaml: setupAgentStartupPolicy requires a non-empty string")
+                err(f"{p}: setupAgentStartupPolicy requires a non-empty string")
         elif pval not in ORCA_ALLOWED_STARTUP_POLICIES:
-            err(
-                f"orca.yaml: invalid setupAgentStartupPolicy {pval!r} "
-                f"(allowed: {sorted(ORCA_ALLOWED_STARTUP_POLICIES)})"
-            )
+            al = sorted(ORCA_ALLOWED_STARTUP_POLICIES)
+            err(f"{p}: invalid setupAgentStartupPolicy {pval!r} (allowed: {al})")
     scripts_val = doc.get("scripts")
     if "scripts" not in doc:
-        err("orca.yaml: missing required top-level key 'scripts'")
+        err(f"{p}: missing required top-level key 'scripts'")
     elif not isinstance(scripts_val, dict):
         if not any("scripts must be a YAML mapping" in e for e in errors):
-            err("orca.yaml: scripts must be a YAML mapping")
+            err(f"{p}: scripts must be a YAML mapping")
     else:
+        al_s = sorted(ORCA_ALLOWED_SCRIPT_KEYS)
         for skey in scripts_val:
             if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
-                err(
-                    f"orca.yaml: unknown scripts subkey {skey!r} "
-                    f"(allowed: {sorted(ORCA_ALLOWED_SCRIPT_KEYS)})"
-                )
-        for req_skey in sorted(ORCA_ALLOWED_SCRIPT_KEYS):
+                err(f"{p}: unknown scripts subkey {skey!r} (allowed: {al_s})")
+        for req_skey in al_s:
             if req_skey not in scripts_val:
-                err(f"orca.yaml: missing required lifecycle key 'scripts.{req_skey}'")
+                err(f"{p}: missing required lifecycle key 'scripts.{req_skey}'")
             elif not isinstance(scripts_val[req_skey], str) or not scripts_val[req_skey].strip():
                 if not any(f"scripts.{req_skey}" in e for e in errors):
-                    err(f"orca.yaml: scripts.{req_skey} requires a non-empty string")
+                    err(f"{p}: scripts.{req_skey} requires a non-empty string")
     if "worktree" in doc:
         wt_val = doc["worktree"]
         if not isinstance(wt_val, dict):
             if not any("worktree must be a YAML mapping" in e for e in errors):
-                err("orca.yaml: worktree must be a YAML mapping")
+                err(f"{p}: worktree must be a YAML mapping")
         else:
+            al_w = sorted(ORCA_ALLOWED_WORKTREE_KEYS)
             for wkey, wval in wt_val.items():
                 if wkey not in ORCA_ALLOWED_WORKTREE_KEYS:
-                    err(
-                        f"orca.yaml: unknown worktree subkey {wkey!r} "
-                        f"(allowed: {sorted(ORCA_ALLOWED_WORKTREE_KEYS)})"
-                    )
-                elif (
-                    not isinstance(wval, list)
-                    or len(wval) > 100
-                    or not all(_is_valid_orca_shared_dir(item) for item in wval)
+                    err(f"{p}: unknown worktree subkey {wkey!r} (allowed: {al_w})")
+                elif not (
+                    isinstance(wval, list)
+                    and len(wval) <= 100
+                    and all(_is_valid_orca_shared_dir(item) for item in wval)
                 ):
-                    err(
-                        "orca.yaml: worktree.sharedDirectories must be a list of <=100 safe relative paths"
-                    )
+                    msg = "worktree.sharedDirectories must be a list of <=100 safe relative paths"
+                    err(f"{p}: {msg}")
     return errors
 
 
@@ -1906,54 +1919,53 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
     plugin_root = repo_root / p
 
     # 18.1 Plugin manifest schema & metadata contract
-    plugin_json_path, plugin_meta = plugin_root / "plugin.json", {}
+    plugin_json_path, plugin_meta, pj = plugin_root / "plugin.json", {}, f"{p}/plugin.json"
     if not plugin_json_path.is_file():
-        err(f"missing {p}/plugin.json")
+        err(f"missing {pj}")
     else:
         try:
             raw_meta = json.loads(plugin_json_path.read_text(encoding="utf-8"))
             if isinstance(raw_meta, dict):
                 plugin_meta = raw_meta
             else:
-                err(f"{p}/plugin.json must be a JSON object")
+                err(f"{pj} must be a JSON object")
         except json.JSONDecodeError as exc:
-            err(f"{p}/plugin.json invalid JSON: {exc}")
+            err(f"{pj} invalid JSON: {exc}")
 
     if plugin_meta:
         if unknown_keys := sorted(set(plugin_meta) - PLUGIN_ALLOWED_KEYS):
-            err(f"{p}/plugin.json has unknown keys: {unknown_keys}")
-        if plugin_meta.get("$schema") != "https://antigravity.google/schemas/v1/plugin.json":
-            err(
-                f"{p}/plugin.json $schema must be 'https://antigravity.google/schemas/v1/plugin.json'"
-            )
+            err(f"{pj} has unknown keys: {unknown_keys}")
+        schema_url = "https://antigravity.google/schemas/v1/plugin.json"
+        if plugin_meta.get("$schema") != schema_url:
+            err(f"{pj} $schema must be {schema_url!r}")
         pname = str(plugin_meta.get("name", ""))
         if not PLUGIN_NAME_RE.match(pname):
-            err(f"{p}/plugin.json invalid kebab-case name {pname!r}")
+            err(f"{pj} invalid kebab-case name {pname!r}")
         if any(pname.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-            err(f"{p}/plugin.json name {pname!r} uses forbidden prefix")
+            err(f"{pj} name {pname!r} uses forbidden prefix")
         dname = str(plugin_meta.get("displayName", ""))
         if not dname:
-            err(f"{p}/plugin.json missing displayName")
+            err(f"{pj} missing displayName")
         else:
             dlow = dname.lower()
             if any(dlow.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-                err(f"{p}/plugin.json displayName {dname!r} uses forbidden prefix")
+                err(f"{pj} displayName {dname!r} uses forbidden prefix")
             if dlow.endswith(("plugin", "mcp")):
-                err(f"{p}/plugin.json displayName {dname!r} uses forbidden suffix")
+                err(f"{pj} displayName {dname!r} uses forbidden suffix")
         repo_url = plugin_meta.get("repository")
         if not isinstance(repo_url, str) or not HTTPS_RE.match(repo_url):
-            err(f"{p}/plugin.json repository must be a plain HTTPS string")
+            err(f"{pj} repository must be a plain HTTPS string")
         logo_rel = str(plugin_meta.get("logo", ""))
         logo_path = resolve_safe_repo_path(plugin_root, logo_rel)
         if not logo_rel or logo_path is None or not logo_path.is_file():
-            err(f"{p}/plugin.json missing bundled logo {logo_rel!r}")
+            err(f"{pj} missing bundled logo {logo_rel!r}")
         prompts = plugin_meta.get("suggestedPrompts")
         if not (
             isinstance(prompts, list)
             and 1 <= len(prompts) <= 3
             and all(isinstance(x, str) and x.strip() for x in prompts)
         ):
-            err(f"{p}/plugin.json suggestedPrompts must have 1..3 non-empty strings")
+            err(f"{pj} suggestedPrompts must have 1..3 non-empty strings")
 
     if not (plugin_root / "README.md").is_file():
         err(f"missing {p}/README.md")
