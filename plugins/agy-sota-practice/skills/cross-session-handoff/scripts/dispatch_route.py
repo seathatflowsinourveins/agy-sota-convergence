@@ -30,6 +30,9 @@ WINDOWS_HOST_VERSION = "1.4.295"
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
 CALLER_SCOPE = ("launch", "workload", "workspace", "runtime_id")
 ROUTE_SCOPE = ("provider", "model", "effort")
+CLOCK_EXPIRING_AGENTS = ("codex", "opencode")
+COHERENT_CATALOG = "agent-session.coherent-model-catalog.v1"
+CATALOG_RELIST = "agent-session.model-catalog.relist.v1"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
@@ -676,6 +679,114 @@ def valid_launch_scope(scope: dict) -> bool:
     )
 
 
+def unique_object(pairs: list[tuple[str, Any]]) -> dict:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate evidence")
+    return result
+
+
+def launch_policy() -> dict:
+    """Accept the protected execution owner's grant, including any observation receipt."""
+    if os.name == "posix":
+        info = os.fstat(sys.stdin.fileno())
+        if stat.S_ISREG(info.st_mode) and (
+            info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            raise PermissionError("expected private launch policy")
+    return json.load(sys.stdin.buffer, object_pairs_hook=unique_object)
+
+
+def catalog_attested(args: argparse.Namespace, grant: dict, catalog: dict) -> bool:
+    """Require independent owner evidence from the latest successful unmerged listing.
+
+    The owner must verify the source before issuing a grant. Neither the picker
+    action nor any number of finished CLI projections supplies this receipt.
+    A shorter listing can retain an ID and a new ID observation can inherit an
+    old effort. Both observation clocks must identify this exact listing.
+    """
+    if args.provider in CLOCK_EXPIRING_AGENTS:
+        return "catalogReceipt" not in grant
+    if args.provider not in ("antigravity", "claude"):
+        return False
+    # Only the Antigravity picker requests a forced relist. Claude needs direct
+    # observation of a completed listing on the coherent catalog capability.
+    relist = args.provider == "antigravity"
+    stamp = catalog["fetchedAt"]
+    expected = {
+        "runtimeId": args.runtime_id,
+        "hostId": "local",
+        "worktree": args.workspace,
+        "agent": args.provider,
+        "capability": CATALOG_RELIST if relist else COHERENT_CATALOG,
+        "mechanism": "Refresh models" if relist else "agentSession.modelCatalog",
+        "waitForListing": True,
+        "relist": relist,
+        "verified": True,
+        "success": True,
+        "source": "latest-unmerged-listing",
+        "origin": catalog["origin"],
+        "model": args.model,
+        "resolvedModel": grant.get("resolvedModel", args.model),
+        "modelObservedAt": stamp,
+        "retained": False,
+        "effort": args.effort,
+        "effortObservedAt": stamp,
+        "inherited": False,
+    }
+    # Compare JSON types as well as values (True == 1 and int == float in Python).
+    return stamp <= grant["verifiedAt"] and canonical(grant.get("catalogReceipt")) == canonical(
+        expected
+    )
+
+
+def listed_route(args: argparse.Namespace, catalog: dict, expected_model: str) -> bool:
+    # Pinned CLI projection fields. Extra scope, provenance or clock fields
+    # are ambiguous until qualified, even on clock-expiring catalogs.
+    model = one_row(catalog.get("models"), "id", args.model)
+    effort = one_row(model.get("efforts"), "value", args.effort)
+    return (
+        catalog.keys()
+        <= {
+            "agent",
+            "origin",
+            "fetchedAt",
+            "models",
+            "fastModeSupport",
+            "listingNamesConfiguredModel",
+            "defaultHoldsInEveryWorkspace",
+            "modelsDifferByWorkspace",
+        }
+        and catalog.get("agent") == args.provider
+        and catalog.get("origin") in ("live-session", "probe")
+        and model.keys()
+        <= {
+            "id",
+            "label",
+            "description",
+            "isDefault",
+            "defaultEffort",
+            "declaredDefaultEffort",
+            "efforts",
+            "effortsKnown",
+            "resolvedModel",
+            "levelVariants",
+            "chatEfforts",
+            "supportsFastMode",
+            "defaultFastMode",
+            "supportsAutoMode",
+            "serviceTiers",
+        }
+        and isinstance(expected_model, str)
+        and bool(expected_model)
+        and (args.model if model.get("resolvedModel") is None else model["resolvedModel"])
+        == expected_model
+        and model.get("effortsKnown", True) is True
+        and bool(effort)
+        and effort.keys() <= {"value", "label", "description"}
+    )
+
+
 def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool) -> dict:
     """Use a grant supplied by the execution owner, independently of the request on argv."""
     scope = {key: getattr(args, key) for key in CALLER_SCOPE + ROUTE_SCOPE}
@@ -697,7 +808,14 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
         return reason("authorization")
 
     def result(*argv: str) -> dict:
-        return local_result(json.loads(read(*argv)), args.runtime_id)
+        envelope = json.loads(read(*argv), object_pairs_hook=unique_object)
+        if argv[0] == "agent" and (
+            not isinstance(envelope, dict)
+            or not envelope.keys() <= {"id", "ok", "_meta", "result"}
+            or envelope.get("_meta") != {"runtimeId": args.runtime_id}
+        ):
+            return {}
+        return local_result(envelope, args.runtime_id)
 
     def current(now: int) -> bool:
         return (
@@ -727,27 +845,21 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
         "local",
         "--json",
     )
-    model = one_row(catalog["models"], "id", args.model)
-    expected_model = grant.get("resolvedModel", args.model)
-    if (
-        catalog["agent"] != args.provider
-        or catalog["origin"] not in ("live-session", "probe")
-        or catalog.get("unavailable")
-        or catalog.get("listingInProgress")
-        or catalog.get("waitExpired")
-        or not model
-        or not isinstance(expected_model, str)
-        or not expected_model
-        or (model.get("resolvedModel") or args.model) != expected_model
-        or model.get("effortsKnown") is False
-        or not one_row(model["efforts"], "value", args.effort)
-    ):
+    if not catalog:
+        return reason("evidence")
+    if not listed_route(args, catalog, grant.get("resolvedModel", args.model)):
         return reason("model")
-    if not fresh(catalog["fetchedAt"], time.time_ns() // 1_000_000, grant["maxAgeMs"]):
+    age = grant["maxAgeMs"]
+    if args.provider in CLOCK_EXPIRING_AGENTS:
+        # The upstream listing expires at 15 minutes, even for a longer grant.
+        age = min(age, 15 * 60 * 1000 - 1)
+    if not fresh(catalog.get("fetchedAt"), time.time_ns() // 1_000_000, age):
         return reason("stale")
+    if not catalog_attested(args, grant, catalog):
+        return reason("catalog-unknown")
     data = result("account", "list", "--json")
     now = time.time_ns() // 1_000_000
-    if not current(now) or not fresh(catalog["fetchedAt"], now, grant["maxAgeMs"]):
+    if not current(now) or not fresh(catalog["fetchedAt"], now, age):
         return reason("stale")
     state, limits = data[args.provider], data["rateLimits"]
     if limits[args.provider + "Target"] != {"runtime": "host", "wslDistro": None}:
@@ -883,7 +995,9 @@ def read_selection(
             platform, version = "darwin", MAC_ORCA_VERSION
         if read("--version").strip() != version:
             return HOLD
-        response = json.loads(read("status", "--environment", "local", "--json"))
+        response = json.loads(
+            read("status", "--environment", "local", "--json"), object_pairs_hook=unique_object
+        )
         status = local_result(response, args.runtime_id)
         if status.get("target") != {"kind": "local"}:
             return HOLD
@@ -892,12 +1006,23 @@ def read_selection(
             return HOLD
         if runtime.get("runtimeId") != args.runtime_id or runtime.get("appVersion") != version:
             return HOLD
-        host = json.loads(read("host", "name", "--environment", "local", "--json"))
+        host = json.loads(
+            read("host", "name", "--environment", "local", "--json"),
+            object_pairs_hook=unique_object,
+        )
         if local_result(host, args.runtime_id).get("platform") != platform:
             return HOLD
         if checking_capacity:
+            capabilities = runtime.get("capabilities")
+            if (
+                not isinstance(capabilities, list)
+                or not all(isinstance(item, str) for item in capabilities)
+                or COHERENT_CATALOG not in capabilities
+                or (args.provider == "antigravity" and CATALOG_RELIST not in capabilities)
+            ):
+                return reason("catalog-unknown")
             return capacity(
-                args, read, json.load(sys.stdin.buffer) if grant is None else grant, preview=preview
+                args, read, launch_policy() if grant is None else grant, preview=preview
             )
         if args.retry_of:
             prior = json.loads(
@@ -1414,11 +1539,10 @@ def main() -> int:
             os.environ.pop(key, None)
     if args.mode in ("choose", "funded"):
         try:
-            policy = (
-                {}
-                if args.mode == "funded" and args.action == "init"
-                else json.load(sys.stdin.buffer)
-            )
+            if args.mode == "choose":
+                policy = launch_policy()
+            else:
+                policy = {} if args.action == "init" else json.load(sys.stdin.buffer)
             result = choose(args, policy) if args.mode == "choose" else funded(args, policy)
         except (
             ValueError,
