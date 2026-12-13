@@ -258,7 +258,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "AGY_CLI_DISABLE_AUTO_UPDATE=true",
             "doctor-mac-foundation.sh",
             "conditional secondary peer",
-            "orca 1.4.304",
+            "orca 1.4.308",
             "agy 1.5.27",
             "claude 2.1.337",
             "codex 0.175.0",
