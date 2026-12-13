@@ -13,6 +13,7 @@ import errno
 import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import re
@@ -16743,6 +16744,279 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             ).read_text(encoding="utf-8")
             self.assertIn("runtime.{reachable,runtimeId,appVersion}", dispatch_text)
             self.assertEqual(dispatch_text.count("runtimeId"), 1)
+
+    def test_15_item465_gate18_p2a_unicode_line_separators_and_nbb_flow_lists(self) -> None:
+        """Item 465 P2-A & NB-B: Unicode/control line-separator pseudo-delimiters and empty flow-list items."""
+        # NB-B direct parser checks: empty flow-list items fail closed; valid lists and prior quote diagnostics stay intact.
+        for case_name, md_text in (
+            ("consecutive_commas", "---\ntools: [a,, b]\n---\n"),
+            ("leading_comma", "---\ntools: [, a]\n---\n"),
+            ("trailing_comma_space", "---\ntools: [a, ]\n---\n"),
+            ("trailing_comma_tight", "---\ntools: [a,]\n---\n"),
+            ("sole_comma", "---\ntools: [,]\n---\n"),
+            ("whitespace_between_commas", "---\ntools: [a, , b]\n---\n"),
+        ):
+            with self.subTest(section="nbb_empty_flow_item", case=case_name):
+                fm, err = vm.parse_yaml_frontmatter(md_text)
+                self.assertIsNone(fm)
+                self.assertIn("empty element in flow list for 'tools'", err)
+
+        for case_name, md_text, expected_list in (
+            ("empty_flow_list", "---\ntools: []\n---\n", []),
+            ("blank_empty_flow_list", "---\ntools: [   ]\n---\n", []),
+            ("valid_flow_list", "---\ntools: [a, b]\n---\n", ["a", "b"]),
+            ("valid_quoted_flow_list", "---\ntools: [\"a\", 'b']\n---\n", ["a", "b"]),
+        ):
+            with self.subTest(section="nbb_valid_flow_list", case=case_name):
+                fm, err = vm.parse_yaml_frontmatter(md_text)
+                self.assertEqual(err, "")
+                self.assertIsInstance(fm, dict)
+                assert isinstance(fm, dict)
+                self.assertEqual(fm["tools"], expected_list)
+
+        # Preserve prior NB-3 unterminated-quote and quoted-comma errors even when empty slots coexist.
+        with self.subTest(section="nbb_preserves_unterminated_quote_error"):
+            fm, err = vm.parse_yaml_frontmatter('---\ntools: [, "a, b]\n---\n')
+            self.assertIsNone(fm)
+            self.assertIn("unterminated quote in flow list for 'tools'", err)
+        with self.subTest(section="nbb_preserves_quoted_comma_error"):
+            fm, err = vm.parse_yaml_frontmatter('---\ntools: [, "a,b"]\n---\n')
+            self.assertIsNone(fm)
+            self.assertIn("quoted flow-list item contains comma in 'tools'", err)
+
+        # P2-A Gate [18] checks: non-LF/CRLF line separators & control chars before '---' + mcpServers must FAIL.
+        bad_separators: tuple[tuple[str, str], ...] = (
+            ("u2028_line_separator", "\u2028"),
+            ("u2029_paragraph_separator", "\u2029"),
+            ("u0085_next_line", "\u0085"),
+            ("x0b_vertical_tab", "\x0b"),
+            ("x0c_form_feed", "\x0c"),
+            ("x1c_file_separator", "\x1c"),
+            ("x1d_group_separator", "\x1d"),
+            ("x1e_record_separator", "\x1e"),
+            ("bare_cr_interior", "\r"),
+        )
+        with tempfile.TemporaryDirectory(prefix="item465_p2a_nbb_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+            )
+            steward_path = troot / "plugins" / "agy-sota-practice" / "agents" / "adr-steward.md"
+            orig_steward = steward_path.read_text(encoding="utf-8")
+
+            steward_lines = orig_steward.split("\n")
+            desc_line = next(ln for ln in steward_lines if ln.startswith("description:"))
+            close_idx = next(i for i in range(1, len(steward_lines)) if steward_lines[i] == "---")
+            steward_desc_last = "\n".join(
+                [
+                    *[ln for ln in steward_lines[:close_idx] if ln != desc_line],
+                    desc_line,
+                    *steward_lines[close_idx:],
+                ]
+            )
+
+            for sep_name, sep_char in bad_separators:
+                with self.subTest(section="p2a_gate18_pseudo_closer", sep=sep_name):
+                    mutated = steward_desc_last.replace(
+                        "\n---\n",
+                        f"{sep_char}---\nmcpServers: {{probe: {{command: echo}}}}\n---\n",
+                        1,
+                    )
+                    self.assertNotEqual(mutated, steward_desc_last)
+                    try:
+                        steward_path.write_bytes(mutated.encode("utf-8"))
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertFalse(ok, msg=f"{sep_name} unexpectedly passed: {detail}")
+                        self.assertIn("adr-steward.md", detail)
+                        self.assertIn("forbidden line-separator/control character", detail)
+                    finally:
+                        steward_path.write_bytes(orig_steward.encode("utf-8"))
+
+            # NB-B Gate [18] checks: empty elements in agent tools flow list fail Gate [18].
+            tools_block = (
+                "tools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - send_message"
+            )
+            for case_name, bad_tools in (
+                ("double_comma", "[read_file,, grep_search, find_by_name, send_message]"),
+                ("leading_comma", "[, read_file, grep_search, find_by_name, send_message]"),
+                ("trailing_comma", "[read_file, grep_search, find_by_name, send_message, ]"),
+            ):
+                with self.subTest(section="nbb_gate18_empty_flow_item", case=case_name):
+                    mutated = orig_steward.replace(tools_block, f"tools: {bad_tools}", 1)
+                    try:
+                        steward_path.write_text(mutated, encoding="utf-8")
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn("empty element in flow list for 'tools'", detail)
+                    finally:
+                        steward_path.write_text(orig_steward, encoding="utf-8")
+
+            # Positive controls: normal LF, CRLF, and Unicode line separator in markdown body (outside frontmatter) PASS.
+            for case_name, valid_text in (
+                ("normal_lf", orig_steward),
+                ("normal_crlf", orig_steward.replace("\n", "\r\n")),
+                ("u2028_in_body_only", orig_steward + "\nBody note\u2028continues.\n"),
+            ):
+                with self.subTest(section="p2a_positive_controls", case=case_name):
+                    try:
+                        steward_path.write_bytes(valid_text.encode("utf-8"))
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertTrue(ok, msg=f"{case_name} unexpectedly failed: {detail}")
+                    finally:
+                        steward_path.write_bytes(orig_steward.encode("utf-8"))
+
+    def test_16_item465_gate18_p2b_role_boolean_scalar_kinds_and_nbc_adr0006(self) -> None:
+        """Item 465 P2-B & NB-C: 3-flag both-role canonical boolean guard (154+12+6+6 probes) and ADR-0006 PR #85 NB-3/NB-5."""
+        # Strict NB-A separation: unquoted commandExecutionPolicy: off remains str "off" with kind "plain".
+        with self.subTest(section="nba_command_execution_policy_off_string_separation"):
+            kinds: dict[str, str] = {}
+            fm, err = vm.parse_yaml_frontmatter(
+                "---\ncommandExecutionPolicy: off\nmainAgent: false\n---\n",
+                scalar_kinds=kinds,
+            )
+            self.assertEqual(err, "")
+            assert isinstance(fm, dict)
+            self.assertIs(type(fm["commandExecutionPolicy"]), str)
+            self.assertEqual(fm["commandExecutionPolicy"], "off")
+            self.assertEqual(kinds["commandExecutionPolicy"], "plain")
+            self.assertEqual(fm["mainAgent"], "false")
+            self.assertEqual(kinds["mainAgent"], "bool")
+
+        flags = {"mainAgent": "false", "subagent": "true", "inheritMcp": "false"}
+        roles = ("adr-steward", "sota-auditor")
+        synthetic_string_counts: Counter[str] = Counter()
+        mixed_bare_total = 0
+        quoted_total = 0
+        upper_title_total = 0
+
+        with tempfile.TemporaryDirectory(prefix="item465_p2b_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+            )
+            agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
+            _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                troot
+            )
+            self.assertTrue(clean_ok, msg=clean_detail)
+
+            for role in roles:
+                role_path = agents_dir / f"{role}.md"
+                orig_bytes = role_path.read_bytes()
+                source = orig_bytes.decode("utf-8")
+
+                for field, want in flags.items():
+                    key = f"\n{field}: {want}\n"
+                    self.assertEqual(source.count(key), 1)
+                    opposite = "false" if want == "true" else "true"
+                    yaml12_typed = {want, want.title(), want.upper()}
+                    all_case_variants = [
+                        "".join(bits) for bits in itertools.product(*[(c, c.upper()) for c in want])
+                    ]
+
+                    probes: list[tuple[str, str]] = [
+                        ("canonical", want),
+                        ("opposite", opposite),
+                        ("single", f"'{want}'"),
+                        ("double", f'"{want}"'),
+                        ("title", want.title()),
+                        ("upper", want.upper()),
+                    ]
+                    probes.extend(
+                        ("mixed", value) for value in all_case_variants if value not in yaml12_typed
+                    )
+
+                    for form, value in probes:
+                        if form == "mixed":
+                            mixed_bare_total += 1
+                            synthetic_string_counts[field] += 1
+                        elif form in {"single", "double"}:
+                            quoted_total += 1
+                            synthetic_string_counts[field] += 1
+                        elif form in {"title", "upper"}:
+                            upper_title_total += 1
+
+                        with self.subTest(role=role, field=field, form=form, value=value):
+                            mutated = source.replace(key, f"\n{field}: {value}\n", 1)
+                            try:
+                                role_path.write_bytes(mutated.encode("utf-8"))
+                                gname, ok, detail = (
+                                    vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+                                )
+                                self.assertEqual(
+                                    gname, "agy_practice_plugin_and_zero_wrapper_contract"
+                                )
+                                if form == "canonical":
+                                    self.assertTrue(ok, msg=detail)
+                                else:
+                                    self.assertFalse(
+                                        ok,
+                                        msg=f"{role}.{field}={value} ({form}) unexpectedly passed: {detail}",
+                                    )
+                                    self.assertIn(f"{role}.md", detail)
+                                    self.assertIn(field, detail)
+                            finally:
+                                role_path.write_bytes(orig_bytes)
+
+                # Unrelated quoted scalar fields (description, name, model) remain valid.
+                with self.subTest(role=role, section="unrelated_quoted_fields_preserved"):
+                    desc_line = next(
+                        ln for ln in source.splitlines() if ln.startswith("description:")
+                    )
+                    desc_val = desc_line.split(":", 1)[1].strip()
+                    mutated_unrelated = (
+                        source.replace(f"name: {role}\n", f'name: "{role}"\n', 1)
+                        .replace(desc_line, f'description: "{desc_val}"', 1)
+                        .replace("model: pro\n", 'model: "pro"\n', 1)
+                    )
+                    try:
+                        role_path.write_text(mutated_unrelated, encoding="utf-8")
+                        _gname, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertTrue(ok, msg=detail)
+                    finally:
+                        role_path.write_bytes(orig_bytes)
+
+                self.assertEqual(role_path.read_bytes(), orig_bytes)
+
+            # Confirm exact ASTRA 441 synthetic string probe inventory (142 mixed + 12 quoted = 154; 62/62/30)
+            # plus 12 upper/title bare spellings also rejected.
+            self.assertEqual(mixed_bare_total, 142)
+            self.assertEqual(quoted_total, 12)
+            self.assertEqual(mixed_bare_total + quoted_total, 154)
+            self.assertEqual(upper_title_total, 12)
+            self.assertEqual(
+                dict(synthetic_string_counts),
+                {"mainAgent": 62, "inheritMcp": 62, "subagent": 30},
+            )
+
+            _, restored_ok, restored_detail = (
+                vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+            )
+            self.assertTrue(restored_ok, msg=restored_detail)
+
+        # NB-C: ADR-0006 cites PR #85 NB-3 for citation precision (L220-222 -> L219-221)
+        # and PR #85 NB-5 for Layer-A runtimeId minimization, never PR #85 NB-4.
+        adr6_text = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        with self.subTest(section="nbc_adr0006_pr85_attribution_precision"):
+            self.assertNotIn("PR #85 NB-4", adr6_text)
+            self.assertIn("L220-222 -> L219-221` line-range alignment [`PR #85 NB-3`]", adr6_text)
+            self.assertIn("no plugin `runtimeId` redaction is pending [`PR #85 NB-5`]", adr6_text)
+            self.assertIn("L220-222 -> L219-221` line-range alignment (`PR #85 NB-3`)", adr6_text)
+            self.assertIn("no plugin `runtimeId` redaction is pending (`PR #85 NB-5`)", adr6_text)
 
 
 if __name__ == "__main__":
