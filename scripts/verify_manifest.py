@@ -63,7 +63,9 @@ REQUIRED_MADR4_HEADINGS = [
 ]
 ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
 _MD_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-_MD_COMMENT_TOKEN_RE = re.compile(r"\\.|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--")
+_MD_ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
+_MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d{1,9}[.)])(?=[ \t])")
+_MD_ASCII_PUNCT: frozenset[str] = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 VALID_RULE_TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 
 AGENTS_MD_MAX_LINES = 45
@@ -232,11 +234,8 @@ def _is_secret_path(path: Path) -> bool:
 
 def _count_python_sloc(path: Path) -> int:
     """Count non-blank, non-comment lines in a Python source file."""
-    return sum(
-        1
-        for ln in path.read_text(encoding="utf-8").splitlines()
-        if (stripped := ln.strip()) and not stripped.startswith("#")
-    )
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return sum(1 for ln in lines if (s := ln.strip()) and not s.startswith("#"))
 
 
 def _provider_vendor(provider: str) -> str | None:
@@ -258,14 +257,9 @@ def _model_vendor(model: str) -> str | None:
 @functools.lru_cache(maxsize=512)
 def _check_install_command_shell_hygiene(icmd: str) -> str | None:
     """Verify install_command passes POSIX/bash syntax parsing with zero unquoted prose parens."""
-    shell_bin = shutil.which("bash") or shutil.which("sh")
-    if shell_bin:
-        proc = subprocess.run(
-            [shell_bin, "-n", "-c", icmd],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+    if shell_bin := (shutil.which("bash") or shutil.which("sh")):
+        cmd = [shell_bin, "-n", "-c", icmd]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             err = (proc.stderr or "shell syntax error").strip().splitlines()[0]
             return f"failed {Path(shell_bin).name} -n syntax check ({err})"
@@ -280,17 +274,13 @@ def _check_install_command_shell_hygiene(icmd: str) -> str | None:
 
 
 def _parse_semver_tuple(version: str) -> tuple[int, int, int] | None:
-    match = SEMVER_RE.match(version.strip())
-    if not match:
-        return None
-    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    m = SEMVER_RE.match(version.strip())
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
 
 
 def _parse_ascii_cron_int(token: str) -> int | None:
     """Parse strictly 1-2 ASCII decimal digits (rejects non-ASCII digits and oversized ints)."""
-    if not token or len(token) > 2 or not (token.isascii() and token.isdigit()):
-        return None
-    return int(token)
+    return int(token) if 1 <= len(token) <= 2 and token.isascii() and token.isdigit() else None
 
 
 def _parse_cron_atom(
@@ -826,168 +816,259 @@ def validate_against_schema(
     path: str = "$",
 ) -> list[str]:
     """Recursive Draft 2020-12 JSON Schema subset validator (stdlib-only)."""
-    errors: list[str] = []
     if "$ref" in schema:
         resolved = _resolve_ref(schema["$ref"], root_schema)
-        errors.extend(validate_against_schema(instance, resolved, root_schema, path))
-        return errors
-
+        return validate_against_schema(instance, resolved, root_schema, path)
     expected_type = schema.get("type")
     if isinstance(expected_type, str) and not _check_type(instance, expected_type):
-        errors.append(f"{path}: expected type '{expected_type}', got {type(instance).__name__}")
-        return errors
+        return [f"{path}: expected type '{expected_type}', got {type(instance).__name__}"]
 
+    errors: list[str] = []
+    err, ext = errors.append, errors.extend
     if "const" in schema and instance != schema["const"]:
-        errors.append(f"{path}: expected const {schema['const']!r}, got {instance!r}")
-
+        err(f"{path}: expected const {schema['const']!r}, got {instance!r}")
     if "enum" in schema and instance not in schema["enum"]:
-        errors.append(f"{path}: value {instance!r} not in enum {schema['enum']!r}")
+        err(f"{path}: value {instance!r} not in enum {schema['enum']!r}")
 
     if isinstance(instance, str):
         if "minLength" in schema and len(instance) < schema["minLength"]:
-            errors.append(
-                f"{path}: string length {len(instance)} < minLength {schema['minLength']}"
-            )
+            err(f"{path}: string length {len(instance)} < minLength {schema['minLength']}")
         if "pattern" in schema:
             pat = schema["pattern"]
             py_pat = f"{pat[:-1]}\\Z" if pat.endswith("$") and not pat.endswith("\\$") else pat
             if not re.search(py_pat, instance):
-                errors.append(f"{path}: string {instance!r} does not match pattern {pat!r}")
+                err(f"{path}: string {instance!r} does not match pattern {pat!r}")
 
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
         if "minimum" in schema and instance < schema["minimum"]:
-            errors.append(f"{path}: value {instance} < minimum {schema['minimum']}")
+            err(f"{path}: value {instance} < minimum {schema['minimum']}")
         if "maximum" in schema and instance > schema["maximum"]:
-            errors.append(f"{path}: value {instance} > maximum {schema['maximum']}")
+            err(f"{path}: value {instance} > maximum {schema['maximum']}")
 
     if isinstance(instance, list):
         if "minItems" in schema and len(instance) < schema["minItems"]:
-            errors.append(f"{path}: array length {len(instance)} < minItems {schema['minItems']}")
+            err(f"{path}: array length {len(instance)} < minItems {schema['minItems']}")
         if "maxItems" in schema and len(instance) > schema["maxItems"]:
-            errors.append(f"{path}: array length {len(instance)} > maxItems {schema['maxItems']}")
+            err(f"{path}: array length {len(instance)} > maxItems {schema['maxItems']}")
         if schema.get("uniqueItems"):
             seen: list[str] = []
             for idx, item in enumerate(instance):
                 key = json.dumps(item, sort_keys=True, ensure_ascii=False)
                 if key in seen:
-                    errors.append(f"{path}[{idx}]: duplicate item violates uniqueItems")
+                    err(f"{path}[{idx}]: duplicate item violates uniqueItems")
                 seen.append(key)
-        item_schema = schema.get("items")
-        if isinstance(item_schema, dict):
+        if isinstance(item_schema := schema.get("items"), dict):
             for idx, item in enumerate(instance):
-                errors.extend(
-                    validate_against_schema(item, item_schema, root_schema, f"{path}[{idx}]")
-                )
+                ext(validate_against_schema(item, item_schema, root_schema, f"{path}[{idx}]"))
 
     if isinstance(instance, dict):
         props = schema.get("properties", {})
         for req_key in schema.get("required", []):
             if req_key not in instance:
-                errors.append(f"{path}: missing required property '{req_key}'")
+                err(f"{path}: missing required property '{req_key}'")
         if schema.get("additionalProperties") is False:
             for key in instance:
                 if key not in props:
-                    errors.append(f"{path}: unexpected additional property '{key}'")
+                    err(f"{path}: unexpected additional property '{key}'")
         for key, val in instance.items():
             if key in props:
-                errors.extend(
-                    validate_against_schema(val, props[key], root_schema, f"{path}.{key}")
-                )
+                ext(validate_against_schema(val, props[key], root_schema, f"{path}.{key}"))
 
     return errors
 
 
 def _walk_strings(node: Any, path: str = "$") -> list[tuple[str, str]]:
-    out: list[tuple[str, str]] = []
     if isinstance(node, str):
-        out.append((path, node))
-    elif isinstance(node, list):
-        for idx, item in enumerate(node):
-            out.extend(_walk_strings(item, f"{path}[{idx}]"))
-    elif isinstance(node, dict):
-        for k, v in node.items():
-            out.extend(_walk_strings(v, f"{path}.{k}"))
-    return out
+        return [(path, node)]
+    if isinstance(node, list):
+        return [x for i, item in enumerate(node) for x in _walk_strings(item, f"{path}[{i}]")]
+    if isinstance(node, dict):
+        return [x for k, v in node.items() for x in _walk_strings(v, f"{path}.{k}")]
+    return []
 
 
-def _leading_indent_cols(line: str) -> int:
-    col = 0
-    for ch in line:
+def _strip_indent_cols(text: str, need: int, col: int = 0) -> tuple[str, int] | None:
+    idx, start = 0, col
+    while idx < len(text) and col - start < need:
+        ch = text[idx]
         if ch == " ":
             col += 1
         elif ch == "\t":
-            col += 4 - (col % 4)
+            step = 4 - (col % 4)
+            if col - start + step > need:
+                return " " * (col - start + step - need) + text[idx + 1 :], start + need
+            col += step
         else:
-            break
-    return col
+            return None
+        idx += 1
+    return (text[idx:], col) if col - start >= need else None
+
+
+def _strip_bq_marker(text: str, col: int = 0) -> tuple[str, int] | None:
+    sl = text.lstrip(" ")
+    lead = len(text) - len(sl)
+    if lead > 3 or not sl.startswith(">"):
+        return None
+    rest, col = sl[1:], col + lead + 1
+    if rest[:1] in {" ", "\t"}:
+        pad = "" if rest[0] == " " else " " * (3 - (col % 4))
+        return pad + rest[1:], col + 1
+    return rest, col
+
+
+def _parse_fence_open(line: str) -> tuple[str, int, tuple[tuple[str, int], ...]] | None:
+    """Return (fence_char, fence_len, container_frames) if line opens a fenced code block."""
+    cur, col = line, 0
+    frames: list[tuple[str, int]] = []
+    while True:
+        if (m := _MD_FENCE_OPEN_RE.match(cur)) and (m.group(1)[0] == "~" or "`" not in m.group(2)):
+            return (m.group(1)[0], len(m.group(1)), tuple(frames))
+        if (bq := _strip_bq_marker(cur, col)) is not None:
+            cur, col = bq
+            frames.append(("bq", 0))
+            continue
+        sl = cur.lstrip(" ")
+        lead = len(cur) - len(sl)
+        if lead > 3 or not (lm := _MD_LIST_MARKER_RE.match(sl)):
+            return None
+        mlen, mcol = lm.end(), col + lead + lm.end()
+        after_m, ws_cols, wi = sl[mlen:], 0, 0
+        while wi < len(after_m) and after_m[wi] in " \t":
+            ws_cols += 1 if after_m[wi] == " " else 4 - ((mcol + ws_cols) % 4)
+            wi += 1
+        if wi == len(after_m) or ws_cols > 4:
+            return None
+        frames.append(("list", lead + mlen + ws_cols))
+        cur, col = after_m[wi:], mcol + ws_cols
+
+
+def _strip_fence_containers(line: str, frames: tuple[tuple[str, int], ...]) -> str | None:
+    if not line.strip(" \t"):
+        return None if any(kind == "bq" for kind, _ in frames) else ""
+    cur, col = line, 0
+    for kind, need in frames:
+        res = _strip_bq_marker(cur, col) if kind == "bq" else _strip_indent_cols(cur, need, col)
+        if res is None:
+            return None
+        cur, col = res
+    return cur
 
 
 def _has_unclosed_html_comment(text: str) -> bool:
-    """Return True if text leaves an HTML comment open (ignoring code spans outside comments)."""
-    pos = 0
-    while m := _MD_COMMENT_TOKEN_RE.search(text, pos):
-        if m.group(0) != "<!--":
-            pos = m.end()
-            continue
-        if (end := text.find("-->", m.end())) < 0:
-            return True
-        pos = end + 3
+    """Return True if text leaves an HTML comment open (CommonMark escapes & code spans)."""
+    pos, n = 0, len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch == "\\" and pos + 1 < n and text[pos + 1] in _MD_ASCII_PUNCT:
+            pos += 2
+        elif ch == "`":
+            run_end = pos + 1
+            while run_end < n and text[run_end] == "`":
+                run_end += 1
+            ticks, scan = run_end - pos, run_end
+            while (scan := text.find("`", scan)) >= 0:
+                cend = scan + 1
+                while cend < n and text[cend] == "`":
+                    cend += 1
+                if cend - scan == ticks:
+                    pos = cend
+                    break
+                scan = cend
+            else:
+                pos = run_end
+        elif text.startswith("<!--", pos):
+            if (end := text.find("-->", pos + 4)) < 0:
+                return True
+            pos = end + 3
+        else:
+            pos += 1
     return False
+
+
+def _is_md_para_stop(line: str) -> bool:
+    if not line.strip(" \t") or _MD_ATX_HEADING_RE.match(line) or _parse_fence_open(line):
+        return True
+    sl = line.lstrip(" ")
+    return len(line) - len(sl) <= 3 and (
+        sl.startswith("<!--") or bool(_MD_LIST_MARKER_RE.match(sl))
+    )
 
 
 def _extract_markdown_headings(markdown_text: str) -> list[str]:
     """Extract Markdown ATX headings outside frontmatter, code blocks, and HTML comments."""
     lines = markdown_text.replace("\r\n", "\n").split("\n")
-    start = 0
+    idx = 0
     if lines and lines[0].rstrip(" \t") == "---":
         end_fm = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), None)
         if end_fm is not None:
-            start = end_fm + 1
+            idx = end_fm + 1
     headings: list[str] = []
-    fence: tuple[str, int] | None = None
-    in_comment = in_indented = False
-    can_indent = True
-    for line in lines[start:]:
+    fence: tuple[str, int, tuple[tuple[str, int], ...]] | None = None
+    comment_mode, in_indented = 0, False
+    can_indent, n_lines = True, len(lines)
+
+    def _scan_para(first: str, next_idx: int) -> tuple[int, int]:
+        j = next_idx
+        while j < n_lines and not _is_md_para_stop(lines[j]):
+            j += 1
+        unclosed = _has_unclosed_html_comment("\n".join([first, *lines[next_idx:j]]))
+        return (1 if unclosed else 0), j
+
+    def _close_comment(src: str, start_at: int, col0: bool) -> None:
+        nonlocal comment_mode, can_indent, idx
+        if (end_pos := src.find("-->", start_at)) < 0:
+            comment_mode, idx = (2 if col0 else comment_mode), idx + 1
+            return
+        tail = src[end_pos + 3 :]
+        if not tail.strip(" \t"):
+            comment_mode, can_indent, idx = 0, True, idx + 1
+            return
+        comment_mode, idx = _scan_para(tail, idx + 1)
+        can_indent = col0 and comment_mode == 0 and tail.strip(" \t").endswith("-->")
+
+    while idx < n_lines:
+        line = lines[idx]
         if fence is not None:
-            fch, flen = fence
-            sl = line.lstrip(" ")
+            fch, flen, frames = fence
+            inner = _strip_fence_containers(line, frames)
+            if inner is None:
+                fence, can_indent = None, True
+                continue
+            sl = inner.lstrip(" ")
             if (
-                len(line) - len(sl) <= 3
+                len(inner) - len(sl) <= 3
                 and sl.startswith(fch * flen)
                 and not sl.lstrip(fch).strip(" \t")
             ):
                 fence, can_indent = None, True
+            idx += 1
             continue
-        if in_comment:
-            if (end_pos := line.find("-->")) >= 0:
-                tail = line[end_pos + 3 :]
-                in_comment = _has_unclosed_html_comment(tail)
-                can_indent = not in_comment and not tail.strip()
+        if comment_mode:
+            if comment_mode == 1 and (opened := _parse_fence_open(line)) is not None:
+                fence, can_indent, idx = opened, False, idx + 1
+                continue
+            _close_comment(line, 0, False)
             continue
-        if not line.strip():
-            can_indent = True
+        if not line.strip(" \t"):
+            can_indent, idx = True, idx + 1
             continue
-        if _leading_indent_cols(line) >= 4:
-            if can_indent or in_indented:
-                in_indented, can_indent = True, False
-            else:
-                in_comment, can_indent = _has_unclosed_html_comment(line), False
+        if (can_indent or in_indented) and _strip_indent_cols(line, 4) is not None:
+            in_indented, can_indent, idx = True, False, idx + 1
             continue
         in_indented = False
-        if (m := _MD_FENCE_OPEN_RE.match(line)) and (m.group(1)[0] == "~" or "`" not in m.group(2)):
-            fence, can_indent = (m.group(1)[0], len(m.group(1))), False
+        if (opened := _parse_fence_open(line)) is not None:
+            fence, can_indent, idx = opened, False, idx + 1
             continue
-        stripped = line.strip()
-        if "<!--" in line:
-            in_comment = _has_unclosed_html_comment(line)
-            if stripped.startswith("<!--") or in_comment:
-                can_indent = not in_comment and stripped.endswith("-->")
-                continue
-        if stripped.startswith("#"):
-            headings.append(stripped)
-            can_indent = True
-        else:
-            can_indent = False
+        sl = line.lstrip(" ")
+        if len(line) - len(sl) <= 3 and sl.startswith("<!--"):
+            _close_comment(sl, 4, True)
+            continue
+        if _MD_ATX_HEADING_RE.match(line):
+            headings.append(sl.rstrip(" \t"))
+            can_indent, idx = True, idx + 1
+            continue
+        comment_mode, idx = _scan_para(line, idx + 1)
+        can_indent = False
     return headings
 
 
@@ -1012,23 +1093,21 @@ def check_adr_governance(
 
     if not isinstance(adrs, list) or len(adrs) != 12:
         cnt = str(len(adrs)) if isinstance(adrs, list) else type(adrs).__name__
+        h_err = "cannot verify 12/12 ADR SHA-256 parity without 12 ADR entries"
         return (
             ("adr_12_bounded_bijection_and_madr4", False, f"expected exactly 12 ADRs, got {cnt}"),
-            (
-                "adr_files_sha256_parity",
-                False,
-                "cannot verify 12/12 ADR SHA-256 parity without 12 ADR entries",
-            ),
+            ("adr_files_sha256_parity", False, h_err),
         )
 
     obs_pairs = [(str(a.get("id")), str(a.get("layer"))) for a in adrs if isinstance(a, dict)]
     if obs_pairs != EXPECTED_ADR_BIJECTION:
         merr(f"bijection mismatch: observed={obs_pairs} expected={EXPECTED_ADR_BIJECTION}")
-    for k, exp in (
+    adr_meta = (
         ("standard", "MADR 4.0.0"),
         ("adr_directory", "docs/adrs"),
         ("bounded_max_count", 12),
-    ):
+    )
+    for k, exp in adr_meta:
         if adr_gov.get(k) != exp:
             merr(f"adr_governance.{k}={adr_gov.get(k)!r} != {exp!r}")
     if adr_gov.get("required_frontmatter_keys") != REQUIRED_FRONTMATTER_KEYS:
@@ -1054,8 +1133,7 @@ def check_adr_governance(
         extra_disk = sorted(set(disk_adr_files) - set(manifest_adr_files))
         missing_disk = sorted(set(manifest_adr_files) - set(disk_adr_files))
         merr(
-            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): "
-            f"extra_on_disk={extra_disk}, missing_on_disk={missing_disk}"
+            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): extra_on_disk={extra_disk}, missing_on_disk={missing_disk}"
         )
 
     for entry in adrs:
@@ -1086,12 +1164,8 @@ def check_adr_governance(
             val = fm.get(req_k)
             if val is None or (isinstance(val, (str, list)) and len(val) == 0):
                 merr(f"{aid}: missing/empty frontmatter key '{req_k}'")
-        for k, exp in (
-            ("id", aid),
-            ("layer", layer),
-            ("status", "accepted"),
-            ("date", expected_date),
-        ):
+        fm_pairs = (("id", aid), ("layer", layer), ("status", "accepted"), ("date", expected_date))
+        for k, exp in fm_pairs:
             if fm.get(k) != exp:
                 merr(f"{aid}: frontmatter {k}={fm.get(k)!r} != {exp!r}")
 
@@ -1111,22 +1185,15 @@ def check_adr_governance(
             last_pos = pos
 
     madr_ok, hash_ok = not madr_errors, not hash_errors and verified_hashes == 12
+    m_ok = "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified"
+    h_ok = "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
     return (
         (
             "adr_12_bounded_bijection_and_madr4",
             madr_ok,
-            "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), "
-            "frontmatter & 9 headings verified"
-            if madr_ok
-            else "; ".join(madr_errors),
+            m_ok if madr_ok else "; ".join(madr_errors),
         ),
-        (
-            "adr_files_sha256_parity",
-            hash_ok,
-            "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
-            if hash_ok
-            else "; ".join(hash_errors),
-        ),
+        ("adr_files_sha256_parity", hash_ok, h_ok if hash_ok else "; ".join(hash_errors)),
     )
 
 
@@ -1219,29 +1286,21 @@ def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
             err(f"{rel_py} ({role}): {sloc} SLOC exceeds cap {max_sloc}")
 
     ok = not errors
-    return (
-        "repo_hygiene_and_anti_bloat_ratchet",
-        ok,
+    ok_h = (
         f"AGENTS.md ({agents_lines}L/{agents_chars}c), {len(skill_files)} skill(s) <=1024c, "
         f"{len(rule_files)} rule(s) snake_case <=24KB, .agents/hooks.json valid, "
-        f"0 tilde deny rules ({len(OWNED_AGENTS_JSON_FILES)} owned JSONs), "
-        f"SLOC ok ({', '.join(sloc_summary)})"
-        if ok
-        else "; ".join(errors),
+        f"0 tilde deny rules ({len(OWNED_AGENTS_JSON_FILES)} owned JSONs), SLOC ok ({', '.join(sloc_summary)})"
     )
+    return ("repo_hygiene_and_anti_bloat_ratchet", ok, ok_h if ok else "; ".join(errors))
 
 
 def _collect_nav_targets(node: Any) -> list[str]:
-    targets: list[str] = []
     if isinstance(node, str):
-        targets.append(node)
-    elif isinstance(node, list):
-        for item in node:
-            targets.extend(_collect_nav_targets(item))
-    elif isinstance(node, dict):
-        for val in node.values():
-            targets.extend(_collect_nav_targets(val))
-    return targets
+        return [node]
+    if isinstance(node, (list, dict)):
+        vals = node.values() if isinstance(node, dict) else node
+        return [t for item in vals for t in _collect_nav_targets(item)]
+    return []
 
 
 def check_upstream_registry_and_map_parity(
@@ -2420,22 +2479,15 @@ def check_semantic_and_saturation_invariants(
     )
     cadence_obj = flywheel.get("multi_hour_cadence")
     cadence_cycles = cadence_obj.get("cycles") if isinstance(cadence_obj, dict) else None
-    cadence_note = (
-        f", multi_hour_cadence ({len(cadence_cycles)} cycles, "
-        "cross-vendor/cron/allowlist/host-scope verified)"
+    cn = (
+        f", multi_hour_cadence ({len(cadence_cycles)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
         if isinstance(cadence_cycles, list)
         else ""
     )
-    checks.append(
-        (
-            "compounding_7_stages_and_ratchets",
-            flywheel_ok,
-            "7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), "
-            f"ratchets (24KB/20k/<=3 eager/delete-to-add){cadence_note}"
-            if flywheel_ok
-            else f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}",
-        )
-    )
+    ok_f = f"7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add){cn}"
+    f_err = f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}"
+    fmsg = ok_f if flywheel_ok else f_err
+    checks.append(("compounding_7_stages_and_ratchets", flywheel_ok, fmsg))
 
     # [8] Security invariants (zero AGY Linux bubblewrap, resolved absolute deny paths, fail-closed)
     sec = manifest.get("security_invariants", {})
@@ -2457,16 +2509,9 @@ def check_semantic_and_saturation_invariants(
         and "bubblewrap" not in linux_prim.lower()
         and "bubblewrap" not in l0_local.lower()
     )
-    checks.append(
-        (
-            "security_and_sandbox_invariants",
-            sec_ok,
-            "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), "
-            "Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
-            if sec_ok
-            else "One or more mandatory security invariants failed",
-        )
-    )
+    ok_s = "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
+    smsg = ok_s if sec_ok else "One or more mandatory security invariants failed"
+    checks.append(("security_and_sandbox_invariants", sec_ok, smsg))
 
     # [9] AGY surface alignment (5 products, 7 extensions, `agy acp`, non-enterprise standalone IDE)
     surf = manifest.get("surfaces", {})
@@ -2479,15 +2524,9 @@ def check_semantic_and_saturation_invariants(
         and surf.get("antigravity_ide", {}).get("enterprise_supported") is False
         and ext_ids == exp_exts
     )
-    checks.append(
-        (
-            "agy_5_surfaces_7_extensions",
-            surf_ok,
-            "5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false"
-            if surf_ok
-            else f"ext_ids={sorted(str(x) for x in ext_ids)}",
-        )
-    )
+    ok_sf = "5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false"
+    sfmsg = ok_sf if surf_ok else f"ext_ids={sorted(str(x) for x in ext_ids)}"
+    checks.append(("agy_5_surfaces_7_extensions", surf_ok, sfmsg))
 
     # [11] & [12] ADR 12-file bounded bijection, MADR 4.0.0 structure, and byte-for-byte SHA-256 parity
     checks.extend(check_adr_governance(manifest, repo_root))
@@ -2524,16 +2563,9 @@ def check_semantic_and_saturation_invariants(
     if missing_layers := [lid for lid in EXPECTED_LAYERS if lid not in covered_layers]:
         rerr(f"missing clean-install coverage for layers: {missing_layers}")
     reg_ok = not reg_errors
-    checks.append(
-        (
-            "clean_install_registry_coverage",
-            reg_ok,
-            f"11/11 layers (L0-L10) covered across {len(seen_reg_ids)} pinned clean-install "
-            "upstream entries (0 unpinned/latest)"
-            if reg_ok
-            else "; ".join(reg_errors),
-        )
-    )
+    ok_rg = f"11/11 layers (L0-L10) covered across {len(seen_reg_ids)} pinned clean-install upstream entries (0 unpinned/latest)"
+    rgmsg = ok_rg if reg_ok else "; ".join(reg_errors)
+    checks.append(("clean_install_registry_coverage", reg_ok, rgmsg))
 
     # [14] Saturation proof invariants & symmetric runtime convergence rationale (v3.4.0+)
     sat = manifest.get("saturation_proof", {})
@@ -2556,16 +2588,9 @@ def check_semantic_and_saturation_invariants(
         and sat.get("clean_install_layers_covered") == 11 == len(covered_layers)
         and not rcr_errors
     )
-    checks.append(
-        (
-            "saturation_proof_invariants",
-            sat_ok,
-            "saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, "
-            f"0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
-            if sat_ok
-            else f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}",
-        )
-    )
+    ok_st = f"saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
+    st_err = f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
+    checks.append(("saturation_proof_invariants", sat_ok, ok_st if sat_ok else st_err))
 
     # [15]–[18] Hygiene, upstream provenance, portal integrity & zero-wrapper plugin contract
     checks.extend(
@@ -2603,25 +2628,16 @@ def _verify_manifest_data(
     )
 
     # Order 18 gates: [01..02] schema, [03..09] v1 semantic, [10] root SHA-256, [11..18] ADR/registry/hygiene/provenance/portal/plugin gates
+    sc_msg = "0 errors" if not schema_errors else f"{len(schema_errors)} errors"
+    sl_ok = f"verified ({payload_bytes} canonical bytes) sha256={expected_digest}"
+    sl_err = f"mismatch recorded={recorded_digest!r} computed={expected_digest!r}"
     ordered_results: list[tuple[str, bool, str]] = [
         ("schema_draft_2020_12", schema_draft_ok, str(schema_draft)),
-        (
-            "schema_validation",
-            not schema_errors,
-            "0 errors" if not schema_errors else f"{len(schema_errors)} errors",
-        ),
+        ("schema_validation", not schema_errors, sc_msg),
+        *semantic_checks[:7],
+        ("sha256_integrity_seal", seal_ok, sl_ok if seal_ok else sl_err),
+        *semantic_checks[7:],
     ]
-    ordered_results.extend(semantic_checks[:7])
-    ordered_results.append(
-        (
-            "sha256_integrity_seal",
-            seal_ok,
-            f"verified ({payload_bytes} canonical bytes) sha256={expected_digest}"
-            if seal_ok
-            else f"mismatch recorded={recorded_digest!r} computed={expected_digest!r}",
-        )
-    )
-    ordered_results.extend(semantic_checks[7:])
 
     print(f"Manifest  : {manifest_path}")
     print(f"Schema    : {schema_path}")

@@ -17266,6 +17266,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             orig_adr1 = adr1_path.read_text(encoding="utf-8")
             h1_line = next(ln for ln in orig_adr1.splitlines() if ln.startswith("# ADR-0001:"))
             madr_h = "### Confirmation"
+            more_h = "## More Information"
 
             heading_bypasses: tuple[tuple[str, str, str, str], ...] = (
                 ("backtick_fence_h1", h1_line, f"```md\n{h1_line}\n```", "# ADR-0001:"),
@@ -17324,6 +17325,154 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     f"Text \\` <!-- `\n{madr_h}\n-->",
                     madr_h,
                 ),
+                # PR #90 R1 P2-1: list-item & container-prefixed fenced code blocks targeting final heading
+                (
+                    "p2_1_list_backtick_fence_more_info",
+                    more_h,
+                    f"- ```md\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_tilde_fence_more_info",
+                    more_h,
+                    f"- ~~~md\n  {more_h}\n  ~~~",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_star_backtick_fence_more_info",
+                    more_h,
+                    f"* ```md\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_plus_tilde_fence_more_info",
+                    more_h,
+                    f"+ ~~~md\n  {more_h}\n  ~~~",
+                    more_h,
+                ),
+                (
+                    "p2_1_ordered_dot_fence_more_info",
+                    more_h,
+                    f"1. ```md\n   {more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_ordered_paren_tilde_fence_more_info",
+                    more_h,
+                    f"1) ~~~md\n   {more_h}\n   ~~~",
+                    more_h,
+                ),
+                (
+                    "p2_1_ordered_10_dot_4sp_fence_more_info",
+                    more_h,
+                    f"10. ```md\n    {more_h}\n    ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_blockquote_fence_more_info",
+                    more_h,
+                    f"> ```md\n> {more_h}\n> ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_nested_list_blockquote_fence_more_info",
+                    more_h,
+                    f"- > ```md\n  > {more_h}\n  > ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_tab_indent_fence_more_info",
+                    more_h,
+                    f"-\t```md\n\t{more_h}\n\t```",
+                    more_h,
+                ),
+                # PR #90 R1 P2-2: escaped backtick beside code span + fenced heading & comment/fence separation
+                (
+                    "p2_2_escaped_backtick_beside_codespan_fenced_more_info",
+                    more_h,
+                    f"Text \\`` <!-- `\n\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "p2_2_escaped_backtick_beside_double_tick_codespan_fenced_more_info",
+                    more_h,
+                    f"Text \\``` <!-- ``\n\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "p2_2_midline_comment_separate_from_fence_more_info",
+                    more_h,
+                    f"Text <!--\n\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                # PR #90 R1 NB-1: non-breaking space (U+00A0) indentation/separator cannot spoof ATX heading
+                (
+                    "nb1_nbsp_leading_h1",
+                    h1_line,
+                    f"\u00a0{h1_line}",
+                    "# ADR-0001:",
+                ),
+                (
+                    "nb1_nbsp_leading_more_info",
+                    more_h,
+                    f"\u00a0{more_h}",
+                    more_h,
+                ),
+                (
+                    "nb1_spaces_plus_nbsp_leading_more_info",
+                    more_h,
+                    f"  \u00a0{more_h}",
+                    more_h,
+                ),
+                (
+                    "nb1_after_hashes_nbsp_more_info",
+                    more_h,
+                    "##\u00a0More Information",
+                    more_h,
+                ),
+                (
+                    "nb1_trailing_nbsp_more_info",
+                    more_h,
+                    f"{more_h}\u00a0",
+                    more_h,
+                ),
+                # PR #90 GitHub review P2 addendum: unclosed backtick cannot leak across blank line or mask real comment
+                (
+                    "p2_3_unclosed_html_comment_eof_madr",
+                    madr_h,
+                    f"<!-- unclosed comment outside code spans\n{madr_h}",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_blank_line_comment_madr",
+                    madr_h,
+                    f"Unclosed ` backtick\n\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_blank_line_comment_decoy_tick_madr",
+                    madr_h,
+                    f"Unclosed ` backtick\n\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_col0_comment_decoy_tick_madr",
+                    madr_h,
+                    f"Unclosed ` backtick\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_same_para_real_comment_madr",
+                    madr_h,
+                    f"Unclosed ` <!--\nstill open\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "p2_3_double_tick_mismatch_real_comment_madr",
+                    madr_h,
+                    f"Unclosed `` ` <!--\nstill open\n{madr_h}\n-->",
+                    madr_h,
+                ),
             )
             for case_name, old_tok, new_tok, expected_heading in heading_bypasses:
                 with self.subTest(section="heading_bypass", case=case_name):
@@ -17335,7 +17484,12 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                         self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
                         self.assertIn("ADR-0001", detail)
                         self.assertIn(adr1_rel, detail)
-                        self.assertIn(expected_heading, detail)
+                        expected_reason = (
+                            f"ADR-0001 ({adr1_rel}): missing H1 starting with {expected_heading!r}"
+                            if expected_heading == "# ADR-0001:"
+                            else f"ADR-0001 ({adr1_rel}): missing required MADR 4.0 heading {expected_heading!r}"
+                        )
+                        self.assertIn(expected_reason, detail)
                     finally:
                         adr1_path.write_text(orig_adr1, encoding="utf-8")
 
@@ -17404,9 +17558,61 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     orig_adr1.replace(madr_h, f"   {madr_h}", 1),
                 ),
                 ("crlf_line_endings", orig_adr1.replace("\n", "\r\n")),
+                # PR #90 R1 P2-1 positives: real final heading after closed list/blockquote fenced examples
+                (
+                    "p2_1_pos_after_closed_list_backtick_fence_more_info",
+                    orig_adr1.replace(more_h, f"- ```md\n  example\n  ```\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_1_pos_after_closed_list_tilde_fence_more_info",
+                    orig_adr1.replace(more_h, f"- ~~~md\n  example\n  ~~~\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_1_pos_after_closed_ordered_10_fence_more_info",
+                    orig_adr1.replace(more_h, f"10. ```md\n    example\n    ```\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_1_pos_after_closed_blockquote_fence_more_info",
+                    orig_adr1.replace(more_h, f"> ```md\n> example\n> ```\n\n{more_h}", 1),
+                ),
+                # PR #90 R1 P2-2 inverse positives: escaped backtick beside code span + real unfenced heading
+                (
+                    "p2_2_pos_escaped_backtick_beside_codespan_real_more_info",
+                    orig_adr1.replace(more_h, f"Text \\`` <!-- `\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_2_pos_escaped_backtick_beside_double_tick_codespan_real_more_info",
+                    orig_adr1.replace(more_h, f"Text \\``` <!-- ``\n\n{more_h}", 1),
+                ),
+                # PR #90 GitHub review P2 addendum positives: multiline inline code span holding <!-- across paragraph lines
+                (
+                    "p2_3_pos_multiline_codespan_line1_comment_before_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See `literal <!--\nstill in code` end.\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "p2_3_pos_multiline_codespan_line2_comment_before_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See `literal\ntext <!-- still in code` end.\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "p2_3_pos_multiline_double_tick_codespan_before_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See ``literal ` <!--\nstill in code`` end.\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "p2_3_pos_multiline_codespan_immediate_heading_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See `literal <!--\nstill in code` end.\n{madr_h}", 1
+                    ),
+                ),
             )
             for case_name, valid_text in positive_controls:
                 with self.subTest(section="heading_positive", case=case_name):
+                    self.assertNotEqual(valid_text, orig_adr1)
                     try:
                         adr1_path.write_bytes(valid_text.encode("utf-8"))
                         _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
