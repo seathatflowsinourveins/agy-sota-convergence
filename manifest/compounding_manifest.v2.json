@@ -242,7 +242,7 @@
         "local_on_device_model_backends"
       ],
       "canonical_upstream_local": [
-        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [service_tier='default', features.fast_mode=false, active high baseline scoped to generic CLI templates, coders, and reviewers with opt-in bounded persistent mode under mandatory immediate Stop/Yield and revert-to-high; narrow owner-approved coordinator exception (msg_e12d3dabf2c3): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact] / GPT-6.2 Astra + -p sol, Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero 2026-11-30 retiring models)",
+        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [service_tier='default', features.fast_mode=false, active high baseline scoped to generic CLI templates, coders, and reviewers with opt-in bounded persistent mode under mandatory immediate Stop/Yield and revert-to-high; narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact] / GPT-6.2 Astra + -p sol, Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero 2026-11-30 retiring models)",
         "Apple Silicon local GPU dedicated strictly to embeddings (XERJ Candle thenlper/gte-small, Ollama v0.40.19 nemotron-3.5-embed:8b-q8_0, Apple Silicon MLX embeddinggemma-2:740m-mxfp8); litert-lm and LocalOpenAIAgentConfig pruned 2026-12-05 (0 consumers)"
       ],
       "canonical_upstream_cloud": [
@@ -1327,7 +1327,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "2c16fc83b96e92fddd1f9fced49ee56ec8756fa6e9ecb379525e025c74fbe32b"
+        "sha256": "14f7781ef2c9e6809e09e98adeeb82b625d57364da099fa0ae91e448f1de9eec"
       },
       {
         "id": "ADR-0004",
@@ -1337,7 +1337,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "3fb8e71d5ae6add80f932f4667891468f3611d979b428c26c90f532a7960fb69"
+        "sha256": "da780dc664994409d48611eab01ba63b29f8f11e37c82bfd844d71e73c6d5aa3"
       },
       {
         "id": "ADR-0005",
@@ -1357,7 +1357,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "9555a11fae847af71b05580b4f74de531da2436cd7a3b7b496e06ba0ed101bc3"
+        "sha256": "bbe746e2965bc73441c9ca3fb29babca656d083dd1467115d81d4f23afd4b207"
       },
       {
         "id": "ADR-0007",
@@ -2397,6 +2397,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "1443adb1d235aff195325ef7b7b2887d1fba8d3afaf41027b41b0ca0fc6ba35c"
+    "sha256": "692db496df1bfc6e5224edda3b31e748843f04d198e13beed241862ac6836f72"
   }
 }

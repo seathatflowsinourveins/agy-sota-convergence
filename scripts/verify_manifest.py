@@ -793,9 +793,9 @@ def resolve_safe_repo_path(repo_root: Path, rel_file: str) -> Path | None:
 def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, str]:
     """Parse standard YAML frontmatter (scalars, inline lists, block lists) using stdlib."""
     lines = markdown_text.splitlines()
-    if not lines or lines[0].strip() != "---":
+    if not lines or lines[0].rstrip() != "---":
         return None, "missing opening '---' YAML frontmatter delimiter"
-    end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    end_idx = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None)
     if end_idx is None:
         return None, "missing closing '---' YAML frontmatter delimiter"
 
@@ -822,7 +822,7 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
         if not val:
             fm[key], current_list_key = [], key
         elif val.startswith("[") and val.endswith("]"):
-            inner, quote, idx = val[1:-1].strip(), None, 0
+            inner, quote, idx, quoted_comma = val[1:-1].strip(), None, 0, False
             while idx < len(inner):
                 ch = inner[idx]
                 if quote:
@@ -832,18 +832,29 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
                         idx += 2
                         continue
                     if ch == ",":
-                        return None, f"quoted flow-list item contains comma in {key!r}"
-                    if ch == quote:
+                        quoted_comma = True
+                    elif ch == quote:
                         quote = None
                 elif ch in {'"', "'"}:
                     quote = ch
                 idx += 1
             if quote is not None:
                 return None, f"unterminated quote in flow list for {key!r}"
+            if quoted_comma:
+                return None, f"quoted flow-list item contains comma in {key!r}"
             fm[key] = [x.strip().strip('"').strip("'") for x in inner.split(",") if x.strip()]
             current_list_key = None
+        elif val[0] in {'"', "'"}:
+            bad_end = (
+                (len(val) - 1 - len(val[:-1].rstrip("\\"))) % 2 == 1
+                if val[0] == '"'
+                else (len(val) - 1 - len(val[1:].rstrip("'"))) % 2 == 0
+            )
+            if len(val) < 2 or val[-1] != val[0] or bad_end:
+                return None, f"unterminated quote in scalar for {key!r}"
+            fm[key], current_list_key = val[1:-1], None
         else:
-            fm[key], current_list_key = val.strip('"').strip("'"), None
+            fm[key], current_list_key = val, None
     return fm, ""
 
 
@@ -2038,8 +2049,8 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         for flag, want in (("subagent", "true"), ("mainAgent", "false"), ("inheritMcp", "false")):
             if str(fm.get(flag, "")).lower() != want:
                 err(f"{rel}: must set {flag}: {want}")
-        cep = str(fm.get("commandExecutionPolicy", ""))
-        if cep not in {"off", "sandbox"}:
+        cep = fm.get("commandExecutionPolicy")
+        if not isinstance(cep, str) or cep not in {"off", "sandbox"}:
             err(f"{rel}: commandExecutionPolicy={cep!r} must be off|sandbox")
         tools, tool_set = fm.get("tools"), None
         if not isinstance(tools, list) or not tools:

@@ -15576,13 +15576,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             [
                 "2026-12-13",
                 "2026-12-13",
+                "2026-12-13",
                 "2026-12-12",
                 "2026-12-11",
                 "2026-12-09",
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 7 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 8 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -16350,6 +16351,398 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     finally:
                         steward_path.write_text(orig_steward, encoding="utf-8")
                         auditor_path.write_text(orig_auditor, encoding="utf-8")
+
+    def test_13_item461_gate18_indented_delim_nb2_and_nb3(self) -> None:
+        """Item 461 / PR #86 P2-1, NB-2, NB-3: column-0 '---', YAML 1.1 off/scalar quotes, and flow-list quote error."""
+        # NB-3 direct parser checks: unterminated quote with comma must report unterminated-quote error,
+        # not comma error; properly terminated quoted comma still reports comma error.
+        nb3_unterminated = (
+            ("double_quote_with_comma", '---\ntools: ["a, b]\n---\n'),
+            ("single_quote_with_comma", "---\ntools: ['a, b]\n---\n"),
+            ("escaped_double_quote_with_comma", '---\ntools: ["a\\", b]\n---\n'),
+            ("valid_quoted_comma_then_unterminated", '---\ntools: ["a,b", "c]\n---\n'),
+        )
+        for case_name, md_text in nb3_unterminated:
+            with self.subTest(section="nb3_unterminated", case=case_name):
+                fm, err = vm.parse_yaml_frontmatter(md_text)
+                self.assertIsNone(fm)
+                self.assertIn("unterminated quote in flow list for 'tools'", err)
+                self.assertNotIn("quoted flow-list item contains comma", err)
+
+        nb3_terminated_comma = (
+            ("double_quoted_comma", '---\ntools: ["a,b"]\n---\n'),
+            ("single_quoted_comma", "---\ntools: ['a,b']\n---\n"),
+            ("escaped_double_quoted_comma", '---\ntools: ["a\\",b"]\n---\n'),
+            ("escaped_single_quoted_comma", "---\ntools: ['a'',b']\n---\n"),
+        )
+        for case_name, md_text in nb3_terminated_comma:
+            with self.subTest(section="nb3_terminated_comma", case=case_name):
+                fm, err = vm.parse_yaml_frontmatter(md_text)
+                self.assertIsNone(fm)
+                self.assertIn("quoted flow-list item contains comma in 'tools'", err)
+
+        with self.subTest(section="nb3_escaped_backslash_positive"):
+            fm, err = vm.parse_yaml_frontmatter('---\ntools: ["a\\\\", b]\n---\n')
+            self.assertEqual(err, "")
+            self.assertIsInstance(fm, dict)
+            assert isinstance(fm, dict)
+            self.assertEqual(fm["tools"], ["a\\\\", "b"])
+
+        # NB-2 direct parser checks: unquoted off, double-quoted "off", and single-quoted 'off'
+        # all yield exact str "off" (never YAML 1.1 boolean False), while malformed scalar quotes fail.
+        for case_name, raw_val in (
+            ("unquoted_off", "off"),
+            ("double_quoted_off", '"off"'),
+            ("single_quoted_off", "'off'"),
+        ):
+            with self.subTest(section="nb2_valid_off_scalar", case=case_name):
+                fm, err = vm.parse_yaml_frontmatter(
+                    f"---\ncommandExecutionPolicy: {raw_val}\n---\n"
+                )
+                self.assertEqual(err, "")
+                assert isinstance(fm, dict)
+                self.assertIs(type(fm["commandExecutionPolicy"]), str)
+                self.assertEqual(fm["commandExecutionPolicy"], "off")
+
+        for case_name, raw_val in (
+            ("unterminated_double", '"off'),
+            ("unterminated_single", "'off"),
+            ("mismatched_quotes", "\"off'"),
+            ("escaped_closing_double", '"off\\"'),
+            ("escaped_closing_single", "'off''"),
+        ):
+            with self.subTest(section="nb2_malformed_scalar_quote", case=case_name):
+                fm, err = vm.parse_yaml_frontmatter(
+                    f"---\ncommandExecutionPolicy: {raw_val}\n---\n"
+                )
+                self.assertIsNone(fm)
+                self.assertIn("unterminated quote in scalar for 'commandExecutionPolicy'", err)
+
+        with tempfile.TemporaryDirectory(prefix="item461_gate18_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+            )
+            agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
+            steward_path = agents_dir / "adr-steward.md"
+            auditor_path = agents_dir / "sota-auditor.md"
+            orig_steward = steward_path.read_text(encoding="utf-8")
+            orig_auditor = auditor_path.read_text(encoding="utf-8")
+
+            # Construct R1/R2 base: move description: to the last key before column-0 closing '---'
+            steward_lines = orig_steward.splitlines()
+            desc_line = next(ln for ln in steward_lines if ln.startswith("description:"))
+            close_idx = next(i for i in range(1, len(steward_lines)) if steward_lines[i] == "---")
+            reordered_lines = [
+                *[ln for ln in steward_lines[:close_idx] if ln != desc_line],
+                desc_line,
+                *steward_lines[close_idx:],
+            ]
+            steward_desc_last = "\n".join(reordered_lines) + "\n"
+
+            neg_cases: tuple[tuple[str, Path, str, str], ...] = (
+                (
+                    "p2_1_r1_indented_delim_then_inline_mcpservers",
+                    steward_path,
+                    steward_desc_last.replace(
+                        "\n---\n",
+                        "\n  ---\nmcpServers: {probe: {command: echo}}\n---\n",
+                        1,
+                    ),
+                    "unparseable frontmatter line: '  ---'",
+                ),
+                (
+                    "p2_1_r1b_indented_delim_then_block_mcpservers",
+                    steward_path,
+                    steward_desc_last.replace(
+                        "\n---\n",
+                        "\n  ---\nmcpServers:\n  - name: probe\n    command: echo\n---\n",
+                        1,
+                    ),
+                    "unparseable frontmatter line: '  ---'",
+                ),
+                (
+                    "p2_1_r2_indented_delim_then_policy_sandbox_escalation",
+                    steward_path,
+                    steward_desc_last.replace(
+                        "\n---\n",
+                        "\n  ---\ncommandExecutionPolicy: sandbox\n---\n",
+                        1,
+                    ),
+                    "unparseable frontmatter line: '  ---'",
+                ),
+                (
+                    "p2_1_indented_delim_after_tools_then_mcpservers",
+                    steward_path,
+                    orig_steward.replace(
+                        "\n---\n",
+                        "\n  ---\nmcpServers: {probe: {command: echo}}\n---\n",
+                        1,
+                    ),
+                    "unparseable frontmatter line: '  ---'",
+                ),
+                (
+                    "p2_1_indented_closing_delim_only",
+                    steward_path,
+                    orig_steward.replace("\n---\n", "\n  ---\n", 1),
+                    "missing closing '---' YAML frontmatter delimiter",
+                ),
+                (
+                    "p2_1_indented_opening_delim",
+                    steward_path,
+                    orig_steward.replace("---\n", "  ---\n", 1),
+                    "missing opening '---' YAML frontmatter delimiter",
+                ),
+                (
+                    "p2_1_tab_indented_delim_then_mcpservers",
+                    steward_path,
+                    steward_desc_last.replace(
+                        "\n---\n",
+                        "\n\t---\nmcpServers: {probe: {command: echo}}\n---\n",
+                        1,
+                    ),
+                    "tab indentation is invalid YAML",
+                ),
+                (
+                    "nb2_yaml11_boolean_false_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", "commandExecutionPolicy: false", 1
+                    ),
+                    "commandExecutionPolicy='false' must be off|sandbox",
+                ),
+                (
+                    "nb2_yaml11_boolean_False_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", "commandExecutionPolicy: False", 1
+                    ),
+                    "commandExecutionPolicy='False' must be off|sandbox",
+                ),
+                (
+                    "nb2_yaml11_boolean_no_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", "commandExecutionPolicy: no", 1
+                    ),
+                    "commandExecutionPolicy='no' must be off|sandbox",
+                ),
+                (
+                    "nb2_uppercase_OFF_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", "commandExecutionPolicy: OFF", 1
+                    ),
+                    "commandExecutionPolicy='OFF' must be off|sandbox",
+                ),
+                (
+                    "nb2_nested_quotes_off_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", "commandExecutionPolicy: \"'off'\"", 1
+                    ),
+                    "commandExecutionPolicy=\"'off'\" must be off|sandbox",
+                ),
+                (
+                    "nb2_trailing_stray_quote_off_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", 'commandExecutionPolicy: off"', 1
+                    ),
+                    "commandExecutionPolicy='off\"' must be off|sandbox",
+                ),
+                (
+                    "nb2_unterminated_quote_off_rejected",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", 'commandExecutionPolicy: "off', 1
+                    ),
+                    "unterminated quote in scalar for 'commandExecutionPolicy'",
+                ),
+                (
+                    "nb2_quoted_off_on_auditor_still_fails_role_binding",
+                    auditor_path,
+                    orig_auditor.replace(
+                        "commandExecutionPolicy: sandbox", 'commandExecutionPolicy: "off"', 1
+                    ),
+                    "role 'sota-auditor' requires commandExecutionPolicy='sandbox', got 'off'",
+                ),
+                (
+                    "nb3_gate18_unterminated_quote_with_comma_in_tools",
+                    auditor_path,
+                    orig_auditor.replace(
+                        "tools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - run_command\n  - send_message",
+                        'tools: [read_file, "grep_search, run_command]',
+                        1,
+                    ),
+                    "unterminated quote in flow list for 'tools'",
+                ),
+            )
+            for case_name, target_path, mutated_text, expected_msg in neg_cases:
+                with self.subTest(mode="negative", case=case_name):
+                    orig_text = orig_steward if target_path == steward_path else orig_auditor
+                    self.assertNotEqual(mutated_text, orig_text)
+                    try:
+                        target_path.write_text(mutated_text, encoding="utf-8")
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn(expected_msg, detail, msg=f"{case_name}: {detail}")
+                        if case_name == "nb3_gate18_unterminated_quote_with_comma_in_tools":
+                            self.assertNotIn("quoted flow-list item contains comma", detail)
+                    finally:
+                        steward_path.write_text(orig_steward, encoding="utf-8")
+                        auditor_path.write_text(orig_auditor, encoding="utf-8")
+
+            pos_cases: tuple[tuple[str, Path, str], ...] = (
+                ("p2_1_legitimate_col0_closing_delim_desc_last", steward_path, steward_desc_last),
+                (
+                    "p2_1_legitimate_col0_closing_delim_trailing_spaces",
+                    steward_path,
+                    orig_steward.replace("\n---\n", "\n---   \n", 1),
+                ),
+                (
+                    "p2_1_legitimate_col0_closing_delim_crlf",
+                    steward_path,
+                    orig_steward.replace("\n", "\r\n"),
+                ),
+                (
+                    "nb2_double_quoted_off_passes",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", 'commandExecutionPolicy: "off"', 1
+                    ),
+                ),
+                (
+                    "nb2_single_quoted_off_passes",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off", "commandExecutionPolicy: 'off'", 1
+                    ),
+                ),
+            )
+            for case_name, target_path, valid_text in pos_cases:
+                with self.subTest(mode="positive", case=case_name):
+                    try:
+                        target_path.write_text(valid_text, encoding="utf-8")
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertTrue(ok, msg=f"{case_name} unexpectedly failed: {detail}")
+                    finally:
+                        steward_path.write_text(orig_steward, encoding="utf-8")
+                        auditor_path.write_text(orig_auditor, encoding="utf-8")
+
+    def test_14_item461_nb1_persistent_exception_and_nb4_runtimeid_adrs(self) -> None:
+        """Item 461 / PR #86 NB-1 & NB-4: 2026-12-13 coordinator Persistent exception evidence and ADR-0006 runtimeId fix."""
+        required_evidence_tokens = (
+            "msg_e12d3dabf2c3",
+            "ASTRA 450",
+            "e16576",
+            "e16577",
+            "Home 401",
+            "e16570",
+            "e16601",
+            "stablyai/orca",
+            "v1.4.304",
+            "bot-agent-setup-edit.ts:29-34",
+            "bot-set.ts:17-34",
+        )
+
+        def _assert_persistent_amendment_clean(adr_id: str, doc_text: str) -> None:
+            dates = self._assert_adr_madr4_and_amendment_chronology(
+                adr_id, doc_text, order="desc", require_date="2026-12-13"
+            )
+            self.assertEqual(dates[0], "2026-12-13")
+            matched_2026_12_13 = False
+            for m in self.AMENDMENT_BLOCK_RE.finditer(doc_text):
+                block = m.group(1)
+                dm = self.AMENDMENT_DATE_RE.search(block)
+                assert dm is not None
+                bdate = dm.group(1)
+                if bdate == "2026-12-12" and "msg_e12d3dabf2c3" in block:
+                    raise AssertionError(
+                        f"{adr_id}: 2026-12-12 block must not embed 2026-12-13 msg_e12d3dabf2c3 exception"
+                    )
+                if bdate == "2026-12-13" and "ASTRA-SOTA-ORCHESTRATOR" in block:
+                    ev_line = next(
+                        (ln for ln in block.splitlines() if "**Evidence:**" in ln),
+                        "",
+                    )
+                    csq_line = next(
+                        (ln for ln in block.splitlines() if "**Consequence:**" in ln),
+                        "",
+                    )
+                    for tok in required_evidence_tokens:
+                        if tok not in ev_line:
+                            raise AssertionError(
+                                f"{adr_id}: 2026-12-13 Persistent amendment Evidence missing {tok!r}"
+                            )
+                    for tok in ("ASTRA-SOTA-ORCHESTRATOR", "Persistent", "High"):
+                        if tok not in csq_line:
+                            raise AssertionError(
+                                f"{adr_id}: 2026-12-13 Persistent amendment Consequence missing {tok!r}"
+                            )
+                    matched_2026_12_13 = True
+            if not matched_2026_12_13:
+                raise AssertionError(
+                    f"{adr_id}: missing dedicated 2026-12-13 ASTRA-SOTA-ORCHESTRATOR Persistent amendment block"
+                )
+
+        for adr_id, rel in (
+            ("ADR-0003", "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"),
+            ("ADR-0004", "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md"),
+            ("ADR-0006", "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"),
+        ):
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(section="nb1_positive", adr=adr_id):
+                _assert_persistent_amendment_clean(adr_id, text)
+            with self.subTest(section="nb1_negative_drop_evidence", adr=adr_id):
+                mutated = text.replace("bot-agent-setup-edit.ts:29-34", "REDACTED_SRC")
+                with self.assertRaisesRegex(AssertionError, r"Evidence missing"):
+                    _assert_persistent_amendment_clean(adr_id, mutated)
+
+        # CATALOG.md and compounding_manifest.v2.json must also carry 2026-12-13 date and evidence citations
+        for label, rel in (
+            ("CATALOG.md", "docs/adrs/CATALOG.md"),
+            ("compounding_manifest.v2.json", "manifest/compounding_manifest.v2.json"),
+        ):
+            doc_text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(section="nb1_sync_doc", doc=label):
+                for tok in ("2026-12-13", *required_evidence_tokens):
+                    self.assertIn(tok, doc_text, msg=f"{label} missing NB-1 token {tok!r}")
+
+        # NB-1 second half & NB-4 in ADR-0006: Item 453 review-evidence invariants sit in a 2026-12-13 block
+        # whose Evidence cites Item 453, and stale pending dispatch.md runtimeId redaction wording is removed.
+        adr6_text = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        with self.subTest(section="nb1_adr0006_item453_evidence"):
+            item453_block = next(
+                (
+                    m.group(1)
+                    for m in self.AMENDMENT_BLOCK_RE.finditer(adr6_text)
+                    if "Review-Evidence Invariants" in m.group(1)
+                ),
+                None,
+            )
+            self.assertIsNotNone(item453_block)
+            assert item453_block is not None
+            ev_line = next((ln for ln in item453_block.splitlines() if "**Evidence:**" in ln), "")
+            self.assertIn("Item 453", ev_line)
+
+        with self.subTest(section="nb4_adr0006_runtimeid_wording_reconciled"):
+            self.assertNotIn("L220-222 -> L219-221` / `runtimeId` redaction", adr6_text)
+            self.assertIn("no plugin `runtimeId` redaction is pending", adr6_text)
+            dispatch_text = (
+                REPO_ROOT
+                / "plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn("runtime.{reachable,runtimeId,appVersion}", dispatch_text)
+            self.assertEqual(dispatch_text.count("runtimeId"), 1)
 
 
 if __name__ == "__main__":
