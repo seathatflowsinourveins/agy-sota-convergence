@@ -1,5 +1,6 @@
 """Run the handoff skill's admission commands against credential-free host fixtures."""
 
+import argparse
 import copy
 import io
 import json
@@ -1442,6 +1443,10 @@ class TestLaunchCapacity(unittest.TestCase):
                         "reachable": True,
                         "runtimeId": self.scope["runtime_id"],
                         "appVersion": HOST_ORCA_VERSION,
+                        "capabilities": [
+                            "agent-session.coherent-model-catalog.v1",
+                            "agent-session.model-catalog.relist.v1",
+                        ],
                     },
                 }
             ),
@@ -1451,9 +1456,321 @@ class TestLaunchCapacity(unittest.TestCase):
             "accounts": envelope({provider: self.state, "rateLimits": self.limits}),
         }
 
+        self.attest_listing()
+
+    def attest_listing(self):
+        """The owner witnessed the unmerged listing independently of the CLI projection."""
+        scope = self.grant["scope"]
+        if scope["provider"] == "codex":
+            return
+        relist = scope["provider"] == "antigravity"
+        self.grant["catalogReceipt"] = {
+            "runtimeId": scope["runtime_id"],
+            "hostId": "local",
+            "worktree": scope["workspace"],
+            "agent": scope["provider"],
+            "capability": "agent-session.model-catalog.relist.v1"
+            if relist
+            else "agent-session.coherent-model-catalog.v1",
+            "mechanism": "Refresh models" if relist else "agentSession.modelCatalog",
+            "waitForListing": True,
+            "relist": relist,
+            "verified": True,
+            "success": True,
+            "source": "latest-unmerged-listing",
+            "origin": self.catalog["origin"],
+            "model": scope["model"],
+            "resolvedModel": self.grant.get("resolvedModel", scope["model"]),
+            "modelObservedAt": self.now,
+            "retained": False,
+            "effort": scope["effort"],
+            "effortObservedAt": self.now,
+            "inherited": False,
+        }
+
+    def preview(self, *, elapsed=0):
+        select = runpy.run_path(str(CHECK))["read_selection"]
+        args = argparse.Namespace(
+            **self.scope,
+            mode="capacity",
+            orca=sys.executable,
+            orca_arg=[],
+            distro=None,
+            failed=None,
+            task=None,
+            retry_of=None,
+        )
+        reads = []
+
+        def read(cmd, **kwargs):
+            command = cmd[1]
+            key = {
+                "--version": "version",
+                "worktree": "workspace",
+                "agent": "catalog",
+                "account": "accounts",
+            }.get(command, command)
+            reads.append(key)
+            if key == "catalog":
+                self.assertEqual(
+                    tuple(cmd[1:]),
+                    (
+                        "agent",
+                        "models",
+                        "--agent",
+                        self.scope["provider"],
+                        "--worktree",
+                        self.scope["workspace"],
+                        "--environment",
+                        "local",
+                        "--json",
+                    ),
+                )
+            out = self.responses[key] if key == "version" else json.dumps(self.responses[key])
+            return subprocess.CompletedProcess(cmd, 0, stdout=out)
+
+        with (
+            patch.dict(os.environ, fixture_env(), clear=True),
+            patch("subprocess.run", side_effect=read),
+            patch(
+                "time.time_ns",
+                side_effect=lambda: (
+                    (self.now + (elapsed if "accounts" in reads else 0)) * 1_000_000
+                ),
+            ),
+        ):
+            result = select(args, self.grant, preview=True)
+        if result.get("reason") in ("catalog-unknown", "model"):
+            self.assertNotIn("accounts", reads)
+        return result
+
+    def test_catalog_carried_histories(self):
+        # Synthetic finished CLI replies. Short discovery/chat can restore an omitted
+        # family. A menu from the other source can survive a bare or unknown replacement.
+        for origin in ("probe", "live-session"):
+            for change in ("omitted", "unknown", "empty"):
+                with self.subTest(origin=origin, change=change):
+                    self.set_provider("antigravity")
+                    self.scope["effort"] = self.grant["scope"]["effort"] = "xhigh"
+                    selected = self.catalog["models"][0]
+                    selected["efforts"] = [{"value": "high"}, {"value": "xhigh"}]
+                    other = {"id": "other", "efforts": []}
+                    self.catalog.update(origin=origin, models=[other, selected])
+                    self.attest_listing()
+                    control = json.dumps(self.responses["catalog"])
+                    self.assertEqual(self.preview(), {"decision": "eligible"})
+
+                    # Only the latest unmerged inputs differ. A finished ID and the
+                    # merged menu on the wire cannot distinguish the two histories.
+                    previous = copy.deepcopy(selected)
+                    latest = [other]
+                    if change != "omitted":
+                        # A probe after chat or chat after a probe. Unknown menus
+                        # and explicitly empty menus carry the other source's levels.
+                        latest.append({**selected, "efforts": []})
+                        if change == "unknown":
+                            latest[1]["effortsKnown"] = False
+                    if len(latest) == 1:
+                        carried = previous
+                    elif latest[1].get("effortsKnown") is False:
+                        carried = previous
+                    else:
+                        carried = {
+                            **latest[1],
+                            "efforts": latest[1]["efforts"] or previous["efforts"],
+                        }
+                    self.catalog["models"] = [other, carried]
+                    self.assertEqual(json.dumps(self.responses["catalog"]), control)
+                    del self.grant["catalogReceipt"]
+                    self.assertEqual(
+                        self.preview(), {"decision": "hold", "reason": "catalog-unknown"}
+                    )
+                    # Even a receipt showing a current ID is insufficient when
+                    # the last effort observation predates this listing.
+                    self.attest_listing()
+                    old = self.now - self.grant["maxAgeMs"] - 1
+                    self.grant["catalogReceipt"].update(
+                        retained=change == "omitted",
+                        modelObservedAt=old if change == "omitted" else self.now,
+                        inherited=True,
+                        effortObservedAt=old,
+                    )
+                    self.assertEqual(self.preview()["decision"], "hold")
+
+    def test_catalog_replacement_controls(self):
+        self.set_provider("antigravity")
+        self.scope["effort"] = self.grant["scope"]["effort"] = "xhigh"
+        self.attest_listing()
+        row = self.catalog["models"][0]
+        # Discovery alone then bare replacement has no prior live menu to inherit.
+        # Explicit changed levels and equal-length replacement without the ID also hold.
+        for menu in ([], [{"value": "low"}, {"value": "high"}]):
+            row["efforts"] = menu
+            self.assertEqual(self.preview()["reason"], "model")
+        row["efforts"] = [{"value": "xhigh"}]
+        self.assertEqual(self.preview()["decision"], "eligible")
+        row["id"] = "replacement"
+        self.assertEqual(self.preview()["reason"], "model")
+
+    def test_catalog_bare_projection_cannot_launch(self):
+        for provider in ("claude", "antigravity"):
+            self.set_provider(provider)
+            del self.grant["catalogReceipt"]
+            self.decision("catalog-unknown")
+            self.decision("catalog-unknown")
+            if provider == "antigravity":
+                policy = {
+                    "purpose": "model-specific",
+                    "excludeFamilies": [],
+                    "claimDirectory": str(self.claims),
+                    "candidates": [self.grant],
+                }
+                self.assertEqual(
+                    self.choose(policy), {"decision": "hold", "reason": "catalog-unknown"}
+                )
+            self.assertNotIn("accounts", (self.home / "reads").read_text())
+            self.assertFalse((self.home / "launches").exists())
+            self.assertFalse(list(self.claims.iterdir()))
+
+    def test_catalog_receipt_requires_independent_bound_observations(self):
+        for provider in ("antigravity", "claude"):
+            self.set_provider(provider)
+            valid = self.grant["catalogReceipt"]
+            self.assertEqual(self.preview()["decision"], "eligible")
+            for field in valid:
+                with self.subTest(provider=provider, missing=field):
+                    self.grant["catalogReceipt"] = {k: v for k, v in valid.items() if k != field}
+                    self.assertEqual(
+                        self.preview(), {"decision": "hold", "reason": "catalog-unknown"}
+                    )
+            for field, value in (
+                ("runtimeId", "foreign"),
+                ("hostId", "peer"),
+                ("worktree", "id:other"),
+                ("agent", "codex"),
+                ("model", "other"),
+                ("resolvedModel", "other"),
+                ("effort", "high"),
+                ("capability", "unsupported"),
+                ("mechanism", "synthetic"),
+                ("verified", False),
+                ("verified", 1),
+                ("waitForListing", False),
+                ("relist", not valid["relist"]),
+                ("source", "projection"),
+                ("origin", "live-session"),
+                ("retained", True),
+                ("inherited", True),
+                ("success", False),
+                ("modelObservedAt", self.now - 1),
+                ("effortObservedAt", self.now - 1),
+                ("modelObservedAt", self.now - 300001),
+                ("effortObservedAt", self.now - 300001),
+                ("modelObservedAt", self.now + 1),
+                ("effortObservedAt", self.now + 1),
+                ("modelObservedAt", float(self.now)),
+                ("effortObservedAt", True),
+            ):
+                with self.subTest(provider=provider, field=field, value=value):
+                    self.grant["catalogReceipt"] = {**valid, field: value}
+                    self.assertEqual(
+                        self.preview(), {"decision": "hold", "reason": "catalog-unknown"}
+                    )
+
+    def test_catalog_protected_receipt_and_duplicate_keys(self):
+        self.set_provider("antigravity")
+        recipe = self.prepare()
+        policy = self.home / "grant"
+        if not WIN32:
+            self.assertEqual(policy.stat().st_mode & 0o777, 0o600)
+            policy.chmod(0o644)
+            self.assertEqual(self.invoke(recipe).returncode, 3)
+            policy.chmod(0o600)
+        raw = policy.read_text().replace('"verified": true', '"verified": false, "verified": true')
+        policy.write_text(raw)
+        self.assertEqual(self.invoke(recipe).returncode, 3)
+        self.assertFalse((self.home / "launches").exists())
+        self.assertFalse(list(self.claims.iterdir()))
+
+    def test_catalog_host_capability(self):
+        for provider in ("codex", "antigravity", "claude"):
+            self.set_provider(provider)
+            runtime = self.responses["status"]["result"]["runtime"]
+            coherent, relist = runtime.pop("capabilities")
+            self.assertEqual(self.preview()["decision"], "hold")
+            for unsupported in ([], [relist], coherent, [coherent, None]):
+                runtime["capabilities"] = unsupported
+                self.assertEqual(self.preview()["decision"], "hold")
+            runtime["capabilities"] = [coherent]
+            self.assertEqual(
+                self.preview()["decision"], "hold" if provider == "antigravity" else "eligible"
+            )
+
+    def test_catalog_age_and_conflicts(self):
+        for provider in ("codex", "antigravity", "claude"):
+            self.set_provider(provider)
+            for age, decision in (
+                (0, "eligible"),
+                (300000, "eligible"),
+                (300001, "hold"),
+                (-1, "hold"),
+            ):
+                with self.subTest(provider=provider, age=age):
+                    self.catalog["fetchedAt"] = self.now - age
+                    if provider != "codex":
+                        self.grant["catalogReceipt"].update(
+                            modelObservedAt=self.now - age, effortObservedAt=self.now - age
+                        )
+                    self.assertEqual(self.preview()["decision"], decision)
+                    if age == 300000:
+                        self.assertEqual(self.preview(elapsed=1)["decision"], "hold")
+            self.catalog.pop("fetchedAt")
+            self.assertEqual(self.preview()["decision"], "hold")
+            self.catalog["fetchedAt"] = self.now
+            self.attest_listing()
+            row = self.catalog["models"][0]
+            for target, key, value in (
+                (self.catalog, "agent", "other"),
+                (self.catalog, "worktree", "id:other"),
+                (self.catalog, "hostId", "peer"),
+                (self.catalog, "capability", "unverified"),
+                (self.catalog, "listingInProgress", True),
+                (self.catalog, "waitExpired", True),
+                (self.catalog, "unavailable", {"reason": "missing"}),
+                (self.catalog, "models", [row, {**row, "efforts": []}]),
+                (row, "efforts", []),
+                (row, "effortsKnown", False),
+                (row, "efforts", [*row["efforts"], {"value": "medium", "label": "other"}]),
+                (row, "retained", True),
+                (row, "observedAt", self.now - 300001),
+                (row["efforts"][0], "inherited", True),
+                (row["efforts"][0], "observedAt", self.now - 1),
+                (self.responses["catalog"], "ok", False),
+                (self.responses["catalog"], "error", {"code": "failed"}),
+                (self.responses["catalog"]["_meta"], "runtimeId", "foreign"),
+                (self.responses["catalog"]["_meta"], "hostId", "peer"),
+            ):
+                with (
+                    self.subTest(provider=provider, conflict=key),
+                    patch.dict(target, {key: value}),
+                ):
+                    self.assertEqual(self.preview()["decision"], "hold")
+
+    def test_catalog_expiring_agent_clock_and_reserve(self):
+        self.grant["maxAgeMs"] = 1800000
+        self.catalog["fetchedAt"] = self.now - 899999
+        self.assertEqual(self.preview()["decision"], "eligible")
+        self.assertEqual(self.preview(elapsed=1)["decision"], "hold")
+        self.catalog["fetchedAt"] = self.now
+        self.meter["extraUsage"] = {"enabled": True, "unit": "credits", "balance": 100}
+        self.meter["weekly"]["usedPercent"] = 86
+        self.assertEqual(self.preview()["decision"], "hold")
+
     def prepare(self):
         (self.home / "responses").write_text(json.dumps(self.responses))
-        (self.home / "grant").write_text(json.dumps(self.grant))
+        policy = self.home / "grant"
+        policy.touch(mode=0o600)
+        policy.write_text(json.dumps(self.grant))
         (self.home / "worker-args").write_text(
             json.dumps(
                 [
@@ -2006,6 +2323,7 @@ class TestLaunchCapacity(unittest.TestCase):
             bucket["name"] = policy["name"] = bucket["name"].replace("Gemini", "Claude and GPT")
         self.scope["model"] = self.grant["scope"]["model"] = "fixture-claude"
         self.catalog["models"][0]["id"] = self.scope["model"]
+        self.attest_listing()
         weekly = buckets[1]
         for unused_reset in (None, 0):
             with self.subTest(unused_reset=unused_reset):
@@ -2128,6 +2446,7 @@ class TestLaunchCapacity(unittest.TestCase):
         self.catalog["models"][0]["resolvedModel"] = self.grant["resolvedModel"] = (
             "claude-fable-5-2"
         )
+        self.attest_listing()
         self.profile["windows"]["fableWeekly"] = False
         self.decision("evidence")
         self.profile["windows"]["fableWeekly"] = True
@@ -2302,6 +2621,7 @@ class TestLaunchCapacity(unittest.TestCase):
             "claude-opus-5-5"
         )
         self.scope["effort"] = self.grant["scope"]["effort"] = "high"
+        self.attest_listing()
         self.decision("admit")
 
     def choose(self, packet, **options):
@@ -2340,6 +2660,7 @@ class TestLaunchCapacity(unittest.TestCase):
             else:
                 self.meter["buckets"][0]["usedPercent"] = 10
             self.grant["complexity"] = "complex"
+            self.attest_listing()
             grants.append(self.grant)
             catalogs[provider] = self.responses["catalog"]
             accounts[provider] = self.state
@@ -2373,6 +2694,7 @@ class TestLaunchCapacity(unittest.TestCase):
             "claude-opus-5-5"
         )
         self.assertEqual(self.choose(packet)["decision"], "hold")
+        grants[2]["catalogReceipt"].update(model="claude-opus-5-5", resolvedModel="claude-opus-5-5")
         packet["excludeFamilies"] = ["openai"]
         self.assertEqual(self.choose(packet)["reason"], "authorization")
         packet["authorFamily"] = "openai"
@@ -2439,6 +2761,7 @@ class TestLaunchCapacity(unittest.TestCase):
         self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
             "claude-fable-5-2"
         )
+        self.attest_listing()
         policy = {
             "purpose": "model-specific",
             "claimDirectory": str(self.claims),
@@ -2469,6 +2792,7 @@ class TestLaunchCapacity(unittest.TestCase):
         self.scope["workload"] += "-opus"
         self.grant["scope"].update(workload=self.scope["workload"], model="claude-opus-5-5")
         self.catalog["models"][0]["id"] = "claude-opus-5-5"
+        self.attest_listing()
         self.profile["windows"]["fableWeekly"] = False
         self.meter["fableWeekly"] = self.window(0, 10080)
         self.assertEqual(self.choose(policy)["model"], "claude-opus-5-5")
@@ -2479,6 +2803,7 @@ class TestLaunchCapacity(unittest.TestCase):
             "claude-fable-5-2"
         )
         self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+        self.attest_listing()
         self.grant["complexity"] = "complex"
         packet = {
             "purpose": "model-specific",
@@ -2705,6 +3030,7 @@ class TestLaunchCapacity(unittest.TestCase):
         self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
             "claude-fable-5-2"
         )
+        self.attest_listing()
         self.grant["requiredPercent"] = 15
         self.meter["fableWeekly"] = self.window(10, 10080)
         alt_meter = self.inactive[0]["rateLimits"]
