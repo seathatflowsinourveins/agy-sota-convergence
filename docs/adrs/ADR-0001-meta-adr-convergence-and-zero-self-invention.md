@@ -3,7 +3,7 @@ id: ADR-0001
 layer: META
 status: accepted
 date: 2026-12-02
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-13)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
@@ -33,6 +33,12 @@ AI-native software engineering platforms (such as Google Antigravity spanning Ap
 ## Decision Outcome
 
 Chosen option: **"Option 1: Bounded 12-ADR MADR 4.0.0 Set (`META` + 1:1 `L0`–`L10` Bijection) + 5-Question Zero-Self-Invention Gate + SHA-256 Sealed Convergence Manifest (`v3.4.6`, Schema `2.3.0`)"**, because it is the only option that pairs standardized MADR 4.0.0 human legibility with deterministic 18-gate drift-detection verification (`scripts/verify_manifest.py`, scanning explicit non-secret file allowlists only), prevents ADR sprawl by capping core platform records at exactly 12 (`ADR-0001` `META` + `ADR-0002`..`ADR-0012` <-> `L0`..`L10`, enforced by disk-set equality in Gate `[11]`), and enforces programmatic SLOC caps in Gate `[15]` (thin-adapter hook scripts `<= 220` SLOC and `/run-workflow` scripts `<= 300` SLOC, explicitly distinct from scoped stdlib governance verifiers `scripts/audit_ecosystem_hygiene.py <= 800` SLOC and `scripts/verify_manifest.py <= 2500` SLOC), zero-sunset pins, and zero-wrapper drift automatically in CI.
+
+**2026-12-13 META Living ADR Amendment (Repository Authority, Activation-vs-Discovery Separation & Missing-Plugin Rollback Gate):**
+* **Date:** `2026-12-13`
+* **Evidence:** Archived multi-runtime skill-selection matrix `codex_skill_selection_20261212.md` (`sha256:7224108ba8c70b118ca624e400456c69b97939258b2c6d0fe5c9a1a62f16c5d8`; `24/24` files matched upstream `obra/superpowers` `v7.0.2` vs `v7.1.0` blobs with `4/12` differing pairs; offline `0.177.3` `debug prompt-input` negative controls), archived activation-collision counterexample `item444_which_skill_ran_20261213.md` (`sha256:ad7b0e7f6ece7e5eafc5e93915cd1e7ed12dd7f784e2aa6dc5076d271f6410cc`; two overlapping names advertised by dual sources while four cached names remained absent from conversation availability), and `Item 444` signed baseline `aa4c02c8cf17a4a5cf6e1309d48f870668313c1d`.
+* **Consequence:** Establishes **Repository Authority** as the top architectural rule in place (prior states remain traceable in Git): **Actual Current State (Observed)** — signed repository revisions, owning accepted MADR 4.0.0 ADRs, and deterministic tests outrank local caches, selector inventories, provider labels, and duplicate names. All cross-plane governance and verification receipts MUST strictly separate four distinct evidentiary layers: **(1) provenance** (signed Git revision and exact blob SHA-256), **(2) installation / discovery** (selector inventory or disk presence), **(3) invocation / activation** (recording **`unreported_by_runtime`** whenever a runtime does not emit an activation signal—never inferring execution from discovery lists, provider labels, or matching names), and **(4) useful output** (verified native execution result and test/gate evidence). Extending `delete_to_add_policy`, all `5` shared `~/.agents/skills/` Superpowers directories stay preserved for Antigravity and Claude Code, cached-version `7.0.2` path filters and qualified `superpowers:*` hiding (`4` hidden names referenced by retained skills) are rejected, and any future skill-consolidation or shared-directory exclusion MUST pass a **plugin-absent negative control** and **tested rollback** before adoption (cross-linked with [`ADR-0009`](ADR-0009-L7-tri-layer-compounding-memory.md)). **Planned Target (Unshipped)** — parent and child role/skill assignments record their immutable source, any runtime-reported origin (`unreported_by_runtime` otherwise), a concrete operational constraint, and verified output on the assigned signed revision before any promotion.
+* **Revisit condition:** Amend in place if runtimes expose verified non-redacted skill/role activation telemetry, if an approved pinned plugin profile passes the plugin-absent negative control and rollback gate for skill consolidation, or if the owner revises Repository Authority governance.
 
 **2026-12-12 META Living ADR Amendment (4-Part Rule Traceability & Delete-to-Add Replacement/Rollback Proof):**
 * **Date:** `2026-12-12`

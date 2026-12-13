@@ -144,6 +144,11 @@ PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
 PLUGIN_ALLOWED_AGENT_TOOLS = set(
     "read_file grep_search find_by_name list_dir run_command send_message".split()
 )
+_RO_AGENT_TOOLS = frozenset("read_file grep_search find_by_name send_message".split())
+PLUGIN_AGENT_ROLE_BINDINGS: dict[str, tuple[str, frozenset[str]]] = {
+    "adr-steward": ("off", _RO_AGENT_TOOLS),
+    "sota-auditor": ("sandbox", _RO_AGENT_TOOLS | {"run_command"}),
+}
 PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = tuple(
     (s, f"{PLUGIN_ROOT_REL}/{d}")
     for s, d in (
@@ -1886,216 +1891,211 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
     )
 
 
-def check_agy_practice_plugin_and_zero_wrapper_contract(
-    repo_root: Path,
-) -> tuple[str, bool, str]:
+def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tuple[str, bool, str]:
     """Gate [18] agy_practice_plugin_and_zero_wrapper_contract."""
     errors: list[str] = []
-    plugin_root = repo_root / PLUGIN_ROOT_REL
+    err, p = errors.append, PLUGIN_ROOT_REL
+    plugin_root = repo_root / p
 
     # 18.1 Plugin manifest schema & metadata contract
-    plugin_json_path = plugin_root / "plugin.json"
+    plugin_json_path, plugin_meta = plugin_root / "plugin.json", {}
     if not plugin_json_path.is_file():
-        errors.append(f"missing {PLUGIN_ROOT_REL}/plugin.json")
-        plugin_meta: dict[str, Any] = {}
+        err(f"missing {p}/plugin.json")
     else:
         try:
             raw_meta = json.loads(plugin_json_path.read_text(encoding="utf-8"))
-            if not isinstance(raw_meta, dict):
-                errors.append(f"{PLUGIN_ROOT_REL}/plugin.json must be a JSON object")
-                plugin_meta = {}
-            else:
+            if isinstance(raw_meta, dict):
                 plugin_meta = raw_meta
+            else:
+                err(f"{p}/plugin.json must be a JSON object")
         except json.JSONDecodeError as exc:
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json invalid JSON: {exc}")
-            plugin_meta = {}
+            err(f"{p}/plugin.json invalid JSON: {exc}")
 
     if plugin_meta:
-        unknown_keys = sorted(set(plugin_meta) - PLUGIN_ALLOWED_KEYS)
-        if unknown_keys:
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json has unknown keys: {unknown_keys}")
+        if unknown_keys := sorted(set(plugin_meta) - PLUGIN_ALLOWED_KEYS):
+            err(f"{p}/plugin.json has unknown keys: {unknown_keys}")
         if plugin_meta.get("$schema") != "https://antigravity.google/schemas/v1/plugin.json":
-            errors.append(
-                f"{PLUGIN_ROOT_REL}/plugin.json $schema must be "
-                "'https://antigravity.google/schemas/v1/plugin.json'"
+            err(
+                f"{p}/plugin.json $schema must be 'https://antigravity.google/schemas/v1/plugin.json'"
             )
         pname = str(plugin_meta.get("name", ""))
         if not PLUGIN_NAME_RE.match(pname):
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json invalid kebab-case name {pname!r}")
+            err(f"{p}/plugin.json invalid kebab-case name {pname!r}")
         if any(pname.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json name {pname!r} uses forbidden prefix")
+            err(f"{p}/plugin.json name {pname!r} uses forbidden prefix")
         dname = str(plugin_meta.get("displayName", ""))
         if not dname:
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json missing displayName")
+            err(f"{p}/plugin.json missing displayName")
         else:
             dlow = dname.lower()
             if any(dlow.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-                errors.append(
-                    f"{PLUGIN_ROOT_REL}/plugin.json displayName {dname!r} uses forbidden prefix"
-                )
-            if dlow.endswith("plugin") or dlow.endswith("mcp"):
-                errors.append(
-                    f"{PLUGIN_ROOT_REL}/plugin.json displayName {dname!r} uses forbidden suffix"
-                )
+                err(f"{p}/plugin.json displayName {dname!r} uses forbidden prefix")
+            if dlow.endswith(("plugin", "mcp")):
+                err(f"{p}/plugin.json displayName {dname!r} uses forbidden suffix")
         repo_url = plugin_meta.get("repository")
         if not isinstance(repo_url, str) or not HTTPS_RE.match(repo_url):
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json repository must be a plain HTTPS string")
+            err(f"{p}/plugin.json repository must be a plain HTTPS string")
         logo_rel = str(plugin_meta.get("logo", ""))
         logo_path = resolve_safe_repo_path(plugin_root, logo_rel)
         if not logo_rel or logo_path is None or not logo_path.is_file():
-            errors.append(f"{PLUGIN_ROOT_REL}/plugin.json missing bundled logo {logo_rel!r}")
+            err(f"{p}/plugin.json missing bundled logo {logo_rel!r}")
         prompts = plugin_meta.get("suggestedPrompts")
-        if (
-            not isinstance(prompts, list)
-            or not (1 <= len(prompts) <= 3)
-            or not all(isinstance(p, str) and p.strip() for p in prompts)
+        if not (
+            isinstance(prompts, list)
+            and 1 <= len(prompts) <= 3
+            and all(isinstance(x, str) and x.strip() for x in prompts)
         ):
-            errors.append(
-                f"{PLUGIN_ROOT_REL}/plugin.json suggestedPrompts must have 1..3 non-empty strings"
-            )
+            err(f"{p}/plugin.json suggestedPrompts must have 1..3 non-empty strings")
 
     if not (plugin_root / "README.md").is_file():
-        errors.append(f"missing {PLUGIN_ROOT_REL}/README.md")
+        err(f"missing {p}/README.md")
 
     # 18.2 Strict native layout & zero shadow / always-on files
     for forbidden_rel in PLUGIN_FORBIDDEN_SHADOW_PATHS:
         if (plugin_root / forbidden_rel).exists():
-            errors.append(f"{PLUGIN_ROOT_REL}/{forbidden_rel} is forbidden in native AGY plugin")
+            err(f"{p}/{forbidden_rel} is forbidden in native AGY plugin")
 
     # 18.3 Opt-in root hooks.json contract & executable ./scripts/*.py
-    hooks_path = plugin_root / "hooks.json"
-    hook_group_count = 0
+    hooks_path, hook_group_count = plugin_root / "hooks.json", 0
     if not hooks_path.is_file():
-        errors.append(f"missing root {PLUGIN_ROOT_REL}/hooks.json")
+        err(f"missing root {p}/hooks.json")
     else:
         try:
             hooks_data = json.loads(hooks_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            errors.append(f"{PLUGIN_ROOT_REL}/hooks.json invalid JSON: {exc}")
+            err(f"{p}/hooks.json invalid JSON: {exc}")
             hooks_data = {}
         if not isinstance(hooks_data, dict) or not hooks_data:
-            errors.append(f"{PLUGIN_ROOT_REL}/hooks.json must be a non-empty JSON object")
+            err(f"{p}/hooks.json must be a non-empty JSON object")
         else:
             hook_group_count = len(hooks_data)
             for gname, gbody in hooks_data.items():
                 if not isinstance(gbody, dict):
-                    errors.append(f"{PLUGIN_ROOT_REL}/hooks.json group {gname!r} must be an object")
-                    continue
-                if gbody.get("enabled") is not False:
-                    errors.append(
-                        f"{PLUGIN_ROOT_REL}/hooks.json group {gname!r} must ship opt-in "
-                        '("enabled": false) to avoid global hook collisions'
-                    )
+                    err(f"{p}/hooks.json group {gname!r} must be an object")
+                elif gbody.get("enabled") is not False:
+                    err(f'{p}/hooks.json group {gname!r} must ship opt-in ("enabled": false)')
             for _path, text in _walk_strings(hooks_data, "hooks"):
                 for sm in re.finditer(r"\./(scripts/[A-Za-z0-9_.-]+\.py)\b", text):
                     script_rel = sm.group(1)
                     sp = resolve_safe_repo_path(plugin_root, script_rel)
                     if sp is None or not sp.is_file():
-                        errors.append(
-                            f"{PLUGIN_ROOT_REL}/hooks.json references missing {script_rel!r}"
-                        )
+                        err(f"{p}/hooks.json references missing {script_rel!r}")
                     elif not os.access(sp, os.X_OK):
-                        errors.append(
-                            f"{PLUGIN_ROOT_REL}/{script_rel} must be executable (chmod 0755)"
-                        )
+                        err(f"{p}/{script_rel} must be executable (chmod 0755)")
 
-    # 18.4 Progressive rules, Grade-A skills & least-privilege read-only subagents
+    # 18.4 Progressive rules, Grade-A skills & least-privilege role-bound subagents
     rdir, sdir, adir = plugin_root / "rules", plugin_root / "skills", plugin_root / "agents"
     plugin_rules = sorted(rdir.glob("*.md")) if rdir.is_dir() else []
     if not plugin_rules:
-        errors.append(f"no progressive rules found under {PLUGIN_ROOT_REL}/rules/*.md")
+        err(f"no progressive rules found under {p}/rules/*.md")
     for rf in plugin_rules:
         rel, rtext = rf.relative_to(repo_root), rf.read_text(encoding="utf-8")
         if rf.stat().st_size > RULE_FILE_MAX_BYTES:
-            errors.append(f"{rel}: exceeds {RULE_FILE_MAX_BYTES}B")
+            err(f"{rel}: exceeds {RULE_FILE_MAX_BYTES}B")
         if HTML_COMMENT_RE.search(rtext):
-            errors.append(f"{rel}: contains HTML comment")
+            err(f"{rel}: contains HTML comment")
         fm, fm_err = parse_yaml_frontmatter(rtext)
         if fm is None:
-            errors.append(f"{rel}: {fm_err}")
+            err(f"{rel}: {fm_err}")
             continue
         trig = fm.get("trigger")
         if not isinstance(trig, str) or trig not in PLUGIN_ALLOWED_RULE_TRIGGERS:
-            errors.append(f"{rel}: invalid progressive trigger={trig!r}")
+            err(f"{rel}: invalid progressive trigger={trig!r}")
         if trig == "glob" and not (isinstance(g := fm.get("globs"), str) and g.strip()):
-            errors.append(f"{rel}: trigger=glob requires comma-separated string 'globs:'")
+            err(f"{rel}: trigger=glob requires comma-separated string 'globs:'")
 
     plugin_skills = sorted(sdir.glob("*/SKILL.md")) if sdir.is_dir() else []
     if not plugin_skills:
-        errors.append(f"no skills found under {PLUGIN_ROOT_REL}/skills/*/SKILL.md")
+        err(f"no skills found under {p}/skills/*/SKILL.md")
     plugin_skill_evals: list[Path] = []
     for sf in plugin_skills:
         rel, stext = sf.relative_to(repo_root), sf.read_text(encoding="utf-8")
         if sf.stat().st_size >= RULE_FILE_MAX_BYTES:
-            errors.append(f"{rel}: exceeds 24,000B body cap")
+            err(f"{rel}: exceeds 24,000B body cap")
         if HTML_COMMENT_RE.search(stext):
-            errors.append(f"{rel}: contains HTML comment")
+            err(f"{rel}: contains HTML comment")
         fm, fm_err = parse_yaml_frontmatter(stext)
         if fm is None:
-            errors.append(f"{rel}: {fm_err}")
+            err(f"{rel}: {fm_err}")
             continue
         if fm.get("name") != sf.parent.name:
-            errors.append(f"{rel}: name != folder {sf.parent.name!r}")
+            err(f"{rel}: name != folder {sf.parent.name!r}")
         desc = fm.get("description")
         if not isinstance(desc, str) or not desc.strip() or len(desc) > SKILL_DESC_MAX_CHARS:
-            errors.append(f"{rel}: description invalid or >1024c")
-        evals_json = sf.parent / "evals" / "evals.json"
-        if evals_json.is_file():
+            err(f"{rel}: description invalid or >1024c")
+        if (evals_json := sf.parent / "evals" / "evals.json").is_file():
             plugin_skill_evals.append(evals_json)
             erel = evals_json.relative_to(repo_root)
             try:
                 edata = json.loads(evals_json.read_text(encoding="utf-8"))
                 cases = edata.get("evals") if isinstance(edata, dict) else None
                 if not isinstance(edata, dict) or edata.get("skill_name") != sf.parent.name:
-                    errors.append(f"{erel}: skill_name != {sf.parent.name!r}")
+                    err(f"{erel}: skill_name != {sf.parent.name!r}")
                 elif not isinstance(cases, list) or len(cases) < 10:
-                    errors.append(f"{erel}: requires >=10 canonical eval cases")
+                    err(f"{erel}: requires >=10 canonical eval cases")
                 elif not any(
                     isinstance(c, dict)
                     and (c.get("should_trigger") is False or c.get("expected_skill") is None)
                     for c in cases
                 ):
-                    errors.append(f"{erel}: requires >=1 negative trigger case")
+                    err(f"{erel}: requires >=1 negative trigger case")
             except json.JSONDecodeError as exc:
-                errors.append(f"{erel}: invalid JSON ({exc})")
+                err(f"{erel}: invalid JSON ({exc})")
 
     plugin_agents = sorted(adir.glob("*.md")) if adir.is_dir() else []
     if not plugin_agents:
-        errors.append(f"no subagents found under {PLUGIN_ROOT_REL}/agents/*.md")
+        err(f"no subagents found under {p}/agents/*.md")
+    seen_roles: set[str] = set()
     for af in plugin_agents:
-        rel = af.relative_to(repo_root)
+        rel, role = af.relative_to(repo_root), af.stem
         fm, fm_err = parse_yaml_frontmatter(af.read_text(encoding="utf-8"))
         if fm is None:
-            errors.append(f"{rel}: {fm_err}")
+            err(f"{rel}: {fm_err}")
             continue
         if RETIRING_NOV30_RE.search(str(fm.get("model", ""))):
-            errors.append(f"{rel}: retiring model {fm['model']!r}")
-        if str(fm.get("subagent", "")).lower() != "true":
-            errors.append(f"{rel}: must set subagent: true")
-        if str(fm.get("mainAgent", "")).lower() != "false":
-            errors.append(f"{rel}: must set mainAgent: false")
+            err(f"{rel}: retiring model {fm['model']!r}")
+        for flag, want in (("subagent", "true"), ("mainAgent", "false"), ("inheritMcp", "false")):
+            if str(fm.get(flag, "")).lower() != want:
+                err(f"{rel}: must set {flag}: {want}")
         cep = str(fm.get("commandExecutionPolicy", ""))
         if cep not in {"off", "sandbox"}:
-            errors.append(f"{rel}: commandExecutionPolicy={cep!r} must be off|sandbox")
-        if str(fm.get("inheritMcp", "")).lower() != "false":
-            errors.append(f"{rel}: least-privilege subagent must set inheritMcp: false")
-        tools = fm.get("tools")
+            err(f"{rel}: commandExecutionPolicy={cep!r} must be off|sandbox")
+        tools, tool_set = fm.get("tools"), None
         if not isinstance(tools, list) or not tools:
-            errors.append(f"{rel}: missing tools allowlist")
-        elif bad_tools := sorted({str(t) for t in tools} - PLUGIN_ALLOWED_AGENT_TOOLS):
-            errors.append(f"{rel}: disallowed/write tools in verification subagent: {bad_tools}")
+            err(f"{rel}: missing tools allowlist")
+        else:
+            tool_set = {str(t) for t in tools}
+            if bad_tools := sorted(tool_set - PLUGIN_ALLOWED_AGENT_TOOLS):
+                err(f"{rel}: disallowed/write tools in verification subagent: {bad_tools}")
+            elif len(tool_set) != len(tools):
+                err(f"{rel}: duplicate tools in allowlist")
+        if str(fm.get("name", "")) != role:
+            err(f"{rel}: name={fm.get('name')!r} != role {role!r}")
+        if role not in PLUGIN_AGENT_ROLE_BINDINGS:
+            err(f"{rel}: unexpected unbound subagent role {role!r}")
+            continue
+        seen_roles.add(role)
+        exp_cep, exp_tools = PLUGIN_AGENT_ROLE_BINDINGS[role]
+        if cep != exp_cep:
+            err(f"{rel}: role {role!r} requires commandExecutionPolicy={exp_cep!r}, got {cep!r}")
+        if tool_set is not None and tool_set != exp_tools:
+            err(f"{rel}: role {role!r} tools={sorted(tool_set)} != {sorted(exp_tools)}")
+    if missing_roles := sorted(set(PLUGIN_AGENT_ROLE_BINDINGS) - seen_roles):
+        err(f"{p}/agents: missing bound subagent role(s): {missing_roles}")
 
     # 18.5 Zero-duplication byte-for-byte SHA-256 parity across all 8 synced pairs
     parity_ok_count = 0
     for src_rel, dst_rel in PLUGIN_SYNC_PAIRS:
-        src_p = resolve_safe_repo_path(repo_root, src_rel)
-        dst_p = resolve_safe_repo_path(repo_root, dst_rel)
+        src_p, dst_p = (
+            resolve_safe_repo_path(repo_root, src_rel),
+            resolve_safe_repo_path(repo_root, dst_rel),
+        )
         if src_p is None or not src_p.is_file():
-            errors.append(f"missing canonical source for plugin sync: {src_rel!r}")
+            err(f"missing canonical source for plugin sync: {src_rel!r}")
         elif dst_p is None or not dst_p.is_file():
-            errors.append(f"missing synced plugin copy: {dst_rel!r}")
+            err(f"missing synced plugin copy: {dst_rel!r}")
         elif compute_file_sha256(src_p) != compute_file_sha256(dst_p):
-            errors.append(f"byte-parity drift: {src_rel!r} != {dst_rel!r} (run 'make sync-plugin')")
+            err(f"byte-parity drift: {src_rel!r} != {dst_rel!r} (run 'make sync-plugin')")
         else:
             parity_ok_count += 1
 
@@ -2104,19 +2104,17 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     for rel_cfg in (
         *"pyproject.toml mise.toml orca.yaml".split(),
         *OWNED_AGENTS_JSON_FILES,
-        *(f"{PLUGIN_ROOT_REL}/{r}" for r in plugin_cfg_rels),
+        *(f"{p}/{r}" for r in plugin_cfg_rels),
     ):
         wp = resolve_safe_repo_path(repo_root, rel_cfg)
         if wp is None or not wp.is_file() or _is_secret_path(wp):
             continue
-        wtext = wp.read_text(encoding="utf-8", errors="ignore")
-        rel_w = wp.relative_to(repo_root)
+        wtext, rel_w = wp.read_text(encoding="utf-8", errors="ignore"), wp.relative_to(repo_root)
         if wmatch := BANNED_WRAPPER_RE.search(wtext):
-            errors.append(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
+            err(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
         if eref := _find_excluded_harness_ref(wtext, is_mise=wp.name == "mise.toml"):
-            errors.append(
-                f"{rel_w}: excluded standalone peer harness reference {eref!r} "
-                "(see runtime_convergence_rationale)"
+            err(
+                f"{rel_w}: excluded standalone peer harness reference {eref!r} (see runtime_convergence_rationale)"
             )
 
     extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
@@ -2126,21 +2124,22 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     for rel in (*plugin_cfg_rels, *extra_plugin_rels):
         path = resolve_safe_repo_path(plugin_root, rel)
         if path is None or path != plugin_root / rel or not path.is_file() or _is_secret_path(path):
-            errors.append(f"{PLUGIN_ROOT_REL}/{rel}: missing or unsafe bundled file")
+            err(f"{p}/{rel}: missing or unsafe bundled file")
         else:
             owned_plugin_files.append(path)
     for pf in owned_plugin_files:
         if not _is_secret_path(pf) and WORKSTATION_PATH_RE.search(pf.read_text("utf-8", "ignore")):
-            errors.append(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")
+            err(f"{pf.relative_to(repo_root)}: contains workstation/brain path leak")
 
     if not (repo_root / "docs" / FULL_LANDSCAPE_DOC_TARGET).is_file():
-        errors.append(f"missing docs/{FULL_LANDSCAPE_DOC_TARGET}")
+        err(f"missing docs/{FULL_LANDSCAPE_DOC_TARGET}")
     if (zensical_toml := repo_root / "zensical.toml").is_file():
         try:
             zdata = tomllib.loads(zensical_toml.read_text(encoding="utf-8"))
-            nav = _collect_nav_targets(zdata.get("project", {}).get("nav", []))
-            if FULL_LANDSCAPE_DOC_TARGET not in nav:
-                errors.append(f"zensical.toml nav missing {FULL_LANDSCAPE_DOC_TARGET!r}")
+            if FULL_LANDSCAPE_DOC_TARGET not in _collect_nav_targets(
+                zdata.get("project", {}).get("nav", [])
+            ):
+                err(f"zensical.toml nav missing {FULL_LANDSCAPE_DOC_TARGET!r}")
         except tomllib.TOMLDecodeError:
             pass  # Reported by Gate [17]
 

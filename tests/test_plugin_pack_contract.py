@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -266,6 +267,164 @@ class TestAgyPracticePluginPack(unittest.TestCase):
                 tool_set.issubset(vm.PLUGIN_ALLOWED_AGENT_TOOLS),
                 msg=f"{agent_file}: {tool_set} not subset of {vm.PLUGIN_ALLOWED_AGENT_TOOLS}",
             )
+
+    def test_plugin_agent_per_role_policy_and_toolset_binding_counterexamples(self) -> None:
+        vm = _load_verifier()
+        expected_bindings = {
+            "adr-steward": (
+                "off",
+                frozenset({"read_file", "grep_search", "find_by_name", "send_message"}),
+            ),
+            "sota-auditor": (
+                "sandbox",
+                frozenset(
+                    {"read_file", "grep_search", "find_by_name", "run_command", "send_message"}
+                ),
+            ),
+        }
+        self.assertEqual(vm.PLUGIN_AGENT_ROLE_BINDINGS, expected_bindings)
+
+        # Clean installed roles pass Gate [18]
+        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(REPO_ROOT)
+        self.assertTrue(ok, msg=detail)
+
+        with tempfile.TemporaryDirectory(prefix="plugin_role_binding_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+            )
+            agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
+            steward_path = agents_dir / "adr-steward.md"
+            auditor_path = agents_dir / "sota-auditor.md"
+            orig_steward = steward_path.read_text(encoding="utf-8")
+            orig_auditor = auditor_path.read_text(encoding="utf-8")
+
+            # 4 core role mismatches accepted under shared policy-pair / tool-union check,
+            # plus name-spoof, extra union tool, swapped toolsets, and preserved common guard
+            cases: tuple[tuple[str, dict[Path, str], tuple[str, ...]], ...] = (
+                (
+                    "1_adr_steward_sandbox_policy",
+                    {
+                        steward_path: orig_steward.replace(
+                            "commandExecutionPolicy: off", "commandExecutionPolicy: sandbox", 1
+                        )
+                    },
+                    ("role 'adr-steward' requires commandExecutionPolicy='off', got 'sandbox'",),
+                ),
+                (
+                    "2_sota_auditor_off_policy",
+                    {
+                        auditor_path: orig_auditor.replace(
+                            "commandExecutionPolicy: sandbox", "commandExecutionPolicy: off", 1
+                        )
+                    },
+                    ("role 'sota-auditor' requires commandExecutionPolicy='sandbox', got 'off'",),
+                ),
+                (
+                    "3_adr_steward_granted_run_command",
+                    {
+                        steward_path: orig_steward.replace(
+                            "  - send_message", "  - run_command\n  - send_message", 1
+                        )
+                    },
+                    ("role 'adr-steward' tools=",),
+                ),
+                (
+                    "4_sota_auditor_stripped_run_command",
+                    {auditor_path: orig_auditor.replace("  - run_command\n", "", 1)},
+                    ("role 'sota-auditor' tools=",),
+                ),
+                (
+                    "5_swapped_toolsets_both_rejected",
+                    {
+                        steward_path: orig_steward.replace(
+                            "  - send_message", "  - run_command\n  - send_message", 1
+                        ),
+                        auditor_path: orig_auditor.replace("  - run_command\n", "", 1),
+                    },
+                    ("role 'adr-steward' tools=", "role 'sota-auditor' tools="),
+                ),
+                (
+                    "6_adr_steward_spoofed_frontmatter_name",
+                    {
+                        steward_path: orig_steward.replace(
+                            "name: adr-steward", "name: sota-auditor", 1
+                        )
+                    },
+                    ("name='sota-auditor' != role 'adr-steward'",),
+                ),
+                (
+                    "7_adr_steward_extra_list_dir_from_union",
+                    {
+                        steward_path: orig_steward.replace(
+                            "  - send_message", "  - list_dir\n  - send_message", 1
+                        )
+                    },
+                    ("role 'adr-steward' tools=",),
+                ),
+                (
+                    "8_common_guard_write_tool_preserved",
+                    {
+                        steward_path: orig_steward.replace(
+                            "  - send_message", "  - write_file\n  - send_message", 1
+                        )
+                    },
+                    (
+                        "disallowed/write tools in verification subagent: ['write_file']",
+                        "role 'adr-steward' tools=",
+                    ),
+                ),
+            )
+
+            for case_name, edits, expected_substrings in cases:
+                with self.subTest(case=case_name):
+                    try:
+                        for target_path, mutated_text in edits.items():
+                            self.assertNotEqual(
+                                mutated_text,
+                                orig_steward if target_path == steward_path else orig_auditor,
+                            )
+                            target_path.write_text(mutated_text, encoding="utf-8")
+                        _gname, gok, gdetail = (
+                            vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+                        )
+                        self.assertFalse(
+                            gok, msg=f"{case_name} unexpectedly passed Gate [18]: {gdetail}"
+                        )
+                        for sub in expected_substrings:
+                            self.assertIn(sub, gdetail, msg=f"{case_name}: {gdetail}")
+                    finally:
+                        steward_path.write_text(orig_steward, encoding="utf-8")
+                        auditor_path.write_text(orig_auditor, encoding="utf-8")
+
+            # Unbound extra subagent file and missing bound subagent file must both fail
+            rogue_path = agents_dir / "rogue-reviewer.md"
+            try:
+                rogue_path.write_text(
+                    orig_steward.replace("name: adr-steward", "name: rogue-reviewer", 1),
+                    encoding="utf-8",
+                )
+                _gname, gok, gdetail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+                self.assertFalse(gok, msg=gdetail)
+                self.assertIn("unexpected unbound subagent role 'rogue-reviewer'", gdetail)
+            finally:
+                rogue_path.unlink(missing_ok=True)
+
+            try:
+                auditor_path.unlink()
+                _gname, gok, gdetail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+                self.assertFalse(gok, msg=gdetail)
+                self.assertIn("missing bound subagent role(s): ['sota-auditor']", gdetail)
+            finally:
+                auditor_path.write_text(orig_auditor, encoding="utf-8")
+
+            # Restored copy passes cleanly again
+            _gname, restored_ok, restored_detail = (
+                vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+            )
+            self.assertTrue(restored_ok, msg=restored_detail)
 
     def test_skill_md_metadata_values_are_scalars_not_lists(self) -> None:
         skill_mds = (
