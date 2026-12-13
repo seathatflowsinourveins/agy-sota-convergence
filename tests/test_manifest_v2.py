@@ -17018,6 +17018,166 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             self.assertIn("L220-222 -> L219-221` line-range alignment (`PR #85 NB-3`)", adr6_text)
             self.assertIn("no plugin `runtimeId` redaction is pending (`PR #85 NB-5`)", adr6_text)
 
+    def test_17_item469_gate18_strict_adjacent_crlf_role_line_endings(self) -> None:
+        """Item 469 NB-1: strict adjacent-CRLF-only frontmatter normalization across all 30 role byte subcases."""
+        gate = vm.check_agy_practice_plugin_and_zero_wrapper_contract
+
+        def role_line_ending_cases(src: bytes) -> dict[str, tuple[bytes, bool, str]]:
+            opening, header, body = src.split(b"---\n", 2)
+            self.assertEqual(opening, b"")
+            self.assertTrue(header.endswith(b"\n"))
+            head = b"---\n" + header
+            end = b"---\n"
+            field = b"mainAgent: false\n"
+            self.assertEqual(head.count(field), 1)
+            return {
+                "lf": (src, True, ""),
+                "crlf": (src.replace(b"\n", b"\r\n"), True, ""),
+                "mixed": (head + b"---\r\n" + body, True, ""),
+                "no_newline": (head + b"---", True, ""),
+                "spaces_eof": (head + b"--- \t", True, ""),
+                "crlf_eof": (head + b"---\r\n", True, ""),
+                "bare_in_body": (head + end + body + b"\r", True, ""),
+                "double_in_body": (head + end + body + b"\r\r\n", True, ""),
+                "unicode_in_body": (head + end + body + "\u2028".encode(), True, ""),
+                "embedded": (
+                    head.replace(field, b"mainAgent: f\ralse\n") + end + body,
+                    False,
+                    "forbidden line-separator/control character",
+                ),
+                "double_open": (
+                    src.replace(end, b"---\r\r\n", 1),
+                    False,
+                    "missing opening '---' YAML frontmatter delimiter",
+                ),
+                "double_flag": (
+                    head.replace(field, b"mainAgent: false\r\r\n") + end + body,
+                    False,
+                    "forbidden line-separator/control character",
+                ),
+                "double_close": (
+                    head + b"---\r\r\n" + body,
+                    False,
+                    "missing closing '---' YAML frontmatter delimiter",
+                ),
+                "terminal_cr": (
+                    head + b"---\r",
+                    False,
+                    "missing closing '---' YAML frontmatter delimiter",
+                ),
+                "terminal_space_cr": (
+                    head + b"--- \t\r",
+                    False,
+                    "missing closing '---' YAML frontmatter delimiter",
+                ),
+            }
+
+        subcase_count = 0
+        with tempfile.TemporaryDirectory(prefix="item469_nb1_roles_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+            )
+            _, clean_ok, clean_detail = gate(troot)
+            self.assertTrue(clean_ok, msg=clean_detail)
+
+            for role in ("adr-steward", "sota-auditor"):
+                role_path = troot / "plugins" / "agy-sota-practice" / "agents" / f"{role}.md"
+                src = role_path.read_bytes()
+                cases = role_line_ending_cases(src)
+                self.assertEqual(len(cases), 15)
+                for case_name, (test_bytes, expected_ok, expected_reason) in cases.items():
+                    subcase_count += 1
+                    with self.subTest(role=role, case=case_name):
+                        try:
+                            role_path.write_bytes(test_bytes)
+                            self.assertEqual(role_path.read_bytes(), test_bytes)
+                            _, ok, detail = gate(troot)
+                            self.assertEqual(
+                                ok,
+                                expected_ok,
+                                msg=f"{role}/{case_name}: expected ok={expected_ok}, got ok={ok}: {detail}",
+                            )
+                            if not expected_ok:
+                                self.assertIn(role_path.name, detail)
+                                self.assertIn("frontmatter", detail)
+                                self.assertIn(expected_reason, detail)
+                        finally:
+                            role_path.write_bytes(src)
+                self.assertEqual(role_path.read_bytes(), src)
+
+            self.assertEqual(subcase_count, 30)
+            _, restored_ok, restored_detail = gate(troot)
+            self.assertTrue(restored_ok, msg=restored_detail)
+
+    def test_18_item469_shared_frontmatter_callers_crlf_parity(self) -> None:
+        """Item 469 NB-1: all other parse_yaml_frontmatter callers accept valid CRLF and reject malformed CR."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        caller_targets: tuple[tuple[str, str, Any], ...] = (
+            (
+                "adr_gate11",
+                "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+                lambda r: vm.check_adr_governance(manifest, r)[0],
+            ),
+            (
+                "repo_skill_gate15",
+                ".agents/skills/sota-convergence-audit/SKILL.md",
+                vm.check_repo_hygiene_ratchet,
+            ),
+            (
+                "repo_rule_gate15",
+                ".agents/rules/adr-and-manifest-gates.md",
+                vm.check_repo_hygiene_ratchet,
+            ),
+            (
+                "plugin_rule_gate18",
+                "plugins/agy-sota-practice/rules/governance-files-guard.md",
+                vm.check_agy_practice_plugin_and_zero_wrapper_contract,
+            ),
+            (
+                "plugin_skill_gate18",
+                "plugins/agy-sota-practice/skills/adr-madr4-review/SKILL.md",
+                vm.check_agy_practice_plugin_and_zero_wrapper_contract,
+            ),
+        )
+        with tempfile.TemporaryDirectory(prefix="item469_nb1_callers_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+            )
+            for label, rel_path, gate_fn in caller_targets:
+                target = troot / rel_path
+                src = target.read_bytes()
+                opening, header, _body = src.split(b"---\n", 2)
+                self.assertEqual(opening, b"")
+                head = b"---\n" + header
+                variants = (
+                    ("crlf_valid", src.replace(b"\n", b"\r\n"), True),
+                    ("double_open_reject", src.replace(b"---\n", b"---\r\r\n", 1), False),
+                    ("terminal_cr_reject", head + b"---\r", False),
+                )
+                for variant_name, payload, expected_ok in variants:
+                    with self.subTest(caller=label, variant=variant_name):
+                        try:
+                            target.write_bytes(payload)
+                            _, ok, detail = gate_fn(troot)
+                            self.assertEqual(
+                                ok, expected_ok, msg=f"{label}/{variant_name}: {detail}"
+                            )
+                            if not expected_ok:
+                                self.assertIn("frontmatter", detail)
+                        finally:
+                            target.write_bytes(src)
+                self.assertEqual(target.read_bytes(), src)
+                _, restored_ok, restored_detail = gate_fn(troot)
+                self.assertTrue(restored_ok, msg=f"{label} restore failed: {restored_detail}")
+
 
 if __name__ == "__main__":
     unittest.main()
