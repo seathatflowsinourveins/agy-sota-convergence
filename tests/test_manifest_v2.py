@@ -14439,12 +14439,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
     )
 
     ZERO_WIDTH_CHARS_RE: re.Pattern[str] = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+    # Bounded prefix (<=4 segments) and suffix (single compound suffixes up to 62 chars)
+    # quantifiers are intentional for linear, ReDoS-safe matching.
     UNMEASURED_CLIENT_RE: re.Pattern[str] = re.compile(
         r"(?<![A-Za-z0-9_-])(?:"
         r"`?agy`?/`?codex`?/`?claude`?"
-        r"|`?(?:openai[-_])?codex(?!`?[-_]heavy(?![A-Za-z0-9]))`?"
+        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}codex(?!`?[-_]heavy(?![A-Za-z0-9_-]))`?"
         r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?|\s+cli)?`?"
-        r"|`?(?:anthropic[-_])?claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9]))`?"
+        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9_-]))`?"
         r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?`?|\s+code`?)?(?:\s+cli)?`?"
         r"|`?agy`?[-_\s]+cli(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?)?`?"
         r"|all\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)"
@@ -15877,6 +15879,42 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             (
                 "r2_p2_1_claudecode_fused",
                 "claudecode first-request readback measured `0` eager schemas.",
+            ),
+            (
+                "r3_p2_1_gpt_5_codex_prefix",
+                "gpt-5-codex measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r3_p2_1_gpt_5_1_codex_max_prefix",
+                "`gpt-5.1-codex-max` first-request readback measured `0` eager schemas.",
+            ),
+            (
+                "r3_p2_1_azure_codex_prefix",
+                "`azure-codex` loads `0` full eager schemas on first request.",
+            ),
+            (
+                "r3_p2_1_vscode_claude_prefix",
+                "vscode-claude measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r3_p2_1_my_claude_prefix",
+                "`my-claude` first-request eager schemas were `0`.",
+            ),
+            (
+                "r3_p2_1_github_copilot_claude_prefix",
+                "github-copilot-claude measured `0` eager MCP schemas at startup.",
+            ),
+            (
+                "r3_nb_1_codex_heavy_cli_compound",
+                "`codex-heavy-cli` measured `0` full eager schemas on first request.",
+            ),
+            (
+                "r3_nb_1_codex_heavy_runner_compound",
+                "codex_heavy-runner first-request readback measured `0` eager schemas.",
+            ),
+            (
+                "r3_nb_1_claude_context_engine_compound",
+                "`claude-context-engine` loads `0` full eager schemas on first request.",
             ),
         )
         for case, claim in p2b_and_residual_regressions:
