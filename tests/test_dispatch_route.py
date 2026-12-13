@@ -315,11 +315,17 @@ class TestDispatchRoute(unittest.TestCase):
             (None, "darwin", "1.4.297", "1.4.308", cli_hold),
             (None, "darwin", "1.4.304", "1.4.308", cli_hold),
             (None, "darwin", "1.4.305", "1.4.305", cli_hold),
+            (None, "darwin", "1.4.306", "1.4.306", cli_hold),
+            (None, "darwin", "1.4.307", "1.4.307", cli_hold),
             (None, "darwin", "1.4.309", "1.4.309", cli_hold),
+            (None, "darwin", "1.4.306", "1.4.308", cli_hold),
+            (None, "darwin", "1.4.307", "1.4.308", cli_hold),
             (None, "darwin", "1.4.309", "1.4.308", cli_hold),
             (None, "darwin", "1.4.308", "1.4.295", app_hold),
             (None, "darwin", "1.4.308", "1.4.297", app_hold),
             (None, "darwin", "1.4.308", "1.4.304", app_hold),
+            (None, "darwin", "1.4.308", "1.4.306", app_hold),
+            (None, "darwin", "1.4.308", "1.4.307", app_hold),
             (None, "darwin", "1.4.308", "1.4.309", app_hold),
             (None, "win32", "1.4.308", "1.4.308", platform_hold),
             (None, "linux", "1.4.308", "1.4.308", platform_hold),
@@ -1836,8 +1842,12 @@ class TestLaunchCapacity(unittest.TestCase):
                 ("1.4.297", "1.4.297"),
                 ("1.4.304", "1.4.304"),
                 ("1.4.305", "1.4.305"),
+                ("1.4.306", "1.4.306"),
+                ("1.4.307", "1.4.307"),
                 ("1.4.309", "1.4.309"),
                 ("1.4.308", "1.4.304"),
+                ("1.4.308", "1.4.306"),
+                ("1.4.308", "1.4.307"),
                 ("1.4.304", "1.4.308"),
             ):
                 mac_responses["version"] = cli_version
@@ -2168,7 +2178,17 @@ class TestLaunchCapacity(unittest.TestCase):
         stale_versions = (
             ("1.4.287", "1.4.288", "1.4.297", "1.4.304", "1.4.308")
             if WIN32
-            else ("1.4.287", "1.4.288", "1.4.295", "1.4.297", "1.4.304", "1.4.305", "1.4.309")
+            else (
+                "1.4.287",
+                "1.4.288",
+                "1.4.295",
+                "1.4.297",
+                "1.4.304",
+                "1.4.305",
+                "1.4.306",
+                "1.4.307",
+                "1.4.309",
+            )
         )
         mismatch_app = "1.4.288" if WIN32 else "1.4.304"
         for stale_version in stale_versions:
@@ -2176,6 +2196,7 @@ class TestLaunchCapacity(unittest.TestCase):
                 self.responses["version"] = stale_version
                 self.responses["status"]["result"]["runtime"]["appVersion"] = stale_version
                 self.decision("host")
+                self.assertEqual(list(self.claims.iterdir()), [])
                 self.assertFalse((self.home / "launches").exists())
         self.responses["version"] = HOST_ORCA_VERSION
         self.responses["status"]["result"]["runtime"]["appVersion"] = mismatch_app

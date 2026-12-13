@@ -14451,9 +14451,9 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
     UNMEASURED_CLIENT_RE: re.Pattern[str] = re.compile(
         r"(?<![A-Za-z0-9_-])(?:"
         r"`?agy`?/`?codex`?/`?claude`?"
-        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}codex(?!`?[-_]heavy(?![A-Za-z0-9._-]))`?"
+        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}codex(?!`?[-_]heavy(?![A-Za-z0-9_-]|\.[A-Za-z0-9]))`?"
         r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?|\s+cli)?`?"
-        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9._-]))`?"
+        r"|`?(?:[A-Za-z0-9][A-Za-z0-9.]{0,30}[-_]){0,4}claude(?:code)?(?!`?[-_]context(?![A-Za-z0-9_-]|\.[A-Za-z0-9]))`?"
         r"(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?`?|\s+code`?)?(?:\s+cli)?`?"
         r"|`?agy`?[-_\s]+cli(?:[-_]{1,2}[A-Za-z0-9](?:[A-Za-z0-9._-]{0,60}[A-Za-z0-9])?)?`?"
         r"|all\s+(?:four\s+|4\s+)?(?:clients|harnesses|runtimes)"
@@ -16004,10 +16004,26 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "Hold `zilliztech/claude-context`, `claude-context`, and `codex-heavy` cron "
                 "labels outside MCP schema inventory (`0` paired runs).",
             ),
+            (
+                "pr84_nb3_sentence_final_codex_heavy_period",
+                "Measured 0 full eager schemas outside the codex-heavy.",
+            ),
+            (
+                "pr84_nb3_sentence_final_claude_context_period",
+                "Measured 0 full eager schemas where setup uses zilliztech/claude-context.",
+            ),
         )
         for case, prose in positive_controls:
             with self.subTest(mode="positive_control", case=case):
                 self._assert_zero_contradictory_native_measurements(case, prose)
+
+        # PR #84 NB-3 direct regex regression: sentence-final periods must NOT trigger
+        # UNMEASURED_CLIENT_RE, while dotted compounds MUST still trigger it.
+        with self.subTest(mode="pr84_nb3_dotted_vs_sentence_final_regex"):
+            self.assertIsNone(self.UNMEASURED_CLIENT_RE.search("the codex-heavy."))
+            self.assertIsNone(self.UNMEASURED_CLIENT_RE.search("uses zilliztech/claude-context."))
+            self.assertIsNotNone(self.UNMEASURED_CLIENT_RE.search("codex-heavy.runner"))
+            self.assertIsNotNone(self.UNMEASURED_CLIENT_RE.search("claude-context.engine"))
 
     def test_11_item444_repo_authority_skill_selection_and_orca_catalog_age_adrs(self) -> None:
         """Item 444: ADR-0001/0005/0006/0009 codify Repository Authority, role binding, and Orca catalog-age gates."""
@@ -16086,29 +16102,254 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             ),
         )
 
+        def _split_amendment_2026_12_13(doc_text: str) -> tuple[str, str]:
+            amend_parts: list[str] = []
+            base_text = doc_text
+            for m in reversed(list(self.AMENDMENT_BLOCK_RE.finditer(doc_text))):
+                dm = self.AMENDMENT_DATE_RE.search(m.group(1))
+                if dm and dm.group(1) == "2026-12-13":
+                    amend_parts.append(m.group(0))
+                    base_text = base_text[: m.start()] + base_text[m.end() :]
+            return "\n".join(amend_parts), base_text
+
         def _assert_adr_tokens(label: str, doc_text: str, required: tuple[str, ...]) -> None:
+            amend_text, _base = _split_amendment_2026_12_13(doc_text)
             for tok in required:
-                if tok not in doc_text:
+                if tok not in amend_text:
                     raise AssertionError(f"{label} missing Item 444 token {tok!r}")
             if vm.WORKSTATION_PATH_RE.search(doc_text) is not None:
                 raise AssertionError(f"{label} leaked private workstation path")
 
         for adr_id, rel, tokens in adr_requirements:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            amend_text, base_text = _split_amendment_2026_12_13(text)
+            unique_tokens = tuple(
+                tok for tok in tokens if tok in amend_text and tok not in base_text
+            )
+            self.assertTrue(unique_tokens, msg=f"{adr_id} has no amendment-unique tokens")
             with self.subTest(adr=adr_id, mode="positive"):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
                     adr_id, text, order="desc", require_date="2026-12-13"
                 )
                 self.assertEqual(dates[0], "2026-12-13")
                 _assert_adr_tokens(adr_id, text, tokens)
-            with self.subTest(adr=adr_id, mode="negative_drop_token"):
-                mutated = text.replace(tokens[0], "REDACTED_TOKEN")
-                with self.assertRaisesRegex(AssertionError, r"missing Item 444 token"):
-                    _assert_adr_tokens(adr_id, mutated, tokens)
+            for utok in unique_tokens:
+                with self.subTest(adr=adr_id, mode="negative_drop_unique_token", token=utok):
+                    self.assertNotIn(utok, base_text)
+                    mutated = text.replace(utok, "REDACTED_TOKEN")
+                    with self.assertRaisesRegex(AssertionError, r"missing Item 444 token"):
+                        _assert_adr_tokens(adr_id, mutated, tokens)
             with self.subTest(adr=adr_id, mode="negative_workstation_path_leak"):
                 synthetic_path = "/" + "Users/example/private/archive.md"
                 with self.assertRaisesRegex(AssertionError, r"leaked private workstation path"):
                     _assert_adr_tokens(adr_id, f"{text}\n{synthetic_path}\n", tokens)
+
+    def test_12_item453_gate18_frontmatter_allowlist_and_parser_hardening(self) -> None:
+        """Item 453 / PR #84 P2-1, NB-1, NB-2: exact Gate [18] frontmatter key-set allowlist and parser hardening."""
+        self.assertEqual(
+            vm.PLUGIN_AGENT_ALLOWED_KEYS,
+            frozenset(
+                {
+                    "name",
+                    "description",
+                    "model",
+                    "mainAgent",
+                    "subagent",
+                    "commandExecutionPolicy",
+                    "inheritMcp",
+                    "tools",
+                }
+            ),
+        )
+        _gname, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+            REPO_ROOT
+        )
+        self.assertTrue(clean_ok, msg=clean_detail)
+
+        with tempfile.TemporaryDirectory(prefix="item453_gate18_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+            )
+            agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
+            steward_path = agents_dir / "adr-steward.md"
+            auditor_path = agents_dir / "sota-auditor.md"
+            orig_steward = steward_path.read_text(encoding="utf-8")
+            orig_auditor = auditor_path.read_text(encoding="utf-8")
+
+            neg_cases: tuple[tuple[str, Path, str, str], ...] = (
+                (
+                    "p2_1_mcpservers_block_list_on_steward",
+                    steward_path,
+                    orig_steward.replace(
+                        "\n---\n",
+                        "\nmcpServers:\n  - name: probe\n    command: echo\n---\n",
+                        1,
+                    ),
+                    "disallowed frontmatter key(s)",
+                ),
+                (
+                    "p2_1_mcpservers_inline_mapping_on_steward",
+                    steward_path,
+                    orig_steward.replace(
+                        "\n---\n",
+                        "\nmcpServers: {probe: {command: echo}}\n---\n",
+                        1,
+                    ),
+                    "disallowed frontmatter key(s): ['mcpServers']",
+                ),
+                (
+                    "p2_1_mcpservers_block_mapping_on_steward",
+                    steward_path,
+                    orig_steward.replace(
+                        "\n---\n",
+                        "\nmcpServers:\n  probe:\n    command: echo\n---\n",
+                        1,
+                    ),
+                    "disallowed frontmatter key(s)",
+                ),
+                (
+                    "p2_1_unknown_key_foo_privilege",
+                    steward_path,
+                    orig_steward.replace("\n---\n", "\nfooPrivilege: true\n---\n", 1),
+                    "disallowed frontmatter key(s): ['fooPrivilege']",
+                ),
+                (
+                    "nb_2_duplicate_unquoted_policy_key",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off\n",
+                        "commandExecutionPolicy: sandbox\ncommandExecutionPolicy: off\n",
+                        1,
+                    ),
+                    "duplicate frontmatter key: 'commandExecutionPolicy'",
+                ),
+                (
+                    "nb_2_duplicate_quoted_tools_key",
+                    steward_path,
+                    orig_steward.replace(
+                        "\n---\n",
+                        '\n"tools": [read_file, grep_search, find_by_name, send_message]\n---\n',
+                        1,
+                    ),
+                    "duplicate frontmatter key",
+                ),
+                (
+                    "p2_1_replaced_quoted_tools_key",
+                    steward_path,
+                    orig_steward.replace("tools:\n", '"tools":\n', 1),
+                    "disallowed frontmatter key(s)",
+                ),
+                (
+                    "nb_2_duplicate_single_quoted_policy_key",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off\n",
+                        "'commandExecutionPolicy': sandbox\ncommandExecutionPolicy: off\n",
+                        1,
+                    ),
+                    "duplicate frontmatter key",
+                ),
+                (
+                    "p2_1_replaced_single_quoted_policy_key",
+                    steward_path,
+                    orig_steward.replace(
+                        "commandExecutionPolicy: off\n",
+                        "'commandExecutionPolicy': off\n",
+                        1,
+                    ),
+                    "disallowed frontmatter key(s)",
+                ),
+                (
+                    "nb_2_duplicate_quoted_main_agent_key",
+                    steward_path,
+                    orig_steward.replace(
+                        "mainAgent: false\n",
+                        '"mainAgent": true\nmainAgent: false\n',
+                        1,
+                    ),
+                    "duplicate frontmatter key",
+                ),
+                (
+                    "p2_1_replaced_quoted_main_agent_key",
+                    steward_path,
+                    orig_steward.replace("mainAgent: false\n", '"mainAgent": false\n', 1),
+                    "disallowed frontmatter key(s)",
+                ),
+                (
+                    "nb_1_quoted_flow_list_comma_double_quotes",
+                    auditor_path,
+                    orig_auditor.replace(
+                        "tools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - run_command\n  - send_message",
+                        'tools: [read_file, grep_search, find_by_name, "send_message,run_command"]',
+                        1,
+                    ),
+                    "quoted flow-list item contains comma in 'tools'",
+                ),
+                (
+                    "nb_1_quoted_flow_list_comma_single_quotes",
+                    auditor_path,
+                    orig_auditor.replace(
+                        "tools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - run_command\n  - send_message",
+                        "tools: [read_file, grep_search, find_by_name, 'send_message,run_command']",
+                        1,
+                    ),
+                    "quoted flow-list item contains comma in 'tools'",
+                ),
+                (
+                    "probe46_tab_before_dash_list_item",
+                    steward_path,
+                    orig_steward.replace("  - read_file", "\t- read_file", 1),
+                    "tab indentation is invalid YAML",
+                ),
+            )
+            for case_name, target_path, mutated_text, expected_msg in neg_cases:
+                with self.subTest(mode="negative", case=case_name):
+                    orig_text = orig_steward if target_path == steward_path else orig_auditor
+                    self.assertNotEqual(mutated_text, orig_text)
+                    try:
+                        target_path.write_text(mutated_text, encoding="utf-8")
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn(expected_msg, detail, msg=f"{case_name}: {detail}")
+                    finally:
+                        steward_path.write_text(orig_steward, encoding="utf-8")
+                        auditor_path.write_text(orig_auditor, encoding="utf-8")
+
+            # Positive controls: legitimate quoted values and comma-free quoted flow-list items still pass.
+            pos_cases: tuple[tuple[str, Path, str], ...] = (
+                (
+                    "legitimate_quoted_flow_list_items_without_comma",
+                    steward_path,
+                    orig_steward.replace(
+                        "tools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - send_message",
+                        'tools: ["read_file", "grep_search", "find_by_name", "send_message"]',
+                        1,
+                    ),
+                ),
+                (
+                    "legitimate_quoted_scalar_values",
+                    steward_path,
+                    orig_steward.replace("name: adr-steward", 'name: "adr-steward"', 1).replace(
+                        "commandExecutionPolicy: off", 'commandExecutionPolicy: "off"', 1
+                    ),
+                ),
+            )
+            for case_name, target_path, valid_text in pos_cases:
+                with self.subTest(mode="positive", case=case_name):
+                    try:
+                        target_path.write_text(valid_text, encoding="utf-8")
+                        _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                            troot
+                        )
+                        self.assertTrue(ok, msg=f"{case_name} unexpectedly failed: {detail}")
+                    finally:
+                        steward_path.write_text(orig_steward, encoding="utf-8")
+                        auditor_path.write_text(orig_auditor, encoding="utf-8")
 
 
 if __name__ == "__main__":

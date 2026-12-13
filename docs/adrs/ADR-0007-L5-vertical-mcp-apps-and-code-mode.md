@@ -3,7 +3,7 @@ id: ADR-0007
 layer: L5
 status: accepted
 date: 2026-12-03
-decision-makers: SOTA Convergence Swarm (Verified 2026-12-12)
+decision-makers: SOTA Convergence Swarm (Verified 2026-12-13)
 consulted: [sota-ecosystem, cross-session, changelogs, best-practices]
 informed: [verifier, coordinator]
 ---
