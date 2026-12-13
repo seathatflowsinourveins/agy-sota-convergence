@@ -110,6 +110,7 @@ ORCA_ALLOWED_STARTUP_POLICIES: frozenset[str] = frozenset({"wait-for-setup", "st
 YAML_NON_STRING_LITERALS: frozenset[str] = frozenset("null ~ true false yes no on off".split())
 YAML_NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$")
 YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
+YAML_BAD_LINE_SEP_RE = re.compile(r"[\x0b\x0c\r\x1c-\x1e\x85\u2028\u2029]")
 SECRET_BASENAMES: frozenset[str] = frozenset(
     ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc".split()
 )
@@ -309,52 +310,30 @@ def _parse_cron_field(
     for segment in field.split(","):
         if not segment:
             return None
-        if "/" in segment:
-            parts = segment.split("/")
-            if len(parts) != 2:
+        base, sep, step_str = segment.partition("/")
+        if sep and "/" in step_str:
+            return None
+        step = _parse_ascii_cron_int(step_str) if sep else 1
+        if step is None or step < 1:
+            return None
+        if base == "*":
+            if sep and step > (high - low):
                 return None
-            base, step_str = parts
-            step = _parse_ascii_cron_int(step_str)
-            if step is None or step < 1:
-                return None
-            if base == "*":
-                if step > (high - low):
-                    return None
-                values.update(range(low, high + 1, step))
-            elif "-" in base:
-                bounds = base.split("-")
-                if len(bounds) != 2:
-                    return None
-                start = _parse_cron_atom(bounds[0], low, high, names)
-                end = _parse_cron_atom(bounds[1], low, high, names)
-                if start is None or end is None or start > end:
-                    return None
-                if step > max(1, end - start):
-                    return None
-                values.update(range(start, end + 1, step))
-            else:
-                start = _parse_cron_atom(base, low, high, names)
-                if start is None:
-                    return None
-                if step > max(1, high - start):
-                    return None
-                values.update(range(start, high + 1, step))
-        elif segment == "*":
-            values.update(range(low, high + 1))
-        elif "-" in segment:
-            bounds = segment.split("-")
+            values.update(range(low, high + 1, step))
+        elif "-" in base:
+            bounds = base.split("-")
             if len(bounds) != 2:
                 return None
             start = _parse_cron_atom(bounds[0], low, high, names)
             end = _parse_cron_atom(bounds[1], low, high, names)
-            if start is None or end is None or start > end:
+            if start is None or end is None or start > end or (sep and step > max(1, end - start)):
                 return None
-            values.update(range(start, end + 1))
+            values.update(range(start, end + 1, step))
         else:
-            val = _parse_cron_atom(segment, low, high, names)
-            if val is None:
+            start = _parse_cron_atom(base, low, high, names)
+            if start is None or (sep and step > max(1, high - start)):
                 return None
-            values.add(val)
+            values.update(range(start, (high if sep else start) + 1, step))
     return values or None
 
 
@@ -364,13 +343,7 @@ def _is_valid_5field_cron(expr: str) -> bool:
     parts = expr.strip().split()
     if len(parts) != 5:
         return False
-    field_names: tuple[dict[str, int] | None, ...] = (
-        None,
-        None,
-        None,
-        CRON_MONTH_NAMES,
-        CRON_DOW_NAMES,
-    )
+    field_names = (None, None, None, CRON_MONTH_NAMES, CRON_DOW_NAMES)
     parsed: list[set[int]] = []
     for part, (low, high), names in zip(parts, CRON_BOUNDS, field_names, strict=True):
         vals = _parse_cron_field(part, low, high, names)
@@ -428,13 +401,8 @@ def _validate_extra_agent_args(
             idx += 1
             continue
 
-        if "=" in tok:
-            flag_name, raw_val = tok.split("=", 1)
-            next_idx = idx + 1
-        else:
-            flag_name = tok
-            raw_val = None
-            next_idx = idx + 1
+        flag_name, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
+        next_idx = idx + 1
 
         if flag_name not in allowed:
             errors.append(
@@ -523,13 +491,14 @@ def _validate_extra_agent_args(
 
     effective_model = parsed_model or expected_model
     mv = _model_vendor(effective_model) if effective_model else None
-    if provider == "codex" and mv not in {None, "openai"}:
-        errors.append(f"{cid}: codex provider incompatible with model {effective_model!r} ({mv})")
-    elif provider == "claude" and mv not in {None, "anthropic"}:
-        errors.append(f"{cid}: claude provider incompatible with model {effective_model!r} ({mv})")
-    elif provider == "antigravity" and mv not in {None, "google", "anthropic"}:
+    allowed_vendors = {
+        "codex": {None, "openai"},
+        "claude": {None, "anthropic"},
+        "antigravity": {None, "google", "anthropic"},
+    }
+    if provider in allowed_vendors and mv not in allowed_vendors[provider]:
         errors.append(
-            f"{cid}: antigravity provider incompatible with model {effective_model!r} ({mv})"
+            f"{cid}: {provider} provider incompatible with model {effective_model!r} ({mv})"
         )
 
     rev_vendor = _provider_vendor(reviewer_provider) if reviewer_provider else None
@@ -681,17 +650,16 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
         if not isinstance(cycle, dict):
             errors.append(f"multi_hour_cadence.cycles[{idx}] must be an object")
             continue
-        cid = str(cycle.get("id", "")).strip()
-        aname = str(cycle.get("automation_name", "")).strip()
-        provider = str(cycle.get("provider", "")).strip()
-        cycle_model = str(cycle.get("model", "")).strip()
-        cycle_effort = str(cycle.get("effort", "")).strip()
-        reviewer = str(cycle.get("reviewer_provider", "")).strip()
-        host_scope = str(cycle.get("host_scope", "")).strip()
-        dep_state = str(cycle.get("deployment_state", "")).strip()
-        cron_expr = str(cycle.get("trigger_cron", "")).strip()
+        ckeys = "id automation_name provider model effort reviewer_provider host_scope deployment_state trigger_cron gate_command"
+        c = {k: str(cycle.get(k, "")).strip() for k in ckeys.split()}
+        cid, aname, provider, reviewer = (
+            c["id"],
+            c["automation_name"],
+            c["provider"],
+            c["reviewer_provider"],
+        )
+        host_scope, dep_state = c["host_scope"], c["deployment_state"]
         extra_args = str(cycle.get("extra_agent_args", ""))
-        gate_cmd = str(cycle.get("gate_command", "")).strip()
 
         if not cid or cid in seen_ids:
             errors.append(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate id {cid!r}")
@@ -710,16 +678,16 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
                 f"{cid}: cross-vendor review violated (provider={provider!r} == reviewer_provider={reviewer!r})"
             )
 
-        if not _is_valid_5field_cron(cron_expr):
-            errors.append(f"{cid}: invalid 5-field cron trigger_cron={cron_expr!r}")
+        if not _is_valid_5field_cron(c["trigger_cron"]):
+            errors.append(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
 
         errors.extend(
             _validate_extra_agent_args(
                 provider,
                 extra_args,
                 cid,
-                expected_model=cycle_model,
-                expected_effort=cycle_effort,
+                expected_model=c["model"],
+                expected_effort=c["effort"],
                 reviewer_provider=reviewer,
             )
         )
@@ -733,7 +701,7 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
                 f"{cid}: host_scope='noesis_remote' incompatible with deployment_state={dep_state!r}"
             )
 
-        errors.extend(_validate_gate_command(gate_cmd, cid))
+        errors.extend(_validate_gate_command(c["gate_command"], cid))
 
         stages_val = cycle.get("flywheel_stages", [])
         if isinstance(stages_val, list):
@@ -758,10 +726,7 @@ def compute_canonical_digest(manifest: dict[str, Any]) -> tuple[str, int]:
         raise ValueError("Manifest missing object at root key 'integrity'")
     integrity.pop("sha256", None)
     canonical_bytes = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(canonical_bytes).hexdigest(), len(canonical_bytes)
 
@@ -790,12 +755,14 @@ def resolve_safe_repo_path(repo_root: Path, rel_file: str) -> Path | None:
     return candidate if candidate.is_relative_to(root_resolved) else None
 
 
-def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, str]:
+def parse_yaml_frontmatter(
+    markdown_text: str, *, scalar_kinds: dict[str, str] | None = None
+) -> tuple[dict[str, Any] | None, str]:
     """Parse standard YAML frontmatter (scalars, inline lists, block lists) using stdlib."""
-    lines = markdown_text.splitlines()
-    if not lines or lines[0].rstrip() != "---":
+    lines = [ln.rstrip("\r") for ln in markdown_text.split("\n")]
+    if not lines or lines[0].rstrip(" \t") != "---":
         return None, "missing opening '---' YAML frontmatter delimiter"
-    end_idx = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None)
+    end_idx = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), None)
     if end_idx is None:
         return None, "missing closing '---' YAML frontmatter delimiter"
 
@@ -803,6 +770,11 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
     seen_keys: set[str] = set()
     current_list_key: str | None = None
     for raw_line in lines[1:end_idx]:
+        if bad_sep := YAML_BAD_LINE_SEP_RE.search(raw_line):
+            return (
+                None,
+                f"forbidden line-separator/control character {bad_sep.group(0)!r} in frontmatter",
+            )
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -820,7 +792,7 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
             return None, f"duplicate frontmatter key: {key!r}"
         seen_keys.add(norm)
         if not val:
-            fm[key], current_list_key = [], key
+            fm[key], current_list_key, kind = [], key, "list"
         elif val.startswith("[") and val.endswith("]"):
             inner, quote, idx, quoted_comma = val[1:-1].strip(), None, 0, False
             while idx < len(inner):
@@ -842,8 +814,14 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
                 return None, f"unterminated quote in flow list for {key!r}"
             if quoted_comma:
                 return None, f"quoted flow-list item contains comma in {key!r}"
-            fm[key] = [x.strip().strip('"').strip("'") for x in inner.split(",") if x.strip()]
-            current_list_key = None
+            if not inner:
+                fm[key] = []
+            else:
+                raw_items = [x.strip() for x in inner.split(",")]
+                if any(not x for x in raw_items):
+                    return None, f"empty element in flow list for {key!r}"
+                fm[key] = [x.strip('"').strip("'") for x in raw_items]
+            current_list_key, kind = None, "list"
         elif val[0] in {'"', "'"}:
             bad_end = (
                 (len(val) - 1 - len(val[:-1].rstrip("\\"))) % 2 == 1
@@ -852,9 +830,12 @@ def parse_yaml_frontmatter(markdown_text: str) -> tuple[dict[str, Any] | None, s
             )
             if len(val) < 2 or val[-1] != val[0] or bad_end:
                 return None, f"unterminated quote in scalar for {key!r}"
-            fm[key], current_list_key = val[1:-1], None
+            fm[key], current_list_key, kind = val[1:-1], None, "quoted"
         else:
             fm[key], current_list_key = val, None
+            kind = "bool" if val in {"true", "false"} else "plain"
+        if scalar_kinds is not None:
+            scalar_kinds[key] = kind
     return fm, ""
 
 
@@ -1005,16 +986,13 @@ def check_adr_governance(
             f"bijection mismatch: observed={observed_pairs} expected={EXPECTED_ADR_BIJECTION}"
         )
 
-    if adr_gov.get("standard") != "MADR 4.0.0":
-        madr_errors.append(f"adr_governance.standard={adr_gov.get('standard')!r} != 'MADR 4.0.0'")
-    if adr_gov.get("adr_directory") != "docs/adrs":
-        madr_errors.append(
-            f"adr_governance.adr_directory={adr_gov.get('adr_directory')!r} != 'docs/adrs'"
-        )
-    if adr_gov.get("bounded_max_count") != 12:
-        madr_errors.append(
-            f"adr_governance.bounded_max_count={adr_gov.get('bounded_max_count')!r} != 12"
-        )
+    for k, exp in (
+        ("standard", "MADR 4.0.0"),
+        ("adr_directory", "docs/adrs"),
+        ("bounded_max_count", 12),
+    ):
+        if adr_gov.get(k) != exp:
+            madr_errors.append(f"adr_governance.{k}={adr_gov.get(k)!r} != {exp!r}")
     if adr_gov.get("required_frontmatter_keys") != REQUIRED_FRONTMATTER_KEYS:
         madr_errors.append(
             "adr_governance.required_frontmatter_keys does not match canonical 7 MADR keys"
@@ -1044,11 +1022,9 @@ def check_adr_governance(
             madr_errors.append("non-object ADR entry")
             hash_errors.append("non-object ADR entry")
             continue
-        aid = str(entry.get("id", ""))
-        layer = str(entry.get("layer", ""))
-        rel_file = str(entry.get("file", ""))
-        expected_date = str(entry.get("date", ""))
-        recorded_sha = str(entry.get("sha256", ""))
+        aid, layer, rel_file, expected_date, recorded_sha = (
+            str(entry.get(k, "")) for k in "id layer file date sha256".split()
+        )
 
         adr_path = resolve_safe_repo_path(repo_root, rel_file)
         if adr_path is None or not adr_path.is_file():
@@ -1064,7 +1040,7 @@ def check_adr_governance(
         else:
             verified_hashes += 1
 
-        text = adr_path.read_text(encoding="utf-8")
+        text = adr_path.read_bytes().decode("utf-8")
         fm, fm_err = parse_yaml_frontmatter(text)
         if fm is None:
             madr_errors.append(f"{aid}: {fm_err}")
@@ -1146,7 +1122,7 @@ def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
     if not skill_files:
         errors.append("no .agents/skills/*/SKILL.md found")
     for sf in skill_files:
-        fm, fm_err = parse_yaml_frontmatter(sf.read_text(encoding="utf-8"))
+        fm, fm_err = parse_yaml_frontmatter(sf.read_bytes().decode("utf-8"))
         if fm is None:
             errors.append(f"{sf.relative_to(repo_root)}: {fm_err}")
             continue
@@ -1174,7 +1150,7 @@ def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
             errors.append(
                 f"{rf.relative_to(repo_root)}: size {size_bytes}B > {RULE_FILE_MAX_BYTES}B"
             )
-        fm, fm_err = parse_yaml_frontmatter(rf.read_text(encoding="utf-8"))
+        fm, fm_err = parse_yaml_frontmatter(rf.read_bytes().decode("utf-8"))
         if fm is None:
             errors.append(f"{rf.relative_to(repo_root)}: {fm_err}")
             continue
@@ -1361,14 +1337,20 @@ def check_upstream_registry_and_map_parity(
                 if not isinstance(entry, dict):
                     errors.append(f"upstream-map.toml adapters[{idx}]: not a table")
                     continue
-                rel_path = str(entry.get("path", "")).strip()
-                layer = str(entry.get("layer", "")).strip()
-                adr = str(entry.get("adr", "")).strip()
+                ekeys = "path layer adr upstream_contract adapter_boundary non_duplication_proof verification_command"
+                e = {k: str(entry.get(k, "")).strip() for k in ekeys.split()}
+                rel_path, layer, adr, contract = (
+                    e["path"],
+                    e["layer"],
+                    e["adr"],
+                    e["upstream_contract"],
+                )
+                boundary, non_dup, verify_cmd = (
+                    e["adapter_boundary"],
+                    e["non_duplication_proof"],
+                    e["verification_command"],
+                )
                 winners = entry.get("upstream_winners")
-                contract = str(entry.get("upstream_contract", "")).strip()
-                boundary = str(entry.get("adapter_boundary", "")).strip()
-                non_dup = str(entry.get("non_duplication_proof", "")).strip()
-                verify_cmd = str(entry.get("verification_command", "")).strip()
 
                 resolved = resolve_safe_repo_path(repo_root, rel_path)
                 if resolved is None or not resolved.is_file():
@@ -1977,7 +1959,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
     if not plugin_rules:
         err(f"no progressive rules found under {p}/rules/*.md")
     for rf in plugin_rules:
-        rel, rtext = rf.relative_to(repo_root), rf.read_text(encoding="utf-8")
+        rel, rtext = rf.relative_to(repo_root), rf.read_bytes().decode("utf-8")
         if rf.stat().st_size > RULE_FILE_MAX_BYTES:
             err(f"{rel}: exceeds {RULE_FILE_MAX_BYTES}B")
         if HTML_COMMENT_RE.search(rtext):
@@ -1997,7 +1979,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         err(f"no skills found under {p}/skills/*/SKILL.md")
     plugin_skill_evals: list[Path] = []
     for sf in plugin_skills:
-        rel, stext = sf.relative_to(repo_root), sf.read_text(encoding="utf-8")
+        rel, stext = sf.relative_to(repo_root), sf.read_bytes().decode("utf-8")
         if sf.stat().st_size >= RULE_FILE_MAX_BYTES:
             err(f"{rel}: exceeds 24,000B body cap")
         if HTML_COMMENT_RE.search(stext):
@@ -2036,7 +2018,8 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
     seen_roles: set[str] = set()
     for af in plugin_agents:
         rel, role = af.relative_to(repo_root), af.stem
-        fm, fm_err = parse_yaml_frontmatter(af.read_text(encoding="utf-8"))
+        kinds: dict[str, str] = {}
+        fm, fm_err = parse_yaml_frontmatter(af.read_bytes().decode("utf-8"), scalar_kinds=kinds)
         if fm is None:
             err(f"{rel}: {fm_err}")
             continue
@@ -2047,8 +2030,12 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         if RETIRING_NOV30_RE.search(str(fm.get("model", ""))):
             err(f"{rel}: retiring model {fm['model']!r}")
         for flag, want in (("subagent", "true"), ("mainAgent", "false"), ("inheritMcp", "false")):
-            if str(fm.get(flag, "")).lower() != want:
-                err(f"{rel}: must set {flag}: {want}")
+            val, kind = fm.get(flag), kinds.get(flag)
+            if kind != "bool" or val != want:
+                err(
+                    f"{rel}: must set {flag}: {want} "
+                    f"(unquoted lowercase boolean, got {kind or 'missing'} {val!r})"
+                )
         cep = fm.get("commandExecutionPolicy")
         if not isinstance(cep, str) or cep not in {"off", "sandbox"}:
             err(f"{rel}: commandExecutionPolicy={cep!r} must be off|sandbox")
