@@ -61,6 +61,16 @@ REQUIRED_MADR4_HEADINGS = [
     "## Clean Upstream Installation & Adapter Boundary",
     "## More Information",
 ]
+ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
+_MD_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+_MD_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
+_MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|([0-9]{1,9})[.)])(?=[ \t]|$)")
+_MD_THEMATIC_BREAK_RE = re.compile(r"^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+_MD_SETEXT_UNDERLINE_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
+_MD_RAW_HTML_OPEN_RE = re.compile(
+    r"^<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.ASCII | re.IGNORECASE
+)
+_MD_RAW_HTML_CLOSE_RE = re.compile(r"</(?:pre|script|style|textarea)>", re.ASCII | re.IGNORECASE)
 VALID_RULE_TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 
 AGENTS_MD_MAX_LINES = 45
@@ -229,11 +239,8 @@ def _is_secret_path(path: Path) -> bool:
 
 def _count_python_sloc(path: Path) -> int:
     """Count non-blank, non-comment lines in a Python source file."""
-    return sum(
-        1
-        for ln in path.read_text(encoding="utf-8").splitlines()
-        if (stripped := ln.strip()) and not stripped.startswith("#")
-    )
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return sum(1 for ln in lines if (s := ln.strip()) and not s.startswith("#"))
 
 
 def _provider_vendor(provider: str) -> str | None:
@@ -255,14 +262,9 @@ def _model_vendor(model: str) -> str | None:
 @functools.lru_cache(maxsize=512)
 def _check_install_command_shell_hygiene(icmd: str) -> str | None:
     """Verify install_command passes POSIX/bash syntax parsing with zero unquoted prose parens."""
-    shell_bin = shutil.which("bash") or shutil.which("sh")
-    if shell_bin:
-        proc = subprocess.run(
-            [shell_bin, "-n", "-c", icmd],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+    if shell_bin := (shutil.which("bash") or shutil.which("sh")):
+        cmd = [shell_bin, "-n", "-c", icmd]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             err = (proc.stderr or "shell syntax error").strip().splitlines()[0]
             return f"failed {Path(shell_bin).name} -n syntax check ({err})"
@@ -277,17 +279,13 @@ def _check_install_command_shell_hygiene(icmd: str) -> str | None:
 
 
 def _parse_semver_tuple(version: str) -> tuple[int, int, int] | None:
-    match = SEMVER_RE.match(version.strip())
-    if not match:
-        return None
-    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    m = SEMVER_RE.match(version.strip())
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
 
 
 def _parse_ascii_cron_int(token: str) -> int | None:
     """Parse strictly 1-2 ASCII decimal digits (rejects non-ASCII digits and oversized ints)."""
-    if not token or len(token) > 2 or not (token.isascii() and token.isdigit()):
-        return None
-    return int(token)
+    return int(token) if 1 <= len(token) <= 2 and token.isascii() and token.isdigit() else None
 
 
 def _parse_cron_atom(
@@ -370,13 +368,10 @@ def _validate_extra_agent_args(
     reviewer_provider: str = "",
 ) -> list[str]:
     errors: list[str] = []
-    stripped = extra_args.strip()
+    err, stripped = errors.append, extra_args.strip()
     if provider == "opencode":
-        if stripped:
-            return [
-                f"{cid}: provider 'opencode' does not support --extra-agent-args= in Orca automations"
-            ]
-        return errors
+        msg = f"{cid}: provider 'opencode' does not support --extra-agent-args= in Orca automations"
+        return [msg] if stripped else errors
     if not stripped:
         return [f"{cid}: provider {provider!r} requires non-empty extra_agent_args"]
     try:
@@ -384,131 +379,100 @@ def _validate_extra_agent_args(
     except ValueError as exc:
         return [f"{cid}: malformed extra_agent_args ({exc})"]
 
-    allowed = ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset())
-    parsed_model: str | None = None
-    parsed_effort: str | None = None
-    idx = 0
+    allowed, parsed_model, parsed_effort, idx = (
+        ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset()),
+        None,
+        None,
+        0,
+    )
+    ban = ("-p=", "--profile=", "--reuse-session=")
     while idx < len(tokens):
-        tok = tokens[idx]
-        if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(
-            ("-p=", "--profile=", "--reuse-session=")
-        ):
-            errors.append(f"{cid}: forbidden option {tok!r} in extra_agent_args")
-            idx += 1
-            continue
-        if not tok.startswith("-"):
-            errors.append(f"{cid}: unexpected positional token {tok!r} in extra_agent_args")
-            idx += 1
-            continue
-
-        flag_name, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
-        next_idx = idx + 1
-
-        if flag_name not in allowed:
-            errors.append(
-                f"{cid}: disallowed flag {flag_name!r} for provider {provider!r} "
-                f"(allowed: {sorted(allowed)})"
-            )
-            idx = next_idx
-            continue
-
-        if raw_val is None:
-            if idx + 1 >= len(tokens) or tokens[idx + 1].startswith("-"):
-                errors.append(f"{cid}: flag {flag_name!r} missing value in extra_agent_args")
-                idx += 1
-                continue
-            flag_val = tokens[idx + 1].strip()
-            next_idx = idx + 2
+        tok, nxt = tokens[idx], idx + 1
+        if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(ban):
+            err(f"{cid}: forbidden option {tok!r} in extra_agent_args")
+        elif not tok.startswith("-"):
+            err(f"{cid}: unexpected positional token {tok!r} in extra_agent_args")
         else:
-            flag_val = raw_val.strip()
-
-        if not flag_val or flag_val.startswith("-"):
-            errors.append(
-                f"{cid}: flag {flag_name!r} has empty or flag-prefixed value {flag_val!r} "
-                "in extra_agent_args"
-            )
-            idx = next_idx
-            continue
-
-        if flag_name in {"--model", "-m"}:
-            if parsed_model is not None:
-                errors.append(f"{cid}: duplicate model flag {flag_name!r} in extra_agent_args")
-            parsed_model = flag_val
-        elif flag_name in {"--effort", "--thinking"}:
-            if parsed_effort is not None:
-                errors.append(f"{cid}: duplicate effort flag {flag_name!r} in extra_agent_args")
-            if flag_val not in ALLOWED_EFFORT_LEVELS:
-                errors.append(
-                    f"{cid}: invalid effort {flag_val!r} in extra_agent_args "
-                    f"(allowed: {sorted(ALLOWED_EFFORT_LEVELS)})"
-                )
-            parsed_effort = flag_val
-        elif flag_name == "--add-dir":
-            if not _is_safe_repo_relative_dir(flag_val):
-                errors.append(
-                    f"{cid}: --add-dir {flag_val!r} must be a safe repo-relative path "
-                    "(no leading '/', '~', or '..')"
-                )
-        elif provider == "codex" and flag_name in {"-c", "--config"}:
-            if "=" not in flag_val:
-                errors.append(
-                    f"{cid}: codex {flag_name!r} value {flag_val!r} must be "
-                    "'model_reasoning_effort=<level>'"
+            f, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
+            if f not in allowed:
+                err(
+                    f"{cid}: disallowed flag {f!r} for provider {provider!r} (allowed: {sorted(allowed)})"
                 )
             else:
-                cfg_key, cfg_val = flag_val.split("=", 1)
-                cfg_key = cfg_key.strip()
-                cfg_val_clean = cfg_val.strip().strip('"').strip("'")
-                if cfg_key != "model_reasoning_effort":
-                    errors.append(
-                        f"{cid}: disallowed codex config key {cfg_key!r} in extra_agent_args "
-                        "(only 'model_reasoning_effort' is allowed by Orca)"
-                    )
-                elif cfg_val_clean not in CODEX_ALLOWED_EFFORTS:
-                    errors.append(
-                        f"{cid}: invalid codex model_reasoning_effort={cfg_val_clean!r} "
-                        f"(allowed: {sorted(CODEX_ALLOWED_EFFORTS)})"
-                    )
-                elif parsed_effort is not None:
-                    errors.append(
-                        f"{cid}: duplicate model_reasoning_effort override in extra_agent_args"
-                    )
+                if raw_val is None:
+                    if nxt >= len(tokens) or tokens[nxt].startswith("-"):
+                        err(f"{cid}: flag {f!r} missing value in extra_agent_args")
+                        idx = nxt
+                        continue
+                    v, nxt = tokens[nxt].strip(), idx + 2
                 else:
-                    parsed_effort = cfg_val_clean
-
-        idx = next_idx
+                    v = raw_val.strip()
+                if not v or v.startswith("-"):
+                    err(
+                        f"{cid}: flag {f!r} has empty or flag-prefixed value {v!r} in extra_agent_args"
+                    )
+                elif f in {"--model", "-m"}:
+                    if parsed_model is not None:
+                        err(f"{cid}: duplicate model flag {f!r} in extra_agent_args")
+                    parsed_model = v
+                elif f in {"--effort", "--thinking"}:
+                    if parsed_effort is not None:
+                        err(f"{cid}: duplicate effort flag {f!r} in extra_agent_args")
+                    if v not in ALLOWED_EFFORT_LEVELS:
+                        al = sorted(ALLOWED_EFFORT_LEVELS)
+                        err(f"{cid}: invalid effort {v!r} in extra_agent_args (allowed: {al})")
+                    parsed_effort = v
+                elif f == "--add-dir" and not _is_safe_repo_relative_dir(v):
+                    tail = "must be a safe repo-relative path (no leading '/', '~', or '..')"
+                    err(f"{cid}: --add-dir {v!r} {tail}")
+                elif provider == "codex" and f in {"-c", "--config"}:
+                    if "=" not in v:
+                        err(
+                            f"{cid}: codex {f!r} value {v!r} must be 'model_reasoning_effort=<level>'"
+                        )
+                    else:
+                        ck, cv = v.split("=", 1)
+                        ck, cv = ck.strip(), cv.strip().strip('"').strip("'")
+                        if ck != "model_reasoning_effort":
+                            tail = "(only 'model_reasoning_effort' is allowed by Orca)"
+                            err(
+                                f"{cid}: disallowed codex config key {ck!r} in extra_agent_args {tail}"
+                            )
+                        elif cv not in CODEX_ALLOWED_EFFORTS:
+                            al = sorted(CODEX_ALLOWED_EFFORTS)
+                            err(
+                                f"{cid}: invalid codex model_reasoning_effort={cv!r} (allowed: {al})"
+                            )
+                        elif parsed_effort is not None:
+                            err(
+                                f"{cid}: duplicate model_reasoning_effort override in extra_agent_args"
+                            )
+                        else:
+                            parsed_effort = cv
+        idx = nxt
 
     if expected_model and parsed_model != expected_model:
-        errors.append(
-            f"{cid}: extra_agent_args model={parsed_model!r} does not match "
-            f"cycle.model={expected_model!r}"
+        err(
+            f"{cid}: extra_agent_args model={parsed_model!r} does not match cycle.model={expected_model!r}"
         )
     if expected_effort and parsed_effort != expected_effort:
-        errors.append(
-            f"{cid}: extra_agent_args effort={parsed_effort!r} does not match "
-            f"cycle.effort={expected_effort!r}"
+        err(
+            f"{cid}: extra_agent_args effort={parsed_effort!r} does not match cycle.effort={expected_effort!r}"
         )
-
-    effective_model = parsed_model or expected_model
-    mv = _model_vendor(effective_model) if effective_model else None
-    allowed_vendors = {
+    eff_m = parsed_model or expected_model
+    mv = _model_vendor(eff_m) if eff_m else None
+    vmap = {
         "codex": {None, "openai"},
         "claude": {None, "anthropic"},
         "antigravity": {None, "google", "anthropic"},
     }
-    if provider in allowed_vendors and mv not in allowed_vendors[provider]:
-        errors.append(
-            f"{cid}: {provider} provider incompatible with model {effective_model!r} ({mv})"
-        )
-
-    rev_vendor = _provider_vendor(reviewer_provider) if reviewer_provider else None
-    author_vendor = mv or _provider_vendor(provider)
-    if author_vendor is not None and rev_vendor is not None and author_vendor == rev_vendor:
-        errors.append(
-            f"{cid}: cross-vendor separation violated (model/provider vendor={author_vendor!r} "
-            f"matches reviewer_provider={reviewer_provider!r})"
-        )
-
+    if provider in vmap and mv not in vmap[provider]:
+        err(f"{cid}: {provider} provider incompatible with model {eff_m!r} ({mv})")
+    rv = _provider_vendor(reviewer_provider) if reviewer_provider else None
+    av = mv or _provider_vendor(provider)
+    if av is not None and rv is not None and av == rv:
+        tail = f"matches reviewer_provider={reviewer_provider!r})"
+        err(f"{cid}: cross-vendor separation violated (model/provider vendor={av!r} {tail}")
     return errors
 
 
@@ -541,8 +505,8 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
         return [f"{cid}: gate_command must be a non-empty executable command"]
     if any(ch in stripped for ch in ("\n", "\r", "`", "$")):
         return [f"{cid}: gate_command contains forbidden shell metacharacter (` / $ / newline)"]
-
     errors: list[str] = []
+    err = errors.append
     try:
         lex = shlex.shlex(stripped, posix=True, punctuation_chars=";&|<>")
         lex.whitespace_split = True
@@ -555,12 +519,12 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
     for tok in raw_tokens:
         if tok == "&&":
             if not current:
-                errors.append(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
+                err(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
             else:
                 subcommands.append(current)
                 current = []
         elif tok and all(ch in GATE_SHELL_PUNCT_CHARS for ch in tok):
-            errors.append(
+            err(
                 f"{cid}: forbidden shell operator {tok!r} in gate_command={gate_cmd!r} "
                 "(only '&&' chaining is permitted)"
             )
@@ -568,45 +532,38 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
         else:
             current.append(tok)
     if not current:
-        errors.append(f"{cid}: empty trailing subcommand in gate_command={gate_cmd!r}")
+        err(f"{cid}: empty trailing subcommand in gate_command={gate_cmd!r}")
     else:
         subcommands.append(current)
 
     for tokens in subcommands:
         exe = tokens[0]
         if "=" in exe or exe not in ALLOWED_GATE_EXECUTABLES:
-            errors.append(
-                f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}"
-            )
+            err(f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}")
             continue
         if len(tokens) < 2:
-            errors.append(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
+            err(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
             continue
-
         head = (tokens[0], tokens[1])
         if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
             rest = tokens[3:] if head[1] == "tier3" and tokens[2:3] == ["evaluate"] else tokens[2:]
             if head[1] == "tier3":
                 for tok in rest:
                     if tok == "--output-dir" or tok.startswith("--output-dir="):
-                        errors.append(
-                            f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'"
-                        )
+                        err(f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'")
             if not _scan_eval_args(rest)[0]:
-                errors.append(
+                err(
                     f"{cid}: skillevaluator {head[1]} requires a non-flag SKILL_PATH target in "
                     f"gate_command={gate_cmd!r}"
                 )
-        elif head == ("inspect", "eval"):
-            if not _scan_eval_args(tokens[2:])[0]:
-                errors.append(
-                    f"{cid}: inspect eval requires a task target path/name in "
-                    f"gate_command={gate_cmd!r}"
-                )
+        elif head == ("inspect", "eval") and not _scan_eval_args(tokens[2:])[0]:
+            err(
+                f"{cid}: inspect eval requires a task target path/name in gate_command={gate_cmd!r}"
+            )
         elif head == ("promptfoo", "eval"):
             pos, has_cfg = _scan_eval_args(tokens[2:])
             if not has_cfg and not pos:
-                errors.append(
+                err(
                     f"{cid}: promptfoo eval requires --config/-c or target path in "
                     f"gate_command={gate_cmd!r}"
                 )
@@ -616,105 +573,63 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
 def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
     """Validate compounding_flywheel.multi_hour_cadence semantically (required for v3.3.0+)."""
     errors: list[str] = []
+    err = errors.append
     ver_str = str(manifest.get("metadata", {}).get("manifest_version", ""))
     ver_tuple = _parse_semver_tuple(ver_str)
     cadence = manifest.get("compounding_flywheel", {}).get("multi_hour_cadence")
-
     if cadence is None:
         if ver_tuple is not None and ver_tuple >= (3, 3, 0):
-            errors.append(
+            err(
                 f"manifest_version {ver_str!r} >= 3.3.0 requires compounding_flywheel.multi_hour_cadence"
             )
         return errors
-
     if not isinstance(cadence, dict):
         return ["compounding_flywheel.multi_hour_cadence must be an object"]
-
-    for bool_key in (
-        "cross_vendor_author_reviewer_required",
-        "precheck_watermark_gating_required",
-        "human_merge_required",
-        "zero_global_hook_bloat",
-    ):
-        if cadence.get(bool_key) is not True:
-            errors.append(f"multi_hour_cadence.{bool_key} must be true")
-
+    for bk in (
+        "cross_vendor_author_reviewer_required precheck_watermark_gating_required "
+        "human_merge_required zero_global_hook_bloat"
+    ).split():
+        if cadence.get(bk) is not True:
+            err(f"multi_hour_cadence.{bk} must be true")
     cycles = cadence.get("cycles")
     if not isinstance(cycles, list) or len(cycles) < 4:
         return errors + ["multi_hour_cadence.cycles must contain at least 4 cycle entries"]
 
-    seen_ids: set[str] = set()
-    seen_names: set[str] = set()
-    covered_stages: set[str] = set()
+    seen_ids, seen_names, covered_stages = set(), set(), set()
+    ckeys = "id automation_name provider model effort reviewer_provider host_scope deployment_state trigger_cron gate_command".split()
     for idx, cycle in enumerate(cycles):
         if not isinstance(cycle, dict):
-            errors.append(f"multi_hour_cadence.cycles[{idx}] must be an object")
+            err(f"multi_hour_cadence.cycles[{idx}] must be an object")
             continue
-        ckeys = "id automation_name provider model effort reviewer_provider host_scope deployment_state trigger_cron gate_command"
-        c = {k: str(cycle.get(k, "")).strip() for k in ckeys.split()}
-        cid, aname, provider, reviewer = (
-            c["id"],
-            c["automation_name"],
-            c["provider"],
-            c["reviewer_provider"],
-        )
-        host_scope, dep_state = c["host_scope"], c["deployment_state"]
-        extra_args = str(cycle.get("extra_agent_args", ""))
-
+        c = {k: str(cycle.get(k, "")).strip() for k in ckeys}
+        cid, aname, prov, rev = c["id"], c["automation_name"], c["provider"], c["reviewer_provider"]
+        hs, ds = c["host_scope"], c["deployment_state"]
         if not cid or cid in seen_ids:
-            errors.append(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate id {cid!r}")
+            err(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate id {cid!r}")
         else:
             seen_ids.add(cid)
-
         if not aname or aname in seen_names:
-            errors.append(
-                f"multi_hour_cadence.cycles[{idx}]: missing or duplicate automation_name {aname!r}"
-            )
+            err(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate automation_name {aname!r}")
         else:
             seen_names.add(aname)
-
-        if not provider or not reviewer or provider == reviewer:
-            errors.append(
-                f"{cid}: cross-vendor review violated (provider={provider!r} == reviewer_provider={reviewer!r})"
+        if not prov or not rev or prov == rev:
+            err(
+                f"{cid}: cross-vendor review violated (provider={prov!r} == reviewer_provider={rev!r})"
             )
-
         if not _is_valid_5field_cron(c["trigger_cron"]):
-            errors.append(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
-
-        errors.extend(
-            _validate_extra_agent_args(
-                provider,
-                extra_args,
-                cid,
-                expected_model=c["model"],
-                expected_effort=c["effort"],
-                reviewer_provider=reviewer,
-            )
-        )
-
-        if host_scope == "mac_local" and dep_state != "active_mac":
-            errors.append(
-                f"{cid}: host_scope='mac_local' incompatible with deployment_state={dep_state!r}"
-            )
-        elif host_scope == "noesis_remote" and dep_state not in {"active_noesis", "queued_noesis"}:
-            errors.append(
-                f"{cid}: host_scope='noesis_remote' incompatible with deployment_state={dep_state!r}"
-            )
-
+            err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
+        ea = str(cycle.get("extra_agent_args", ""))
+        errors.extend(_validate_extra_agent_args(prov, ea, cid, c["model"], c["effort"], rev))
+        if hs == "mac_local" and ds != "active_mac":
+            err(f"{cid}: host_scope='mac_local' incompatible with deployment_state={ds!r}")
+        elif hs == "noesis_remote" and ds not in {"active_noesis", "queued_noesis"}:
+            err(f"{cid}: host_scope='noesis_remote' incompatible with deployment_state={ds!r}")
         errors.extend(_validate_gate_command(c["gate_command"], cid))
+        if isinstance(stages_val := cycle.get("flywheel_stages", []), list):
+            covered_stages.update(st for st in stages_val if isinstance(st, str))
 
-        stages_val = cycle.get("flywheel_stages", [])
-        if isinstance(stages_val, list):
-            for st in stages_val:
-                if isinstance(st, str):
-                    covered_stages.add(st)
-
-    missing_stages = [s for s in EXPECTED_FLYWHEEL_STAGES if s not in covered_stages]
-    if missing_stages:
-        errors.append(
-            f"multi_hour_cadence.cycles must cover all 7 flywheel stages; missing={missing_stages}"
-        )
-
+    if missing := [s for s in EXPECTED_FLYWHEEL_STAGES if s not in covered_stages]:
+        err(f"multi_hour_cadence.cycles must cover all 7 flywheel stages; missing={missing}")
     return errors
 
 
@@ -875,136 +790,359 @@ def validate_against_schema(
     path: str = "$",
 ) -> list[str]:
     """Recursive Draft 2020-12 JSON Schema subset validator (stdlib-only)."""
-    errors: list[str] = []
     if "$ref" in schema:
         resolved = _resolve_ref(schema["$ref"], root_schema)
-        errors.extend(validate_against_schema(instance, resolved, root_schema, path))
-        return errors
-
+        return validate_against_schema(instance, resolved, root_schema, path)
     expected_type = schema.get("type")
     if isinstance(expected_type, str) and not _check_type(instance, expected_type):
-        errors.append(f"{path}: expected type '{expected_type}', got {type(instance).__name__}")
-        return errors
+        return [f"{path}: expected type '{expected_type}', got {type(instance).__name__}"]
 
+    errors: list[str] = []
+    err, ext = errors.append, errors.extend
     if "const" in schema and instance != schema["const"]:
-        errors.append(f"{path}: expected const {schema['const']!r}, got {instance!r}")
-
+        err(f"{path}: expected const {schema['const']!r}, got {instance!r}")
     if "enum" in schema and instance not in schema["enum"]:
-        errors.append(f"{path}: value {instance!r} not in enum {schema['enum']!r}")
+        err(f"{path}: value {instance!r} not in enum {schema['enum']!r}")
 
     if isinstance(instance, str):
         if "minLength" in schema and len(instance) < schema["minLength"]:
-            errors.append(
-                f"{path}: string length {len(instance)} < minLength {schema['minLength']}"
-            )
+            err(f"{path}: string length {len(instance)} < minLength {schema['minLength']}")
         if "pattern" in schema:
             pat = schema["pattern"]
             py_pat = f"{pat[:-1]}\\Z" if pat.endswith("$") and not pat.endswith("\\$") else pat
             if not re.search(py_pat, instance):
-                errors.append(f"{path}: string {instance!r} does not match pattern {pat!r}")
+                err(f"{path}: string {instance!r} does not match pattern {pat!r}")
 
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
         if "minimum" in schema and instance < schema["minimum"]:
-            errors.append(f"{path}: value {instance} < minimum {schema['minimum']}")
+            err(f"{path}: value {instance} < minimum {schema['minimum']}")
         if "maximum" in schema and instance > schema["maximum"]:
-            errors.append(f"{path}: value {instance} > maximum {schema['maximum']}")
+            err(f"{path}: value {instance} > maximum {schema['maximum']}")
 
     if isinstance(instance, list):
         if "minItems" in schema and len(instance) < schema["minItems"]:
-            errors.append(f"{path}: array length {len(instance)} < minItems {schema['minItems']}")
+            err(f"{path}: array length {len(instance)} < minItems {schema['minItems']}")
         if "maxItems" in schema and len(instance) > schema["maxItems"]:
-            errors.append(f"{path}: array length {len(instance)} > maxItems {schema['maxItems']}")
+            err(f"{path}: array length {len(instance)} > maxItems {schema['maxItems']}")
         if schema.get("uniqueItems"):
             seen: list[str] = []
             for idx, item in enumerate(instance):
                 key = json.dumps(item, sort_keys=True, ensure_ascii=False)
                 if key in seen:
-                    errors.append(f"{path}[{idx}]: duplicate item violates uniqueItems")
+                    err(f"{path}[{idx}]: duplicate item violates uniqueItems")
                 seen.append(key)
-        item_schema = schema.get("items")
-        if isinstance(item_schema, dict):
+        if isinstance(item_schema := schema.get("items"), dict):
             for idx, item in enumerate(instance):
-                errors.extend(
-                    validate_against_schema(item, item_schema, root_schema, f"{path}[{idx}]")
-                )
+                ext(validate_against_schema(item, item_schema, root_schema, f"{path}[{idx}]"))
 
     if isinstance(instance, dict):
         props = schema.get("properties", {})
         for req_key in schema.get("required", []):
             if req_key not in instance:
-                errors.append(f"{path}: missing required property '{req_key}'")
+                err(f"{path}: missing required property '{req_key}'")
         if schema.get("additionalProperties") is False:
             for key in instance:
                 if key not in props:
-                    errors.append(f"{path}: unexpected additional property '{key}'")
+                    err(f"{path}: unexpected additional property '{key}'")
         for key, val in instance.items():
             if key in props:
-                errors.extend(
-                    validate_against_schema(val, props[key], root_schema, f"{path}.{key}")
-                )
+                ext(validate_against_schema(val, props[key], root_schema, f"{path}.{key}"))
 
     return errors
 
 
 def _walk_strings(node: Any, path: str = "$") -> list[tuple[str, str]]:
-    out: list[tuple[str, str]] = []
     if isinstance(node, str):
-        out.append((path, node))
-    elif isinstance(node, list):
-        for idx, item in enumerate(node):
-            out.extend(_walk_strings(item, f"{path}[{idx}]"))
-    elif isinstance(node, dict):
-        for k, v in node.items():
-            out.extend(_walk_strings(v, f"{path}.{k}"))
-    return out
+        return [(path, node)]
+    if isinstance(node, list):
+        return [x for i, item in enumerate(node) for x in _walk_strings(item, f"{path}[{i}]")]
+    if isinstance(node, dict):
+        return [x for k, v in node.items() for x in _walk_strings(v, f"{path}.{k}")]
+    return []
+
+
+def _lead_ws(text: str, col: int = 0) -> tuple[int, str, int]:
+    idx, start = 0, col
+    while idx < len(text) and text[idx] in " \t":
+        col += 1 if text[idx] == " " else 4 - (col % 4)
+        idx += 1
+    return col - start, text[idx:], col
+
+
+def _strip_indent_cols(text: str, need: int, col: int = 0) -> tuple[str, int] | None:
+    idx, start = 0, col
+    while idx < len(text) and col - start < need:
+        ch = text[idx]
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            step = 4 - (col % 4)
+            if col - start + step > need:
+                return " " * (col - start + step - need) + text[idx + 1 :], start + need
+            col += step
+        else:
+            return None
+        idx += 1
+    return (text[idx:], col) if col - start >= need else None
+
+
+def _strip_bq_marker(text: str, col: int = 0) -> tuple[str, int] | None:
+    lead, rest, mcol = _lead_ws(text, col)
+    if lead > 3 or not rest.startswith(">"):
+        return None
+    rest, col = rest[1:], mcol + 1
+    if rest[:1] in {" ", "\t"}:
+        pad = "" if rest[0] == " " else " " * (3 - (col % 4))
+        return pad + rest[1:], col + 1
+    return rest, col
+
+
+def _parse_fence_opener(rest: str) -> tuple[str, int] | None:
+    if (m := _MD_FENCE_OPEN_RE.match(rest)) and (m.group(1)[0] == "~" or "`" not in m.group(2)):
+        return m.group(1)[0], len(m.group(1))
+    return None
+
+
+def _strip_list_marker(
+    text: str, col: int = 0, *, in_para: bool = False
+) -> tuple[int, str, int, bool] | None:
+    lead, rest, mstart = _lead_ws(text, col)
+    if lead > 3 or _MD_THEMATIC_BREAK_RE.match(rest) or not (lm := _MD_LIST_MARKER_RE.match(rest)):
+        return None
+    after = rest[lm.end() :]
+    if in_para and (not after.strip(" \t") or (lm.group(1) is not None and int(lm.group(1)) != 1)):
+        return None
+    mcol = mstart + lm.end()
+    ws_cols, inner, icol = _lead_ws(after, mcol)
+    if not inner:
+        return lead + lm.end() + 1, "", mcol + 1, True
+    if ws_cols > 4 and (res := _strip_indent_cols(after, 1, mcol)) is not None:
+        return lead + lm.end() + 1, res[0], res[1], False
+    return lead + lm.end() + ws_cols, inner, icol, False
+
+
+def _match_containers(
+    line: str, frames: list[tuple[str, int, bool]] | tuple[tuple[str, int, bool], ...]
+) -> tuple[int, str, int]:
+    cur, col = line, 0
+    for i, (kind, need, _) in enumerate(frames):
+        if not cur.strip(" \t"):
+            while i < len(frames) and frames[i][0] == "list" and not frames[i][2]:
+                i += 1
+            return i, "", col
+        res = _strip_bq_marker(cur, col) if kind == "bq" else _strip_indent_cols(cur, need, col)
+        if res is None:
+            return i, cur, col
+        cur, col = res
+    return len(frames), cur, col
+
+
+def _has_unclosed_raw_comment(tail: str) -> bool:
+    """Return True if a Type-2 HTML block closing-line suffix leaves a raw comment open."""
+    pos = 0
+    while (open_pos := tail.find("<!--", pos)) >= 0:
+        if (close_pos := tail.find("-->", open_pos + 4)) < 0:
+            return True
+        pos = close_pos + 3
+    return False
+
+
+def _is_block_interrupt(text: str, col: int, *, in_para: bool, suffix_scan: bool = False) -> bool:
+    lead, rest, _ = _lead_ws(text, col)
+    if not rest:
+        return not suffix_scan
+    if lead > 3:
+        return suffix_scan
+    if (
+        rest.startswith(">")
+        or _MD_RAW_HTML_OPEN_RE.match(rest)
+        or _parse_fence_opener(rest)
+        or _strip_list_marker(text, col, in_para=in_para)
+    ):
+        return True
+    if suffix_scan:
+        return False
+    return rest.startswith("<!--") or bool(
+        _MD_ATX_HEADING_RE.match(rest) or _MD_THEMATIC_BREAK_RE.match(rest)
+    )
+
+
+def _extract_markdown_headings(markdown_text: str) -> list[str]:
+    """Extract Markdown ATX headings outside frontmatter, code blocks, and HTML blocks/comments."""
+    lines = markdown_text.replace("\r\n", "\n").split("\n")
+    idx, n_lines = 0, len(lines)
+    if lines and lines[0].rstrip(" \t") == "---":
+        end_fm = next((i for i in range(1, n_lines) if lines[i].rstrip(" \t") == "---"), None)
+        idx = end_fm + 1 if end_fm is not None else 0
+    headings: list[str] = []
+    containers: list[tuple[str, int, bool]] = []
+    fence: tuple[str, int, tuple[tuple[str, int, bool], ...]] | None = None
+    html_block: tuple[str, tuple[tuple[str, int, bool], ...]] | None = None
+
+    def _close_block_comment(
+        src: str, start_at: int, frames: tuple[tuple[str, int, bool], ...]
+    ) -> int:
+        nonlocal html_block
+        if (end_pos := src.find("-->", start_at)) < 0:
+            html_block = ("comment", frames)
+            return idx + 1
+        html_block = None
+        next_idx, tail = idx + 1, src[end_pos + 3 :]
+        while _has_unclosed_raw_comment(tail):
+            close_k: int | None = None
+            for k in range(next_idx, n_lines):
+                m, sc, scol = _match_containers(lines[k], frames)
+                if m < len(frames) or _is_block_interrupt(
+                    sc, scol, in_para=False, suffix_scan=True
+                ):
+                    break
+                if "-->" in sc:
+                    close_k = k
+                    break
+            if close_k is None:
+                break
+            _, c_cur, _ = _match_containers(lines[close_k], frames)
+            next_idx, tail = close_k + 1, c_cur[c_cur.find("-->") + 3 :]
+        return next_idx
+
+    while idx < n_lines:
+        line = lines[idx]
+        if fence is not None:
+            fch, flen, frames = fence
+            m, inner, icol = _match_containers(line, frames)
+            if m < len(frames):
+                fence = None
+                continue
+            lead, rest, _ = _lead_ws(inner, icol)
+            if lead <= 3 and rest.startswith(fch * flen) and not rest.lstrip(fch).strip(" \t"):
+                fence = None
+            idx += 1
+            continue
+        if html_block is not None:
+            kind, frames = html_block
+            m, inner, _ = _match_containers(line, frames)
+            if m < len(frames):
+                html_block = None
+                continue
+            if kind == "comment":
+                idx = _close_block_comment(inner, 0, frames)
+                continue
+            if _MD_RAW_HTML_CLOSE_RE.search(inner):
+                html_block = None
+            idx += 1
+            continue
+        matched, cur, col = _match_containers(line, containers)
+        del containers[matched:]
+        if not cur.strip(" \t"):
+            idx += 1
+            continue
+        while True:
+            if (bq := _strip_bq_marker(cur, col)) is not None:
+                cur, col = bq
+                containers.append(("bq", 0, False))
+            elif (lm := _strip_list_marker(cur, col, in_para=False)) is not None:
+                containers.append(("list", lm[0], lm[3]))
+                cur, col = lm[1], lm[2]
+            else:
+                break
+        lead, rest, _ = _lead_ws(cur, col)
+        if not rest:
+            idx += 1
+            continue
+        containers = [(k, n, False) for k, n, _ in containers]
+        if lead >= 4 or _MD_THEMATIC_BREAK_RE.match(rest):
+            idx += 1
+            continue
+        frames = tuple(containers)
+        if (opened := _parse_fence_opener(rest)) is not None:
+            fence, idx = (opened[0], opened[1], frames), idx + 1
+            continue
+        if rest.startswith("<!--"):
+            idx = _close_block_comment(rest, 4, frames)
+            continue
+        if _MD_RAW_HTML_OPEN_RE.match(rest) is not None:
+            if _MD_RAW_HTML_CLOSE_RE.search(rest) is None:
+                html_block = ("raw", frames)
+            idx += 1
+            continue
+        if _MD_ATX_HEADING_RE.match(rest):
+            raw_lead, raw_rest, _ = _lead_ws(line, 0)
+            if raw_lead <= 3 and _MD_ATX_HEADING_RE.match(raw_rest):
+                headings.append(raw_rest.rstrip(" \t"))
+            idx += 1
+            continue
+        j = idx + 1
+        while j < n_lines:
+            m, sc, scol = _match_containers(lines[j], frames)
+            if m == len(frames):
+                sl, sr, _ = _lead_ws(sc, scol)
+                if not sr:
+                    break
+                if sl <= 3 and _MD_SETEXT_UNDERLINE_RE.match(sr):
+                    j += 1
+                    break
+                if _is_block_interrupt(sc, scol, in_para=True):
+                    break
+            elif _is_block_interrupt(sc, scol, in_para=False):
+                break
+            j += 1
+        idx = j
+    return headings
+
+
+def _is_negative_skill_eval_case(case: Any) -> bool:
+    """Return True only for explicit negative skill eval cases (fail-closed local policy)."""
+    if not isinstance(case, dict):
+        return False
+    if "should_trigger" in case:
+        return case["should_trigger"] is False
+    return "expected_skill" in case and case["expected_skill"] is None
 
 
 def check_adr_governance(
-    manifest: dict[str, Any],
-    repo_root: Path,
+    manifest: dict[str, Any], repo_root: Path
 ) -> tuple[tuple[str, bool, str], tuple[str, bool, str]]:
     """Gates [11] adr_12_bounded_bijection_and_madr4 and [12] adr_files_sha256_parity."""
     adr_gov = manifest.get("adr_governance", {})
     adrs = adr_gov.get("adrs", [])
-
     madr_errors: list[str] = []
     hash_errors: list[str] = []
-    verified_hashes = 0
+    merr, herr, verified_hashes = madr_errors.append, hash_errors.append, 0
 
     if not isinstance(adrs, list) or len(adrs) != 12:
-        count_str = str(len(adrs)) if isinstance(adrs, list) else type(adrs).__name__
-        madr_errors.append(f"expected exactly 12 ADRs, got {count_str}")
-        hash_errors.append("cannot verify 12/12 ADR SHA-256 parity without 12 ADR entries")
+        cnt = str(len(adrs)) if isinstance(adrs, list) else type(adrs).__name__
+        h_err = "cannot verify 12/12 ADR SHA-256 parity without 12 ADR entries"
         return (
-            ("adr_12_bounded_bijection_and_madr4", False, "; ".join(madr_errors)),
-            ("adr_files_sha256_parity", False, "; ".join(hash_errors)),
+            ("adr_12_bounded_bijection_and_madr4", False, f"expected exactly 12 ADRs, got {cnt}"),
+            ("adr_files_sha256_parity", False, h_err),
         )
 
-    observed_pairs = [(str(a.get("id")), str(a.get("layer"))) for a in adrs if isinstance(a, dict)]
-    if observed_pairs != EXPECTED_ADR_BIJECTION:
-        madr_errors.append(
-            f"bijection mismatch: observed={observed_pairs} expected={EXPECTED_ADR_BIJECTION}"
-        )
-
-    for k, exp in (
+    obs_pairs = [(str(a.get("id")), str(a.get("layer"))) for a in adrs if isinstance(a, dict)]
+    if obs_pairs != EXPECTED_ADR_BIJECTION:
+        merr(f"bijection mismatch: observed={obs_pairs} expected={EXPECTED_ADR_BIJECTION}")
+    adr_meta = (
         ("standard", "MADR 4.0.0"),
         ("adr_directory", "docs/adrs"),
         ("bounded_max_count", 12),
-    ):
+    )
+    for k, exp in adr_meta:
         if adr_gov.get(k) != exp:
-            madr_errors.append(f"adr_governance.{k}={adr_gov.get(k)!r} != {exp!r}")
+            merr(f"adr_governance.{k}={adr_gov.get(k)!r} != {exp!r}")
     if adr_gov.get("required_frontmatter_keys") != REQUIRED_FRONTMATTER_KEYS:
-        madr_errors.append(
-            "adr_governance.required_frontmatter_keys does not match canonical 7 MADR keys"
-        )
+        merr("adr_governance.required_frontmatter_keys does not match canonical 7 MADR keys")
     if adr_gov.get("required_madr4_headings") != REQUIRED_MADR4_HEADINGS:
-        madr_errors.append(
-            "adr_governance.required_madr4_headings does not match canonical 9 MADR 4.0 headings"
-        )
+        merr("adr_governance.required_madr4_headings does not match canonical 9 MADR 4.0 headings")
 
     adr_dir = repo_root / "docs" / "adrs"
     disk_adr_files = (
-        sorted(p.relative_to(repo_root).as_posix() for p in adr_dir.glob("ADR-*.md"))
+        sorted(
+            rel
+            for p in adr_dir.rglob("*")
+            if (p.is_file() or p.is_symlink())
+            and not p.is_dir()
+            and p.name.casefold().endswith(".md")
+            and (rel := p.relative_to(repo_root).as_posix()) not in ALLOWED_NON_ADR_DOCS_FILES
+        )
         if adr_dir.is_dir()
         else []
     )
@@ -1012,222 +1150,183 @@ def check_adr_governance(
     if disk_adr_files != manifest_adr_files:
         extra_disk = sorted(set(disk_adr_files) - set(manifest_adr_files))
         missing_disk = sorted(set(manifest_adr_files) - set(disk_adr_files))
-        madr_errors.append(
-            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): "
-            f"extra_on_disk={extra_disk}, missing_on_disk={missing_disk}"
+        merr(
+            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): extra_on_disk={extra_disk}, missing_on_disk={missing_disk}"
         )
 
     for entry in adrs:
         if not isinstance(entry, dict):
-            madr_errors.append("non-object ADR entry")
-            hash_errors.append("non-object ADR entry")
+            merr("non-object ADR entry")
+            herr("non-object ADR entry")
             continue
         aid, layer, rel_file, expected_date, recorded_sha = (
             str(entry.get(k, "")) for k in "id layer file date sha256".split()
         )
-
         adr_path = resolve_safe_repo_path(repo_root, rel_file)
         if adr_path is None or not adr_path.is_file():
-            madr_errors.append(f"{aid}: missing or unsafe file path {rel_file!r} under {repo_root}")
-            hash_errors.append(f"{aid}: file missing ({rel_file!r})")
+            merr(f"{aid}: missing or unsafe file path {rel_file!r} under {repo_root}")
+            herr(f"{aid}: file missing ({rel_file!r})")
             continue
-
         live_sha = compute_file_sha256(adr_path)
         if not SHA256_RE.match(recorded_sha) or live_sha != recorded_sha:
-            hash_errors.append(
-                f"{aid} ({rel_file}): recorded={recorded_sha!r} != live={live_sha!r}"
-            )
+            herr(f"{aid} ({rel_file}): recorded={recorded_sha!r} != live={live_sha!r}")
         else:
             verified_hashes += 1
 
         text = adr_path.read_bytes().decode("utf-8")
         fm, fm_err = parse_yaml_frontmatter(text)
         if fm is None:
-            madr_errors.append(f"{aid}: {fm_err}")
+            merr(f"{aid} ({rel_file}): {fm_err}")
             continue
-
         for req_k in REQUIRED_FRONTMATTER_KEYS:
             val = fm.get(req_k)
             if val is None or (isinstance(val, (str, list)) and len(val) == 0):
-                madr_errors.append(f"{aid}: missing/empty frontmatter key '{req_k}'")
+                merr(f"{aid}: missing/empty frontmatter key '{req_k}'")
+        fm_pairs = (("id", aid), ("layer", layer), ("status", "accepted"), ("date", expected_date))
+        for k, exp in fm_pairs:
+            if fm.get(k) != exp:
+                merr(f"{aid}: frontmatter {k}={fm.get(k)!r} != {exp!r}")
 
-        if fm.get("id") != aid:
-            madr_errors.append(f"{aid}: frontmatter id={fm.get('id')!r} != {aid!r}")
-        if fm.get("layer") != layer:
-            madr_errors.append(f"{aid}: frontmatter layer={fm.get('layer')!r} != {layer!r}")
-        if fm.get("status") != "accepted":
-            madr_errors.append(f"{aid}: frontmatter status={fm.get('status')!r} != 'accepted'")
-        if fm.get("date") != expected_date:
-            madr_errors.append(f"{aid}: frontmatter date={fm.get('date')!r} != {expected_date!r}")
-
-        stripped_lines = [ln.strip() for ln in text.splitlines()]
+        headings = _extract_markdown_headings(text)
         h1_prefix = f"# {aid}:"
-        if not any(ln.startswith(h1_prefix) for ln in stripped_lines):
-            madr_errors.append(f"{aid}: missing H1 starting with {h1_prefix!r}")
-
+        if not any(h.startswith(h1_prefix) for h in headings):
+            merr(f"{aid} ({rel_file}): missing H1 starting with {h1_prefix!r}")
         last_pos = -1
         for heading in REQUIRED_MADR4_HEADINGS:
             try:
-                pos = stripped_lines.index(heading)
+                pos = headings.index(heading)
             except ValueError:
-                madr_errors.append(f"{aid}: missing required MADR 4.0 heading {heading!r}")
+                merr(f"{aid} ({rel_file}): missing required MADR 4.0 heading {heading!r}")
                 continue
             if pos < last_pos:
-                madr_errors.append(f"{aid}: MADR 4.0 heading out of order: {heading!r}")
+                merr(f"{aid} ({rel_file}): MADR 4.0 heading out of order: {heading!r}")
             last_pos = pos
 
-    madr_ok = len(madr_errors) == 0
-    hash_ok = len(hash_errors) == 0 and verified_hashes == 12
+    madr_ok, hash_ok = not madr_errors, not hash_errors and verified_hashes == 12
+    m_ok = "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified"
+    h_ok = "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
     return (
         (
             "adr_12_bounded_bijection_and_madr4",
             madr_ok,
-            "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), "
-            "frontmatter & 9 headings verified"
-            if madr_ok
-            else "; ".join(madr_errors),
+            m_ok if madr_ok else "; ".join(madr_errors),
         ),
-        (
-            "adr_files_sha256_parity",
-            hash_ok,
-            "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
-            if hash_ok
-            else "; ".join(hash_errors),
-        ),
+        ("adr_files_sha256_parity", hash_ok, h_ok if hash_ok else "; ".join(hash_errors)),
     )
 
 
 def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
     """Gate [15] repo_hygiene_and_anti_bloat_ratchet."""
     errors: list[str] = []
+    err = errors.append
 
     # 1. AGENTS.md <= 45 lines and <= 1,600 chars
-    agents_md = repo_root / "AGENTS.md"
-    agents_lines = 0
-    agents_chars = 0
+    agents_md, agents_lines, agents_chars = repo_root / "AGENTS.md", 0, 0
     if not agents_md.is_file():
-        errors.append("AGENTS.md missing at repo root")
+        err("AGENTS.md missing at repo root")
     else:
         agents_text = agents_md.read_text(encoding="utf-8")
-        agents_lines = len(agents_text.splitlines())
-        agents_chars = len(agents_text)
+        agents_lines, agents_chars = len(agents_text.splitlines()), len(agents_text)
         if agents_lines > AGENTS_MD_MAX_LINES:
-            errors.append(f"AGENTS.md has {agents_lines} lines > {AGENTS_MD_MAX_LINES}")
+            err(f"AGENTS.md has {agents_lines} lines > {AGENTS_MD_MAX_LINES}")
         if agents_chars > AGENTS_MD_MAX_CHARS:
-            errors.append(f"AGENTS.md has {agents_chars} chars > {AGENTS_MD_MAX_CHARS}")
+            err(f"AGENTS.md has {agents_chars} chars > {AGENTS_MD_MAX_CHARS}")
 
     # 2. Every .agents/skills/*/SKILL.md has valid frontmatter, name==folder, description <= 1,024 chars
     skills_dir = repo_root / ".agents" / "skills"
     skill_files = sorted(skills_dir.glob("*/SKILL.md")) if skills_dir.is_dir() else []
     if not skill_files:
-        errors.append("no .agents/skills/*/SKILL.md found")
+        err("no .agents/skills/*/SKILL.md found")
     for sf in skill_files:
+        srel = sf.relative_to(repo_root)
         fm, fm_err = parse_yaml_frontmatter(sf.read_bytes().decode("utf-8"))
         if fm is None:
-            errors.append(f"{sf.relative_to(repo_root)}: {fm_err}")
+            err(f"{srel}: {fm_err}")
             continue
-        name = fm.get("name")
+        if (name := fm.get("name")) != sf.parent.name:
+            err(f"{srel}: frontmatter name={name!r} != dir {sf.parent.name!r}")
         desc = fm.get("description")
-        if name != sf.parent.name:
-            errors.append(
-                f"{sf.relative_to(repo_root)}: frontmatter name={name!r} != dir {sf.parent.name!r}"
-            )
         if not isinstance(desc, str) or not desc.strip():
-            errors.append(f"{sf.relative_to(repo_root)}: missing/empty description")
+            err(f"{srel}: missing/empty description")
         elif len(desc) > SKILL_DESC_MAX_CHARS:
-            errors.append(
-                f"{sf.relative_to(repo_root)}: description length {len(desc)} > {SKILL_DESC_MAX_CHARS}"
-            )
+            err(f"{srel}: description length {len(desc)} > {SKILL_DESC_MAX_CHARS}")
 
     # 3. Every .agents/rules/*.md has snake_case trigger: and size <= 24,000 bytes
     rules_dir = repo_root / ".agents" / "rules"
     rule_files = sorted(rules_dir.glob("*.md")) if rules_dir.is_dir() else []
     if not rule_files:
-        errors.append("no .agents/rules/*.md found")
+        err("no .agents/rules/*.md found")
     for rf in rule_files:
-        size_bytes = rf.stat().st_size
-        if size_bytes > RULE_FILE_MAX_BYTES:
-            errors.append(
-                f"{rf.relative_to(repo_root)}: size {size_bytes}B > {RULE_FILE_MAX_BYTES}B"
-            )
+        rrel = rf.relative_to(repo_root)
+        if (size_bytes := rf.stat().st_size) > RULE_FILE_MAX_BYTES:
+            err(f"{rrel}: size {size_bytes}B > {RULE_FILE_MAX_BYTES}B")
         fm, fm_err = parse_yaml_frontmatter(rf.read_bytes().decode("utf-8"))
         if fm is None:
-            errors.append(f"{rf.relative_to(repo_root)}: {fm_err}")
+            err(f"{rrel}: {fm_err}")
             continue
         trigger = fm.get("trigger")
         if not isinstance(trigger, str) or trigger not in VALID_RULE_TRIGGERS:
-            errors.append(
-                f"{rf.relative_to(repo_root)}: invalid/non-snake_case trigger={trigger!r} "
+            err(
+                f"{rrel}: invalid/non-snake_case trigger={trigger!r} "
                 f"(expected one of {sorted(VALID_RULE_TRIGGERS)})"
             )
 
     # 4. .agents/hooks.json parses cleanly as JSON object
     hooks_json = repo_root / ".agents" / "hooks.json"
     if not hooks_json.is_file():
-        errors.append(".agents/hooks.json missing")
+        err(".agents/hooks.json missing")
     else:
         try:
             hooks_obj = json.loads(hooks_json.read_text(encoding="utf-8"))
             if not isinstance(hooks_obj, dict) or not hooks_obj:
-                errors.append(".agents/hooks.json must be a non-empty JSON object")
+                err(".agents/hooks.json must be a non-empty JSON object")
         except json.JSONDecodeError as exc:
-            errors.append(f".agents/hooks.json invalid JSON: {exc}")
+            err(f".agents/hooks.json invalid JSON: {exc}")
 
     # 5. Zero unexpanded tilde deny rules across explicit non-secret owned .agents JSON allowlist
     for rel_json in OWNED_AGENTS_JSON_FILES:
         jf = resolve_safe_repo_path(repo_root, rel_json)
         if jf is None or not jf.is_file() or _is_secret_path(jf):
-            errors.append(f"missing or forbidden owned config {rel_json!r}")
-            continue
-        raw_text = jf.read_text(encoding="utf-8")
-        if "(~/" in raw_text:
-            errors.append(f"{rel_json}: contains unexpanded tilde rule '(~/'")
+            err(f"missing or forbidden owned config {rel_json!r}")
+        elif "(~/" in jf.read_text(encoding="utf-8"):
+            err(f"{rel_json}: contains unexpanded tilde rule '(~/'")
 
     # 6. Programmatic SLOC caps (thin-adapter hooks <= 220 SLOC; workflow <= 300; governance verifiers scoped explicitly)
     sloc_summary: list[str] = []
     for rel_py, max_sloc, role in RUNTIME_SLOC_CAPS:
         pf = resolve_safe_repo_path(repo_root, rel_py)
         if pf is None or not pf.is_file():
-            errors.append(f"missing runtime Python file for SLOC check: {rel_py!r}")
+            err(f"missing runtime Python file for SLOC check: {rel_py!r}")
             continue
         sloc = _count_python_sloc(pf)
         sloc_summary.append(f"{pf.name}={sloc}/{max_sloc}")
         if sloc > max_sloc:
-            errors.append(f"{rel_py} ({role}): {sloc} SLOC exceeds cap {max_sloc}")
+            err(f"{rel_py} ({role}): {sloc} SLOC exceeds cap {max_sloc}")
 
-    ok = len(errors) == 0
-    return (
-        "repo_hygiene_and_anti_bloat_ratchet",
-        ok,
+    ok = not errors
+    ok_h = (
         f"AGENTS.md ({agents_lines}L/{agents_chars}c), {len(skill_files)} skill(s) <=1024c, "
         f"{len(rule_files)} rule(s) snake_case <=24KB, .agents/hooks.json valid, "
-        f"0 tilde deny rules ({len(OWNED_AGENTS_JSON_FILES)} owned JSONs), "
-        f"SLOC ok ({', '.join(sloc_summary)})"
-        if ok
-        else "; ".join(errors),
+        f"0 tilde deny rules ({len(OWNED_AGENTS_JSON_FILES)} owned JSONs), SLOC ok ({', '.join(sloc_summary)})"
     )
+    return ("repo_hygiene_and_anti_bloat_ratchet", ok, ok_h if ok else "; ".join(errors))
 
 
 def _collect_nav_targets(node: Any) -> list[str]:
-    targets: list[str] = []
     if isinstance(node, str):
-        targets.append(node)
-    elif isinstance(node, list):
-        for item in node:
-            targets.extend(_collect_nav_targets(item))
-    elif isinstance(node, dict):
-        for val in node.values():
-            targets.extend(_collect_nav_targets(val))
-    return targets
+        return [node]
+    if isinstance(node, (list, dict)):
+        vals = node.values() if isinstance(node, dict) else node
+        return [t for item in vals for t in _collect_nav_targets(item)]
+    return []
 
 
 def check_upstream_registry_and_map_parity(
-    manifest: dict[str, Any],
-    repo_root: Path,
+    manifest: dict[str, Any], repo_root: Path
 ) -> tuple[str, bool, str]:
     """Gate [16] upstream_registry_and_map_parity."""
     errors: list[str] = []
-
+    err = errors.append
     reg_entries = manifest.get("clean_install_registry", {}).get("entries", [])
     manifest_layers_by_id: dict[str, str] = {}
     manifest_entries_by_id: dict[str, dict[str, Any]] = {}
@@ -1237,162 +1336,122 @@ def check_upstream_registry_and_map_parity(
                 wid = str(entry["id"])
                 manifest_layers_by_id[wid] = str(entry.get("layer", ""))
                 manifest_entries_by_id[wid] = entry
-                icmd = str(entry.get("install_command", "")).strip()
-                if icmd:
-                    sh_err = _check_install_command_shell_hygiene(icmd)
-                    if sh_err is not None:
-                        errors.append(f"clean_install_registry ({wid}) install_command: {sh_err}")
+                if (icmd := str(entry.get("install_command", "")).strip()) and (
+                    sh_err := _check_install_command_shell_hygiene(icmd)
+                ) is not None:
+                    err(f"clean_install_registry ({wid}) install_command: {sh_err}")
 
     # 1. UPSTREAM.md 1:1 parity with manifest clean_install_registry (layer, pinned_version, URL, SPDX)
     upstream_md = repo_root / "UPSTREAM.md"
     upstream_layers_by_id: dict[str, str] = {}
     if not upstream_md.is_file():
-        errors.append("UPSTREAM.md missing at repo root")
+        err("UPSTREAM.md missing at repo root")
     else:
-        for lineno, raw_line in enumerate(
-            upstream_md.read_text(encoding="utf-8").splitlines(), start=1
-        ):
-            stripped = raw_line.strip()
-            if not stripped.startswith("| **L"):
+        for lineno, raw_line in enumerate(upstream_md.read_text("utf-8").splitlines(), start=1):
+            if not (stripped := raw_line.strip()).startswith("| **L"):
                 continue
-            match = UPSTREAM_ROW_RE.match(stripped)
-            if not match:
-                errors.append(f"UPSTREAM.md:{lineno}: malformed layer table row")
+            pfx = f"UPSTREAM.md:{lineno}"
+            if not (match := UPSTREAM_ROW_RE.match(stripped)):
+                err(f"{pfx}: malformed layer table row")
                 continue
-            layer, winner_id, url, spdx, pinned_version, role = match.groups()
-            spdx_clean = spdx.strip()
-            pver_clean = pinned_version.strip()
-            if winner_id in upstream_layers_by_id:
-                errors.append(f"UPSTREAM.md:{lineno}: duplicate winner id {winner_id!r}")
+            layer, wid, url, spdx, pver, role = match.groups()
+            sc, pv = spdx.strip(), pver.strip()
+            if wid in upstream_layers_by_id:
+                err(f"{pfx}: duplicate winner id {wid!r}")
                 continue
             if not HTTPS_RE.match(url):
-                errors.append(f"UPSTREAM.md:{lineno}: invalid HTTPS URL {url!r}")
-            if spdx_clean not in VALID_SPDX_LICENSES:
-                errors.append(
-                    f"UPSTREAM.md:{lineno}: unrecognized SPDX license {spdx_clean!r} for {winner_id!r}"
-                )
-            if winner_id == "l4_orca_cli" and spdx_clean != "MIT":
-                errors.append(
-                    f"UPSTREAM.md:{lineno}: l4_orca_cli SPDX must be 'MIT', got {spdx_clean!r}"
-                )
-            if not pver_clean or PLACEHOLDER_RE.search(pver_clean):
-                errors.append(f"UPSTREAM.md:{lineno}: unpinned/placeholder version {pver_clean!r}")
+                err(f"{pfx}: invalid HTTPS URL {url!r}")
+            if sc not in VALID_SPDX_LICENSES:
+                err(f"{pfx}: unrecognized SPDX license {sc!r} for {wid!r}")
+            if wid == "l4_orca_cli" and sc != "MIT":
+                err(f"{pfx}: l4_orca_cli SPDX must be 'MIT', got {sc!r}")
+            if not pv or PLACEHOLDER_RE.search(pv):
+                err(f"{pfx}: unpinned/placeholder version {pv!r}")
             if not role.strip():
-                errors.append(f"UPSTREAM.md:{lineno}: empty role for {winner_id!r}")
-            upstream_layers_by_id[winner_id] = layer
-            if winner_id in manifest_entries_by_id:
-                m_entry = manifest_entries_by_id[winner_id]
-                m_ver = str(m_entry.get("pinned_version", "")).strip()
-                m_url = str(m_entry.get("official_url", "")).strip()
-                if pver_clean != m_ver:
-                    errors.append(
-                        f"UPSTREAM.md:{lineno} version drift for {winner_id!r}: "
-                        f"UPSTREAM.md={pver_clean!r} != manifest={m_ver!r}"
-                    )
-                if url != m_url:
-                    errors.append(
-                        f"UPSTREAM.md:{lineno} URL drift for {winner_id!r}: "
-                        f"UPSTREAM.md={url!r} != manifest={m_url!r}"
-                    )
-
-        missing_in_upstream = sorted(set(manifest_layers_by_id) - set(upstream_layers_by_id))
-        extra_in_upstream = sorted(set(upstream_layers_by_id) - set(manifest_layers_by_id))
-        if missing_in_upstream:
-            errors.append(f"UPSTREAM.md missing manifest winner IDs: {missing_in_upstream}")
-        if extra_in_upstream:
-            errors.append(f"UPSTREAM.md contains undocumented winner IDs: {extra_in_upstream}")
-        for wid, expected_layer in manifest_layers_by_id.items():
-            obs_layer = upstream_layers_by_id.get(wid)
-            if obs_layer is not None and obs_layer != expected_layer:
-                errors.append(
-                    f"UPSTREAM.md layer mismatch for {wid!r}: {obs_layer!r} != {expected_layer!r}"
+                err(f"{pfx}: empty role for {wid!r}")
+            upstream_layers_by_id[wid] = layer
+            if wid in manifest_entries_by_id:
+                me = manifest_entries_by_id[wid]
+                mv, mu = (
+                    str(me.get("pinned_version", "")).strip(),
+                    str(me.get("official_url", "")).strip(),
                 )
+                if pv != mv:
+                    err(f"{pfx} version drift for {wid!r}: UPSTREAM.md={pv!r} != manifest={mv!r}")
+                if url != mu:
+                    err(f"{pfx} URL drift for {wid!r}: UPSTREAM.md={url!r} != manifest={mu!r}")
+
+        if missing_up := sorted(set(manifest_layers_by_id) - set(upstream_layers_by_id)):
+            err(f"UPSTREAM.md missing manifest winner IDs: {missing_up}")
+        if extra_up := sorted(set(upstream_layers_by_id) - set(manifest_layers_by_id)):
+            err(f"UPSTREAM.md contains undocumented winner IDs: {extra_up}")
+        for wid, exp_l in manifest_layers_by_id.items():
+            if (obs_l := upstream_layers_by_id.get(wid)) is not None and obs_l != exp_l:
+                err(f"UPSTREAM.md layer mismatch for {wid!r}: {obs_l!r} != {exp_l!r}")
 
     # 2. upstream-map.toml 1:1 bijection with all runtime .py files under scripts/, workflows/, .agents/scripts/
-    discovered_py: set[str] = set()
-    for rel_dir in RUNTIME_PY_DIRS:
-        target_dir = repo_root / rel_dir
-        if target_dir.is_dir():
-            for py_file in sorted(target_dir.rglob("*.py")):
-                if py_file.name == "__init__.py":
-                    continue
-                discovered_py.add(py_file.relative_to(repo_root).as_posix())
-
+    discovered_py = {
+        py_file.relative_to(repo_root).as_posix()
+        for rel_dir in RUNTIME_PY_DIRS
+        if (target_dir := repo_root / rel_dir).is_dir()
+        for py_file in sorted(target_dir.rglob("*.py"))
+        if py_file.name != "__init__.py"
+    }
     upstream_map_path = repo_root / "upstream-map.toml"
     mapped_py: list[str] = []
     if not upstream_map_path.is_file():
-        errors.append("upstream-map.toml missing at repo root")
+        err("upstream-map.toml missing at repo root")
     else:
         try:
             map_data = tomllib.loads(upstream_map_path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
-            errors.append(f"upstream-map.toml invalid TOML: {exc}")
+            err(f"upstream-map.toml invalid TOML: {exc}")
             map_data = {}
         adapters = map_data.get("adapters")
         if not isinstance(adapters, list) or not adapters:
-            errors.append("upstream-map.toml missing non-empty [[adapters]] table array")
+            err("upstream-map.toml missing non-empty [[adapters]] table array")
         else:
             seen_paths: set[str] = set()
+            ekeys = "path layer adr upstream_contract adapter_boundary non_duplication_proof verification_command".split()
             for idx, entry in enumerate(adapters):
                 if not isinstance(entry, dict):
-                    errors.append(f"upstream-map.toml adapters[{idx}]: not a table")
+                    err(f"upstream-map.toml adapters[{idx}]: not a table")
                     continue
-                ekeys = "path layer adr upstream_contract adapter_boundary non_duplication_proof verification_command"
-                e = {k: str(entry.get(k, "")).strip() for k in ekeys.split()}
-                rel_path, layer, adr, contract = (
-                    e["path"],
-                    e["layer"],
-                    e["adr"],
-                    e["upstream_contract"],
-                )
-                boundary, non_dup, verify_cmd = (
-                    e["adapter_boundary"],
-                    e["non_duplication_proof"],
-                    e["verification_command"],
+                rel_path, layer, adr, contract, boundary, non_dup, verify_cmd = (
+                    str(entry.get(k, "")).strip() for k in ekeys
                 )
                 winners = entry.get("upstream_winners")
-
                 resolved = resolve_safe_repo_path(repo_root, rel_path)
                 if resolved is None or not resolved.is_file():
-                    errors.append(
-                        f"upstream-map.toml adapters[{idx}]: missing/unsafe path {rel_path!r}"
-                    )
+                    err(f"upstream-map.toml adapters[{idx}]: missing/unsafe path {rel_path!r}")
                 elif rel_path in seen_paths:
-                    errors.append(f"upstream-map.toml adapters[{idx}]: duplicate path {rel_path!r}")
+                    err(f"upstream-map.toml adapters[{idx}]: duplicate path {rel_path!r}")
                 else:
                     seen_paths.add(rel_path)
                     mapped_py.append(rel_path)
-
                 if layer not in EXPECTED_LAYERS:
-                    errors.append(f"upstream-map.toml ({rel_path}): invalid layer {layer!r}")
+                    err(f"upstream-map.toml ({rel_path}): invalid layer {layer!r}")
                 if adr not in VALID_ADR_IDS:
-                    errors.append(f"upstream-map.toml ({rel_path}): invalid adr {adr!r}")
+                    err(f"upstream-map.toml ({rel_path}): invalid adr {adr!r}")
                 if not isinstance(winners, list) or not winners:
-                    errors.append(f"upstream-map.toml ({rel_path}): missing/empty upstream_winners")
+                    err(f"upstream-map.toml ({rel_path}): missing/empty upstream_winners")
                 else:
                     for wid in winners:
                         if not isinstance(wid, str) or wid not in manifest_layers_by_id:
-                            errors.append(
-                                f"upstream-map.toml ({rel_path}): unknown upstream winner {wid!r}"
-                            )
+                            err(f"upstream-map.toml ({rel_path}): unknown upstream winner {wid!r}")
                 if not HTTPS_RE.match(contract):
-                    errors.append(
-                        f"upstream-map.toml ({rel_path}): invalid upstream_contract {contract!r}"
-                    )
+                    err(f"upstream-map.toml ({rel_path}): invalid upstream_contract {contract!r}")
                 if not boundary or not non_dup or not verify_cmd:
-                    errors.append(
+                    err(
                         f"upstream-map.toml ({rel_path}): missing adapter_boundary, "
                         "non_duplication_proof, or verification_command"
                     )
+            if unmapped_py := sorted(discovered_py - seen_paths):
+                err(f"runtime .py files missing from upstream-map.toml: {unmapped_py}")
+            if extra_mapped := sorted(seen_paths - discovered_py):
+                err(f"upstream-map.toml paths outside runtime .py set: {extra_mapped}")
 
-            unmapped_py = sorted(discovered_py - seen_paths)
-            extra_mapped = sorted(seen_paths - discovered_py)
-            if unmapped_py:
-                errors.append(f"runtime .py files missing from upstream-map.toml: {unmapped_py}")
-            if extra_mapped:
-                errors.append(f"upstream-map.toml paths outside runtime .py set: {extra_mapped}")
-
-    ok = len(errors) == 0
+    ok = not errors
     return (
         "upstream_registry_and_map_parity",
         ok,
@@ -1686,63 +1745,56 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
     """Validate parsed orca.yaml mapping against strict 3-key + type + duplicate invariants."""
     if not isinstance(doc, dict) or not doc:
         return errors or ["orca.yaml declares no valid top-level mapping"]
+    err, p = errors.append, "orca.yaml"
     for key in doc:
         if key == "defaultTabs":
-            errors.append("orca.yaml must not declare forbidden 'defaultTabs:' key")
+            err(f"{p} must not declare forbidden 'defaultTabs:' key")
         elif key not in ORCA_ALLOWED_TOP_KEYS:
-            errors.append(
-                f"orca.yaml: unknown top-level key {key!r} (allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})"
-            )
+            err(f"{p}: unknown top-level key {key!r} (allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})")
     if "setupAgentStartupPolicy" not in doc:
-        errors.append("orca.yaml: missing required lifecycle key 'setupAgentStartupPolicy'")
+        err(f"{p}: missing required lifecycle key 'setupAgentStartupPolicy'")
     else:
         pval = doc["setupAgentStartupPolicy"]
         if not isinstance(pval, str) or not pval.strip():
             if not any("setupAgentStartupPolicy" in e for e in errors):
-                errors.append("orca.yaml: setupAgentStartupPolicy requires a non-empty string")
+                err(f"{p}: setupAgentStartupPolicy requires a non-empty string")
         elif pval not in ORCA_ALLOWED_STARTUP_POLICIES:
-            errors.append(
-                f"orca.yaml: invalid setupAgentStartupPolicy {pval!r} "
-                f"(allowed: {sorted(ORCA_ALLOWED_STARTUP_POLICIES)})"
-            )
+            al = sorted(ORCA_ALLOWED_STARTUP_POLICIES)
+            err(f"{p}: invalid setupAgentStartupPolicy {pval!r} (allowed: {al})")
     scripts_val = doc.get("scripts")
     if "scripts" not in doc:
-        errors.append("orca.yaml: missing required top-level key 'scripts'")
+        err(f"{p}: missing required top-level key 'scripts'")
     elif not isinstance(scripts_val, dict):
         if not any("scripts must be a YAML mapping" in e for e in errors):
-            errors.append("orca.yaml: scripts must be a YAML mapping")
+            err(f"{p}: scripts must be a YAML mapping")
     else:
+        al_s = sorted(ORCA_ALLOWED_SCRIPT_KEYS)
         for skey in scripts_val:
             if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
-                errors.append(
-                    f"orca.yaml: unknown scripts subkey {skey!r} (allowed: {sorted(ORCA_ALLOWED_SCRIPT_KEYS)})"
-                )
-        for req_skey in sorted(ORCA_ALLOWED_SCRIPT_KEYS):
+                err(f"{p}: unknown scripts subkey {skey!r} (allowed: {al_s})")
+        for req_skey in al_s:
             if req_skey not in scripts_val:
-                errors.append(f"orca.yaml: missing required lifecycle key 'scripts.{req_skey}'")
+                err(f"{p}: missing required lifecycle key 'scripts.{req_skey}'")
             elif not isinstance(scripts_val[req_skey], str) or not scripts_val[req_skey].strip():
                 if not any(f"scripts.{req_skey}" in e for e in errors):
-                    errors.append(f"orca.yaml: scripts.{req_skey} requires a non-empty string")
+                    err(f"{p}: scripts.{req_skey} requires a non-empty string")
     if "worktree" in doc:
         wt_val = doc["worktree"]
         if not isinstance(wt_val, dict):
             if not any("worktree must be a YAML mapping" in e for e in errors):
-                errors.append("orca.yaml: worktree must be a YAML mapping")
+                err(f"{p}: worktree must be a YAML mapping")
         else:
+            al_w = sorted(ORCA_ALLOWED_WORKTREE_KEYS)
             for wkey, wval in wt_val.items():
                 if wkey not in ORCA_ALLOWED_WORKTREE_KEYS:
-                    errors.append(
-                        f"orca.yaml: unknown worktree subkey {wkey!r} "
-                        f"(allowed: {sorted(ORCA_ALLOWED_WORKTREE_KEYS)})"
-                    )
-                elif (
-                    not isinstance(wval, list)
-                    or len(wval) > 100
-                    or not all(_is_valid_orca_shared_dir(item) for item in wval)
+                    err(f"{p}: unknown worktree subkey {wkey!r} (allowed: {al_w})")
+                elif not (
+                    isinstance(wval, list)
+                    and len(wval) <= 100
+                    and all(_is_valid_orca_shared_dir(item) for item in wval)
                 ):
-                    errors.append(
-                        "orca.yaml: worktree.sharedDirectories must be a list of <=100 safe relative paths"
-                    )
+                    msg = "worktree.sharedDirectories must be a list of <=100 safe relative paths"
+                    err(f"{p}: {msg}")
     return errors
 
 
@@ -1759,95 +1811,79 @@ def _validate_orca_yaml(orca_text: str) -> list[str]:
 def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, bool, str]:
     """Gate [17] repo_scaffolding_and_portal_integrity."""
     errors: list[str] = []
+    err = errors.append
 
     for rel_file in REQUIRED_REPO_SCAFFOLDING_FILES:
         resolved = resolve_safe_repo_path(repo_root, rel_file)
         if resolved is None or not resolved.is_file():
-            errors.append(f"missing required repo scaffolding file {rel_file!r}")
-
-    check_sh = repo_root / "scripts" / "check.sh"
-    if check_sh.is_file() and not os.access(check_sh, os.X_OK):
-        errors.append("scripts/check.sh is not executable (+x required)")
-
-    gitleaks_toml = repo_root / ".gitleaks.toml"
-    if gitleaks_toml.is_file():
+            err(f"missing required repo scaffolding file {rel_file!r}")
+    if (check_sh := repo_root / "scripts" / "check.sh").is_file() and not os.access(
+        check_sh, os.X_OK
+    ):
+        err("scripts/check.sh is not executable (+x required)")
+    if (gitleaks_toml := repo_root / ".gitleaks.toml").is_file():
         try:
             tomllib.loads(gitleaks_toml.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
-            errors.append(f".gitleaks.toml invalid TOML: {exc}")
-
-    orca_yaml = repo_root / "orca.yaml"
-    if orca_yaml.is_file():
+            err(f".gitleaks.toml invalid TOML: {exc}")
+    if (orca_yaml := repo_root / "orca.yaml").is_file():
         errors.extend(_validate_orca_yaml(orca_yaml.read_text(encoding="utf-8")))
 
     nav_targets: list[str] = []
-    zensical_toml = repo_root / "zensical.toml"
-    if zensical_toml.is_file():
+    if (zensical_toml := repo_root / "zensical.toml").is_file():
         try:
             zdata = tomllib.loads(zensical_toml.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
-            errors.append(f"zensical.toml invalid TOML: {exc}")
+            err(f"zensical.toml invalid TOML: {exc}")
             zdata = {}
         project = zdata.get("project", {})
         if not isinstance(project, dict):
-            errors.append("zensical.toml missing [project] table")
+            err("zensical.toml missing [project] table")
         else:
-            docs_dir = str(project.get("docs_dir", "docs")).strip()
-            nav = project.get("nav")
+            docs_dir, nav = str(project.get("docs_dir", "docs")).strip(), project.get("nav")
             if not isinstance(nav, list) or not nav:
-                errors.append("zensical.toml missing non-empty project.nav list")
+                err("zensical.toml missing non-empty project.nav list")
             else:
-                nav_targets = _collect_nav_targets(nav)
-                if not nav_targets:
-                    errors.append("zensical.toml project.nav resolved 0 document paths")
+                if not (nav_targets := _collect_nav_targets(nav)):
+                    err("zensical.toml project.nav resolved 0 document paths")
                 for target in nav_targets:
                     doc_rel = f"{docs_dir}/{target}"
-                    doc_path = resolve_safe_repo_path(repo_root, doc_rel)
-                    if doc_path is None or not doc_path.is_file():
-                        errors.append(f"zensical.toml nav target missing on disk: {doc_rel!r}")
+                    if (
+                        dp := resolve_safe_repo_path(repo_root, doc_rel)
+                    ) is None or not dp.is_file():
+                        err(f"zensical.toml nav target missing on disk: {doc_rel!r}")
 
-    workflow_files: list[Path] = []
     workflows_dir = repo_root / ".github" / "workflows"
-    if workflows_dir.is_dir():
-        workflow_files = sorted(
-            p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"}
-        )
+    workflow_files = (
+        sorted(p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"})
+        if workflows_dir.is_dir()
+        else []
+    )
     if not workflow_files:
-        errors.append("no .github/workflows/*.yml files found")
-    else:
-        for wf_path in workflow_files:
-            wf_rel = wf_path.relative_to(repo_root).as_posix()
-            wf_lines = wf_path.read_text(encoding="utf-8").splitlines()
-            has_harden_runner = False
-            for lineno, raw_line in enumerate(wf_lines, start=1):
-                stripped = raw_line.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                code_part = raw_line.split("#", 1)[0]
-                match = WORKFLOW_USES_RE.match(code_part)
-                if not match:
-                    continue
-                target = match.group(1).strip().strip('"').strip("'")
-                if HARDEN_RUNNER_RE.match(target):
-                    has_harden_runner = True
-                if target.startswith("./"):
-                    continue
-                if target.startswith("docker://"):
-                    if not DOCKER_SHA_PIN_RE.match(target):
-                        errors.append(
-                            f"{wf_rel}:{lineno}: docker uses target {target!r} must pin @sha256:"
-                        )
-                    continue
-                if not WORKFLOW_SHA_PIN_RE.match(target):
-                    errors.append(
-                        f"{wf_rel}:{lineno}: unpinned uses target {target!r} (40-char SHA required)"
-                    )
-            if not has_harden_runner:
-                errors.append(
-                    f"{wf_rel}: missing active 40-char SHA-pinned step-security/harden-runner"
-                )
+        err("no .github/workflows/*.yml files found")
+    for wf_path in workflow_files:
+        wf_rel, has_harden_runner = wf_path.relative_to(repo_root).as_posix(), False
+        for lineno, raw_line in enumerate(
+            wf_path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            if not (s := raw_line.strip()) or s.startswith("#"):
+                continue
+            if not (match := WORKFLOW_USES_RE.match(raw_line.split("#", 1)[0])):
+                continue
+            target = match.group(1).strip().strip('"').strip("'")
+            if HARDEN_RUNNER_RE.match(target):
+                has_harden_runner = True
+            if target.startswith("./"):
+                continue
+            if target.startswith("docker://"):
+                if not DOCKER_SHA_PIN_RE.match(target):
+                    err(f"{wf_rel}:{lineno}: docker uses target {target!r} must pin @sha256:")
+            elif not WORKFLOW_SHA_PIN_RE.match(target):
+                err(f"{wf_rel}:{lineno}: unpinned uses target {target!r} (40-char SHA required)")
+        if not has_harden_runner:
+            err(f"{wf_rel}: missing active 40-char SHA-pinned step-security/harden-runner")
 
-    ok = len(errors) == 0
+    ok = not errors
     return (
         "repo_scaffolding_and_portal_integrity",
         ok,
@@ -1868,54 +1904,53 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
     plugin_root = repo_root / p
 
     # 18.1 Plugin manifest schema & metadata contract
-    plugin_json_path, plugin_meta = plugin_root / "plugin.json", {}
+    plugin_json_path, plugin_meta, pj = plugin_root / "plugin.json", {}, f"{p}/plugin.json"
     if not plugin_json_path.is_file():
-        err(f"missing {p}/plugin.json")
+        err(f"missing {pj}")
     else:
         try:
             raw_meta = json.loads(plugin_json_path.read_text(encoding="utf-8"))
             if isinstance(raw_meta, dict):
                 plugin_meta = raw_meta
             else:
-                err(f"{p}/plugin.json must be a JSON object")
+                err(f"{pj} must be a JSON object")
         except json.JSONDecodeError as exc:
-            err(f"{p}/plugin.json invalid JSON: {exc}")
+            err(f"{pj} invalid JSON: {exc}")
 
     if plugin_meta:
         if unknown_keys := sorted(set(plugin_meta) - PLUGIN_ALLOWED_KEYS):
-            err(f"{p}/plugin.json has unknown keys: {unknown_keys}")
-        if plugin_meta.get("$schema") != "https://antigravity.google/schemas/v1/plugin.json":
-            err(
-                f"{p}/plugin.json $schema must be 'https://antigravity.google/schemas/v1/plugin.json'"
-            )
+            err(f"{pj} has unknown keys: {unknown_keys}")
+        schema_url = "https://antigravity.google/schemas/v1/plugin.json"
+        if plugin_meta.get("$schema") != schema_url:
+            err(f"{pj} $schema must be {schema_url!r}")
         pname = str(plugin_meta.get("name", ""))
         if not PLUGIN_NAME_RE.match(pname):
-            err(f"{p}/plugin.json invalid kebab-case name {pname!r}")
+            err(f"{pj} invalid kebab-case name {pname!r}")
         if any(pname.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-            err(f"{p}/plugin.json name {pname!r} uses forbidden prefix")
+            err(f"{pj} name {pname!r} uses forbidden prefix")
         dname = str(plugin_meta.get("displayName", ""))
         if not dname:
-            err(f"{p}/plugin.json missing displayName")
+            err(f"{pj} missing displayName")
         else:
             dlow = dname.lower()
             if any(dlow.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-                err(f"{p}/plugin.json displayName {dname!r} uses forbidden prefix")
+                err(f"{pj} displayName {dname!r} uses forbidden prefix")
             if dlow.endswith(("plugin", "mcp")):
-                err(f"{p}/plugin.json displayName {dname!r} uses forbidden suffix")
+                err(f"{pj} displayName {dname!r} uses forbidden suffix")
         repo_url = plugin_meta.get("repository")
         if not isinstance(repo_url, str) or not HTTPS_RE.match(repo_url):
-            err(f"{p}/plugin.json repository must be a plain HTTPS string")
+            err(f"{pj} repository must be a plain HTTPS string")
         logo_rel = str(plugin_meta.get("logo", ""))
         logo_path = resolve_safe_repo_path(plugin_root, logo_rel)
         if not logo_rel or logo_path is None or not logo_path.is_file():
-            err(f"{p}/plugin.json missing bundled logo {logo_rel!r}")
+            err(f"{pj} missing bundled logo {logo_rel!r}")
         prompts = plugin_meta.get("suggestedPrompts")
         if not (
             isinstance(prompts, list)
             and 1 <= len(prompts) <= 3
             and all(isinstance(x, str) and x.strip() for x in prompts)
         ):
-            err(f"{p}/plugin.json suggestedPrompts must have 1..3 non-empty strings")
+            err(f"{pj} suggestedPrompts must have 1..3 non-empty strings")
 
     if not (plugin_root / "README.md").is_file():
         err(f"missing {p}/README.md")
@@ -1995,7 +2030,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
             err(f"{rel}: description invalid or >1024c")
         if (evals_json := sf.parent / "evals" / "evals.json").is_file():
             plugin_skill_evals.append(evals_json)
-            erel = evals_json.relative_to(repo_root)
+            erel = evals_json.relative_to(repo_root).as_posix()
             try:
                 edata = json.loads(evals_json.read_text(encoding="utf-8"))
                 cases = edata.get("evals") if isinstance(edata, dict) else None
@@ -2003,12 +2038,11 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
                     err(f"{erel}: skill_name != {sf.parent.name!r}")
                 elif not isinstance(cases, list) or len(cases) < 10:
                     err(f"{erel}: requires >=10 canonical eval cases")
-                elif not any(
-                    isinstance(c, dict)
-                    and (c.get("should_trigger") is False or c.get("expected_skill") is None)
-                    for c in cases
-                ):
-                    err(f"{erel}: requires >=1 negative trigger case")
+                elif (neg_count := sum(1 for c in cases if _is_negative_skill_eval_case(c))) < 1:
+                    err(
+                        f"{erel} (skill {sf.parent.name!r}): "
+                        f"requires >=1 negative trigger case (found {neg_count})"
+                    )
             except json.JSONDecodeError as exc:
                 err(f"{erel}: invalid JSON ({exc})")
 
@@ -2442,22 +2476,15 @@ def check_semantic_and_saturation_invariants(
     )
     cadence_obj = flywheel.get("multi_hour_cadence")
     cadence_cycles = cadence_obj.get("cycles") if isinstance(cadence_obj, dict) else None
-    cadence_note = (
-        f", multi_hour_cadence ({len(cadence_cycles)} cycles, "
-        "cross-vendor/cron/allowlist/host-scope verified)"
+    cn = (
+        f", multi_hour_cadence ({len(cadence_cycles)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
         if isinstance(cadence_cycles, list)
         else ""
     )
-    checks.append(
-        (
-            "compounding_7_stages_and_ratchets",
-            flywheel_ok,
-            "7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), "
-            f"ratchets (24KB/20k/<=3 eager/delete-to-add){cadence_note}"
-            if flywheel_ok
-            else f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}",
-        )
-    )
+    ok_f = f"7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add){cn}"
+    f_err = f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}"
+    fmsg = ok_f if flywheel_ok else f_err
+    checks.append(("compounding_7_stages_and_ratchets", flywheel_ok, fmsg))
 
     # [8] Security invariants (zero AGY Linux bubblewrap, resolved absolute deny paths, fail-closed)
     sec = manifest.get("security_invariants", {})
@@ -2479,16 +2506,9 @@ def check_semantic_and_saturation_invariants(
         and "bubblewrap" not in linux_prim.lower()
         and "bubblewrap" not in l0_local.lower()
     )
-    checks.append(
-        (
-            "security_and_sandbox_invariants",
-            sec_ok,
-            "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), "
-            "Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
-            if sec_ok
-            else "One or more mandatory security invariants failed",
-        )
-    )
+    ok_s = "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
+    smsg = ok_s if sec_ok else "One or more mandatory security invariants failed"
+    checks.append(("security_and_sandbox_invariants", sec_ok, smsg))
 
     # [9] AGY surface alignment (5 products, 7 extensions, `agy acp`, non-enterprise standalone IDE)
     surf = manifest.get("surfaces", {})
@@ -2501,15 +2521,9 @@ def check_semantic_and_saturation_invariants(
         and surf.get("antigravity_ide", {}).get("enterprise_supported") is False
         and ext_ids == exp_exts
     )
-    checks.append(
-        (
-            "agy_5_surfaces_7_extensions",
-            surf_ok,
-            "5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false"
-            if surf_ok
-            else f"ext_ids={sorted(str(x) for x in ext_ids)}",
-        )
-    )
+    ok_sf = "5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false"
+    sfmsg = ok_sf if surf_ok else f"ext_ids={sorted(str(x) for x in ext_ids)}"
+    checks.append(("agy_5_surfaces_7_extensions", surf_ok, sfmsg))
 
     # [11] & [12] ADR 12-file bounded bijection, MADR 4.0.0 structure, and byte-for-byte SHA-256 parity
     checks.extend(check_adr_governance(manifest, repo_root))
@@ -2517,47 +2531,38 @@ def check_semantic_and_saturation_invariants(
     # [13] Clean-install registry coverage across ALL 11 layers L0-L10 with pinned versions & URLs
     reg_entries = manifest.get("clean_install_registry", {}).get("entries", [])
     reg_errors, covered_layers, seen_reg_ids = [], set(), set()
+    rerr = reg_errors.append
     if not isinstance(reg_entries, list) or not reg_entries:
-        reg_errors.append("clean_install_registry.entries is empty")
+        rerr("clean_install_registry.entries is empty")
     else:
+        ks = "id layer pinned_version install_command verify_command official_url".split()
         for idx, entry in enumerate(reg_entries):
             if not isinstance(entry, dict):
-                reg_errors.append(f"entries[{idx}]: not an object")
+                rerr(f"entries[{idx}]: not an object")
                 continue
-            ks = "id layer pinned_version install_command verify_command official_url".split()
             eid, elayer, pver, icmd, vcmd, url = (str(entry.get(k, "")) for k in ks)
             if not eid or eid in seen_reg_ids:
-                reg_errors.append(f"entries[{idx}]: missing or duplicate id {eid!r}")
+                rerr(f"entries[{idx}]: missing or duplicate id {eid!r}")
             else:
                 seen_reg_ids.add(eid)
             if elayer in EXPECTED_LAYERS:
                 covered_layers.add(elayer)
             else:
-                reg_errors.append(f"entries[{idx}] ({eid}): invalid layer {elayer!r}")
+                rerr(f"entries[{idx}] ({eid}): invalid layer {elayer!r}")
             if not pver or PLACEHOLDER_RE.search(pver):
-                reg_errors.append(f"entries[{idx}] ({eid}): unpinned/placeholder version {pver!r}")
+                rerr(f"entries[{idx}] ({eid}): unpinned/placeholder version {pver!r}")
             if not icmd or PLACEHOLDER_RE.search(icmd):
-                reg_errors.append(
-                    f"entries[{idx}] ({eid}): missing/unpinned install_command {icmd!r}"
-                )
+                rerr(f"entries[{idx}] ({eid}): missing/unpinned install_command {icmd!r}")
             if not vcmd:
-                reg_errors.append(f"entries[{idx}] ({eid}): missing verify_command")
+                rerr(f"entries[{idx}] ({eid}): missing verify_command")
             if not HTTPS_RE.match(url):
-                reg_errors.append(f"entries[{idx}] ({eid}): invalid official_url {url!r}")
-
+                rerr(f"entries[{idx}] ({eid}): invalid official_url {url!r}")
     if missing_layers := [lid for lid in EXPECTED_LAYERS if lid not in covered_layers]:
-        reg_errors.append(f"missing clean-install coverage for layers: {missing_layers}")
+        rerr(f"missing clean-install coverage for layers: {missing_layers}")
     reg_ok = not reg_errors
-    checks.append(
-        (
-            "clean_install_registry_coverage",
-            reg_ok,
-            f"11/11 layers (L0-L10) covered across {len(seen_reg_ids)} pinned clean-install "
-            "upstream entries (0 unpinned/latest)"
-            if reg_ok
-            else "; ".join(reg_errors),
-        )
-    )
+    ok_rg = f"11/11 layers (L0-L10) covered across {len(seen_reg_ids)} pinned clean-install upstream entries (0 unpinned/latest)"
+    rgmsg = ok_rg if reg_ok else "; ".join(reg_errors)
+    checks.append(("clean_install_registry_coverage", reg_ok, rgmsg))
 
     # [14] Saturation proof invariants & symmetric runtime convergence rationale (v3.4.0+)
     sat = manifest.get("saturation_proof", {})
@@ -2580,16 +2585,9 @@ def check_semantic_and_saturation_invariants(
         and sat.get("clean_install_layers_covered") == 11 == len(covered_layers)
         and not rcr_errors
     )
-    checks.append(
-        (
-            "saturation_proof_invariants",
-            sat_ok,
-            "saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, "
-            f"0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
-            if sat_ok
-            else f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}",
-        )
-    )
+    ok_st = f"saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
+    st_err = f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
+    checks.append(("saturation_proof_invariants", sat_ok, ok_st if sat_ok else st_err))
 
     # [15]–[18] Hygiene, upstream provenance, portal integrity & zero-wrapper plugin contract
     checks.extend(
@@ -2627,25 +2625,16 @@ def _verify_manifest_data(
     )
 
     # Order 18 gates: [01..02] schema, [03..09] v1 semantic, [10] root SHA-256, [11..18] ADR/registry/hygiene/provenance/portal/plugin gates
+    sc_msg = "0 errors" if not schema_errors else f"{len(schema_errors)} errors"
+    sl_ok = f"verified ({payload_bytes} canonical bytes) sha256={expected_digest}"
+    sl_err = f"mismatch recorded={recorded_digest!r} computed={expected_digest!r}"
     ordered_results: list[tuple[str, bool, str]] = [
         ("schema_draft_2020_12", schema_draft_ok, str(schema_draft)),
-        (
-            "schema_validation",
-            not schema_errors,
-            "0 errors" if not schema_errors else f"{len(schema_errors)} errors",
-        ),
+        ("schema_validation", not schema_errors, sc_msg),
+        *semantic_checks[:7],
+        ("sha256_integrity_seal", seal_ok, sl_ok if seal_ok else sl_err),
+        *semantic_checks[7:],
     ]
-    ordered_results.extend(semantic_checks[:7])
-    ordered_results.append(
-        (
-            "sha256_integrity_seal",
-            seal_ok,
-            f"verified ({payload_bytes} canonical bytes) sha256={expected_digest}"
-            if seal_ok
-            else f"mismatch recorded={recorded_digest!r} computed={expected_digest!r}",
-        )
-    )
-    ordered_results.extend(semantic_checks[7:])
 
     print(f"Manifest  : {manifest_path}")
     print(f"Schema    : {schema_path}")

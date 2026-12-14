@@ -242,7 +242,7 @@
         "local_on_device_model_backends"
       ],
       "canonical_upstream_local": [
-        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [service_tier='default', features.fast_mode=false, active high baseline scoped to generic CLI templates, coders, and reviewers with opt-in bounded persistent mode under mandatory immediate Stop/Yield and revert-to-high; narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact] / GPT-6.2 Astra + -p sol, Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero 2026-11-30 retiring models)",
+        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [Owner 2026-12-13 09:43 EST standing Codex reasoning default gpt-6.3-astra effort='persistent', service_tier='default', features.fast_mode=false, child worker-start remains --effort high per Orca CLI limit, retaining documented alternatives and continuous update/eval/TPS maintenance posture, preserving MAC_BROKER_PORTS=0 and zero local Mac OTel listeners while WSL OmniRoute :20128 stays strictly WSL-side; superseding prior active high baseline + narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact] / GPT-6.2 Astra + -p sol, Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero 2026-11-30 retiring models)",
         "Apple Silicon local GPU dedicated strictly to embeddings (XERJ Candle thenlper/gte-small, Ollama v0.40.19 nemotron-3.5-embed:8b-q8_0, Apple Silicon MLX embeddinggemma-2:740m-mxfp8); litert-lm and LocalOpenAIAgentConfig pruned 2026-12-05 (0 consumers)"
       ],
       "canonical_upstream_cloud": [
@@ -1307,7 +1307,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "19876ddb880a1f4af9a834381ab1c76eeb79ad30f648746d6b933906c05757fb"
+        "sha256": "dfaa54d85cd4a2546432107bfa3a70d2728bb577db13207bd0c66c796a7d4857"
       },
       {
         "id": "ADR-0002",
@@ -1327,7 +1327,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "14f7781ef2c9e6809e09e98adeeb82b625d57364da099fa0ae91e448f1de9eec"
+        "sha256": "6c1c910a0db9709cc42eee81ab8a9420113b3143466056b548467c6637a38543"
       },
       {
         "id": "ADR-0004",
@@ -1357,7 +1357,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "ba578d7507754d206738293722d743ed3851d855a1fb95990e3efb763e39cf94"
+        "sha256": "410e50c85a87b08972a328ba089188f0df07b655520ab70dafc65f180303ba21"
       },
       {
         "id": "ADR-0007",
@@ -2397,6 +2397,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "c560ec12e1c41a3e6b0654381fcc8a8970b4407742f53237fe398fc7948eca99"
+    "sha256": "157f512f4b7d717399ecc0bc7e67af6335ee114166fa242873b6dfbcd07d45e8"
   }
 }

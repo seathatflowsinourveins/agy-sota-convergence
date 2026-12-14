@@ -15578,13 +15578,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-13",
                 "2026-12-13",
                 "2026-12-13",
+                "2026-12-13",
                 "2026-12-12",
                 "2026-12-11",
                 "2026-12-09",
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 8 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 9 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -17158,11 +17159,21 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 self.assertEqual(opening, b"")
                 head = b"---\n" + header
                 variants = (
-                    ("crlf_valid", src.replace(b"\n", b"\r\n"), True),
-                    ("double_open_reject", src.replace(b"---\n", b"---\r\r\n", 1), False),
-                    ("terminal_cr_reject", head + b"---\r", False),
+                    ("crlf_valid", src.replace(b"\n", b"\r\n"), True, ""),
+                    (
+                        "double_open_reject",
+                        src.replace(b"---\n", b"---\r\r\n", 1),
+                        False,
+                        "missing opening '---' YAML frontmatter delimiter",
+                    ),
+                    (
+                        "terminal_cr_reject",
+                        head + b"---\r",
+                        False,
+                        "missing closing '---' YAML frontmatter delimiter",
+                    ),
                 )
-                for variant_name, payload, expected_ok in variants:
+                for variant_name, payload, expected_ok, expected_reason in variants:
                     with self.subTest(caller=label, variant=variant_name):
                         try:
                             target.write_bytes(payload)
@@ -17171,12 +17182,1463 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                                 ok, expected_ok, msg=f"{label}/{variant_name}: {detail}"
                             )
                             if not expected_ok:
+                                self.assertIn(rel_path, detail)
+                                if label == "adr_gate11":
+                                    self.assertIn("ADR-0001", detail)
                                 self.assertIn("frontmatter", detail)
+                                self.assertIn(expected_reason, detail)
                         finally:
                             target.write_bytes(src)
                 self.assertEqual(target.read_bytes(), src)
                 _, restored_ok, restored_detail = gate_fn(troot)
                 self.assertTrue(restored_ok, msg=f"{label} restore failed: {restored_detail}")
+
+    def test_19_item473_gate11_adr_disk_set_and_markdown_heading_hardening(self) -> None:
+        """Item 473: Gate [11] recursive case-insensitive ADR disk-set scan and Markdown-aware heading extractor."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest" / "compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        adr1_rel = "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+
+        with tempfile.TemporaryDirectory(prefix="item473_adr_hardening_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+            )
+            _, clean_ok, clean_detail = vm.check_adr_governance(manifest, troot)[0]
+            self.assertTrue(clean_ok, msg=clean_detail)
+
+            # 1. Disk-set completeness negative controls: lowercase/mixed-case, nested, and stray *.md files
+            disk_bypasses = (
+                ("lowercase_adr", "docs/adrs/adr-0013-rogue.md"),
+                ("mixed_case_adr", "docs/adrs/Adr-0013-Rogue.MD"),
+                ("nested_adr", "docs/adrs/nested/ADR-0013-hidden.md"),
+                ("deep_nested_non_adr", "docs/adrs/nested/deep/notes.md"),
+                ("nested_catalog_copy", "docs/adrs/nested/CATALOG.md"),
+                ("stray_non_adr", "docs/adrs/stray-notes.md"),
+                ("stray_upper_ext", "docs/adrs/STRAY.MD"),
+                ("stray_hidden_md", "docs/adrs/.hidden.md"),
+            )
+            for case_name, rel_path in disk_bypasses:
+                with self.subTest(section="disk_set_bypass", case=case_name):
+                    target = troot / rel_path
+                    created_parents: list[Path] = []
+                    cur = target.parent
+                    while not cur.exists():
+                        created_parents.append(cur)
+                        cur = cur.parent
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        target.write_text("# Stray Markdown\n", encoding="utf-8")
+                        _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn("disk-set mismatch", detail)
+                        self.assertIn(rel_path, detail)
+                    finally:
+                        if target.exists():
+                            target.unlink()
+                        for parent in created_parents:
+                            if parent.exists():
+                                parent.rmdir()
+
+            # Wrong-case CATALOG.md replacement (catalog.md) must fail disk-set completeness
+            with self.subTest(section="disk_set_bypass", case="wrong_case_catalog_md"):
+                cat_path = troot / "docs" / "adrs" / "CATALOG.md"
+                tmp_cat = troot / "docs" / "adrs" / "CATALOG.tmp"
+                bad_cat = troot / "docs" / "adrs" / "catalog.md"
+                try:
+                    cat_path.rename(tmp_cat)
+                    tmp_cat.rename(bad_cat)
+                    _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                    self.assertFalse(ok, msg=f"wrong_case_catalog_md unexpectedly passed: {detail}")
+                    self.assertIn("disk-set mismatch", detail)
+                    self.assertIn("docs/adrs/catalog.md", detail)
+                finally:
+                    if bad_cat.exists():
+                        bad_cat.rename(tmp_cat)
+                    if tmp_cat.exists():
+                        tmp_cat.rename(cat_path)
+
+            # 2. Markdown-aware heading extraction negative controls (H1 + required MADR 4.0 headings)
+            adr1_path = troot / adr1_rel
+            orig_adr1 = adr1_path.read_text(encoding="utf-8")
+            h1_line = next(ln for ln in orig_adr1.splitlines() if ln.startswith("# ADR-0001:"))
+            drivers_h = "## Decision Drivers"
+            madr_h = "### Confirmation"
+            more_h = "## More Information"
+
+            heading_bypasses: tuple[tuple[str, str, str, str], ...] = (
+                ("backtick_fence_h1", h1_line, f"```md\n{h1_line}\n```", "# ADR-0001:"),
+                ("tilde_fence_h1", h1_line, f"~~~md\n{h1_line}\n~~~", "# ADR-0001:"),
+                ("indented_4sp_h1", h1_line, f"\n    {h1_line}\n", "# ADR-0001:"),
+                ("indented_tab_h1", h1_line, f"\n\t{h1_line}\n", "# ADR-0001:"),
+                ("indented_space_tab_h1", h1_line, f"\n \t{h1_line}\n", "# ADR-0001:"),
+                ("html_singleline_h1", h1_line, f"<!-- {h1_line} -->", "# ADR-0001:"),
+                ("html_multiline_h1", h1_line, f"<!--\n{h1_line}\n-->", "# ADR-0001:"),
+                ("backtick_fence_madr", madr_h, f"```md\n{madr_h}\n```", madr_h),
+                (
+                    "four_backtick_decoy_three_madr",
+                    madr_h,
+                    f"````md\n```\n{madr_h}\n````",
+                    madr_h,
+                ),
+                ("tilde_fence_madr", madr_h, f"~~~md\n{madr_h}\n~~~", madr_h),
+                (
+                    "tilde_fence_decoy_backtick_madr",
+                    madr_h,
+                    f"~~~md\n```\n{madr_h}\n~~~",
+                    madr_h,
+                ),
+                (
+                    "fence_closing_info_decoy_madr",
+                    madr_h,
+                    f"```md\n```bash\n{madr_h}\n```",
+                    madr_h,
+                ),
+                ("indented_4sp_madr", madr_h, f"\n    {madr_h}\n", madr_h),
+                (
+                    "indented_4sp_continuation_madr",
+                    madr_h,
+                    f"\n    code_line()\n\n    {madr_h}\n",
+                    madr_h,
+                ),
+                ("indented_tab_madr", madr_h, f"\n\t{madr_h}\n", madr_h),
+                ("paragraph_4sp_cont_madr", madr_h, f"Paragraph text\n    {madr_h}", madr_h),
+                ("html_singleline_madr", madr_h, f"<!-- {madr_h} -->", madr_h),
+                ("html_multiline_madr", madr_h, f"<!--\n{madr_h}\n-->", madr_h),
+                (
+                    "html_close_then_reopen_madr",
+                    madr_h,
+                    f"<!-- ok --> <!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "html_trailing_close_same_line_madr",
+                    madr_h,
+                    f"<!--\nhidden\n--> {madr_h}",
+                    madr_h,
+                ),
+                # PR #90 R1 P2-1: list-item & container-prefixed fenced code blocks targeting final heading
+                (
+                    "p2_1_list_backtick_fence_more_info",
+                    more_h,
+                    f"- ```md\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_tilde_fence_more_info",
+                    more_h,
+                    f"- ~~~md\n  {more_h}\n  ~~~",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_star_backtick_fence_more_info",
+                    more_h,
+                    f"* ```md\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_plus_tilde_fence_more_info",
+                    more_h,
+                    f"+ ~~~md\n  {more_h}\n  ~~~",
+                    more_h,
+                ),
+                (
+                    "p2_1_ordered_dot_fence_more_info",
+                    more_h,
+                    f"1. ```md\n   {more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_ordered_paren_tilde_fence_more_info",
+                    more_h,
+                    f"1) ~~~md\n   {more_h}\n   ~~~",
+                    more_h,
+                ),
+                (
+                    "p2_1_ordered_10_dot_4sp_fence_more_info",
+                    more_h,
+                    f"10. ```md\n    {more_h}\n    ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_blockquote_fence_more_info",
+                    more_h,
+                    f"> ```md\n> {more_h}\n> ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_nested_list_blockquote_fence_more_info",
+                    more_h,
+                    f"- > ```md\n  > {more_h}\n  > ```",
+                    more_h,
+                ),
+                (
+                    "p2_1_list_tab_indent_fence_more_info",
+                    more_h,
+                    f"-\t```md\n\t{more_h}\n\t```",
+                    more_h,
+                ),
+                # PR #90 R1 P2-2: escaped backtick beside code span + fenced heading & comment/fence separation
+                (
+                    "p2_2_escaped_backtick_beside_codespan_fenced_more_info",
+                    more_h,
+                    f"Text \\`` <!-- `\n\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "p2_2_escaped_backtick_beside_double_tick_codespan_fenced_more_info",
+                    more_h,
+                    f"Text \\``` <!-- ``\n\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "p2_2_midline_comment_separate_from_fence_more_info",
+                    more_h,
+                    f"Text <!--\n\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                # PR #90 R1 NB-1: non-breaking space (U+00A0) indentation/separator cannot spoof ATX heading
+                (
+                    "nb1_nbsp_leading_h1",
+                    h1_line,
+                    f"\u00a0{h1_line}",
+                    "# ADR-0001:",
+                ),
+                (
+                    "nb1_nbsp_leading_more_info",
+                    more_h,
+                    f"\u00a0{more_h}",
+                    more_h,
+                ),
+                (
+                    "nb1_spaces_plus_nbsp_leading_more_info",
+                    more_h,
+                    f"  \u00a0{more_h}",
+                    more_h,
+                ),
+                (
+                    "nb1_after_hashes_nbsp_more_info",
+                    more_h,
+                    "##\u00a0More Information",
+                    more_h,
+                ),
+                (
+                    "nb1_trailing_nbsp_more_info",
+                    more_h,
+                    f"{more_h}\u00a0",
+                    more_h,
+                ),
+                # PR #90 GitHub review P2 addendum: unclosed backtick cannot leak across blank line or mask real comment
+                (
+                    "p2_3_unclosed_html_comment_eof_madr",
+                    madr_h,
+                    f"<!-- unclosed comment outside code spans\n{madr_h}",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_blank_line_comment_madr",
+                    madr_h,
+                    f"Unclosed ` backtick\n\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_blank_line_comment_decoy_tick_madr",
+                    madr_h,
+                    f"Unclosed ` backtick\n\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "p2_3_unclosed_backtick_col0_comment_decoy_tick_madr",
+                    madr_h,
+                    f"Unclosed ` backtick\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                # PR #90 R2 P2-1: list continuation fences (4-space fence inside 2-col list item) & list indented code
+                (
+                    "r2_p2_1_list_cont_4sp_backtick_fence_more_info",
+                    more_h,
+                    f"- example\n\n    ```md\n  {more_h}\n    ```",
+                    more_h,
+                ),
+                (
+                    "r2_p2_1_list_cont_4sp_tilde_fence_more_info",
+                    more_h,
+                    f"- example\n\n    ~~~md\n  {more_h}\n    ~~~",
+                    more_h,
+                ),
+                (
+                    "r2_p2_1_list_cont_nested_bq_4sp_fence_more_info",
+                    more_h,
+                    f"> - example\n>\n>     ```md\n>   {more_h}\n>     ```",
+                    more_h,
+                ),
+                (
+                    "r2_p2_1_list_cont_6sp_indented_code_more_info",
+                    more_h,
+                    f"- example\n\n      {more_h}",
+                    more_h,
+                ),
+                # PR #90 R2 P2-2 + ASTRA addendum: 1. interrupts paragraph, standalone arbitrary ordered lists, complete stop boundaries
+                (
+                    "r2_p2_2_order1_interrupts_para_fence_drivers",
+                    drivers_h,
+                    f"Review `literal\n1. ```md\n   {drivers_h}\n   ```",
+                    drivers_h,
+                ),
+                (
+                    "r2_p2_2_order01_interrupts_para_fence_drivers",
+                    drivers_h,
+                    f"Review `literal\n01. ```md\n    {drivers_h}\n    ```",
+                    drivers_h,
+                ),
+                (
+                    "r2_p2_2_order1_interrupts_para_block_comment_madr",
+                    madr_h,
+                    f"Literal `one\n1. <!--\n   {madr_h}\n   ` -->",
+                    madr_h,
+                ),
+                (
+                    "r2_p2_2_standalone_order0_fence_more_info",
+                    more_h,
+                    f"Intro\n\n0. ```md\n   {more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "r2_p2_2_standalone_order2_dot_fence_more_info",
+                    more_h,
+                    f"Intro\n\n2. ```md\n   {more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "r2_p2_2_standalone_order2_paren_fence_more_info",
+                    more_h,
+                    f"Intro\n\n2) ```md\n   {more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "r2_p2_2_standalone_order003_fence_more_info",
+                    more_h,
+                    f"Intro\n\n003. ```md\n     {more_h}\n     ```",
+                    more_h,
+                ),
+                (
+                    "r2_p2_2_blockquote_stops_para_block_comment_madr",
+                    madr_h,
+                    f"Literal `one\n> <!--\n> {madr_h}\n> ` -->",
+                    madr_h,
+                ),
+                (
+                    "r2_p2_2_thematic_break_stars_stops_para_block_comment_madr",
+                    madr_h,
+                    f"Literal `one\n***\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "r2_p2_2_thematic_break_underscores_stops_para_block_comment_madr",
+                    madr_h,
+                    f"Literal `one\n___\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "r2_p2_2_setext_dash_stops_para_block_comment_madr",
+                    madr_h,
+                    f"Literal `one\n---\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "r2_p2_2_setext_eq_stops_para_block_comment_madr",
+                    madr_h,
+                    f"Literal `one\n===\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "r2_p2_2_astra_genuine_missing_drivers",
+                    drivers_h,
+                    "Review `literal <!--\nnext inside` then continue.\n",
+                    drivers_h,
+                ),
+                # PR #90 R2 P2-3: container-relative block HTML comments & real-fence control
+                (
+                    "r2_p2_3_list_comment_hides_more_info",
+                    more_h,
+                    f"- <!--\n  {more_h}\n  -->",
+                    more_h,
+                ),
+                (
+                    "r2_p2_3_list_comment_unclosed_hides_indented_more_info",
+                    more_h,
+                    f"- <!--\n  {more_h}",
+                    more_h,
+                ),
+                (
+                    "r2_p2_3_bq_comment_hides_more_info",
+                    more_h,
+                    f"> <!--\n> {more_h}\n> -->",
+                    more_h,
+                ),
+                (
+                    "r2_p2_3_real_fence_before_comment_control_more_info",
+                    more_h,
+                    f"```md\n<!--\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                # PR #90 R2 NB-1: CommonMark Type-1 raw HTML blocks (<pre>, <script>, <style>, <textarea>)
+                (
+                    "r2_nb1_pre_block_decoy_more_info",
+                    more_h,
+                    f"<pre>\n{more_h}\n</pre>",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_pre_uppercase_attr_decoy_more_info",
+                    more_h,
+                    f'<PRE class="x">\n{more_h}\n</PRE>',
+                    more_h,
+                ),
+                (
+                    "r2_nb1_pre_singleline_decoy_more_info",
+                    more_h,
+                    f"<pre>{more_h}</pre>",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_pre_blank_line_inside_decoy_more_info",
+                    more_h,
+                    f"<pre>\n\n{more_h}\n</pre>",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_pre_unclosed_eof_decoy_more_info",
+                    more_h,
+                    f"<pre>\n{more_h}",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_pre_in_list_decoy_more_info",
+                    more_h,
+                    f"- <pre>\n  {more_h}\n  </pre>",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_script_block_decoy_more_info",
+                    more_h,
+                    f"<script>\n{more_h}\n</script>",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_style_block_decoy_more_info",
+                    more_h,
+                    f"<style>\n{more_h}\n</style>",
+                    more_h,
+                ),
+                (
+                    "r2_nb1_textarea_block_decoy_more_info",
+                    more_h,
+                    f"<textarea>\n{more_h}\n</textarea>",
+                    more_h,
+                ),
+                # PR #90 R2 NB-2: block-level unclosed HTML comments still reject through EOF
+                (
+                    "r2_nb2_block_comment_unclosed_eof_more_info",
+                    more_h,
+                    f"<!-- unclosed block comment\n\n{more_h}",
+                    more_h,
+                ),
+                (
+                    "r2_nb2_3sp_block_comment_unclosed_eof_more_info",
+                    more_h,
+                    f"   <!-- unclosed 3sp block comment\n\n{more_h}",
+                    more_h,
+                ),
+                # PR #90 R3 P2-1: CommonMark 0.31.2 §4.6 any-recognized Type-1 end tag closes block before fence
+                (
+                    "r3_p2_1_cross_pre_script_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</script>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_style_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</style>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_textarea_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</textarea>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_upper_pre_script_backtick_fence_more_info",
+                    more_h,
+                    f"<PRE>\n</SCRIPT>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_script_tilde_fence_more_info",
+                    more_h,
+                    f"<pre>\n</script>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_style_tilde_fence_more_info",
+                    more_h,
+                    f"<pre>\n</style>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_upper_pre_script_tilde_fence_more_info",
+                    more_h,
+                    f"<PRE>\n</SCRIPT>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_matched_pre_backtick_fence_more_info",
+                    more_h,
+                    f"<pre>\n</pre>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_matched_pre_tilde_fence_more_info",
+                    more_h,
+                    f"<pre>\n</pre>\n~~~md\n</pre>\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_opening_line_cross_pre_script_fence_more_info",
+                    more_h,
+                    f"<pre>x</script>\n```md\n</pre>\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_cross_pre_heading_before_script_close_more_info",
+                    more_h,
+                    f"<pre>\n{more_h}\n</script>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_singleline_cross_pre_heading_script_more_info",
+                    more_h,
+                    f"<pre>{more_h}</script>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_1_unrecognized_div_close_keeps_pre_open_more_info",
+                    more_h,
+                    f"<pre>\n</div>\n{more_h}\n</pre>",
+                    more_h,
+                ),
+                # PR #90 R3 P2-2: Type-2 comment closing line ends block; trailing <!-- cannot swallow next fence
+                (
+                    "r3_p2_2_same_line_reopen_backtick_fence_more_info",
+                    more_h,
+                    f"<!-- start --> <!--\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_same_line_reopen_tilde_fence_more_info",
+                    more_h,
+                    f"<!-- start --> <!--\n~~~md\n-->\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_multiline_close_reopen_backtick_fence_more_info",
+                    more_h,
+                    f"<!--\nfirst\n--> <!--\n```md\n-->\n{more_h}\n```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_multiline_close_reopen_tilde_fence_more_info",
+                    more_h,
+                    f"<!--\nfirst\n--> <!--\n~~~md\n-->\n{more_h}\n~~~",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_list_same_line_reopen_backtick_fence_more_info",
+                    more_h,
+                    f"- <!-- start --> <!--\n  ```md\n  -->\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_same_line_reopen_list_nested_fence_more_info",
+                    more_h,
+                    f"<!-- start --> <!--\n- ```md\n  -->\n  {more_h}\n  ```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_same_line_reopen_primary56_more_info",
+                    more_h,
+                    f"<!-- example --> <!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_2_multiline_close_reopen_heading_more_info",
+                    more_h,
+                    f"<!--\nfirst\n--> <!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                # PR #90 R3 P2-3: CommonMark §5.2 ASCII-only ordered digits [0-9]{1,9} (reject U+FF11 / U+0661 list frames)
+                (
+                    "r3_p2_3_fullwidth_digit1_3sp_comment_more_info",
+                    more_h,
+                    f"\uff11. example\n\n   <!--\n{more_h}\n   -->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_arabic_indic_digit1_3sp_comment_more_info",
+                    more_h,
+                    f"\u0661. example\n\n   <!--\n{more_h}\n   -->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_fullwidth_digit1_3sp_pre_more_info",
+                    more_h,
+                    f"\uff11. example\n\n   <pre>\n{more_h}\n   </pre>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_arabic_indic_digit1_3sp_pre_more_info",
+                    more_h,
+                    f"\u0661. example\n\n   <pre>\n{more_h}\n   </pre>",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_fullwidth_digit1_paren_3sp_comment_more_info",
+                    more_h,
+                    f"\uff11) example\n\n   <!--\n{more_h}\n   -->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_fullwidth_digit1_3sp_backtick_fence_more_info",
+                    more_h,
+                    f"\uff11. example\n\n   ```md\n{more_h}\n   ```",
+                    more_h,
+                ),
+                (
+                    "r3_p2_3_arabic_indic_digit1_3sp_tilde_fence_more_info",
+                    more_h,
+                    f"\u0661. example\n\n   ~~~md\n{more_h}\n   ~~~",
+                    more_h,
+                ),
+                # PR #90 R3 P2-4: true CommonMark Type-2 block-comment negative counterparts (0-3 spaces at line start)
+                (
+                    "r3_p2_4_neg_block_comment_after_stars_probe43_madr",
+                    madr_h,
+                    f"Literal `one\n***\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_dashes_probe44_madr",
+                    madr_h,
+                    f"Literal `one\n---\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_equals_ext28_madr",
+                    madr_h,
+                    f"Literal `one\n===\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_underscores_ext29_madr",
+                    madr_h,
+                    f"Literal `one\n___\ntwo three`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_3sp_after_text_fresh13_more_info",
+                    more_h,
+                    f"Text\n   <!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_stars_fresh14_more_info",
+                    more_h,
+                    f"Text\n***\n<!--\n{more_h}\n-->",
+                    more_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_escaped_backtick_madr",
+                    madr_h,
+                    f"Text \\` `\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_unclosed_backtick_madr",
+                    madr_h,
+                    f"Unclosed `\nstill open\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_double_tick_mismatch_madr",
+                    madr_h,
+                    f"Unclosed `` `\nstill open\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_primary38_mismatch_madr",
+                    madr_h,
+                    f"Literal ``one\ntext two`\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_supp0_blank_mismatch_madr",
+                    madr_h,
+                    f"Text ``one\ntext two`\n\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_after_supp2_mismatch_madr",
+                    madr_h,
+                    f"Literal ``one\ntext `\nstill open\n<!--\n{madr_h}\n-->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_supp3_real_block_madr",
+                    madr_h,
+                    f"Literal ``one\n\n<!--\n{madr_h}\n` -->",
+                    madr_h,
+                ),
+                (
+                    "r3_p2_4_neg_block_comment_supp4_interrupted_madr",
+                    madr_h,
+                    f"Literal `one\n\n<!-- text `\n{madr_h}\n-->",
+                    madr_h,
+                ),
+            )
+            for case_name, old_tok, new_tok, expected_heading in heading_bypasses:
+                with self.subTest(section="heading_bypass", case=case_name):
+                    mutated = orig_adr1.replace(old_tok, new_tok, 1)
+                    self.assertNotEqual(mutated, orig_adr1)
+                    try:
+                        adr1_path.write_text(mutated, encoding="utf-8")
+                        _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                        self.assertFalse(ok, msg=f"{case_name} unexpectedly passed: {detail}")
+                        self.assertIn("ADR-0001", detail)
+                        self.assertIn(adr1_rel, detail)
+                        expected_reason = (
+                            f"ADR-0001 ({adr1_rel}): missing H1 starting with {expected_heading!r}"
+                            if expected_heading == "# ADR-0001:"
+                            else f"ADR-0001 ({adr1_rel}): missing required MADR 4.0 heading {expected_heading!r}"
+                        )
+                        self.assertIn(expected_reason, detail)
+                    finally:
+                        adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # Frontmatter YAML comment cannot spoof H1
+            with self.subTest(section="heading_bypass", case="yaml_frontmatter_comment_h1"):
+                mutated = orig_adr1.replace(f"\n{h1_line}\n", "\nPlain intro text\n", 1).replace(
+                    "informed: [verifier, coordinator]\n---",
+                    f"informed: [verifier, coordinator]\n{h1_line}\n---",
+                    1,
+                )
+                self.assertNotEqual(mutated, orig_adr1)
+                try:
+                    adr1_path.write_text(mutated, encoding="utf-8")
+                    _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                    self.assertFalse(ok, msg=detail)
+                    self.assertIn("ADR-0001", detail)
+                    self.assertIn(adr1_rel, detail)
+                    self.assertIn("# ADR-0001:", detail)
+                finally:
+                    adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # 4-space indented H1 at very start of body (immediately after closing frontmatter '---')
+            with self.subTest(section="heading_bypass", case="indented_4sp_start_of_body_h1"):
+                mutated = orig_adr1.replace(f"---\n\n{h1_line}", f"---\n    {h1_line}", 1)
+                self.assertNotEqual(mutated, orig_adr1)
+                try:
+                    adr1_path.write_text(mutated, encoding="utf-8")
+                    _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                    self.assertFalse(ok, msg=detail)
+                    self.assertIn("ADR-0001", detail)
+                    self.assertIn(adr1_rel, detail)
+                    self.assertIn("# ADR-0001:", detail)
+                finally:
+                    adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # 3. Positive controls: real headings after closed comments, fences, code spans, 3-space indent, CRLF
+            positive_controls: tuple[tuple[str, str], ...] = (
+                (
+                    "after_closed_singleline_comment",
+                    orig_adr1.replace(madr_h, f"<!-- closed note -->\n{madr_h}", 1),
+                ),
+                (
+                    "after_fence_containing_unclosed_comment",
+                    orig_adr1.replace(
+                        madr_h, f"```html\n<!-- unclosed inside code\n```\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "after_comment_containing_decoy_fence",
+                    orig_adr1.replace(madr_h, f"<!--\n```md\n-->\n\n{madr_h}", 1),
+                ),
+                (
+                    "after_indented_code_containing_decoy_comment_and_fence",
+                    orig_adr1.replace(madr_h, f"\n    ```md\n    <!--\n\n{madr_h}", 1),
+                ),
+                (
+                    "after_inline_code_span_comment_token",
+                    orig_adr1.replace(madr_h, f"Ignore literal `<!--` token.\n\n{madr_h}", 1),
+                ),
+                (
+                    "after_escaped_html_comment_opener",
+                    orig_adr1.replace(madr_h, f"Ignore literal \\<!-- token.\n\n{madr_h}", 1),
+                ),
+                (
+                    "three_space_indented_valid_atx_heading",
+                    orig_adr1.replace(madr_h, f"   {madr_h}", 1),
+                ),
+                ("crlf_line_endings", orig_adr1.replace("\n", "\r\n")),
+                # PR #90 R1 P2-1 positives: real final heading after closed list/blockquote fenced examples
+                (
+                    "p2_1_pos_after_closed_list_backtick_fence_more_info",
+                    orig_adr1.replace(more_h, f"- ```md\n  example\n  ```\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_1_pos_after_closed_list_tilde_fence_more_info",
+                    orig_adr1.replace(more_h, f"- ~~~md\n  example\n  ~~~\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_1_pos_after_closed_ordered_10_fence_more_info",
+                    orig_adr1.replace(more_h, f"10. ```md\n    example\n    ```\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_1_pos_after_closed_blockquote_fence_more_info",
+                    orig_adr1.replace(more_h, f"> ```md\n> example\n> ```\n\n{more_h}", 1),
+                ),
+                # PR #90 R1 P2-2 inverse positives: escaped backtick beside code span + real unfenced heading
+                (
+                    "p2_2_pos_escaped_backtick_beside_codespan_real_more_info",
+                    orig_adr1.replace(more_h, f"Text \\`` <!-- `\n\n{more_h}", 1),
+                ),
+                (
+                    "p2_2_pos_escaped_backtick_beside_double_tick_codespan_real_more_info",
+                    orig_adr1.replace(more_h, f"Text \\``` <!-- ``\n\n{more_h}", 1),
+                ),
+                # PR #90 GitHub review P2 addendum positives: multiline inline code span holding <!-- across paragraph lines
+                (
+                    "p2_3_pos_multiline_codespan_line1_comment_before_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See `literal <!--\nstill in code` end.\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "p2_3_pos_multiline_codespan_line2_comment_before_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See `literal\ntext <!-- still in code` end.\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "p2_3_pos_multiline_double_tick_codespan_before_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See ``literal ` <!--\nstill in code`` end.\n\n{madr_h}", 1
+                    ),
+                ),
+                (
+                    "p2_3_pos_multiline_codespan_immediate_heading_madr",
+                    orig_adr1.replace(
+                        madr_h, f"See `literal <!--\nstill in code` end.\n{madr_h}", 1
+                    ),
+                ),
+                # PR #90 R2 P2-1 positives: list continuation fences (both directions, tilde, equal indent, dedent)
+                (
+                    "r2_p2_1_pos_list_cont_2sp_open_4sp_close_backtick",
+                    orig_adr1.replace(
+                        more_h, f"- example\n\n  ```md\n  sample\n    ```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r2_p2_1_pos_list_cont_2sp_open_4sp_close_tilde",
+                    orig_adr1.replace(
+                        more_h, f"- example\n\n  ~~~md\n  example\n    ~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r2_p2_1_pos_list_cont_equal_indent_backtick",
+                    orig_adr1.replace(
+                        more_h, f"- example\n\n  ```md\n  sample\n  ```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r2_p2_1_pos_list_cont_equal_indent_tilde",
+                    orig_adr1.replace(
+                        more_h, f"- example\n\n  ~~~md\n  sample\n  ~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r2_p2_1_pos_list_cont_unclosed_dedent",
+                    orig_adr1.replace(more_h, f"- example\n\n  ```md\n  sample\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_1_pos_list_cont_4sp_open_2sp_close",
+                    orig_adr1.replace(
+                        more_h, f"- example\n\n    ```md\n    sample\n  ```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r2_p2_1_pos_list_cont_4sp_fence_with_comment",
+                    orig_adr1.replace(
+                        more_h, f"- sample\n\n    ```md\n    <!--\n    ```\n\n{more_h}", 1
+                    ),
+                ),
+                # PR #90 R2 P2-2 positives: non-1 ordered continuations, list-item spans, stop-boundary positives, standalone lists
+                (
+                    "r2_p2_2_pos_order2_single_tick",
+                    orig_adr1.replace(madr_h, f"Literal `<!--\n2. example`\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_order3_double_tick",
+                    orig_adr1.replace(madr_h, f"Literal ``<!--\n3. example``\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_list_item_order2_span",
+                    orig_adr1.replace(madr_h, f"- Literal `<!--\n  2. example`\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_order1_blank_line",
+                    orig_adr1.replace(madr_h, f"Literal `<!--\n1. example`\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_quote_good",
+                    orig_adr1.replace(madr_h, f"Literal `one\n> text `\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_hr_good",
+                    orig_adr1.replace(madr_h, f"Literal `one\n***\ntext `\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_setext_good",
+                    orig_adr1.replace(madr_h, f"Literal `one\n---\ntext `\n\n{madr_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_quote_break_container_scoped_probe42",
+                    orig_adr1.replace(madr_h, f"Literal `one\n> two <!-- three`\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r2_p2_2_pos_para_2dot_no_fence_interrupt",
+                    orig_adr1.replace(more_h, f"Paragraph text\n2. ```md\n   {more_h}\n   ```", 1),
+                ),
+                (
+                    "r2_p2_2_pos_standalone_order0_fence_closed",
+                    orig_adr1.replace(more_h, f"Intro\n\n0. ```md\n   code\n   ```\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_standalone_order2_dot_fence_closed",
+                    orig_adr1.replace(more_h, f"Intro\n\n2. ```md\n   code\n   ```\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_standalone_order2_paren_fence_closed",
+                    orig_adr1.replace(more_h, f"Intro\n\n2) ```md\n   code\n   ```\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_2_pos_standalone_order003_fence_closed",
+                    orig_adr1.replace(
+                        more_h, f"Intro\n\n003. ```md\n     code\n     ```\n\n{more_h}", 1
+                    ),
+                ),
+                # PR #90 R2 P2-3 positives: container-relative block HTML comment with fence decoy inside
+                (
+                    "r2_p2_3_pos_list_comment_backtick_decoy",
+                    orig_adr1.replace(more_h, f"- <!--\n  ```md\n  -->\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_3_pos_list_comment_tilde_decoy",
+                    orig_adr1.replace(more_h, f"- <!--\n  ~~~md\n  -->\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_3_pos_list_comment_normal",
+                    orig_adr1.replace(more_h, f"- <!--\n  sample\n  -->\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_3_pos_bq_comment_backtick_decoy",
+                    orig_adr1.replace(more_h, f"> <!--\n> ```md\n> -->\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_p2_3_pos_list_comment_unclosed_dedent",
+                    orig_adr1.replace(more_h, f"- <!--\n  hidden\n\n{more_h}", 1),
+                ),
+                # PR #90 R2 NB-1 positives: real heading after closed Type-1 raw HTML blocks
+                (
+                    "r2_nb1_pos_after_closed_pre",
+                    orig_adr1.replace(more_h, f"<pre>\nexample\n</pre>\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_nb1_pos_after_singleline_pre",
+                    orig_adr1.replace(more_h, f"<pre>example</pre>\n{more_h}", 1),
+                ),
+                (
+                    "r2_nb1_pos_after_pre_with_fence_and_comment",
+                    orig_adr1.replace(more_h, f"<pre>\n```md\n<!--\n</pre>\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_nb1_pos_after_script_style_textarea",
+                    orig_adr1.replace(
+                        more_h,
+                        f"<script>\nx\n</script>\n<style>\ny\n</style>\n<textarea>\nz\n</textarea>\n\n{more_h}",
+                        1,
+                    ),
+                ),
+                (
+                    "r2_nb1_pos_list_pre_unclosed_dedent",
+                    orig_adr1.replace(more_h, f"- <pre>\n  example\n\n{more_h}", 1),
+                ),
+                # PR #90 R2 NB-2 positives: unmatched mid-paragraph inline <!-- literal does not swallow following heading
+                (
+                    "r2_nb2_pos_unmatched_inline_open_blank_line",
+                    orig_adr1.replace(more_h, f"Text <!-- unclosed\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_nb2_pos_unmatched_inline_before_closed_fence",
+                    orig_adr1.replace(more_h, f"Text <!--\n\n```md\n-->\n```\n\n{more_h}", 1),
+                ),
+                (
+                    "r2_nb2_pos_unmatched_inline_no_close_eof",
+                    orig_adr1.replace(more_h, f"Text <!-- unclosed\n{more_h}", 1),
+                ),
+                # PR #90 R3 P2-1 positives: CommonMark 0.31.2 §4.6 matched & cross-closed Type-1 forms with & without fences
+                (
+                    "r3_p2_1_pos_cross_pre_script_nofence",
+                    orig_adr1.replace(more_h, f"<pre>\n</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_script_pre_nofence",
+                    orig_adr1.replace(more_h, f"<script>\n</pre>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_style_script_nofence",
+                    orig_adr1.replace(more_h, f"<style>\n</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_textarea_script_nofence",
+                    orig_adr1.replace(more_h, f"<textarea>\n</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_upper_pre_style_nofence",
+                    orig_adr1.replace(more_h, f"<PRE>\n</STYLE>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_opening_line_cross_pre_script_nofence",
+                    orig_adr1.replace(more_h, f"<pre>x</script>\n{more_h}", 1),
+                ),
+                (
+                    "r3_p2_1_pos_cross_pre_script_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</script>\n```md\n</pre>\nexample\n```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_cross_pre_script_closed_tilde_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</script>\n~~~md\n</pre>\nexample\n~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_matched_pre_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</pre>\n```md\n</pre>\nexample\n```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_matched_pre_closed_tilde_fence",
+                    orig_adr1.replace(
+                        more_h, f"<pre>\n</pre>\n~~~md\n</pre>\nexample\n~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_1_pos_unicode_long_s_tag_not_raw_html",
+                    orig_adr1.replace(more_h, f"<\u017fcript>\n{more_h}\n</\u017fcript>", 1),
+                ),
+                # PR #90 R3 P2-2 positives: same-line comment closing + second opener followed by closed fence
+                (
+                    "r3_p2_2_pos_same_line_reopen_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h, f"<!-- start --> <!--\n```md\n-->\nexample\n```\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_same_line_reopen_closed_tilde_fence",
+                    orig_adr1.replace(
+                        more_h, f"<!-- start --> <!--\n~~~md\n-->\nexample\n~~~\n\n{more_h}", 1
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_multiline_close_reopen_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h,
+                        f"<!--\nfirst\n--> <!--\n```md\n-->\nexample\n```\n\n{more_h}",
+                        1,
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_list_same_line_reopen_closed_backtick_fence",
+                    orig_adr1.replace(
+                        more_h,
+                        f"- <!-- start --> <!--\n  ```md\n  -->\n  example\n  ```\n\n{more_h}",
+                        1,
+                    ),
+                ),
+                (
+                    "r3_p2_2_pos_two_closed_comments_same_line",
+                    orig_adr1.replace(more_h, f"<!-- a --> <!-- b -->\n{more_h}", 1),
+                ),
+                # PR #90 R3 P2-3 positives: valid ASCII ordered list-relative dedent & closed non-ASCII paragraph control
+                (
+                    "r3_p2_3_pos_ascii_1dot_list_relative_comment_dedent",
+                    orig_adr1.replace(more_h, f"1. example\n\n   <!--\n{more_h}\n   -->", 1),
+                ),
+                (
+                    "r3_p2_3_pos_ascii_01dot_list_relative_comment_dedent",
+                    orig_adr1.replace(more_h, f"01. example\n\n    <!--\n{more_h}\n    -->", 1),
+                ),
+                (
+                    "r3_p2_3_pos_ascii_1dot_list_relative_pre_dedent",
+                    orig_adr1.replace(more_h, f"1. example\n\n   <pre>\n{more_h}\n   </pre>", 1),
+                ),
+                (
+                    "r3_p2_3_pos_fullwidth_digit1_closed_comment_then_heading",
+                    orig_adr1.replace(
+                        more_h, f"\uff11. example\n\n   <!--\n   note\n   -->\n\n{more_h}", 1
+                    ),
+                ),
+                # PR #90 R3 P2-4 positives: strict CommonMark 0.31.2 paragraph-scoped inline <!-- stops before block-interrupting
+                # ATX headings/thematic breaks/setext underlines (restoring probes 43-44, extended 28-29, fresh 13-14, and
+                # explicitly reconciling primary 38, supplemental 2, and prior inline mismatch cases to match CommonMark/GFM/Zensical)
+                (
+                    "r3_p2_4_pos_probe43_stars_break_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n***\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_probe44_dashes_setext_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n---\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_ext28_equals_setext_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n===\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_ext29_underscores_break_inline_comment_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal `one\n___\ntwo <!-- three`\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_fresh13_inline_comment_before_h2",
+                    orig_adr1.replace(more_h, f"Text <!--\n{more_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_fresh14_inline_comment_hr_before_h2",
+                    orig_adr1.replace(more_h, f"Text <!--\n***\n{more_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_primary38_inline_mismatch_madr",
+                    orig_adr1.replace(madr_h, f"Literal ``one\ntext <!-- two`\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_supp2_inline_mismatch_madr",
+                    orig_adr1.replace(
+                        madr_h, f"Literal ``one\ntext ` <!--\nstill open\n{madr_h}\n-->", 1
+                    ),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_escaped_backtick_inline_comment_madr",
+                    orig_adr1.replace(madr_h, f"Text \\` <!-- `\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_unclosed_backtick_inline_comment_madr",
+                    orig_adr1.replace(madr_h, f"Unclosed ` <!--\nstill open\n{madr_h}\n-->", 1),
+                ),
+                (
+                    "r3_p2_4_pos_reconciled_double_tick_mismatch_inline_comment_madr",
+                    orig_adr1.replace(madr_h, f"Unclosed `` ` <!--\nstill open\n{madr_h}\n-->", 1),
+                ),
+            )
+            for case_name, valid_text in positive_controls:
+                with self.subTest(section="heading_positive", case=case_name):
+                    self.assertNotEqual(valid_text, orig_adr1)
+                    try:
+                        adr1_path.write_bytes(valid_text.encode("utf-8"))
+                        _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                        self.assertTrue(ok, msg=f"{case_name} unexpectedly failed: {detail}")
+                    finally:
+                        adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            # 4. ASTRA P2-2 addendum matrix: LF & CRLF non-1 numbered continuations + plain & 1. controls (1 & 2 ticks)
+            astra_prefixes = (
+                "0. next",
+                "2. next",
+                "2) next",
+                "003. next",
+                "next",
+                "2.4 next",
+                "2.next",
+                "1. next",
+            )
+            for prefix in astra_prefixes:
+                for tick in ("`", "``"):
+                    for nl_name, nl in (("lf", "\n"), ("crlf", "\r\n")):
+                        with self.subTest(
+                            section="astra_p2_2", prefix=prefix, tick=tick, newline=nl_name
+                        ):
+                            snippet = (
+                                f"Review {tick}literal <!--\n{prefix} inside{tick} then continue."
+                                f"\n\n{drivers_h}"
+                            )
+                            valid_text = orig_adr1.replace(drivers_h, snippet, 1).replace("\n", nl)
+                            self.assertNotEqual(valid_text, orig_adr1)
+                            try:
+                                adr1_path.write_bytes(valid_text.encode("utf-8"))
+                                _, ok, detail = vm.check_adr_governance(manifest, troot)[0]
+                                self.assertTrue(
+                                    ok, msg=f"astra/{prefix}/{tick}/{nl_name} failed: {detail}"
+                                )
+                            finally:
+                                adr1_path.write_text(orig_adr1, encoding="utf-8")
+
+            _, restored_ok, restored_detail = vm.check_adr_governance(manifest, troot)[0]
+            self.assertTrue(restored_ok, msg=restored_detail)
+
+    def test_20_item473_gate18_skill_negative_case_coverage_predicate(self) -> None:
+        """Item 473: Gate [18] pure-stdlib negative skill eval case predicate, local policy, and full matrix."""
+        # 1. Direct helper checks (explicit flag, absent-flag null, local empty-string refusal, malformed non-bools)
+        direct_cases: tuple[tuple[str, Any, bool], ...] = (
+            ("false_null", {"should_trigger": False, "expected_skill": None}, True),
+            ("false_only", {"should_trigger": False}, True),
+            ("null_only", {"expected_skill": None}, True),
+            ("both_missing", {}, False),
+            ("true_only", {"should_trigger": True}, False),
+            ("true_null", {"should_trigger": True, "expected_skill": None}, False),
+            (
+                "named_positive",
+                {"should_trigger": True, "expected_skill": "adr-madr4-review"},
+                False,
+            ),
+            ("empty_string_local_policy_refusal", {"expected_skill": ""}, False),
+            ("malformed_int_zero", {"should_trigger": 0}, False),
+            ("malformed_int_zero_with_null", {"should_trigger": 0, "expected_skill": None}, False),
+            ("malformed_empty_str", {"should_trigger": ""}, False),
+            (
+                "malformed_empty_str_with_null",
+                {"should_trigger": "", "expected_skill": None},
+                False,
+            ),
+            ("malformed_str_false", {"should_trigger": "false"}, False),
+            (
+                "malformed_str_false_with_null",
+                {"should_trigger": "false", "expected_skill": None},
+                False,
+            ),
+            ("malformed_none", {"should_trigger": None}, False),
+            ("malformed_none_with_null", {"should_trigger": None, "expected_skill": None}, False),
+            ("malformed_list", {"should_trigger": [], "expected_skill": None}, False),
+            ("malformed_dict", {"should_trigger": {}, "expected_skill": None}, False),
+            ("non_dict_none", None, False),
+            ("non_dict_list", [], False),
+            ("non_dict_str", "false", False),
+        )
+        for case_name, payload, expected in direct_cases:
+            with self.subTest(section="helper_predicate", case=case_name):
+                self.assertIs(vm._is_negative_skill_eval_case(payload), expected)
+
+        # 2. Full Gate [18] matrix across all 3 bundled skills in forward + reversed case order
+        skills = ("adr-madr4-review", "cross-session-handoff", "sota-practice-audit")
+        expected_sizes = dict(zip(skills, (10, 13, 10), strict=True))
+        label_matrix: dict[str, tuple[dict[str, Any], bool]] = {
+            # 9 all-positive bundle variants (3 skills x 3 variants) -> FAIL
+            "both_missing": ({}, False),
+            "true_only": ({"should_trigger": True}, False),
+            "true_null": ({"should_trigger": True, "expected_skill": None}, False),
+            # 12 agreed outcomes (3 skills x 4 variants)
+            "named_positive": ({"should_trigger": True, "expected_skill": "NAME"}, False),
+            "false_null": ({"should_trigger": False, "expected_skill": None}, True),
+            "false_only": ({"should_trigger": False}, True),
+            "null_only": ({"expected_skill": None}, True),
+            # 3 empty-string local static policy refusals (3 skills x 1 variant) -> FAIL closed
+            "empty_string": ({"expected_skill": ""}, False),
+            # Malformed non-bool should_trigger controls paired with expected_skill=None -> FAIL closed
+            "malformed_zero_null": ({"should_trigger": 0, "expected_skill": None}, False),
+            "malformed_empty_null": ({"should_trigger": "", "expected_skill": None}, False),
+            "malformed_str_false_null": (
+                {"should_trigger": "false", "expected_skill": None},
+                False,
+            ),
+            "malformed_none_null": ({"should_trigger": None, "expected_skill": None}, False),
+        }
+
+        with tempfile.TemporaryDirectory(prefix="item473_skill_neg_cov_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+            )
+            _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+                troot
+            )
+            self.assertTrue(clean_ok, msg=clean_detail)
+
+            for skill in skills:
+                erel = f"plugins/agy-sota-practice/skills/{skill}/evals/evals.json"
+                evals_path = troot / erel
+                orig_bytes = evals_path.read_bytes()
+                orig_sha = hashlib.sha256(orig_bytes).hexdigest()
+
+                for label, (pattern, expected_ok) in label_matrix.items():
+                    for reverse in (False, True):
+                        with self.subTest(skill=skill, label=label, reverse=reverse):
+                            body = json.loads(orig_bytes.decode("utf-8"))
+                            cases = body["evals"]
+                            self.assertEqual(len(cases), expected_sizes[skill])
+                            replaced = 0
+                            for case in cases:
+                                if case.get("should_trigger") is False:
+                                    replaced += 1
+                                    self.assertIsNone(case.pop("expected_skill"))
+                                    del case["should_trigger"]
+                                    case.update(
+                                        {k: skill if v == "NAME" else v for k, v in pattern.items()}
+                                    )
+                            self.assertEqual(replaced, 2)
+                            if reverse:
+                                cases.reverse()
+                            try:
+                                evals_path.write_text(
+                                    json.dumps(body, allow_nan=False), encoding="utf-8"
+                                )
+                                gname, ok, detail = (
+                                    vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+                                )
+                                self.assertEqual(
+                                    gname, "agy_practice_plugin_and_zero_wrapper_contract"
+                                )
+                                self.assertEqual(
+                                    ok,
+                                    expected_ok,
+                                    msg=f"{skill}/{label}/rev={reverse}: expected ok={expected_ok}, got {ok}: {detail}",
+                                )
+                                if not expected_ok:
+                                    self.assertIn(erel, detail)
+                                    self.assertIn(skill, detail)
+                                    self.assertIn("requires >=1 negative trigger case", detail)
+                                    self.assertIn("found 0", detail)
+                            finally:
+                                evals_path.write_bytes(orig_bytes)
+
+                self.assertEqual(hashlib.sha256(evals_path.read_bytes()).hexdigest(), orig_sha)
+
+            _, restored_ok, restored_detail = (
+                vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot)
+            )
+            self.assertTrue(restored_ok, msg=restored_detail)
+
+    def test_21_item473_adr0006_single_publisher_and_owner_governance_sync(self) -> None:
+        """Item 473: ADR-0006 single-publisher alignment and ADR-0001/ADR-0003 Owner 09:43 EST / 478 sync."""
+        checks: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+            (
+                "ADR-0006",
+                "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+                (
+                    "Mac PR #75",
+                    "cf3d7295",
+                    "MASTER 945 e27738",
+                    "6320597085",
+                    "6320597896",
+                    "one single publishing chat",
+                    "strictly read-only",
+                    "Orca item",
+                    "two concurrent deliveries",
+                    "exactly one publication plus separate readback",
+                    "explicit writer handoff",
+                    "ambiguous",
+                    "Mandatory Fresh Review",
+                    "head SHA",
+                ),
+            ),
+            (
+                "ADR-0003",
+                "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+                (
+                    "2026-12-13 09:43 EST",
+                    "gpt-6.3-astra",
+                    'effort="persistent"',
+                    'service_tier="default"',
+                    "fast_mode=false",
+                    "--effort high",
+                    "TPS",
+                    "seathatflowsinourveins/agy-sota-convergence",
+                    "ADR-0001..0012",
+                    "seathatflowsinourveins/mac-sota-ecosystem",
+                    "ADR-0001..0008",
+                    "MAC MASter",
+                    "UPSTREAM-CONVERGER",
+                    "MAC-CI-SEC",
+                    "MAC-RELEASE-HYGIENE",
+                    "MAC_BROKER_PORTS=0",
+                    ":20128",
+                    "strictly WSL-side",
+                ),
+            ),
+            (
+                "ADR-0001",
+                "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+                (
+                    "seathatflowsinourveins/agy-sota-convergence",
+                    "ADR-0001..0012",
+                    "seathatflowsinourveins/mac-sota-ecosystem",
+                    "ADR-0001..0008",
+                    "MAC MASter",
+                    "UPSTREAM-CONVERGER",
+                    "MAC-CI-SEC",
+                    "MAC-RELEASE-HYGIENE",
+                    "MAC_BROKER_PORTS=0",
+                    ":20128",
+                    "strictly WSL-side",
+                    "docs/adrs/CATALOG.md",
+                ),
+            ),
+        )
+
+        def _check_tokens(label: str, doc_text: str, required: tuple[str, ...]) -> None:
+            for tok in required:
+                if tok not in doc_text:
+                    raise AssertionError(f"{label} missing Item 473 token {tok!r}")
+            if vm.WORKSTATION_PATH_RE.search(doc_text) is not None:
+                raise AssertionError(f"{label} leaked private workstation path")
+
+        for adr_id, rel, tokens in checks:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="positive"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date="2026-12-13"
+                )
+                self.assertEqual(dates[0], "2026-12-13")
+                _check_tokens(adr_id, text, tokens)
+            with self.subTest(adr=adr_id, mode="negative_drop_token"):
+                drop_tok = tokens[0]
+                mutated = text.replace(drop_tok, "REDACTED_ITEM473")
+                self.assertNotEqual(mutated, text)
+                with self.assertRaisesRegex(AssertionError, r"missing Item 473 token"):
+                    _check_tokens(adr_id, mutated, tokens)
+
+        guide_text = (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8")
+        with self.subTest(doc="docs/manifest-guide.md", mode="local_policy_documented"):
+            for tok in (
+                '{"expected_skill": ""}',
+                "should_trigger",
+                "docs/adrs/CATALOG.md",
+                "Item 473",
+            ):
+                self.assertIn(tok, guide_text)
 
 
 if __name__ == "__main__":
