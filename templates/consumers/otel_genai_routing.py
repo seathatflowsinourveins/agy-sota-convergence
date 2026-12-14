@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 PINNED_VERSIONS: dict[str, str] = {
+    "opentelemetry-api": "1.46.1",
     "opentelemetry-sdk": "1.46.1",
     "opentelemetry-exporter-otlp": "1.46.1",
     "opentelemetry-semantic-conventions": "0.67b1",

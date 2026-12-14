@@ -397,7 +397,7 @@
         "backend_typed_agent_application_frameworks"
       ],
       "canonical_upstream_local": [
-        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.79.0, DBOSDurability; 2.79.0 remains the cooled pin; 2.79.0 cleared its 2026-12-11T21:58Z cooldown awaiting a future wave bump; 2.81.0 observed on PyPI); marimo deduplicated exclusively to L9",
+        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.79.0 / pydantic-ai-slim==2.79.0, DBOSDurability; promoted in Wave 5A 2026-12-14 after clearing its 7-day cooldown; 2.80.0 and 2.81.0 remain in cooldown on PyPI); marimo deduplicated exclusively to L9",
         "AGY App v2.35.1+ restart auto-resume and google-antigravity SDK LocalAgentConfig(save_dir, conversation_id >= 32 chars [A-Za-z0-9-])"
       ],
       "canonical_upstream_cloud": [
@@ -517,7 +517,7 @@
         "cryptographic_manifest_sealing_and_gc_ratchets"
       ],
       "canonical_upstream_local": [
-        "Antigravity Python SDK native OpenTelemetry GenAI semantic tracing (since `v0.1.5`) + Claude Code `2.1.x` built-in OpenTelemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOG_USER_PROMPTS=0`, OTLP `http://127.0.0.1:4318` strictly where a verified local collector is listening, and zero-dead-socket `OTEL_METRICS_EXPORTER=none` / `OTEL_LOGS_EXPORTER=none` elsewhere, superseding custom telemetry hooks) + `opentelemetry-sdk==1.46.1` / `opentelemetry-exporter-otlp==1.46.1` / `opentelemetry-semantic-conventions==0.66b2`",
+        "Antigravity Python SDK native OpenTelemetry GenAI semantic tracing (since `v0.1.5`) + Claude Code `2.1.x` built-in OpenTelemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOG_USER_PROMPTS=0`, OTLP `http://127.0.0.1:4318` strictly where a verified local collector is listening, and zero-dead-socket `OTEL_METRICS_EXPORTER=none` / `OTEL_LOGS_EXPORTER=none` elsewhere, superseding custom telemetry hooks) + `opentelemetry-sdk==1.46.1` / `opentelemetry-exporter-otlp==1.46.1` / `opentelemetry-semantic-conventions==0.67b1`",
         "AGY CLI `/context` token-category grid, `/usage` quota monitor, and App Project Customizations token breakdown",
         "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.5`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.6` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.4.0 with `evals/evals.json`) + two tracked GitHub workflows using `harden-runner v2.24.0`: convergence calls the pinned organization practice workflow, and docs builds the `zensical==0.1.5` portal + one-command verifier (`scripts/check.sh` runs 15/15 locally) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
       ],
@@ -2397,6 +2397,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "aa5512772b57780530399867be742414eb24917ba5b1cff82244ffb3131f6542"
+    "sha256": "95ddf8cdf7924efd68a503387585b73bb524ff21d8bbfdf90ce0f2339a4660d3"
   }
 }

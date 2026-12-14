@@ -347,6 +347,9 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("dspy==3.5.0", groups["eval"])
         self.assertIn("skillevaluator==1.3.1", groups["eval"])
         self.assertIn("mcp==2.3.0", groups["sdk"])
+        self.assertIn("opentelemetry-sdk==1.46.1", groups["sdk"])
+        self.assertIn("opentelemetry-exporter-otlp==1.46.1", groups["sdk"])
+        self.assertIn("opentelemetry-semantic-conventions==0.67b1", groups["sdk"])
         self.assertEqual(
             pyproject.get("tool", {}).get("uv", {}).get("exclude-newer"),
             "7 days",
@@ -355,6 +358,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
     def test_dropin_durable_pydantic_dbos_consumer_offline(self) -> None:
         mod = _load_consumer_module("durable_pydantic_dbos.py")
+        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai"], "2.79.0")
+        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai-slim"], "2.79.0")
         self.assertEqual(
             mod.select_execution_lane(interactive=True, needs_durability=False, batch_api=False),
             "interactive",
@@ -493,6 +498,10 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
     def test_dropin_otel_inspect_dspy_marimo_and_yaml_consumers_offline(self) -> None:
         # 1. OTel gen_ai.* routing, MLflow experiment header & wired allowlist SpanProcessor (P3-2)
         otel = _load_consumer_module("otel_genai_routing.py")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-api"], "1.46.1")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-sdk"], "1.46.1")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-exporter-otlp"], "1.46.1")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-semantic-conventions"], "0.67b1")
         cfg = otel.OTelRoutingConfig(service_name="agy-v11-consumer", mlflow_experiment_id="42")
 
         dry_plan = otel.build_otel_routing_plan(cfg)

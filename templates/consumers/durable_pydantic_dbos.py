@@ -20,6 +20,7 @@ ExecutionLane = Literal["interactive", "batch", "typed_durable"]
 
 PINNED_VERSIONS: dict[str, str] = {
     "pydantic-ai": "2.79.0",
+    "pydantic-ai-slim": "2.79.0",
     "dbos": "3.7.0",
     "mcp": "2.3.0",
 }
