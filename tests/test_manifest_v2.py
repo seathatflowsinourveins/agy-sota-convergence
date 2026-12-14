@@ -5084,8 +5084,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         manifest = json.loads(manifest_text)
         self.assertEqual(manifest["metadata"]["manifest_version"], "3.4.6")
         self.assertEqual(manifest["metadata"]["schema_version"], "2.3.0")
-        self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.37.0")
-        self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.37.0")
+        self.assertEqual(manifest["surfaces"]["antigravity_app"]["version"], "2.40.1")
+        self.assertEqual(manifest["surfaces"]["antigravity_app"]["local_host_version"], "2.40.1")
         self.assertNotIn("Landlock", manifest_text)
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
@@ -5135,7 +5135,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("../agy-surfaces-and-changelogs.md", adr4)
-        self.assertIn('grep -Fxq "2.37.0"', adr4)
+        self.assertIn('grep -Fxq "2.40.1"', adr4)
 
         # Cooled upstream citations and both host-specific Orca releases.
         for citation in (
@@ -5258,11 +5258,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("win32 CLI/app 1.4.285 distro path has fixture coverage only", residuals)
         self.assertIn("Orca 1.4.308 host-wide MCP registry audit", residuals)
 
-        # Practice manual synced to App 2.37.0 / CLI 1.5.22
+        # Practice manual synced to App 2.40.1 / CLI 1.5.22
         practice = (REPO_ROOT / "docs/cross-session-and-agy-practice.md").read_text(
             encoding="utf-8"
         )
-        self.assertIn("v2.37.0", practice)
+        self.assertIn("v2.40.1", practice)
         self.assertIn("v1.5.22", practice)
         self.assertNotIn("v2.35.2", practice)
         self.assertNotIn("v1.5.18", practice)
@@ -5772,7 +5772,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
         ).read_text(encoding="utf-8")
         self.assertIn("date: 2026-12-02", adr10_text)
-        self.assertIn("App v2.37.0", adr10_text)
+        self.assertIn("App v2.40.1", adr10_text)
         self.assertIn("2.8.0", adr10_text)
         self.assertIn("2.9.0", adr10_text)
         self.assertIn("App `v2.36.0` offline refresh tokens", adr10_text)
@@ -6303,7 +6303,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             f"{expected_agy_semver_check} && agy --help 2>&1 | grep -Fq -- '--sandbox'"
         )
         expected_l0_smoke_md = expected_l0_smoke.replace(" | ", r" \| ")
-        self.assertEqual(entries["l0_agy_os_sandbox"]["pinned_version"], "App 2.37.0 / CLI 1.5.22")
+        self.assertEqual(entries["l0_agy_os_sandbox"]["pinned_version"], "App 2.40.1 / CLI 1.5.22")
         self.assertEqual(entries["l0_agy_os_sandbox"]["verify_command"], expected_l0_smoke)
         self.assertEqual(entries["l2_agy_cli"]["pinned_version"], "1.5.22")
         self.assertEqual(entries["l2_agy_cli"]["install_command"], "mise use -g agy@1.5.22")
@@ -6318,14 +6318,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("l2_ext_acp_editors", entries)
         self.assertEqual(
             entries["l3_agy_native_orchestration"]["pinned_version"],
-            "App 2.37.0 / CLI 1.5.22 / SDK 0.1.24",
+            "App 2.40.1 / CLI 1.5.22 / SDK 0.1.24",
         )
         self.assertEqual(
-            entries["l4_agy_cross_session_native"]["pinned_version"], "App 2.37.0 / CLI 1.5.22"
+            entries["l4_agy_cross_session_native"]["pinned_version"], "App 2.40.1 / CLI 1.5.22"
         )
         self.assertEqual(
             entries["l8_agy_permissions_hooks_browser"]["pinned_version"],
-            "App 2.37.0 / CLI 1.5.22",
+            "App 2.40.1 / CLI 1.5.22",
         )
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
@@ -6353,14 +6353,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn(expected_l0_smoke_md, registry)
         self.assertIn(expected_agy_semver_check, adr4)
         self.assertIn("mise use -g agy@1.5.22", adr4)
-        self.assertIn("App `2.37.0` / CLI `1.5.22`", adr5)
+        self.assertIn("App `2.40.1` / CLI `1.5.22`", adr5)
         self.assertIn("Item #72", adr5)
         self.assertIn("adopted early", adr5)
         self.assertNotIn(
             "until re-probing on `agy 1.5.22` (which fixes `run_workflow` child agents in Orchestrator sessions) after cooldown clears on `2026-12-09`",
             adr5,
         )
-        self.assertIn("`App 2.37.0 / CLI 1.5.22`", upstream)
+        self.assertIn("`App 2.40.1 / CLI 1.5.22`", upstream)
         self.assertIn(
             "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22",
             upstream,
