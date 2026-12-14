@@ -152,7 +152,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             ("AGENTS.template.md", agents_tpl),
         ):
             for tok in (
-                "pydantic-ai==2.78.0",
+                "pydantic-ai==2.79.0",
                 "dbos==3.7.0",
                 "promptfoo@0.127.0",
                 "inspect-ai==0.3.292",
@@ -339,7 +339,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             msg="Main install must keep optional packages out (dependencies = [])",
         )
         groups = pyproject["dependency-groups"]
-        self.assertIn("pydantic-ai==2.78.0", groups["cloud"])
+        self.assertIn("pydantic-ai==2.79.0", groups["cloud"])
         self.assertIn("dbos==3.7.0", groups["cloud"])
         self.assertIn("inspect-ai==0.3.292", groups["eval"])
         self.assertNotIn("inspect-harbor==1.0.0", groups["eval"])
@@ -379,7 +379,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 )
                 self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
         for safe_pair in (
-            ["mcp==2.3.0", "pydantic-ai==2.78.0"],
+            ["mcp==2.3.0", "pydantic-ai==2.79.0"],
             ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
             ["mcp==2.3.0", "edgartools==6.5.0"],
             ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
@@ -390,7 +390,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 msg=f"Unexpected false positive for {safe_pair}",
             )
 
-        # P1-1: signature-faithful pydantic-ai==2.78.0 + dbos==3.7.0 stubs (reject unknown kwargs)
+        # P1-1: signature-faithful pydantic-ai==2.79.0 + dbos==3.7.0 stubs (reject unknown kwargs)
         class _StrictAgent:
             def __init__(
                 self,
@@ -458,7 +458,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             dbos_mod=fake_dbos_runtime,
         )
         self.assertEqual(bound["lane"], "typed_durable")
-        self.assertEqual(bound["pins"]["pydantic-ai"], "2.78.0")
+        self.assertEqual(bound["pins"]["pydantic-ai"], "2.79.0")
         self.assertEqual(bound["pins"]["dbos"], "3.7.0")
         self.assertEqual(bound["durability"], {"kind": "DBOSDurability", "name": "c5-durable-demo"})
         self.assertEqual(bound["agent"].capabilities, [bound["durability"]])

@@ -17,9 +17,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 PINNED_VERSIONS: dict[str, str] = {
-    "opentelemetry-sdk": "1.45.2",
-    "opentelemetry-exporter-otlp": "1.45.2",
-    "opentelemetry-semantic-conventions": "0.66b2",
+    "opentelemetry-sdk": "1.46.1",
+    "opentelemetry-exporter-otlp": "1.46.1",
+    "opentelemetry-semantic-conventions": "0.67b1",
     "semantic-conventions-genai": "v0.1.0",
     "mlflow": "3.18.0",
     "inspect-ai": "0.3.292",

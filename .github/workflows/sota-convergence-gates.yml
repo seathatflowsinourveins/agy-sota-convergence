@@ -48,7 +48,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          version: "2026.12.3"
+          version: "2026.12.4"
           install: true
 
       - name: Verify sealed manifest (18/18 gates, double determinism run)
