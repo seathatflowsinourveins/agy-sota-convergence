@@ -16,7 +16,7 @@ sdk = [
   "opentelemetry-semantic-conventions==0.66b2",
 ]
 cloud = [
-  "pydantic-ai==2.78.0",
+  "pydantic-ai==2.79.0",
   "dbos==3.7.0",
 ]
 eval = [
