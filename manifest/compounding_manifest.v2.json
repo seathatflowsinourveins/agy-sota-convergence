@@ -247,7 +247,8 @@
       ],
       "canonical_upstream_cloud": [
         "Google Cloud Vertex AI / Gemini Enterprise endpoints (global, us, eu multi-region with regional PSC)",
-        "Gemini Enterprise administrator-enabled third-party Claude 5.5 endpoints (with background first-party Gemini coordination)"
+        "Gemini Enterprise administrator-enabled third-party Claude 5.5 endpoints (with background first-party Gemini coordination)",
+        "Direct official Anthropic/OpenAI/Google provider SDKs seamlessly switchable with API-key-only loopback omniroute-direct (http://127.0.0.1:20128, OMNIROUTE_EMERGENCY_FALLBACK=false, zero combo routing) for Lane-2 banked_api workloads while preserving Lane-1 native interactive OAuth login (2026-12-14 Owner Directive)"
       ],
       "protocol_or_contract": [
         "Explicit model slug pinning in CLI (--model/--effort) and SDK LocalAgentConfig (headless mode fails non-zero on unknown model)",
@@ -1327,7 +1328,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "6c1c910a0db9709cc42eee81ab8a9420113b3143466056b548467c6637a38543"
+        "sha256": "973b0b971a03cd826dd1b074f61ae8d1a83fd6ced3c86e69fdc5bb4ac88edb5b"
       },
       {
         "id": "ADR-0004",
@@ -1357,7 +1358,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "deac0923a36d8a53af890f1543921a594caad37ee20b72c948955d70134ed409"
+        "sha256": "74454b95d62584cf99d973151f8ae61cba90e42db3b40d686eff03ad318964f7"
       },
       {
         "id": "ADR-0007",
@@ -1367,7 +1368,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "a3a0cf9f9ff0693084c36f3a28c0d72823c516d51a3af0363d54c09a37fd6f07"
+        "sha256": "4cfa8c3951c49943eda717ffb8219fb97b1328bfd8914b460f1560b1cd0834b0"
       },
       {
         "id": "ADR-0008",
@@ -2397,6 +2398,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "de7d7ee06ad239ed6f3ce6fcad3212e9a29812c03f9e426345ab4af0e789e1d1"
+    "sha256": "5bcd6a6db7adca778b9314daa5e826e09dd2970f348ffd2e0c51f30faf63d9f3"
   }
 }
