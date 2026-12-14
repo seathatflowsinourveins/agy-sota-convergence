@@ -152,7 +152,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             ("AGENTS.template.md", agents_tpl),
         ):
             for tok in (
-                "pydantic-ai==2.78.0",
+                "pydantic-ai==2.79.0",
                 "dbos==3.7.0",
                 "promptfoo@0.127.0",
                 "inspect-ai==0.3.292",
@@ -339,7 +339,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             msg="Main install must keep optional packages out (dependencies = [])",
         )
         groups = pyproject["dependency-groups"]
-        self.assertIn("pydantic-ai==2.78.0", groups["cloud"])
+        self.assertIn("pydantic-ai==2.79.0", groups["cloud"])
         self.assertIn("dbos==3.7.0", groups["cloud"])
         self.assertIn("inspect-ai==0.3.292", groups["eval"])
         self.assertNotIn("inspect-harbor==1.0.0", groups["eval"])
@@ -347,6 +347,9 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn("dspy==3.5.0", groups["eval"])
         self.assertIn("skillevaluator==1.3.1", groups["eval"])
         self.assertIn("mcp==2.3.0", groups["sdk"])
+        self.assertIn("opentelemetry-sdk==1.46.1", groups["sdk"])
+        self.assertIn("opentelemetry-exporter-otlp==1.46.1", groups["sdk"])
+        self.assertIn("opentelemetry-semantic-conventions==0.67b1", groups["sdk"])
         self.assertEqual(
             pyproject.get("tool", {}).get("uv", {}).get("exclude-newer"),
             "7 days",
@@ -355,6 +358,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
     def test_dropin_durable_pydantic_dbos_consumer_offline(self) -> None:
         mod = _load_consumer_module("durable_pydantic_dbos.py")
+        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai"], "2.79.0")
+        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai-slim"], "2.79.0")
         self.assertEqual(
             mod.select_execution_lane(interactive=True, needs_durability=False, batch_api=False),
             "interactive",
@@ -379,7 +384,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 )
                 self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
         for safe_pair in (
-            ["mcp==2.3.0", "pydantic-ai==2.78.0"],
+            ["mcp==2.3.0", "pydantic-ai==2.79.0"],
             ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
             ["mcp==2.3.0", "edgartools==6.5.0"],
             ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
@@ -390,7 +395,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 msg=f"Unexpected false positive for {safe_pair}",
             )
 
-        # P1-1: signature-faithful pydantic-ai==2.78.0 + dbos==3.7.0 stubs (reject unknown kwargs)
+        # P1-1: signature-faithful pydantic-ai==2.79.0 + dbos==3.7.0 stubs (reject unknown kwargs)
         class _StrictAgent:
             def __init__(
                 self,
@@ -458,7 +463,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             dbos_mod=fake_dbos_runtime,
         )
         self.assertEqual(bound["lane"], "typed_durable")
-        self.assertEqual(bound["pins"]["pydantic-ai"], "2.78.0")
+        self.assertEqual(bound["pins"]["pydantic-ai"], "2.79.0")
         self.assertEqual(bound["pins"]["dbos"], "3.7.0")
         self.assertEqual(bound["durability"], {"kind": "DBOSDurability", "name": "c5-durable-demo"})
         self.assertEqual(bound["agent"].capabilities, [bound["durability"]])
@@ -493,6 +498,10 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
     def test_dropin_otel_inspect_dspy_marimo_and_yaml_consumers_offline(self) -> None:
         # 1. OTel gen_ai.* routing, MLflow experiment header & wired allowlist SpanProcessor (P3-2)
         otel = _load_consumer_module("otel_genai_routing.py")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-api"], "1.46.1")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-sdk"], "1.46.1")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-exporter-otlp"], "1.46.1")
+        self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-semantic-conventions"], "0.67b1")
         cfg = otel.OTelRoutingConfig(service_name="agy-v11-consumer", mlflow_experiment_id="42")
 
         dry_plan = otel.build_otel_routing_plan(cfg)

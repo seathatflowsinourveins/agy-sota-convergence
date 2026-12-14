@@ -4897,14 +4897,14 @@ class TestCompoundingManifestV2(unittest.TestCase):
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
-        # 1. CI mise-action pins v5.5.0 SHA and explicitly pins mise binary 2026.12.3
+        # 1. CI mise-action pins v5.5.0 SHA and explicitly pins mise binary 2026.12.4
         mise_step = re.search(
             r"(?ms)uses:\s+jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92\s+#\s+v5\.5\.0\n(.*?)\n\s+- name:",
             ci_wf,
         )
         self.assertIsNotNone(mise_step, msg="CI workflow missing v5.5.0 mise-action step")
         assert mise_step is not None
-        self.assertIn('version: "2026.12.3"', mise_step.group(1))
+        self.assertIn('version: "2026.12.4"', mise_step.group(1))
 
         # 2. Zero bare Python assertions in OSV/SBOM extraction across CI, check.sh, and Makefile
         ci_py_m = re.search(
@@ -5961,7 +5961,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("gen_ai.invoke_agent.internal", adr12)
         self.assertIn("gen_ai.operation.name` remains `invoke_workflow", adr12)
         self.assertIn("deprecates in-package `gen_ai.*` constants", adr12)
-        self.assertIn("uv add --group sdk opentelemetry-sdk==1.45.2", adr12)
+        self.assertIn("uv add --group sdk opentelemetry-sdk==1.46.1", adr12)
         self.assertIn("uv run --group sdk python -c", adr12)
         self.assertNotIn("(27 tests)", adr12)
 
@@ -6445,7 +6445,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         opt_deps = pyproject.get("project", {}).get("optional-dependencies", {})
         self.assertNotIn("local-ml", dep_groups)
         self.assertIn("dbos==3.7.0", dep_groups.get("cloud", []))
-        self.assertIn("pydantic-ai==2.78.0", dep_groups.get("cloud", []))
+        self.assertIn("pydantic-ai==2.79.0", dep_groups.get("cloud", []))
         self.assertIn("dspy==3.5.0", dep_groups.get("eval", []))
         all_py_specs = [
             str(s).strip() for s in pyproject.get("project", {}).get("dependencies", [])
@@ -15575,6 +15575,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertEqual(
             adr6_dates,
             [
+                "2026-12-14",
                 "2026-12-13",
                 "2026-12-13",
                 "2026-12-13",
@@ -15585,7 +15586,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 9 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 10 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -16134,7 +16135,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
                     adr_id, text, order="desc", require_date="2026-12-13"
                 )
-                self.assertEqual(dates[0], "2026-12-13")
+                self.assertGreaterEqual(dates[0], "2026-12-13")
                 _assert_adr_tokens(adr_id, text, tokens)
             for utok in unique_tokens:
                 with self.subTest(adr=adr_id, mode="negative_drop_unique_token", token=utok):
@@ -16658,7 +16659,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             dates = self._assert_adr_madr4_and_amendment_chronology(
                 adr_id, doc_text, order="desc", require_date="2026-12-13"
             )
-            self.assertEqual(dates[0], "2026-12-13")
+            self.assertGreaterEqual(dates[0], "2026-12-13")
             matched_2026_12_13 = False
             for m in self.AMENDMENT_BLOCK_RE.finditer(doc_text):
                 block = m.group(1)
@@ -18621,7 +18622,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
                     adr_id, text, order="desc", require_date="2026-12-13"
                 )
-                self.assertEqual(dates[0], "2026-12-13")
+                self.assertGreaterEqual(dates[0], "2026-12-13")
                 _check_tokens(adr_id, text, tokens)
             with self.subTest(adr=adr_id, mode="negative_drop_token"):
                 drop_tok = tokens[0]

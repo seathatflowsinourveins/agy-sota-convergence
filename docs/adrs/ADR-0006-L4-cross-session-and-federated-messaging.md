@@ -47,6 +47,12 @@ Chosen option: **Option 1 — Scoped Upstream Cross-Session Transport Matrix**, 
 
 ### Cross-Plane Harness vs. Lockfile Governance
 
+**2026-12-14 L4 Living ADR Amendment (Wave 5A Cooldown Clearance — Retire `mise 2026.12.4` Early-Adoption Host Waiver & Retain `uv 0.13.12` Pairing Hold):**
+- **Date:** `2026-12-14`
+- **Evidence:** Live GitHub Releases cooldown verification (`2026-12-14T18:28Z`, `0` yanks): `jdx/mise` `v2026.12.4` (`published_at=2026-12-06T11:05:15Z`, `draft=false`, `prerelease=false`, `age=8.31d`, cleared `2026-12-13T11:05:15Z`) alongside `j178/prek` `v0.6.1` (`2026-12-07T08:24:33Z`, `7.42d`), `pydantic-ai==2.79.0` (`2026-12-04T21:58:51Z`, `9.85d`), and `opentelemetry-sdk`/`opentelemetry-exporter-otlp==1.46.1` + `opentelemetry-semantic-conventions==0.67b1` (`2026-12-04T21:26Z`, `9.88d`). `astral-sh/setup-uv@v10.4.2` `known-checksums.json` continues covering `uv` up to `0.13.12` only.
+- **Consequence:** Closes and retires the `2026-12-09` dated early-adoption host waiver for `mise 2026.12.4` by promoting `.github/workflows/sota-convergence-gates.yml`, `docs/clean-install-registry.md`, `docs/github-sota-workflows.md`, and `manifest/compounding_manifest.v2.json` from `2026.12.3` to `2026.12.4` (matching live Mac `mise 2026.12.4` with zero restarts). Preserves `uv==0.13.12` strictly paired with `setup-uv v10.4.2`, preserves `MAC_ORCA_VERSION = "1.4.308"` / `WINDOWS_HOST_VERSION = "1.4.295"` / `WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"`, preserves `maximhq/bifrost` `transports/v2.7.0` Mac Hold until `v2.9.1` (`2026-12-18`) is audited for Codex-passthrough disable control, and keeps `plugins/agy-sota-practice/` untouched (`0` diff lines vs. signed PR #91 `afae1dd4`). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when `astral-sh/setup-uv` publishes checksums beyond `uv 0.13.12`, when `bifrost v2.9.1` completes post-cooldown Codex-passthrough audit, or when interactive harness split pins advance.
+
 **2026-12-13 L4 Living ADR Amendment (Single-Publisher GitHub Write Ownership & Duplicate-Publication Prevention — Item 473):**
 - **Date:** `2026-12-13`
 - **Evidence:** Observed Mac PR #75 (`cf3d7295`) duplicate-publication counterexample (`MASTER 945 e27738`: two chats received one `SENTINEL` verdict and posted duplicate GitHub summaries `6320597085` and `6320597896`; the second merge stopped at preflight) and `Item 473` bounded post-PR #89 governance convergence (`ea5f9a76`).
