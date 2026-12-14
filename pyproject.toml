@@ -11,7 +11,7 @@ dependencies = []
 sdk = [
   "google-antigravity==0.1.24",
   "mcp==2.3.0",
-  "opentelemetry-sdk==1.45.2",
+  "opentelemetry-sdk==1.46.1",
   "opentelemetry-exporter-otlp==1.45.2",
   "opentelemetry-semantic-conventions==0.66b2",
 ]
