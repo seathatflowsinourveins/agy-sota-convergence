@@ -277,6 +277,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine",
             "mise prune.exclude",
             "agy 1.5.27",
+            "agy 1.5.30",
+            "2.40.1",
             "claude 2.1.337",
             "codex 0.175.0",
             "opencode 2.4.5",

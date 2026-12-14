@@ -24,7 +24,7 @@ Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-m
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Single Durable Engine (`DBOS 3.7.0`) Hosting Typed `PydanticAI v2` (`2.79.0`) + Conditional Vendor SDKs (`openai-agents`, `claude-agent-sdk`)** — with AGY App `v2.35.1+` (`2.37.0`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
+1. **Option 1 (Chosen): Single Durable Engine (`DBOS 3.7.0`) Hosting Typed `PydanticAI v2` (`2.79.0`) + Conditional Vendor SDKs (`openai-agents`, `claude-agent-sdk`)** — with AGY App `v2.35.1+` (`2.40.1`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
 2. **Option 2 (Rejected): Archived/Maintenance-Mode Legacy Frameworks (`AutoGen` / `Semantic Kernel`) or Bare In-Memory Async Loops with Cron/SQL Polling Retries.**
 3. **Option 3 (Rejected): Custom In-House Distributed Workflow / State-Machine Queue Engine Built on Redis/Postgres.**
 
@@ -34,7 +34,7 @@ Chosen option: **Option 1 — Single Durable Engine (`DBOS 3.7.0`) Hosting Typed
 
 - **Sole Durable Workflow Engine:**
   - **`DBOS`** (`dbos==3.7.0`, installed in `pyproject.toml` `cloud` group) — zero-cluster Postgres/SQLite crashproof checkpointing paired natively with `pydantic-ai` (`DBOSDurability`). Give side-effecting function tools explicit durable steps or idempotency before relying on replay. (`temporalio` and `restate-sdk` pruned `2026-12-05`: three durable engines for zero production workflows adds redundancy without value.)
-  - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.37.0`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
+  - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.40.1`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
 - **Typed Framework Selection:**
   - **Primary Provider-Neutral Framework:** **PydanticAI v2** (`pydantic-ai==2.79.0`, promoted in Wave 5A `2026-12-14` after clearing 7-day cooldown [`2026-12-04T21:58:51Z`, `9.85d`, `0` yanks] and superseding Dependabot #94; `2.80.0`/`2.81.0` remain under 7-day cooldown on PyPI), strictly typed and OTel-native.
   - **Conditional Vendor-Native SDKs (banked-API lanes only):** **OpenAI Agents SDK** (`openai-agents==0.26.2` / `@openai/agents@0.23.1`) and **Claude Agent SDK** (`claude-agent-sdk==0.2.189` / `@anthropic-ai/claude-agent-sdk@0.3.333`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache).
