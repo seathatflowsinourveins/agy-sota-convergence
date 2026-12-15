@@ -5091,7 +5091,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.337"))
         self.assertIn(
-            "Mac live upstream-stable 2.1.341", decisions["claude_code"]["verified_version"]
+            "Mac live upstream-stable 2.1.347", decisions["claude_code"]["verified_version"]
         )
         self.assertTrue(decisions["codex"]["verified_version"].startswith("rust-v0.175.0"))
         self.assertIn(
@@ -18640,6 +18640,54 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "Item 473",
             ):
                 self.assertIn(tok, guide_text)
+
+    def test_wave14_owner_rule4_dual_workhorse_and_live_runtime_parity(self) -> None:
+        """Wave 14: multi_model_workhorse_routing, <= 50% Claude cap, and live 2026-12-14 pins."""
+        adr_files = sorted((REPO_ROOT / "docs/adrs").glob("ADR-*.md"))
+        self.assertEqual(len(adr_files), 12)
+        self.assertFalse(any("ADR-0013" in p.name for p in adr_files))
+
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        l1 = next(layer for layer in manifest["layers"] if layer["id"] == "L1")
+        self.assertIn("multi_model_workhorse_routing", l1["owns_exclusively"])
+        l1_contracts = " ".join(l1["protocol_or_contract"])
+        for tok in (
+            "multi_model_workhorse_routing",
+            "Gemini 4 Neon",
+            "GPT-6.3-Astra",
+            "<= 50%",
+            "OmniRoute :20128",
+            "agy 1.5.30",
+            "codex 0.177.3",
+            "claude 2.1.347",
+            "claude-opus-5-5",
+        ):
+            self.assertIn(tok, l1_contracts)
+
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "multi_model_workhorse_routing",
+            "Gemini 4 Neon",
+            "GPT-6.3-Astra",
+            "<= 50%",
+            "agy 1.5.30",
+            "codex 0.177.3",
+            "claude 2.1.347",
+            "orca 1.4.308",
+        ):
+            self.assertIn(tok, adr3)
+        self.assertNotIn("Claude Code `2.1.332`", adr3)
+
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        self.assertIn("1.5.30", decisions["antigravity"]["verified_version"])
+        self.assertIn("2.1.347", decisions["claude_code"]["verified_version"])
+        self.assertIn("claude-opus-5-5", decisions["claude_code"]["verified_version"])
+        self.assertIn("0.177.3", decisions["codex"]["verified_version"])
+        self.assertIn("gpt-6.3-astra", decisions["codex"]["verified_version"])
 
 
 if __name__ == "__main__":
