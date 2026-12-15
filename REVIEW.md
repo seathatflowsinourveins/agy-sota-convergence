@@ -1,0 +1,47 @@
+# Code Review Contract (`seathatflowsinourveins/agy-sota-convergence`)
+
+Canonical fail-closed review standard for automated and opposite-family PR reviews (Claude Code `/code-review` & `/eval-builder`, Codex `codex review` / `codex exec`, and Gemini PR review). Every finding must cite an exact file path, line range, and reproducible verification command or counterexample.
+
+## Severity & Merge Policy
+
+- **P0 / P1 (Block Before Merge):** Any violation of the invariants below, unsealed manifest/ADR drift, unintended plugin mutation, supply-chain regression, secret exposure, or unverified safety/policy claim.
+- **P2 (Fix or Explicitly Track):** Stale documentation versions, missing negative-control tests, or narrow edge-case precision gaps.
+- **Merge Strategy:** This repository requires **`--merge`** (rejects `--squash`); never bypass `prek` (`--no-verify`) or branch rulesets (`--admin`).
+
+## Fail-Closed Review Invariants
+
+### 1. Bounded `12/12` MADR 4.0.0 ADR Bijection (`L0`–`L10`)
+- Strictly **`12/12`** ADRs under `docs/adrs/` (`ADR-0001` `META` + `ADR-0002..0012` mapped 1:1 to `L0`–`L10`); **`0` `ADR-0013`** or stray/nested `*.md` files under `docs/adrs/` (excluding `docs/adrs/CATALOG.md`).
+- All Living ADR amendments occur in place in uniform newest-first order with exact `- **Date:** \`YYYY-MM-DD\`` (no trailing prose on the `Date` bullet), `- **Evidence:**`, `- **Consequence:**` explicitly noting `traceable in Git`, and `- **Revisit condition:**`.
+
+### 2. `plugins/agy-sota-practice/` Seal Immutability (`v3.4.0`)
+- Docs, ADR, manifest, and governance PRs MUST produce **`0` diff lines** under `plugins/agy-sota-practice/` (preserving signed plugin tree integrity across Mac/WSL installs).
+- Any intentional plugin change MUST run `make sync-plugin` (`8/8` SHA-256 byte parity), preserve opt-in `"enabled": false` hooks and `inheritMcp: false` on `sota-auditor`, pass `agy plugin validate --strict --json` (`0` errors, `0` warnings), and preserve canonical `agentskills.io` `evals/evals.json` negative cases.
+
+### 3. Manifest Seal & Tracked-Corpus Parity
+- Any change to `docs/adrs/`, `manifest/compounding_manifest.v2.json`, or tracked repository files MUST update `saturation_proof.research_corpus_files` (1:1 sorted match with `git ls-files`), re-run `make seal` (`18/18` gates PASS), and update `docs/manifest-guide.md` (canonical root `sha256=...`, byte count, and 12/12 ADR SHA-256 ledger).
+- Keep all programmatic SLOC caps intact (`pre_tool_fail_closed.py <= 220`, `cross_session_hooks.py <= 220`, `sota_convergence_audit.py <= 300`, `audit_ecosystem_hygiene.py <= 800`, `verify_manifest.py <= 2500`).
+
+### 4. Supply-Chain, GitHub Actions & Zero-Secret Hygiene
+- **`0` unpinned GitHub Actions:** Every workflow `uses:` must be pinned to a full 40-char commit SHA with `step-security/harden-runner` and least-privilege `permissions: {}`.
+- Lockfiles and Dependabot (`uv`, `github-actions`) enforce the **7-day release cooldown**; interactive harnesses follow upstream-stable per machine while retaining `agy 1.5.22` in `mise prune.exclude`.
+- Must pass `zizmor --strict-collection --offline --persona=pedantic .` (`0` findings), `prek run actionlint --all-files` (`0` findings), `syft` + `osv-scanner --no-resolve` (`0` CVEs), and `gitleaks dir` & `git` (`0` leaks).
+- Never read, print, or commit raw secrets (`.env*`, `age.txt`, tokens, credentials, `config.json`); reject tilde (`~/`) paths in sandbox deny rules and fail-open non-zero `PreToolUse` hook exits.
+
+### 5. Lane-1 OAuth vs. Lane-2 `banked_api` Airgap & `MAC_BROKER_PORTS=0`
+- **Lane-1 Interactive Consumer OAuth** stays 100% first-party native across all CLIs; consumer-OAuth/stealth proxying is hard-banned (`dispatch_route.py gateway` holds `interactive-oauth`, mixed pools, and `combo/*` fail-closed `exit=3`).
+- **Lane-2 `banked_api`** (`fnox exec --profile banked_api --no-defaults`) admits seamless `direct <-> omniroute-direct` (`http://127.0.0.1:20128`, `OMNIROUTE_EMERGENCY_FALLBACK=false`, zero combo routing; `dispatch_route.py` admits `api-key` and `local-model` non-OAuth routing).
+- Enforce `MAC_BROKER_PORTS=0` and `127.0.0.1` loopback-only bindings; reject `0.0.0.0` listeners.
+
+### 6. Owner Rule #4 Dual-Workhorse Routing & Zero Banned Wrappers
+- `L1` `multi_model_workhorse_routing`: **`Gemini 4 Neon`** (`agy 1.5.30`) + **`GPT-6.3-Astra`** (`codex 0.177.3`, Standard service `service_tier="default"`, `fast_mode=false`) are primary dual workhorses; Claude Code (`2.1.347`, `claude-fable-5-2`/`claude-opus-5-5`) is strictly capped at **`<= 50%`** of Fable/Max weekly budget. Use opposite-family verification (`Gemini <-> GPT <-> Claude`).
+- Reject all retiring Nov-30 model slugs in active slots, all banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`), and any excluded standalone peer pins (`oh-my-pi`/`omp`) inside Layer-A repo configs (`pyproject.toml`, `orca.yaml`, `mise.toml`).
+
+## Required Verification Gates Before Approval
+
+```bash
+mise exec -- bash scripts/check.sh
+zizmor --strict-collection --offline --persona=pedantic .
+```
+
+- Expect **`ALL 15 CHECKS PASSED (15/15 executed, 0 skipped)`**, `18/18` manifest gates, `0` skipped unittests, `0` `zizmor` findings, `0` `actionlint` findings, `0` `gitleaks` leaks, `0` `ast-grep` findings, and `agy plugin validate --strict` `0` errors / `0` warnings.

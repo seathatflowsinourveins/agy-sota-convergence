@@ -18705,6 +18705,27 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertIn("19.6.0", decisions["oh_my_pi"]["verified_version"])
         self.assertNotIn("19.4.10", decisions["oh_my_pi"]["verified_version"])
 
+    def test_wave15_canonical_review_md_contract(self) -> None:
+        """Wave 15: canonical repo-root REVIEW.md codifies fail-closed AGY review invariants."""
+        review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
+        for tok in (
+            "12/12",
+            "ADR-0013",
+            "plugins/agy-sota-practice/",
+            "make seal",
+            "zizmor --strict-collection --offline --persona=pedantic",
+            "gitleaks",
+            "banked_api",
+            "127.0.0.1:20128",
+            "MAC_BROKER_PORTS=0",
+            "Gemini 4 Neon",
+            "GPT-6.3-Astra",
+            "<= 50%",
+            "BMAD-METHOD",
+            "--merge",
+        ):
+            self.assertIn(tok, review_md, msg=f"REVIEW.md missing required invariant {tok!r}")
+
 
 if __name__ == "__main__":
     unittest.main()
