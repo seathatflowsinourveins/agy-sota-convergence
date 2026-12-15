@@ -23,13 +23,13 @@ Canonical fail-closed review standard for automated and opposite-family PR revie
 - Keep all programmatic SLOC caps intact (`pre_tool_fail_closed.py <= 220`, `cross_session_hooks.py <= 220`, `sota_convergence_audit.py <= 300`, `audit_ecosystem_hygiene.py <= 800`, `verify_manifest.py <= 2500`).
 
 ### 4. Supply-Chain, GitHub Actions & Zero-Secret Hygiene
-- **`0` unpinned GitHub Actions:** Every workflow `uses:` must be pinned to a full 40-char commit SHA with `step-security/harden-runner` and least-privilege `permissions: {}`.
+- **`0` unpinned GitHub Actions:** Every external workflow `uses:` must be pinned to a full 40-char commit SHA (exempting repo-local `./` actions and `docker://...@sha256:` image digests per `scripts/verify_manifest.py`) with `step-security/harden-runner` and least-privilege `permissions: {}`.
 - Lockfiles and Dependabot (`uv`, `github-actions`) enforce the **7-day release cooldown**; interactive harnesses follow upstream-stable per machine while retaining `agy 1.5.22` in `mise prune.exclude`.
 - Must pass `zizmor --strict-collection --offline --persona=pedantic .` (`0` findings), `prek run actionlint --all-files` (`0` findings), `syft` + `osv-scanner --no-resolve` (`0` CVEs), and `gitleaks dir` & `git` (`0` leaks).
 - Never read, print, or commit raw secrets (`.env*`, `age.txt`, tokens, credentials, `config.json`); reject tilde (`~/`) paths in sandbox deny rules and fail-open non-zero `PreToolUse` hook exits.
 
 ### 5. Lane-1 OAuth vs. Lane-2 `banked_api` Airgap & `MAC_BROKER_PORTS=0`
-- **Lane-1 Interactive Consumer OAuth** stays 100% first-party native across all CLIs; consumer-OAuth/stealth proxying is hard-banned (`dispatch_route.py gateway` holds `interactive-oauth`, mixed pools, and `combo/*` fail-closed `exit=3`).
+- **Lane-1 Interactive Consumer OAuth** stays 100% first-party native across all CLIs; consumer-OAuth/stealth proxying is hard-banned (`dispatch_route.py gateway` filters `interactive-oauth` and mixed-pool candidates per route, returning `exit=0` only when another eligible `api-key`/`local-model` route remains and holding fail-closed `exit=3` when no eligible route remains, `binding` is invalid, or a route is unresolved; under `binding == "omniroute-direct"`, `auto/*` and `combo/*` routes are held fail-closed `exit=3`).
 - **Lane-2 `banked_api`** (`fnox exec --profile banked_api --no-defaults`) admits seamless `direct <-> omniroute-direct` (`http://127.0.0.1:20128`, `OMNIROUTE_EMERGENCY_FALLBACK=false`, zero combo routing; `dispatch_route.py` admits `api-key` and `local-model` non-OAuth routing).
 - Enforce `MAC_BROKER_PORTS=0` and `127.0.0.1` loopback-only bindings; reject `0.0.0.0` listeners.
 
