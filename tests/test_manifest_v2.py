@@ -18659,6 +18659,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "GPT-6.3-Astra",
             "<= 50%",
             "OmniRoute :20128",
+            "local-model",
             "agy 1.5.30",
             "codex 0.177.3",
             "claude 2.1.347",
@@ -18674,6 +18675,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "Gemini 4 Neon",
             "GPT-6.3-Astra",
             "<= 50%",
+            "local-model",
             "agy 1.5.30",
             "codex 0.177.3",
             "claude 2.1.347",
@@ -18681,6 +18683,18 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         ):
             self.assertIn(tok, adr3)
         self.assertNotIn("Claude Code `2.1.332`", adr3)
+        self.assertNotIn("Codex CLI (`0.172.0`)", adr3)
+
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("`Codex 0.175.0` Mac live", adr4)
+        self.assertIn("`Codex 0.177.3` Mac live", adr4)
+
+        registry_md = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        self.assertNotIn("— `1.5.27` on Mac", registry_md)
+        self.assertIn("— `1.5.30` on Mac & WSL2", registry_md)
+        self.assertIn("Mac live upstream-stable `2.1.347`", registry_md)
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertIn("1.5.30", decisions["antigravity"]["verified_version"])
@@ -18688,6 +18702,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertIn("claude-opus-5-5", decisions["claude_code"]["verified_version"])
         self.assertIn("0.177.3", decisions["codex"]["verified_version"])
         self.assertIn("gpt-6.3-astra", decisions["codex"]["verified_version"])
+        self.assertIn("19.6.0", decisions["oh_my_pi"]["verified_version"])
+        self.assertNotIn("19.4.10", decisions["oh_my_pi"]["verified_version"])
 
 
 if __name__ == "__main__":
