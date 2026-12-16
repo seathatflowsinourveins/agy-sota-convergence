@@ -18952,6 +18952,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             ),
             (0, "model", "gpt-6.2-astra:free"),
             (0, "extra_agent_args", "--model gpt-6.2-astra:free -c model_reasoning_effort=xhigh"),
+            (0, "handoff_contract", 'bash -c "FOO=1 codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'bash -lc "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'codex exec "--model=gpt-6.2-astra"'),
+            (0, "handoff_contract", "codex exec -mgpt-6.2-astra"),
         ):
             bad_m2 = copy.deepcopy(manifest)
             bad_m2["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx][field] = val
@@ -18973,8 +18977,12 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             [],
         )
 
-        # Cycle 1 codex author + pi reviewer using openai/gpt-6.3-astra OR omitting model violates cross-vendor independence
-        for pi_hc in ("pi --model openai/gpt-6.3-astra -p review", "pi -p review"):
+        # Cycle 1 codex author + pi reviewer using openai/gpt-6.3-astra OR omitting model / prose-only -p violates cross-vendor independence (#410/#412)
+        for pi_hc in (
+            "pi --model openai/gpt-6.3-astra -p review",
+            "pi -p review",
+            'pi -p "claude-style adversarial review"',
+        ):
             rev_same_vendor = copy.deepcopy(manifest)
             c1 = rev_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
             c1["reviewer_provider"] = "pi"
@@ -18983,14 +18991,22 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 any("cross-vendor" in e for e in vm._validate_multi_hour_cadence(rev_same_vendor)),
                 msg=f"Gate [07] must reject pi reviewer handoff={pi_hc!r}",
             )
+        self.assertEqual(vm._model_vendor("google/claude-opus-5-5"), "anthropic")
 
-        # make seal / --seal / bash -c / python3 -c forbidden inside cadence gate_command (#410 P1-1)
+        # make seal / --seal / --se / uv run / npx / bash -c / -ce / python3 -c forbidden inside cadence gate_command (#410/#412 P1-1)
         for bad_gate_cmd in (
             "make seal",
             "bash -c 'make seal'",
             "bash -lc 'make seal'",
+            "bash -ce 'make seal'",
+            "uv run make seal",
+            "uv run bash -c 'make seal'",
+            "npx -c 'make seal'",
+            "make --eval='x: ; python3 scripts/verify_manifest.py --seal' x",
             "python3 scripts/verify_manifest.py --seal",
+            "python3 scripts/verify_manifest.py --se",
             "python3 -c 'import verify_manifest'",
+            "python3 \"-cimport os;os.system('make seal')\"",
         ):
             make_seal_bad = copy.deepcopy(manifest)
             make_seal_bad["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
@@ -18998,8 +19014,15 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             ] = bad_gate_cmd
             self.assertTrue(
                 vm._validate_multi_hour_cadence(make_seal_bad),
-                msg=f"Gate [07] #410 P1-1 missed gate_command={bad_gate_cmd!r}",
+                msg=f"Gate [07] #410/#412 P1-1 missed gate_command={bad_gate_cmd!r}",
             )
+        abbr_proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts/verify_manifest.py"), "--se"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(abbr_proc.returncode, 0)
 
         for ok_idx, field, val in (
             (0, "model", "gpt-6.20-experimental"),

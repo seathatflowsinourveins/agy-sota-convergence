@@ -39,23 +39,17 @@ DEFAULT_SCHEMA = REPO_ROOT / "manifest" / "compounding_manifest.v2.schema.json"
 EXPECTED_LAYERS = [f"L{i}" for i in range(11)]
 EXPECTED_FLYWHEEL_STAGES = "capture distill deduplicate evaluate_gate promote_escalate consolidate_memory prune_gc_ratchet".split()
 EXPECTED_ROUTE_IDS = "conversation_service sidecars_agentapi swarm_board dynamic_workflows subagents lifecycle_hooks remote_ssh_acp orca_heterogeneous a2a_v1".split()
-EXPECTED_ADR_BIJECTION: list[tuple[str, str]] = [
-    ("ADR-0001", "META"),
-    *((f"ADR-{i + 2:04d}", f"L{i}") for i in range(11)),
-]
+EXPECTED_ADR_BIJECTION = [("ADR-0001", "META"), *((f"ADR-{i + 2:04d}", f"L{i}") for i in range(11))]
 REQUIRED_FRONTMATTER_KEYS = "id layer status date decision-makers consulted informed".split()
-REQUIRED_MADR4_HEADINGS = "## Context and Problem Statement|## Decision Drivers|## Considered Options|## Decision Outcome|### Consequences|### Confirmation|## Pros and Cons of the Options|## Clean Upstream Installation & Adapter Boundary|## More Information".split(
-    "|"
-)
+_MADR4_H = "## Context and Problem Statement|## Decision Drivers|## Considered Options|## Decision Outcome|### Consequences|### Confirmation|## Pros and Cons of the Options|## Clean Upstream Installation & Adapter Boundary|## More Information"
+REQUIRED_MADR4_HEADINGS = _MADR4_H.split("|")
 ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
 _MD_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 _MD_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
 _MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|([0-9]{1,9})[.)])(?=[ \t]|$)")
 _MD_THEMATIC_BREAK_RE = re.compile(r"^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _MD_SETEXT_UNDERLINE_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
-_MD_RAW_HTML_OPEN_RE = re.compile(
-    r"^<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.ASCII | re.IGNORECASE
-)
+_MD_RAW_HTML_OPEN_RE = re.compile(r"^<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.I | re.A)
 _MD_RAW_HTML_CLOSE_RE = re.compile(r"</(?:pre|script|style|textarea)>", re.ASCII | re.IGNORECASE)
 VALID_RULE_TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 
@@ -85,9 +79,10 @@ UPSTREAM_ROW_RE = re.compile(
     r"^\|\s*\*\*(L(?:10|[0-9]))\*\*\s*\|\s*`([a-z0-9_]+)`\s*\|\s*"
     r"\[[^\]]+\]\((https://[^)\s]+)\)\s*\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|$"
 )
-VALID_SPDX_LICENSES: frozenset[str] = frozenset(
-    "MIT Apache-2.0 PSF-2.0 GPL-3.0-or-later BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Proprietary".split()
+_SPDX_S = (
+    "MIT Apache-2.0 PSF-2.0 GPL-3.0-or-later BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Proprietary"
 )
+VALID_SPDX_LICENSES: frozenset[str] = frozenset(_SPDX_S.split())
 VALID_ADR_IDS = {aid for aid, _ in EXPECTED_ADR_BIJECTION}
 RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts", "plugins/agy-sota-practice/skills")
 OWNED_AGENTS_JSON_FILES: tuple[str, ...] = (
@@ -112,15 +107,10 @@ YAML_NON_STRING_LITERALS: frozenset[str] = frozenset("null ~ true false yes no o
 YAML_NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$")
 YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 YAML_BAD_LINE_SEP_RE = re.compile(r"[\x0b\x0c\r\x1c-\x1e\x85\u2028\u2029]")
-SECRET_BASENAMES: frozenset[str] = frozenset(
-    ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc".split()
-)
-REQUIRED_REPO_SCAFFOLDING_FILES = tuple(
-    "LICENSE SECURITY.md .gitleaks.toml .gitignore orca.yaml Makefile scripts/check.sh UPSTREAM.md "
-    "upstream-map.toml zensical.toml docs/adrs/CATALOG.md .github/CODEOWNERS .github/dependabot.yml "
-    ".github/pull_request_template.md .github/workflows/sota-convergence-gates.yml "
-    ".github/workflows/sota-docs-pages.yml".split()
-)
+_SECRET_S = ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc"
+SECRET_BASENAMES: frozenset[str] = frozenset(_SECRET_S.split())
+_SCAFFOLD_S = "LICENSE SECURITY.md .gitleaks.toml .gitignore orca.yaml Makefile scripts/check.sh UPSTREAM.md upstream-map.toml zensical.toml docs/adrs/CATALOG.md .github/CODEOWNERS .github/dependabot.yml .github/pull_request_template.md .github/workflows/sota-convergence-gates.yml .github/workflows/sota-docs-pages.yml"
+REQUIRED_REPO_SCAFFOLDING_FILES = tuple(_SCAFFOLD_S.split())
 WORKFLOW_USES_RE = re.compile(
     r"""^\s*(?:-\s*|\{\s*)?['"]?uses['"]?\s*:\s*['"]?([^\s#,'"}]+)['"]?"""
 )
@@ -129,27 +119,17 @@ DOCKER_SHA_PIN_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 HARDEN_RUNNER_RE = re.compile(r"step-security/harden-runner@[0-9a-f]{40}\b")
 PLUGIN_ROOT_REL = "plugins/agy-sota-practice"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-PLUGIN_ALLOWED_KEYS = set(
-    (
-        "$schema name displayName version description logo suggestedPrompts skills "
-        "disabled author homepage repository license keywords extensions"
-    ).split()
-)
+_PLUGIN_KEYS_S = "$schema name displayName version description logo suggestedPrompts skills disabled author homepage repository license keywords extensions"
+PLUGIN_ALLOWED_KEYS = set(_PLUGIN_KEYS_S.split())
 PLUGIN_FORBIDDEN_BRAND_PREFIXES = ("antigravity", "gemini", "claude", "cursor")
-PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(
-    (
-        "hooks/hooks.json commands AGENTS.md GEMINI.md .mcp.json mcp.json "
-        "mcp_config.json sidecars rules/AGENTS.md rules/GEMINI.md"
-    ).split()
-)
+_SHADOW_S = "hooks/hooks.json commands AGENTS.md GEMINI.md .mcp.json mcp.json mcp_config.json sidecars rules/AGENTS.md rules/GEMINI.md"
+PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(_SHADOW_S.split())
 PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
-PLUGIN_ALLOWED_AGENT_TOOLS = set(
-    "read_file grep_search find_by_name list_dir run_command send_message".split()
-)
+_AGENT_TOOLS_S = "read_file grep_search find_by_name list_dir run_command send_message"
+PLUGIN_ALLOWED_AGENT_TOOLS = set(_AGENT_TOOLS_S.split())
 _RO_AGENT_TOOLS = frozenset("read_file grep_search find_by_name send_message".split())
-PLUGIN_AGENT_ALLOWED_KEYS: frozenset[str] = frozenset(
-    "name description model mainAgent subagent commandExecutionPolicy inheritMcp tools".split()
-)
+_AGENT_KEYS_S = "name description model mainAgent subagent commandExecutionPolicy inheritMcp tools"
+PLUGIN_AGENT_ALLOWED_KEYS: frozenset[str] = frozenset(_AGENT_KEYS_S.split())
 PLUGIN_AGENT_ROLE_BINDINGS: dict[str, tuple[str, frozenset[str]]] = {
     "adr-steward": ("off", _RO_AGENT_TOOLS),
     "sota-auditor": ("sandbox", _RO_AGENT_TOOLS | {"run_command"}),
@@ -178,10 +158,8 @@ _SH_SUB = r"""\\[\s\S]|`((?:\\[\s\S]|[^`\\])*)`|\$\((?!\()((?:[^()"'\\]|\\[\s\S]
 _SH_Q = r"""'[^']*'|"(?:\\[\s\S]|\$\((?!\()(?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*\)|\$(?!\((?!\())|[^"\\$])*"|\$'(?:\\[\s\S]|[^'\\])*'|\$\(\((?:[^()$`]|\([^()$`]*\))*\)\)|`((?:\\[\s\S]|[^`\\])*)`|\$\((?!\()((?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*)\)"""
 _SH_T = rf"\\\n|(?P<op>[;&|()\n]+)|(?P<w>(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\#])(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\])*)|(?P<err>['\"`])|#[^\n]*"
 CFG_PREFIX_RE = re.compile(r"""^\s*(?:-\s*)?(?:["']?(?P<k>[A-Za-z0-9_.-]+)["']?\s*[:=]\s*)?""")
-REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
-    "antigravity claude_code codex opencode pi orca oh_my_pi "
-    "goose cline cursor hermes_agent omc_omx_omo_ruflo".split()
-)
+_CONVERGENCE_S = "antigravity claude_code codex opencode pi orca oh_my_pi goose cline cursor hermes_agent omc_omx_omo_ruflo"
+REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(_CONVERGENCE_S.split())
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 WORKSTATION_PATH_RE = re.compile(
     r"(?:/Users/|/home/|C:\\Users\\)[A-Za-z0-9._-]+/|antigravity/brain/[0-9a-f-]{36}"
@@ -189,11 +167,10 @@ WORKSTATION_PATH_RE = re.compile(
 FULL_LANDSCAPE_DOC_TARGET = "agy-harness-frameworks-and-full-landscape.md"
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 CRON_BOUNDS: tuple[tuple[int, int], ...] = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
-CRON_MONTH_NAMES: dict[str, int] = {
-    m: i for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(), 1)
-}
+_MONTHS_S = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC"
+CRON_MONTH_NAMES: dict[str, int] = {m: i for i, m in enumerate(_MONTHS_S.split(), 1)}
 CRON_DOW_NAMES: dict[str, int] = {d: i for i, d in enumerate("SUN MON TUE WED THU FRI SAT".split())}
-CRON_MONTH_MAX_DAYS: dict[int, int] = {
+CRON_MONTH_MAX_DAYS = {
     i: d for i, d in enumerate((31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), 1)
 }
 ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
@@ -205,9 +182,10 @@ ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
 }
 CODEX_ALLOWED_EFFORTS: frozenset[str] = frozenset({"minimal", "low", "medium", "high", "xhigh"})
 ALLOWED_EFFORT_LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
-ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(
-    "python3 python bash make skillevaluator inspect promptfoo uv npx ast-grep ruff ty zensical agy".split()
+_GATE_EXES_S = (
+    "python3 python bash make skillevaluator inspect promptfoo uv npx ast-grep ruff ty zensical agy"
 )
+ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(_GATE_EXES_S.split())
 GATE_SHELL_PUNCT_CHARS: frozenset[str] = frozenset(";|&<>")
 _EVAL_BOOL_STR = "-h --help -v --verbose -q --quiet --json --dry-run --no-llm --strict --block-on-agent-eval --skip-baseline --skip-with-skill --stop-on-pass --no-stop-on-pass --fail-on-error --no-fail-on-error --sandbox-cleanup --no-sandbox-cleanup --no-cache --no-write --no-progress-bar"
 EVAL_BOOL_FLAGS: frozenset[str] = frozenset(_EVAL_BOOL_STR.split())
@@ -238,19 +216,27 @@ _CADENCE_TOK_RE = re.compile(r"""`([^`]*)`|(?:'[^']*'|"[^"]*"|[^\s;&|<>()'"])+|[
 
 def _model_vendor(model: str) -> str | None:
     low = model.strip().strip("\"'`").lower()
-    for part in (p for p in re.split(r"[/:]", low) if p):
-        if part.startswith(("gpt-", "o1", "o3", "o4", "codex-")) or part == "openai":
+    parts = [p for p in re.split(r"[/:]", low) if p]
+    for p in parts:
+        if p.startswith(("gpt-", "o1", "o3", "o4", "codex-")):
             return "openai"
-        if part.startswith(("claude-", "opus", "sonnet", "haiku")) or part == "anthropic":
+        if p.startswith(("claude-", "opus", "sonnet", "haiku")):
             return "anthropic"
-        if part.startswith("gemini-") or part == "google":
+        if p.startswith("gemini-"):
             return "google"
+    for p in parts:
+        if p in {"openai", "anthropic", "google"}:
+            return p
     return None
 
 
-def _cadence_model_tokens(raw: str) -> list[str]:
+def _cadence_model_tokens(raw: str, *, model_flags_only: bool = False) -> list[str]:
     vals, skip = [], {"--spec", "--prompt", "--message", "--add-dir"}
-    flags = {"--model", "-m", "-p", "--profile", "-c", "--config"}
+    flags = (
+        {"--model", "-m"}
+        if model_flags_only
+        else {"--model", "-m", "-p", "--profile", "-c", "--config"}
+    )
     cleaned = re.sub(
         r"((?:^|[\s=])(?:'[^']*'|\"[^\"]*\"))|(?<=[A-Za-z0-9])'(?=[A-Za-z0-9])|(?<=[A-Za-z0-9]s)'(?=\s|$|[.,:;])",
         lambda m: m.group(1) or "",
@@ -260,30 +246,48 @@ def _cadence_model_tokens(raw: str) -> list[str]:
     while i < len(ms):
         m = ms[i]
         if m.group(1) is not None:
-            vals.extend(_cadence_model_tokens(m.group(1)))
+            vals.extend(_cadence_model_tokens(m.group(1), model_flags_only=model_flags_only))
             i += 1
             continue
         tok = m.group(0)
-        f, eq_v = tok.split("=", 1) if "=" in tok else (tok, None)
+        tok_s = tok.strip("\"'") if tok.strip("\"'").startswith("-") else tok
+        if tok_s.startswith("-m") and len(tok_s) > 2 and "=" not in tok_s:
+            f, eq_v = "-m", tok_s[2:]
+        else:
+            f, eq_v = tok_s.split("=", 1) if "=" in tok_s else (tok_s, None)
         nxt_m = ms[i + 1] if (eq_v is None and i + 1 < len(ms)) else None
         nxt = (nxt_m.group(1) if nxt_m.group(1) is not None else nxt_m.group(0)) if nxt_m else ""
         has_nxt = bool(nxt) and not nxt.startswith("-") and not re.fullmatch(r"[;&|<>()]+", nxt)
         if f in skip:
             i += 2 if (nxt_m is not None and (nxt_m.group(1) is not None or has_nxt)) else 1
             continue
-        if f in flags:
+        is_sh_c = f != "-c" and bool(re.fullmatch(r"-[A-Za-z]*c", f))
+        if f in flags or is_sh_c:
             val = (nxt if eq_v is None and has_nxt else (eq_v or "")).strip("\"'` ")
             i += 2 if (eq_v is None and has_nxt) else 1
-            if f in {"-c", "--config"}:
+            if f in {"-c", "--config"} or is_sh_c:
                 ck, sep, cv = val.partition("=")
-                if sep and re.fullmatch(r"[A-Za-z0-9_.-]+", ck.strip()):
-                    if ck.strip().lower().endswith(("model", "profile")) and cv.strip():
+                if (
+                    not is_sh_c
+                    and sep
+                    and re.fullmatch(r"[A-Za-z0-9_.-]+", ck.strip())
+                    and not any(c.isspace() for c in val)
+                ):
+                    if (
+                        not model_flags_only
+                        and ck.strip().lower().endswith(("model", "profile"))
+                        and cv.strip()
+                    ):
                         vals.append(cv.strip().strip("\"'`"))
                 elif val:
-                    vals.extend(_cadence_model_tokens(val))
+                    vals.extend(_cadence_model_tokens(val, model_flags_only=model_flags_only))
             elif val:
                 is_bt_ws = nxt_m and nxt_m.group(1) is not None and any(c.isspace() for c in val)
-                vals.extend(_cadence_model_tokens(val) if is_bt_ws else [val])
+                vals.extend(
+                    _cadence_model_tokens(val, model_flags_only=model_flags_only)
+                    if is_bt_ws
+                    else [val]
+                )
             continue
         i += 1
     return vals
@@ -549,20 +553,20 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
             err(f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}")
         elif len(tokens) < 2:
             err(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
-        elif any(t == "--seal" or t.startswith("--seal=") for t in tokens[1:]):
+        elif any(t.startswith("--se") for t in tokens[1:]):
             err(f"{cid}: '--seal' forbidden in cadence gate_command={gate_cmd!r}")
-        elif exe == "make" and any(t == "seal" or t.startswith("seal=") for t in tokens[1:]):
-            err(f"{cid}: 'make seal' forbidden in cadence gate_command={gate_cmd!r}")
-        elif exe in {"python", "python3"} and any(
-            re.fullmatch(r"-[A-Za-z]*c", t) for t in tokens[1:]
+        elif exe in {"make", "bash", "sh"} and any(
+            t.startswith("-") or t.split("=")[0] == "seal" for t in tokens[1:]
         ):
-            err(f"{cid}: inline {exe} -c forbidden in cadence gate_command={gate_cmd!r}")
-        elif exe in {"bash", "sh"} and any(re.fullmatch(r"-[A-Za-z]*c", t) for t in tokens[1:]):
-            c_idx = next(j for j, t in enumerate(tokens[1:], 1) if re.fullmatch(r"-[A-Za-z]*c", t))
-            if c_idx + 1 >= len(tokens):
-                err(f"{cid}: {exe} -c missing shell command in gate_command={gate_cmd!r}")
-            else:
-                errors.extend(_validate_gate_command(tokens[c_idx + 1], cid))
+            err(f"{cid}: 'make seal' / shell/make flags forbidden in gate_command={gate_cmd!r}")
+        elif exe in {"python", "python3"} and tokens[1].startswith("-") and tokens[1] != "-m":
+            err(f"{cid}: inline {exe} flags forbidden in cadence gate_command={gate_cmd!r}")
+        elif exe in {"uv", "npx"} and any(
+            t.split("=")[0] in {"make", "seal", "bash", "sh", "python", "python3"}
+            or t.startswith(("-c", "-e", "--eval", "--call"))
+            for t in tokens[1:]
+        ):
+            err(f"{cid}: {exe} indirection forbidden in cadence gate_command={gate_cmd!r}")
         else:
             head, need = (tokens[0], tokens[1]), None
             if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
@@ -626,7 +630,11 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
         av0, rv = _model_vendor(c["model"]) or _provider_vendor(prov), _provider_vendor(rev)
         ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
         hc_toks = _cadence_model_tokens(hc)
-        rev_vs = [v for hm in hc_toks if (v := _model_vendor(hm)) is not None]
+        rev_vs = [
+            v
+            for hm in _cadence_model_tokens(hc, model_flags_only=True)
+            if (v := _model_vendor(hm)) is not None
+        ]
         if (
             not prov
             or not rev
@@ -1984,8 +1992,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 err(f'{p}/hooks.json group {gname!r} must ship opt-in ("enabled": false)')
         for _path, text in _walk_strings(hooks_data, "hooks"):
             for sm in re.finditer(r"\./(scripts/[A-Za-z0-9_.-]+\.py)\b", text):
-                script_rel = sm.group(1)
-                sp = resolve_safe_repo_path(plugin_root, script_rel)
+                sp = resolve_safe_repo_path(plugin_root, script_rel := sm.group(1))
                 if sp is None or not sp.is_file():
                     err(f"{p}/hooks.json references missing {script_rel!r}")
                 elif not os.access(sp, os.X_OK):
@@ -2373,9 +2380,8 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
         return ["runtime_convergence_rationale.decisions must be a non-empty list"]
     errors, seen_ids = [], set()
     skeys = "name verified_version verified_date license convergence_rationale".split()
-    lkeys = (
-        "sota_strengths verified_gaps_or_risks operational_guardrails primary_evidence_urls".split()
-    )
+    _lkeys_s = "sota_strengths verified_gaps_or_risks operational_guardrails primary_evidence_urls"
+    lkeys = _lkeys_s.split()
     for idx, item in enumerate(decisions):
         if not isinstance(item, dict):
             errors.append(f"runtime_convergence_rationale.decisions[{idx}] must be an object")
@@ -2386,9 +2392,9 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
             errors.append(f"decisions[{idx}]: invalid or duplicate id {raw_id!r}")
         else:
             seen_ids.add(rid)
-        if rid == "oh_my_pi" and (
-            item.get("taxonomy") != "peer_standalone_harness"
-            or item.get("decision") != "defer_exclude"
+        if rid == "oh_my_pi" and (item.get("taxonomy"), item.get("decision")) != (
+            "peer_standalone_harness",
+            "defer_exclude",
         ):
             errors.append(
                 "oh_my_pi must use taxonomy='peer_standalone_harness' and decision='defer_exclude'"
@@ -2487,8 +2493,10 @@ def check_semantic_and_saturation_invariants(
         and ratchets.get("rules_aggregate_budget_tokens") == 20000
         and isinstance(mcp_eager, int)
         and mcp_eager <= 3
-        and ratchets.get("delete_to_add_policy") is True
-        and ratchets.get("temporal_invalidation_required") is True
+        and all(
+            ratchets.get(k) is True
+            for k in ("delete_to_add_policy", "temporal_invalidation_required")
+        )
         and promo.get("skillevaluator_tier1_min_score", 0) >= 70
         and promo.get("skillevaluator_tier1_max_high_or_critical") == 0
         and promo.get("skillevaluator_tier3_min_per_dimension", 0) >= 0.50
@@ -2511,15 +2519,12 @@ def check_semantic_and_saturation_invariants(
     l0_local = " ".join(layers[0].get("canonical_upstream_local", [])) if layers else ""
     deny_rules = sec.get("standing_deny_rules_baseline", [])
     deny_paths_resolved = bool(deny_rules) and all("(~/" not in str(rule) for rule in deny_rules)
-    csr_inv = manifest.get("cross_session_routing", {}).get(
-        "security_and_idempotency_invariants", {}
-    )
+    csr = manifest.get("cross_session_routing", {})
+    csr_inv = csr.get("security_and_idempotency_invariants", {})
+    _sec_true = "os_sandbox_required hooks_fail_closed_wrapper_mandatory host_verified_facts_mandatory zero_committed_secrets"
     sec_ok = (
-        sec.get("os_sandbox_required") is True
+        all(sec.get(k) is True for k in _sec_true.split())
         and sec.get("permission_precedence") == "Deny > Ask > Allow"
-        and sec.get("hooks_fail_closed_wrapper_mandatory") is True
-        and sec.get("host_verified_facts_mandatory") is True
-        and sec.get("zero_committed_secrets") is True
         and deny_paths_resolved
         and csr_inv.get("messages_are_input_never_authority") is True
         and "bubblewrap" not in linux_prim.lower()
@@ -2661,7 +2666,7 @@ def _verify_manifest_data(
         if ok:
             passed_count += 1
         print(f"[{idx:02d}][{'PASS' if ok else 'FAIL'}] {name}: {detail}")
-        if name == "schema_validation" and schema_errors:
+        if name == "schema_validation":
             for err in schema_errors:
                 print(f"  - SCHEMA ERROR: {err}")
 
@@ -2722,7 +2727,9 @@ def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = No
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seal and verify SOTA Manifest (18 gates).")
+    parser = argparse.ArgumentParser(
+        description="Seal and verify SOTA Manifest (18 gates).", allow_abbrev=False
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--seal", action="store_true", help="Embed 12 ADR SHA-256s, seal & verify.")
     mode.add_argument("--verify", action="store_true", help="Verify all 18 governance gates.")
