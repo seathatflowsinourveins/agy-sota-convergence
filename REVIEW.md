@@ -1,6 +1,6 @@
 # Code Review Contract (`seathatflowsinourveins/agy-sota-convergence`)
 
-Canonical fail-closed review standard for automated and opposite-family PR reviews (Claude Code `/code-review` & `/eval-builder`, Codex `codex review` / `codex exec`, and Gemini PR review). Every finding must cite an exact file path, line range, and reproducible verification command or counterexample.
+Canonical fail-closed review standard for automated and opposite-family PR reviews (Claude Code `2.1.348` `/code-review` & `/eval-builder`, Codex `0.177.3` `codex review` / `codex exec -m gpt-6.3-astra -c model_reasoning_effort="xhigh"`, AGY `1.5.30` `/swarm` `@verifier`, and Gemini PR review). Every finding must cite an exact file path, line range, and reproducible verification command or counterexample.
 
 ## Severity & Merge Policy
 
@@ -34,7 +34,7 @@ Canonical fail-closed review standard for automated and opposite-family PR revie
 - Enforce `MAC_BROKER_PORTS=0` and `127.0.0.1` loopback-only bindings; reject `0.0.0.0` listeners.
 
 ### 6. Owner Rule #4 Dual-Workhorse Routing & Zero Banned Wrappers
-- `L1` `multi_model_workhorse_routing`: **`Gemini 4 Neon`** (`agy 1.5.30`) + **`GPT-6.3-Astra`** (`codex 0.177.3`, Standard service `service_tier="default"`, `fast_mode=false`) are primary dual workhorses; Claude Code (`2.1.347`, `claude-fable-5-2`/`claude-opus-5-5`) is strictly capped at **`<= 50%`** of Fable/Max weekly budget. Use opposite-family verification (`Gemini <-> GPT <-> Claude`).
+- `L1` `multi_model_workhorse_routing`: **`Gemini 4 Neon`** (`agy 1.5.30`) + **`GPT-6.3-Astra`** (`codex 0.177.3`, Standard service `service_tier="default"`, `fast_mode=false`, `xhigh` / `persistent` frontier reasoning) are primary dual workhorses; Claude Code (`2.1.348`, `claude-fable-5-2`/`claude-opus-5-5`) is strictly capped at **`<= 50%`** of Fable/Max weekly budget. Use opposite-family verification (`Gemini <-> GPT <-> Claude`).
 - Reject all retiring Nov-30 model slugs in active slots, all banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`), and any excluded standalone peer pins (`oh-my-pi`/`omp`) inside Layer-A repo configs (`pyproject.toml`, `orca.yaml`, `mise.toml`).
 
 ## Required Verification Gates Before Approval

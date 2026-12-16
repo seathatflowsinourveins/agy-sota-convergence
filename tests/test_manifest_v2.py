@@ -853,7 +853,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 cycle0 = data["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
                 cycle0["trigger_cron"] = "5/15 8-18/2 * * MON-FRI"
                 cycle0["extra_agent_args"] = (
-                    "--model=gpt-6.2-sol --config model_reasoning_effort=xhigh"
+                    f"--model={cycle0['model']} --config model_reasoning_effort=xhigh"
                 )
                 tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
                 rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
@@ -5091,7 +5091,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.337"))
         self.assertIn(
-            "Mac live upstream-stable 2.1.347", decisions["claude_code"]["verified_version"]
+            "Mac live upstream-stable 2.1.348", decisions["claude_code"]["verified_version"]
         )
         self.assertTrue(decisions["codex"]["verified_version"].startswith("rust-v0.175.0"))
         self.assertIn(
@@ -15575,6 +15575,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertEqual(
             adr6_dates,
             [
+                "2026-12-16",
                 "2026-12-14",
                 "2026-12-13",
                 "2026-12-13",
@@ -15586,7 +15587,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 10 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 11 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -18662,7 +18663,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "local-model",
             "agy 1.5.30",
             "codex 0.177.3",
-            "claude 2.1.347",
+            "claude 2.1.348",
             "claude-opus-5-5",
         ):
             self.assertIn(tok, l1_contracts)
@@ -18678,7 +18679,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "local-model",
             "agy 1.5.30",
             "codex 0.177.3",
-            "claude 2.1.347",
+            "claude 2.1.348",
             "orca 1.4.308",
         ):
             self.assertIn(tok, adr3)
@@ -18694,11 +18695,11 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         registry_md = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
         self.assertNotIn("— `1.5.27` on Mac", registry_md)
         self.assertIn("— `1.5.30` on Mac & WSL2", registry_md)
-        self.assertIn("Mac live upstream-stable `2.1.347`", registry_md)
+        self.assertIn("Mac live upstream-stable `2.1.348`", registry_md)
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertIn("1.5.30", decisions["antigravity"]["verified_version"])
-        self.assertIn("2.1.347", decisions["claude_code"]["verified_version"])
+        self.assertIn("2.1.348", decisions["claude_code"]["verified_version"])
         self.assertIn("claude-opus-5-5", decisions["claude_code"]["verified_version"])
         self.assertIn("0.177.3", decisions["codex"]["verified_version"])
         self.assertIn("gpt-6.3-astra", decisions["codex"]["verified_version"])
@@ -18728,6 +18729,118 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "--merge",
         ):
             self.assertIn(tok, review_md, msg=f"REVIEW.md missing required invariant {tok!r}")
+
+    def test_wave26_final_sota_frameworks_native_cli_and_otel_convergence(self) -> None:
+        """Wave 26 Track C: bounded 12 ADRs, frontier cadence, native CLI workflows, Layer-B isolation & gen_ai.provider.name."""
+        adr_paths = sorted((REPO_ROOT / "docs" / "adrs").glob("ADR-*.md"))
+        self.assertEqual(len(adr_paths), 12)
+        self.assertFalse(any("ADR-0013" in p.name for p in adr_paths))
+
+        amended_w26 = (
+            ("ADR-0001", "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"),
+            ("ADR-0003", "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"),
+            ("ADR-0004", "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md"),
+            ("ADR-0005", "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"),
+            ("ADR-0006", "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"),
+            ("ADR-0008", "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"),
+            ("ADR-0009", "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md"),
+            ("ADR-0010", "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"),
+            ("ADR-0011", "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+            ),
+        )
+        for adr_id, rel in amended_w26:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="w26_desc_2026_12_16"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date="2026-12-16"
+                )
+                self.assertEqual(dates[0], "2026-12-16")
+            with self.subTest(adr=adr_id, mode="w26_negative_drop_traceable"):
+                mutated = text.replace("traceable in Git", "REMOVED_GIT_TRAIL", 1)
+                self.assertNotEqual(mutated, text)
+                with self.assertRaisesRegex(AssertionError, r"traceable in Git"):
+                    self._assert_adr_madr4_and_amendment_chronology(
+                        adr_id, mutated, order="desc", require_date="2026-12-16"
+                    )
+
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-16")
+
+        # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* legacy models)
+        legacy_pat = re.compile(
+            r"(?i)\b(?:gpt-6\.2[-a-z0-9]*|gemini-2\.5[-a-z0-9]*|claude-4[-a-z0-9]*)"
+        )
+        cycles = manifest["compounding_flywheel"]["multi_hour_cadence"]["cycles"]
+        for cyc in cycles:
+            with self.subTest(cycle=cyc["id"]):
+                self.assertIsNone(legacy_pat.search(cyc["model"]), msg=cyc["model"])
+                self.assertIsNone(
+                    legacy_pat.search(cyc["extra_agent_args"]), msg=cyc["extra_agent_args"]
+                )
+        codex_cycles = [c for c in cycles if c["provider"] == "codex"]
+        self.assertTrue(codex_cycles)
+        for cyc in codex_cycles:
+            self.assertEqual(cyc["model"], "gpt-6.3-astra")
+            self.assertIn("--model gpt-6.3-astra", cyc["extra_agent_args"])
+
+        # Negative counterexample: synthetic legacy gpt-6.2 injection must trigger guard
+        bad_sample = "gpt-6.2-sol"
+        self.assertIsNotNone(legacy_pat.search(bad_sample))
+
+        # Native CLI governance, Layer-A/Layer-B separation, and OTel gen_ai.provider.name invariants
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        adr8 = (
+            REPO_ROOT / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"
+        ).read_text(encoding="utf-8")
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        adr11 = (
+            REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
+        ).read_text(encoding="utf-8")
+        adr12 = (
+            REPO_ROOT / "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md"
+        ).read_text(encoding="utf-8")
+        review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
+        pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+        for tok in (
+            "2.1.348",
+            "/code-review",
+            "/eval-builder",
+            "codex review",
+            "multi_agent_v2",
+            "goals",
+            "memories",
+        ):
+            self.assertIn(tok, adr4)
+        for tok in ("2.1.348", "/code-review", "/eval-builder", "codex review", "/swarm", "xhigh"):
+            self.assertIn(tok, review_md)
+        self.assertIn("NautilusTrader", adr8)
+        self.assertIn("FINOS OpenBB", adr8)
+        self.assertIn("gemini-embedding-2", adr9)
+        self.assertIn("known_at_ns", adr9)
+        self.assertIn("/eval-builder", adr11)
+        self.assertIn("gen_ai.provider.name", adr12)
+        self.assertIn("gen_ai.system", adr12)
+
+        # Preserve Layer-A domain neutrality: zero downstream trading deps in agy-sota-convergence pyproject.toml
+        self.assertIn("dependencies = []", pyproject_text)
+        self.assertNotIn("nautilus", pyproject_text.lower())
+        self.assertNotIn("openbb", pyproject_text.lower())
+
+        otel_tpl = (REPO_ROOT / "templates/consumers/otel_genai_routing.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("gen_ai.provider.name", otel_tpl)
+        self.assertNotIn("gen_ai.system", otel_tpl)
 
 
 if __name__ == "__main__":

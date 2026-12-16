@@ -3,7 +3,7 @@
     "manifest_id": "agy-sota-compounding-convergence-manifest",
     "manifest_version": "3.4.6",
     "schema_version": "2.3.0",
-    "as_of_date": "2026-12-14",
+    "as_of_date": "2026-12-16",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -243,7 +243,7 @@
         "local_on_device_model_backends"
       ],
       "canonical_upstream_local": [
-        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [Owner 2026-12-13 09:43 EST standing Codex reasoning default gpt-6.3-astra effort='persistent', service_tier='default', features.fast_mode=false, child worker-start remains --effort high per Orca CLI limit, retaining documented alternatives and continuous update/eval/TPS maintenance posture, preserving MAC_BROKER_PORTS=0 and zero local Mac OTel listeners while WSL OmniRoute :20128 stays strictly WSL-side; superseding prior active high baseline + narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact] / GPT-6.2 Astra + -p sol, Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero 2026-11-30 retiring models)",
+        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [Owner 2026-12-13 09:43 EST standing Codex reasoning default gpt-6.3-astra effort='persistent', service_tier='default', features.fast_mode=false, child worker-start remains --effort high per Orca CLI limit, retaining documented alternatives and continuous update/eval/TPS maintenance posture, preserving MAC_BROKER_PORTS=0 and zero local Mac OTel listeners while WSL OmniRoute :20128 stays strictly WSL-side; superseding prior active high baseline + narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact; active gpt-6.2-* cadence slots superseded 2026-12-16], Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero gemini-2.5*/gpt-6.2*/claude-4*/2026-11-30 retiring models in active slots; gemini-embedding-2 768d/3072d benchmark watch)",
         "Apple Silicon local GPU dedicated strictly to embeddings (XERJ Candle thenlper/gte-small, Ollama v0.40.19 nemotron-3.5-embed:8b-q8_0, Apple Silicon MLX embeddinggemma-2:740m-mxfp8); litert-lm and LocalOpenAIAgentConfig pruned 2026-12-05 (0 consumers)"
       ],
       "canonical_upstream_cloud": [
@@ -254,7 +254,7 @@
       "protocol_or_contract": [
         "Explicit model slug pinning in CLI (--model/--effort) and SDK LocalAgentConfig (headless mode fails non-zero on unknown model)",
         "Zero effective Nov 30, 2026 sunset models in active configs (all active-slot bans enforced post-cutoff)",
-        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3) primary dual workhorses; Claude (claude 2.1.347 / claude-fable-5-2 / claude-opus-5-5) capped at <= 50% Fable/Max weekly budget; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py admits api-key and local-model; holds interactive-oauth, mixed-pool, and combo/* fail-closed exit=3) preserving Lane-1 native OAuth"
+        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; Claude (claude 2.1.348 / claude-fable-5-2 / claude-opus-5-5) capped at <= 50% Fable/Max weekly budget; zero active legacy gemini-2.5*/gpt-6.2*/claude-4* fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py admits api-key and local-model; holds interactive-oauth, mixed-pool, and combo/* fail-closed exit=3) preserving Lane-1 native OAuth"
       ],
       "forbidden_self_invention": [
         "Custom multi-model prompt-router middleware duplicating native AGY Orchestrator",
@@ -275,7 +275,7 @@
       ],
       "canonical_upstream_local": [
         "Google Antigravity App 2.0 (2.40.1, native ~/.agents/skills discovery, expanded Auto, MCP OAuth offline refresh), Go CLI agy (1.5.30 Mac & WSL2 live upstream-stable per ADR-0004/ADR-0006; 1.5.22 retained repo baseline in mise prune.exclude, agentMode: auto, agy acp protocol note), and Python SDK (google-antigravity==0.1.24); 5 zero-consumer IDE-surface registry rows pruned 2026-12-05 (covering standalone IDE + 7 IDE integrations; 4 ACP editors shared 1 row)",
-        "Balanced tri-runtime orchestration across 3-family upstream-stable peer CLIs (Antigravity, Claude Code 2.1.x, and Codex / GPT-6.3 Astra; zero-bot-home-code-monolith rule restricts bot homes to SOUL.md, MEMORY.md, Markdown notes, and skills/<name>/SKILL.md): claude 2.1.337 (per-machine upstream-stable interactive harness; 2.1.347 Mac live 2026-12-14), codex 0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; 0.177.3 Mac live 2026-12-11 / gpt-6.3-astra Standard service; codex app-server), gemini-cli 0.72.0 (per-machine upstream-stable interactive harness; API/Enterprise), conditional secondary peer pi 1.7.0 harness (not a model family; stays on 7-day cooldown for trusted repos/containers); opencode (2.4.5 Mac observed; 2.5.1 in 7-runtime Orca fleet) moved to defer_exclude (separate runtime adoption decision); marimo 0.26.1 deduplicated exclusively to L9"
+        "Balanced tri-runtime orchestration across 3-family upstream-stable peer CLIs (Antigravity, Claude Code 2.1.348 [/code-review, /eval-builder, claude agents], and Codex 0.177.3 / GPT-6.3 Astra [codex review, multi_agent_v2, goals, memories]; zero-bot-home-code-monolith rule restricts bot homes to SOUL.md, MEMORY.md, Markdown notes, and skills/<name>/SKILL.md): claude 2.1.337 (per-machine upstream-stable interactive harness; 2.1.348 Mac live 2026-12-16), codex 0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; 0.177.3 Mac live 2026-12-16 / gpt-6.3-astra Standard service; codex app-server), gemini-cli 0.72.0 (per-machine upstream-stable interactive harness; API/Enterprise), conditional secondary peer pi 1.7.0 harness (not a model family; stays on 7-day cooldown for trusted repos/containers); opencode (2.4.5 Mac observed; 2.5.1 in 7-runtime Orca fleet) moved to defer_exclude (separate runtime adoption decision); marimo 0.26.1 deduplicated exclusively to L9"
       ],
       "canonical_upstream_cloud": [
         "Antigravity Remote Agents (`antigravity.google.com`, `agy --remote-agent`)",
@@ -342,7 +342,7 @@
         "AGY Sidecars & Automations (`sidecar.json` + `CRON_TZ` + `agentapi new-conversation` / `agentapi send-message`)",
         "AGY Lifecycle Hooks (`SessionStart`/`PreInvocation`/`Stop` external state hydration)",
         "AGY CLI `--conversation`/`-r`/`--input-format stream-json` and App `@conversation:` / CLI `/resume` (Other tab)",
-        "5-Tier Multi-Runtime Orca Workflow & Multi-Hours Compounding Cadence (balanced tri-runtime orchestration across Antigravity, Claude Code 2.1.x, and Codex 0.177.3 / GPT-6.3 Astra Standard service; zero-bot-home-code-monolith rule): Tier 1 AGY `swarm` -> Tier 2 Claude Code `2.1.337` (`2.1.347` Mac live) + `codex@openai-codex` `v1.0.6` (`codex 0.175.0` / `0.177.3` `codex app-server`) -> Tier 3 Orca (Mac `v1.4.308`; split Windows host `v1.4.295` / distro-compat `v1.4.285` vs WSL `1.4.304` & Windows viewer `1.4.308` awaiting physical qualification; distinguishing `origin: probe` 24h catalog age and PR #64564 15m Codex `verifiedAt`/`discovered.at` expiry from strict `<= 30m` live usage-meter freshness) supervised orchestration (`ask`, `gate-create`/`gate-resolve`/`gate-list`, `request-show`, `worker-start`/`worker-stop`/`worker-abandon`/`worker-release`/`worker-keep-open`, `deny`, `check --peek`; `terminal send` `input_accepted`/`turn_started` receipts kept strictly separate for interactive shells/own pane) + minimal upstream-parsed `orca.yaml` (3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`) + native scheduled automations (6 declared cycles [2026-12-05 readback: #5 and #6 enabled on the headless Noesis-WSL-SOTA runtime, native-Windows copies disabled, no Mac automation carrying the 4 declared Mac cycle names] governed in `compounding_flywheel.multi_hour_cadence`, striping 5 Claude + 3/5 paid frontier-capable Codex accounts on Mac + paid promax Codex on Noesis + AGY/Pi via model/effort-only `--extra-agent-args=`; OpenCode omits `--extra-agent-args=`) -> Tier 4 Headless SDK/evals -> Tier 5 DBOS 3.7.0 (sole accepted durable workflow engine; Restate/Temporal pruned 2026-12-05 as historical/deferred alternatives) + ACP/A2A protocol notes"
+        "5-Tier Multi-Runtime Orca Workflow & Multi-Hours Compounding Cadence (balanced tri-runtime orchestration across Antigravity, Claude Code 2.1.348 [/code-review, /eval-builder], and Codex 0.177.3 / GPT-6.3 Astra Standard service [codex review, multi_agent_v2, goals, memories]; zero-bot-home-code-monolith rule): Tier 1 AGY `swarm` -> Tier 2 Claude Code `2.1.337` (`2.1.348` Mac live) + `codex@openai-codex` `v1.0.6` (`codex 0.175.0` / `0.177.3` `codex app-server`) -> Tier 3 Orca (Mac `v1.4.308`; split Windows host `v1.4.295` / distro-compat `v1.4.285` vs WSL `1.4.304` & Windows viewer `1.4.308` awaiting physical qualification; distinguishing `origin: probe` 24h catalog age and PR #64564 15m Codex `verifiedAt`/`discovered.at` expiry from strict `<= 30m` live usage-meter freshness) supervised orchestration (`ask`, `gate-create`/`gate-resolve`/`gate-list`, `request-show`, `worker-start`/`worker-stop`/`worker-abandon`/`worker-release`/`worker-keep-open`, `deny`, `check --peek`; `terminal send` `input_accepted`/`turn_started` receipts kept strictly separate for interactive shells/own pane) + minimal upstream-parsed `orca.yaml` (3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`) + native scheduled automations (6 declared cycles [2026-12-05 readback: #5 and #6 enabled on the headless Noesis-WSL-SOTA runtime, native-Windows copies disabled, no Mac automation carrying the 4 declared Mac cycle names] governed in `compounding_flywheel.multi_hour_cadence` using frontier gpt-6.3-astra xhigh + claude-fable-5-2 high + gemini-4-neon-xhigh xhigh, striping 5 Claude + 3/5 paid frontier-capable Codex accounts on Mac + paid promax Codex on Noesis + AGY/Pi via model/effort-only `--extra-agent-args=`; OpenCode omits `--extra-agent-args=`) -> Tier 4 Headless SDK/evals -> Tier 5 DBOS 3.7.0 (sole accepted durable workflow engine; Restate/Temporal pruned 2026-12-05 as historical/deferred alternatives) + ACP/A2A protocol notes"
       ],
       "canonical_upstream_cloud": [
         "AGY Remote Agents (agy --remote-agent) and Orca multi-host tailnet-only Serve mesh (0 Funnel)",
@@ -400,7 +400,7 @@
         "backend_typed_agent_application_frameworks"
       ],
       "canonical_upstream_local": [
-        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.79.0 / pydantic-ai-slim==2.79.0, DBOSDurability; promoted in Wave 5A 2026-12-14 after clearing its 7-day cooldown; 2.80.0 and 2.81.0 remain in cooldown on PyPI); marimo deduplicated exclusively to L9",
+        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.79.0 / pydantic-ai-slim==2.79.0, DBOSDurability; promoted in Wave 5A 2026-12-14 after clearing its 7-day cooldown; 2.80.0 and 2.81.0 remain in cooldown on PyPI); marimo deduplicated exclusively to L9; downstream Layer-B frameworks (e.g., NautilusTrader, FINOS OpenBB) remain external reference-only consumer planes outside Layer-A pyproject.toml (dependencies = [])",
         "AGY App v2.35.1+ restart auto-resume and google-antigravity SDK LocalAgentConfig(save_dir, conversation_id >= 32 chars [A-Za-z0-9-])"
       ],
       "canonical_upstream_cloud": [
@@ -491,7 +491,7 @@
       "canonical_upstream_local": [
         "AGY `agy plugin validate --strict --json`",
         "SkillEvaluator CLI `skillevaluator[tier2,tier3]==1.3.1` + tandem `skillspector==2.13.7` Tiers 1–3 (`tier1` keyless CI across ten governed skills with file coverage and two explicit upstream gaps; local across four repository skills, `tier2` hosted pinned BGE similarity across ten governed descriptions; local `make skill-eval` runs Ollama similarity checks across the four repository skills at `nemotron-3.5-embed:8b-q8_0@0.75` and `embeddinggemma-2:740m-mxfp8@0.88`, `tier3 validate --strict` hosted and local keyless `4/4` canonical `evals/evals.json` [13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill] + Harbor A/B Skill Lift; `1.3.1` `tier3` aligns on `harbor[gke]==0.27.0` and `mcp<3,>=2.3.0`; GitHub `v1.4.0` tracked separately until a PyPI release qualifies)",
-        "Verification-Before-Completion Iron Law (fresh command output + exit 0), opposite-family `Gemini <-> Claude <-> GPT` review (`codex exec review` / `claude ultrareview`), and single-owner `L9` reactive `marimo==0.26.1` eval trace notebooks"
+        "Verification-Before-Completion Iron Law (fresh command output + exit 0), opposite-family `Gemini <-> Claude <-> GPT` review (`agy /swarm @verifier`, `claude 2.1.348 /code-review` + `/eval-builder` historical-PR regression loops, `codex 0.177.3 codex review` / `codex exec -m gpt-6.3-astra`), and single-owner `L9` reactive `marimo==0.26.1` eval trace notebooks (downstream Layer-B analytics e.g. FINOS OpenBB/NautilusTrader kept external)"
       ],
       "canonical_upstream_cloud": [
         "Inspect AI (UK AISI) isolated verifier containers and Inspect View (pinned, not executed by CI or check.sh; standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 under Delete-to-Add)",
@@ -525,7 +525,7 @@
         "Bounded MADR 4.0.0 ADR portal (`zensical==0.1.5`, `zensical.toml`, `N=12` ADRs + `CATALOG.md` + 11 guides) + stdlib-only 18-gate SHA-256 Compounding Convergence Manifest verifier (`scripts/verify_manifest.py --verify`, `v3.4.6` / schema `2.3.0` incl. semantically enforced `compounding_flywheel.multi_hour_cadence` + symmetric upstream `runtime_convergence_rationale` + minimal upstream-parsed `orca.yaml` [3 required keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` + optional `worktree.sharedDirectories`]) + `UPSTREAM.md`/`upstream-map.toml` provenance parity + zero-wrapper AGY plugin pack (`plugins/agy-sota-practice/` v3.4.0 with `evals/evals.json`) + two tracked GitHub workflows using `harden-runner v2.24.0`: convergence calls the pinned organization practice workflow, and docs builds the `zensical==0.1.5` portal + one-command verifier (`scripts/check.sh` runs 15/15 locally) + read-only zero-secret AGY customization auditor (`scripts/audit_ecosystem_hygiene.py --json --strict`)"
       ],
       "canonical_upstream_cloud": [
-        "OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai` `v0.1.0` @ `d0e74ba6c48bcc4ded473b1828a8212f06b23753`, `2026-11-21`, Apache-2.0: `gen_ai.invoke_agent.internal` [absorbing the `invoke_workflow` span in `v0.1.0` while `gen_ai.operation.name` remains `invoke_workflow`], `execute_tool`, W3C `traceparent` in MCP `params._meta`; `opentelemetry-semantic-conventions==0.67b1` deprecates in-package `gen_ai.*` constants)",
+        "OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai` `v0.1.0` @ `d0e74ba6c48bcc4ded473b1828a8212f06b23753`, `2026-11-21`, Apache-2.0: standardizing `gen_ai.provider.name` [explicitly superseding legacy `gen_ai.system`], `gen_ai.invoke_agent.internal` [absorbing the `invoke_workflow` span in `v0.1.0` while `gen_ai.operation.name` remains `invoke_workflow`], `execute_tool`, W3C `traceparent` in MCP `params._meta`; `opentelemetry-semantic-conventions==0.67b1` deprecates in-package `gen_ai.*` constants)",
         "Google Cloud Audit request and response logging (Gemini Enterprise)"
       ],
       "protocol_or_contract": [
@@ -916,7 +916,7 @@
       "human_merge_required": true,
       "zero_global_hook_bloat": true,
       "anti_worktree_sprawl_policy": "High-frequency read/watch/gate sweeps (<=6h) execute with `--fresh-session` inside dedicated sentinel worktrees (`agy-compounding-sentinel` on Mac, `noesis-compounding-sentinel` on Noesis) gated by `--precheck`; mutating PR-drafting synthesis runs `--workspace-mode new-per-run --setup skip` strictly when a fresh `idempotency_key` delta exists in `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` vs atomic watermark `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` (written via `mktemp` + `mv`, and enforced in-prompt because manual `Run now` / `orca automations run` intentionally bypasses `--precheck`).",
-      "extra_agent_args_contract": "Orca `--extra-agent-args=` allowlist accepts model and effort flags only (plus Claude `--add-dir` scoped repo-relative) for Antigravity, Claude, Codex, CodeBuddy, Cursor, Grok, OMP, and Pi (OpenCode is excluded and cannot pass `--extra-agent-args=`) and cannot combine with `--reuse-session`. Pass `--model gpt-6.2-sol -c model_reasoning_effort=xhigh` or `--model gpt-6.2-astra -c model_reasoning_effort=xhigh` exclusively on paid frontier-capable Codex accounts (3/5 paid accounts on Mac, excluding 2/5 Free-tier `~/.codex` and `16b71170`; paid `promax` Codex on Noesis), reserving `-p sol` for direct `codex exec -p sol` CLI invocations with a frontier `CODEX_HOME`.",
+      "extra_agent_args_contract": "Orca `--extra-agent-args=` allowlist accepts model and effort flags only (plus Claude `--add-dir` scoped repo-relative) for Antigravity, Claude, Codex, CodeBuddy, Cursor, Grok, OMP, and Pi (OpenCode is excluded and cannot pass `--extra-agent-args=`) and cannot combine with `--reuse-session`. Pass frontier `--model gpt-6.3-astra -c model_reasoning_effort=xhigh` exclusively on paid frontier-capable Codex accounts (3/5 paid accounts on Mac, excluding 2/5 Free-tier `~/.codex` and `16b71170`; paid `promax` Codex on Noesis; legacy `gpt-6.2-*` superseded across active cycles).",
       "cycles": [
         {
           "id": "cycle_1_mac_codex_upstream_watch",
@@ -924,9 +924,9 @@
           "host_scope": "mac_local",
           "deployment_state": "active_mac",
           "provider": "codex",
-          "model": "gpt-6.2-sol",
+          "model": "gpt-6.3-astra",
           "effort": "xhigh",
-          "extra_agent_args": "--model gpt-6.2-sol -c model_reasoning_effort=xhigh",
+          "extra_agent_args": "--model gpt-6.3-astra -c model_reasoning_effort=xhigh",
           "reviewer_provider": "claude",
           "trigger_cron": "15 */6 * * *",
           "timezone": "America/New_York",
@@ -946,9 +946,9 @@
           "host_scope": "mac_local",
           "deployment_state": "active_mac",
           "provider": "codex",
-          "model": "gpt-6.2-astra",
+          "model": "gpt-6.3-astra",
           "effort": "xhigh",
-          "extra_agent_args": "--model gpt-6.2-astra -c model_reasoning_effort=xhigh",
+          "extra_agent_args": "--model gpt-6.3-astra -c model_reasoning_effort=xhigh",
           "reviewer_provider": "antigravity",
           "trigger_cron": "0 10,16,22 * * *",
           "timezone": "America/New_York",
@@ -982,7 +982,7 @@
           ],
           "precheck_contract": "Delta-gated atomically on `idempotency_key`: exit 0 strictly when sentinel `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` exists and its validated `idempotency_key` differs from `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` (zero raw timestamp thrash, zero idle scheduled Claude runs; manual `Run now` bypasses `--precheck` and is guarded in-prompt).",
           "gate_command": "make sync-plugin && bash scripts/check.sh",
-          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.4.6 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
+          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.3-astra --effort xhigh --spec 'Adversarially review this compounding branch diff against manifest v3.4.6 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
         },
         {
           "id": "cycle_4_mac_agy_xerj_ecosystem_audit",
@@ -1012,9 +1012,9 @@
           "host_scope": "noesis_remote",
           "deployment_state": "active_noesis",
           "provider": "codex",
-          "model": "gpt-6.2-astra",
+          "model": "gpt-6.3-astra",
           "effort": "xhigh",
-          "extra_agent_args": "--model gpt-6.2-astra -c model_reasoning_effort=xhigh",
+          "extra_agent_args": "--model gpt-6.3-astra -c model_reasoning_effort=xhigh",
           "reviewer_provider": "claude",
           "trigger_cron": "0 2 * * 0,3",
           "timezone": "America/New_York",
@@ -1033,9 +1033,9 @@
           "host_scope": "noesis_remote",
           "deployment_state": "active_noesis",
           "provider": "codex",
-          "model": "gpt-6.2-sol",
+          "model": "gpt-6.3-astra",
           "effort": "xhigh",
-          "extra_agent_args": "--model gpt-6.2-sol -c model_reasoning_effort=xhigh",
+          "extra_agent_args": "--model gpt-6.3-astra -c model_reasoning_effort=xhigh",
           "reviewer_provider": "antigravity",
           "trigger_cron": "0 8 * * *",
           "timezone": "America/New_York",
@@ -1310,7 +1310,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "dfaa54d85cd4a2546432107bfa3a70d2728bb577db13207bd0c66c796a7d4857"
+        "sha256": "59f16d27956ea893084c564fcef10e2d132283c506b82d108d76251ece637a58"
       },
       {
         "id": "ADR-0002",
@@ -1330,7 +1330,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "41ed42ed9032ef072940597d000935791679e9cd263e38b90785cc7cbcab49e9"
+        "sha256": "4ec2d7c49d5af2f357617be5c7adc1cc41515052a916f964aa07713edaa0b33f"
       },
       {
         "id": "ADR-0004",
@@ -1340,7 +1340,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "68cfaa646cfef147c047fe588f864b5ecb730abfb9fe3dd396a5c2fdcdf97a7f"
+        "sha256": "98df66beafff71bf108796ec42e7229129640dea66942cb2990b8f4f07c8fa6c"
       },
       {
         "id": "ADR-0005",
@@ -1350,7 +1350,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "40cc8e8d6d9b4713286719649216f54043912b692b94a6b60e26cf749e8546f9"
+        "sha256": "ba9d74e3766952c233d88a4d13bb3612a2a55d29914563fd87e8a9a2ad726770"
       },
       {
         "id": "ADR-0006",
@@ -1360,7 +1360,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "1d91b3d00942c4470571eb3813958747435d6af78a2eccfc6745d8e546a2d048"
+        "sha256": "9f8a1c2d0a64d338ccbaf55766373fc402a4db7b0d7cfba0c3b0ae46590ac006"
       },
       {
         "id": "ADR-0007",
@@ -1380,7 +1380,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "184a9de921597859b4c8fc0a5c6229c1e0547e0628b6322c8e94f374bd6eb6f3"
+        "sha256": "cb58bfa04ce30b4687d6b9fe4ff39771be0cb1726c8075e64b612c6344aff941"
       },
       {
         "id": "ADR-0009",
@@ -1390,7 +1390,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "29bd2ffe5202994cf6ec54de5dc62ec03b31d98cdb476a4a43441869c2967ee7"
+        "sha256": "371335fc4ceafcaef57632a46f7ea0c5c05c7eccc79bb62a0ad8c004e3cef675"
       },
       {
         "id": "ADR-0010",
@@ -1400,7 +1400,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "6d0869a37f57e2746464d74690e98ea269ef18d2225e2aaafafc019610c6ffa5"
+        "sha256": "da1cfd3dabb1862ff24ee8efb5a18d7620639976f088309b610734aa6d15a9d1"
       },
       {
         "id": "ADR-0011",
@@ -1410,7 +1410,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "8c40724c767d7d4a80834bc854b1f6ad0ec507aa2ed7499928d6730197f553ea"
+        "sha256": "e82ac454c59f2e07591f498e58bd7c89e187cbe4aca8c7d71bf63c9400a435c3"
       },
       {
         "id": "ADR-0012",
@@ -1420,7 +1420,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "b4e6c3c286d24d8b03bda49cb8011f7f5f91c6237981517b46c5f4de81b74bbc"
+        "sha256": "b56ac1b1464a5cf0df87c5c501032d418e818397b1d53aa85af9e275215884e8"
       }
     ]
   },
@@ -2016,7 +2016,7 @@
         "name": "Google Antigravity (AGY 2.0)",
         "upstream_url": "https://antigravity.google/llms.txt",
         "verified_version": "Local observed/pinned: App 2.40.1 / CLI 1.5.22 retained repo baseline (Mac & WSL2 live upstream-stable 1.5.30 per ADR-0004/ADR-0006) / SDK 0.1.24 (IDE 2.8.0 last evaluated, 2.9.0 published 2026-11-25, not installed on Mac; CLI 1.5.22 published 2026-12-02, adopted early per owner decision Item #72)",
-        "verified_date": "2026-12-14",
+        "verified_date": "2026-12-16",
         "license": "Proprietary (SDK: Apache-2.0)",
         "taxonomy": "primary_harness",
         "decision": "adopt_primary",
@@ -2049,8 +2049,8 @@
         "id": "claude_code",
         "name": "Anthropic Claude Code",
         "upstream_url": "https://github.com/anthropics/claude-code",
-        "verified_version": "2.1.337 (2026-12-11 Wave 4 cleared; Mac live upstream-stable 2.1.347 / claude-opus-5-5 observed 2026-12-14 per ADR-0004/ADR-0006; <= 50% Fable/Max weekly cap under Owner Rule #4)",
-        "verified_date": "2026-12-14",
+        "verified_version": "2.1.337 (2026-12-11 Wave 4 cleared; Mac live upstream-stable 2.1.348 / claude-opus-5-5 observed 2026-12-16 per ADR-0004/ADR-0006; /code-review & /eval-builder; <= 50% Fable/Max weekly cap under Owner Rule #4)",
+        "verified_date": "2026-12-16",
         "license": "Proprietary",
         "taxonomy": "peer_standalone_harness",
         "decision": "adopt_peer",
@@ -2079,14 +2079,14 @@
         "id": "codex",
         "name": "OpenAI Codex CLI",
         "upstream_url": "https://github.com/openai/codex",
-        "verified_version": "rust-v0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; Mac live upstream-stable 0.177.3 / gpt-6.3-astra Standard service observed 2026-12-14, primary dual workhorse alongside Gemini 4 Neon, on-demand / 0 bots)",
-        "verified_date": "2026-12-14",
+        "verified_version": "rust-v0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; Mac live upstream-stable 0.177.3 / gpt-6.3-astra Standard service observed 2026-12-16, primary dual workhorse alongside Gemini 4 Neon, on-demand / 0 bots)",
+        "verified_date": "2026-12-16",
         "license": "Apache-2.0",
         "taxonomy": "peer_standalone_harness",
         "decision": "adopt_peer",
         "sota_strengths": [
           "Apache-2.0 compiled Rust CLI with native OS sandboxing (macOS Seatbelt, Linux bubblewrap + seccomp, Windows restricted token) and explicit project trust (~/.codex/config.toml)",
-          "Structured `codex app-server` JSON-RPC and `codex exec-server` protocol, native `[agents]`/memories/multi_agent_v2, and Tier-1 OpenAI frontier models (GPT-6.2 Astra/Sol)",
+          "Structured `codex app-server` JSON-RPC, `codex exec-server`, `codex review` (--base/--uncommitted), stable `multi_agent_v2` / `goals` / `memories`, and Tier-1 OpenAI frontier model (GPT-6.3 Astra xhigh / persistent)",
           "Broad OpenAI contributor base (29.5% top-1 share), Bugcrowd VDP, and fast GHSA remediation (GHSA-w5fx-fh39-j5rw patched)"
         ],
         "verified_gaps_or_risks": [
@@ -2097,7 +2097,7 @@
         "convergence_rationale": "Adopted as a Tier-1 Apache-2.0 OS-sandboxed peer runtime delivering OpenAI frontier execution, cross-vendor adversarial verification against Claude/AGY, and clean AAIF AGENTS.md / ~/.agents/skills interoperability.",
         "operational_guardrails": [
           "Enforce zero broad parent-folder trust entries in ~/.codex/config.toml via scripts/audit_ecosystem_hygiene.py",
-          "Restrict gpt-6.2-* automation turns strictly to paid frontier-capable Codex accounts (excluding Free-tier accounts)"
+          "Restrict gpt-6.3-astra frontier automation and adversarial review turns strictly to paid frontier-capable Codex accounts (excluding Free-tier accounts and zero fallback to legacy gpt-6.2-*)"
         ],
         "primary_evidence_urls": [
           "https://github.com/openai/codex",
@@ -2401,6 +2401,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "c9cde0952428741389e449657bd4a278d46598f38dbbdafdb916b86e3d25fa34"
+    "sha256": "96d73dbd26d7bb2511fe9b52f52dfe226c9bb086fbfc91e75bda82928adbbd26"
   }
 }

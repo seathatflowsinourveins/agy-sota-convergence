@@ -315,7 +315,7 @@ Never assert completion without fresh verification evidence from the current tur
 1. **Static / Type / Lint / Structural:** `ruff check`, `ruff format --check`, `ty check`, `ast-grep scan`, `shellcheck`, `gitleaks`, `zizmor`, `prek run actionlint --all-files`.
 2. **Targeted Unit & Contract Tests:** Red-green TDD + `python3 -m unittest discover -s tests -v` (including fail-closed hook and negative-guard mutation tests).
 3. **Live Runtime / Browser Checks:** Built-in `/browser` viewport, flow, zero-console-error, and visual screenshot assertions.
-4. **Independent Adversarial Review:** Inspect **test diffs first** in `/diff` or **Review**, ground APIs against manifests/docs, and deploy a cross-model `@verifier` in `/swarm` or `Critic`/`Challenger`/`Auditor` in `/teamwork`.
+4. **Independent Adversarial Review & Native CLI Workflows:** Inspect **test diffs first** in `/diff` or **Review**, ground APIs against manifests/docs, and pair opposite-family verification across native CLI loops (**AGY `1.5.30` `/swarm` `@verifier`**, **Claude Code `2.1.348` `/code-review` + `/eval-builder` historical-PR regression loops**, **Codex `0.177.3` `codex review` / `codex exec -m gpt-6.3-astra -c model_reasoning_effort="xhigh"` + `multi_agent_v2` / `goals` / `memories`**, or `/teamwork` roles) while keeping `REVIEW.md` `--merge` (`0` `--auto` bypasses) fail-closed.
 
 ```mermaid
 flowchart TD
