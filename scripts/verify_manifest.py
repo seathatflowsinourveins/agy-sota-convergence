@@ -66,7 +66,7 @@ RETIRING_NOV30_RE = re.compile(
 )
 CADENCE_LEGACY_MODEL_RE = re.compile(
     r"(?i)^(?:gpt[-_ ]?6[._-]2(?![0-9])|gemini[-_ ]?2[._-]5(?![0-9])|"
-    r"claude(?:[-_ ]?(?:opus|sonnet|haiku))?[-_ ]?4(?![0-9])|"
+    r"(?:claude[-_ ]?)?(?:opus|sonnet|haiku)[-_ ]?4(?![0-9])|claude[-_ ]?4(?![0-9])|"
     r"claude[-_ ]?haiku(?:[-_ ]?5[._-]5)?(?![0-9])|(?:haiku|sol)$)"
 )
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
@@ -214,9 +214,18 @@ def _provider_vendor(provider: str) -> str | None:
 _CADENCE_TOK_RE = re.compile(r"""`([^`]*)`|(?:'[^']*'|"[^"]*"|[^\s;&|<>()'"])+|[;&|<>()]+""")
 
 
-def _model_vendor(model: str) -> str | None:
+_DOT_PFX_RE = re.compile(
+    r"^(?:[a-z0-9-]+\.)+(?=(?:gpt|o[134]|codex|claude|opus|sonnet|haiku|gemini)(?:[-_.]|$))"
+)
+
+
+def _norm_model_parts(model: str) -> list[str]:
     low = model.strip().strip("\"'`").lower()
-    parts = [p for p in re.split(r"[/:]", low) if p]
+    return [_DOT_PFX_RE.sub("", p) for p in re.split(r"[/:]", low) if p]
+
+
+def _model_vendor(model: str) -> str | None:
+    parts = _norm_model_parts(model)
     for p in parts:
         if p.startswith(("gpt-", "o1", "o3", "o4", "codex-")):
             return "openai"
@@ -232,11 +241,8 @@ def _model_vendor(model: str) -> str | None:
 
 def _cadence_model_tokens(raw: str, *, model_flags_only: bool = False) -> list[str]:
     vals, skip = [], {"--spec", "--prompt", "--message", "--add-dir"}
-    flags = (
-        {"--model", "-m"}
-        if model_flags_only
-        else {"--model", "-m", "-p", "--profile", "-c", "--config"}
-    )
+    _fl_s = "--model -m" if model_flags_only else "--model -m -p --profile -c --config"
+    flags = set(_fl_s.split())
     cleaned = re.sub(
         r"((?:^|[\s=])(?:'[^']*'|\"[^\"]*\"))|(?<=[A-Za-z0-9])'(?=[A-Za-z0-9])|(?<=[A-Za-z0-9]s)'(?=\s|$|[.,:;])",
         lambda m: m.group(1) or "",
@@ -250,44 +256,47 @@ def _cadence_model_tokens(raw: str, *, model_flags_only: bool = False) -> list[s
             i += 1
             continue
         tok = m.group(0)
-        tok_s = tok.strip("\"'") if tok.strip("\"'").startswith("-") else tok
-        if tok_s.startswith("-m") and len(tok_s) > 2 and "=" not in tok_s:
-            f, eq_v = "-m", tok_s[2:]
+        if len(tok) >= 2 and tok[0] in "'\"" and tok[-1] == tok[0]:
+            inner = tok[1:-1]
+            if any(c.isspace() for c in inner) or not inner.lstrip().startswith("-"):
+                vals.extend(_cadence_model_tokens(inner, model_flags_only=model_flags_only))
+                i += 1
+                continue
+            tok = inner
+        raw_f, eq_v = tok.split("=", 1) if "=" in tok else (tok, None)
+        tok_f = re.sub(r"""["'\\]""", "", raw_f)
+        if tok_f.startswith("-m") and len(tok_f) > 2:
+            f, eq_v = "-m", tok_f[2:] + (f"={eq_v}" if eq_v is not None else "")
         else:
-            f, eq_v = tok_s.split("=", 1) if "=" in tok_s else (tok_s, None)
+            f = tok_f
         nxt_m = ms[i + 1] if (eq_v is None and i + 1 < len(ms)) else None
         nxt = (nxt_m.group(1) if nxt_m.group(1) is not None else nxt_m.group(0)) if nxt_m else ""
-        has_nxt = bool(nxt) and not nxt.startswith("-") and not re.fullmatch(r"[;&|<>()]+", nxt)
+        nxt_c = re.sub(r"""["'\\]""", "", nxt)
+        has_nxt = bool(nxt) and not nxt_c.startswith("-") and not re.fullmatch(r"[;&|<>()]+", nxt)
         if f in skip:
             i += 2 if (nxt_m is not None and (nxt_m.group(1) is not None or has_nxt)) else 1
             continue
-        is_sh_c = f != "-c" and bool(re.fullmatch(r"-[A-Za-z]*c", f))
+        is_sh_c = f != "-c" and bool(re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", f))
         if f in flags or is_sh_c:
             val = (nxt if eq_v is None and has_nxt else (eq_v or "")).strip("\"'` ")
             i += 2 if (eq_v is None and has_nxt) else 1
             if f in {"-c", "--config"} or is_sh_c:
                 ck, sep, cv = val.partition("=")
-                if (
-                    not is_sh_c
-                    and sep
-                    and re.fullmatch(r"[A-Za-z0-9_.-]+", ck.strip())
-                    and not any(c.isspace() for c in val)
-                ):
+                cfg_k = "" if (is_sh_c or not sep or any(c.isspace() for c in val)) else ck.strip()
+                if cfg_k and re.fullmatch(r"[A-Za-z0-9_.-]+", cfg_k):
                     if (
                         not model_flags_only
-                        and ck.strip().lower().endswith(("model", "profile"))
+                        and cfg_k.lower().endswith(("model", "profile"))
                         and cv.strip()
                     ):
                         vals.append(cv.strip().strip("\"'`"))
                 elif val:
                     vals.extend(_cadence_model_tokens(val, model_flags_only=model_flags_only))
             elif val:
-                is_bt_ws = nxt_m and nxt_m.group(1) is not None and any(c.isspace() for c in val)
-                vals.extend(
-                    _cadence_model_tokens(val, model_flags_only=model_flags_only)
-                    if is_bt_ws
-                    else [val]
-                )
+                if nxt_m and nxt_m.group(1) is not None and any(c.isspace() for c in val):
+                    vals.extend(_cadence_model_tokens(val, model_flags_only=model_flags_only))
+                else:
+                    vals.append(val)
             continue
         i += 1
     return vals
@@ -547,26 +556,36 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
     else:
         subcommands.append(current)
 
+    _uv_tools = frozenset("ruff ty ast-grep zensical skillevaluator inspect promptfoo".split())
+    _vm_flags = frozenset("--verify --manifest --schema --repo-root".split())
     for tokens in subcommands:
+        if tokens[:2] == ["uv", "run"] and len(tokens) >= 4 and tokens[2] in _uv_tools:
+            tokens = tokens[2:]
+        elif tokens[:2] == ["npx", "promptfoo"] and len(tokens) >= 3:
+            tokens = tokens[1:]
         exe = tokens[0]
         if "=" in exe or exe not in ALLOWED_GATE_EXECUTABLES:
             err(f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}")
         elif len(tokens) < 2:
             err(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
-        elif any(t.startswith("--se") for t in tokens[1:]):
+        elif any(t == "--seal" or t.startswith("--seal=") for t in tokens[1:]):
             err(f"{cid}: '--seal' forbidden in cadence gate_command={gate_cmd!r}")
-        elif exe in {"make", "bash", "sh"} and any(
-            t.startswith("-") or t.split("=")[0] == "seal" for t in tokens[1:]
+        elif exe == "make" and tokens[1:] not in (["sync-plugin"], ["check"], ["verify"]):
+            err(
+                f"{cid}: 'make seal' / non-allowlisted target forbidden in gate_command={gate_cmd!r}"
+            )
+        elif exe in {"bash", "sh"} and (
+            len(tokens) != 2 or not re.fullmatch(r"scripts/[A-Za-z0-9_.-]+\.sh", tokens[1])
         ):
-            err(f"{cid}: 'make seal' / shell/make flags forbidden in gate_command={gate_cmd!r}")
-        elif exe in {"python", "python3"} and tokens[1].startswith("-") and tokens[1] != "-m":
-            err(f"{cid}: inline {exe} flags forbidden in cadence gate_command={gate_cmd!r}")
-        elif exe in {"uv", "npx"} and any(
-            t.split("=")[0] in {"make", "seal", "bash", "sh", "python", "python3"}
-            or t.startswith(("-c", "-e", "--eval", "--call"))
-            for t in tokens[1:]
-        ):
-            err(f"{cid}: {exe} indirection forbidden in cadence gate_command={gate_cmd!r}")
+            err(f"{cid}: {exe} requires single scripts/*.sh target in gate_command={gate_cmd!r}")
+        elif exe in {"python", "python3"}:
+            bad_vm = tokens[1] == "scripts/verify_manifest.py" and (
+                len(tokens) < 3 or any(t.startswith("-") and t not in _vm_flags for t in tokens[2:])
+            )
+            if bad_vm or not re.fullmatch(r"scripts/[A-Za-z0-9_.-]+\.py", tokens[1]):
+                err(f"{cid}: {exe} requires allowlisted scripts/*.py in gate_command={gate_cmd!r}")
+        elif exe in {"uv", "npx"}:
+            err(f"{cid}: {exe} requires allowlisted non-shell tool in gate_command={gate_cmd!r}")
         else:
             head, need = (tokens[0], tokens[1]), None
             if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
@@ -600,10 +619,8 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
         return errors
     if not isinstance(cadence, dict):
         return ["compounding_flywheel.multi_hour_cadence must be an object"]
-    for bk in (
-        "cross_vendor_author_reviewer_required precheck_watermark_gating_required "
-        "human_merge_required zero_global_hook_bloat"
-    ).split():
+    _cbools = "cross_vendor_author_reviewer_required precheck_watermark_gating_required human_merge_required zero_global_hook_bloat"
+    for bk in _cbools.split():
         if cadence.get(bk) is not True:
             err(f"multi_hour_cadence.{bk} must be true")
     cycles = cadence.get("cycles")
@@ -630,16 +647,14 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
         av0, rv = _model_vendor(c["model"]) or _provider_vendor(prov), _provider_vendor(rev)
         ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
         hc_toks = _cadence_model_tokens(hc)
-        rev_vs = [
-            v
-            for hm in _cadence_model_tokens(hc, model_flags_only=True)
-            if (v := _model_vendor(hm)) is not None
-        ]
+        rev_toks = _cadence_model_tokens(hc, model_flags_only=True)
+        rev_vs = [v for hm in rev_toks if (v := _model_vendor(hm)) is not None]
         if (
             not prov
             or not rev
             or prov == rev
-            or (av0 is not None and rv is not None and av0 == rv)
+            or av0 is None
+            or (rv is not None and av0 == rv)
             or (rv is None and not rev_vs)
         ):
             err(
@@ -653,8 +668,7 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
             *hc_toks,
             *_cadence_model_tokens(c["gate_command"]),
         ):
-            parts = [p for p in re.split(r"[/:]", mslug.strip().strip("\"'`")) if p]
-            if any(CADENCE_LEGACY_MODEL_RE.search(p) for p in parts):
+            if any(CADENCE_LEGACY_MODEL_RE.search(p) for p in _norm_model_parts(mslug)):
                 err(f"{cid}: legacy/non-frontier model {mslug!r} forbidden in multi_hour_cadence")
         for hm in hc_toks:
             if (hmv := _model_vendor(hm)) is not None and av0 is not None and hmv == av0:
@@ -1226,9 +1240,8 @@ def check_adr_governance(
                 merr(f"{aid}: frontmatter {k}={fm.get(k)!r} != {exp!r}")
 
         headings = _extract_markdown_headings(text)
-        h1_prefix = f"# {aid}:"
-        if not any(h.startswith(h1_prefix) for h in headings):
-            merr(f"{aid} ({rel_file}): missing H1 starting with {h1_prefix!r}")
+        if not any(h.startswith(f"# {aid}:") for h in headings):
+            merr(f"{aid} ({rel_file}): missing H1 starting with {f'# {aid}:'!r}")
         last_pos = -1
         for heading in REQUIRED_MADR4_HEADINGS:
             try:
@@ -1243,13 +1256,13 @@ def check_adr_governance(
     madr_ok, hash_ok = not madr_errors, not hash_errors and verified_hashes == 12
     m_ok = "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified"
     h_ok = "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
+    mmsg, hmsg = (
+        m_ok if madr_ok else "; ".join(madr_errors),
+        h_ok if hash_ok else "; ".join(hash_errors),
+    )
     return (
-        (
-            "adr_12_bounded_bijection_and_madr4",
-            madr_ok,
-            m_ok if madr_ok else "; ".join(madr_errors),
-        ),
-        ("adr_files_sha256_parity", hash_ok, h_ok if hash_ok else "; ".join(hash_errors)),
+        ("adr_12_bounded_bijection_and_madr4", madr_ok, mmsg),
+        ("adr_files_sha256_parity", hash_ok, hmsg),
     )
 
 
@@ -1919,17 +1932,8 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
             err(f"{wf_rel}: missing active 40-char SHA-pinned step-security/harden-runner")
 
     ok = not errors
-    return (
-        "repo_scaffolding_and_portal_integrity",
-        ok,
-        f"{len(REQUIRED_REPO_SCAFFOLDING_FILES)}/{len(REQUIRED_REPO_SCAFFOLDING_FILES)} "
-        "repo scaffolding & GitHub governance files present, scripts/check.sh executable, "
-        ".gitleaks.toml valid, orca.yaml clean (no defaultTabs), "
-        f"{len(workflow_files)}/{len(workflow_files)} workflows 40-char SHA-pinned + harden-runner, "
-        f"zensical.toml {len(nav_targets)}/{len(nav_targets)} nav docs verified"
-        if ok
-        else "; ".join(errors),
-    )
+    ok_scaf = f"{len(REQUIRED_REPO_SCAFFOLDING_FILES)}/{len(REQUIRED_REPO_SCAFFOLDING_FILES)} repo scaffolding & GitHub governance files present, scripts/check.sh executable, .gitleaks.toml valid, orca.yaml clean (no defaultTabs), {len(workflow_files)}/{len(workflow_files)} workflows 40-char SHA-pinned + harden-runner, zensical.toml {len(nav_targets)}/{len(nav_targets)} nav docs verified"
+    return ("repo_scaffolding_and_portal_integrity", ok, ok_scaf if ok else "; ".join(errors))
 
 
 def check_agy_practice_plugin_and_zero_wrapper_contract(
@@ -2003,17 +2007,27 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     plugin_rules = sorted(rdir.glob("*.md")) if rdir.is_dir() else []
     if not plugin_rules:
         err(f"no progressive rules found under {p}/rules/*.md")
-    for rf in plugin_rules:
-        rel, rtext = rf.relative_to(repo_root), rf.read_bytes().decode("utf-8")
-        if rf.stat().st_size > RULE_FILE_MAX_BYTES:
-            err(f"{rel}: exceeds {RULE_FILE_MAX_BYTES}B")
-        if HTML_COMMENT_RE.search(rtext):
+
+    def _parse_plugin_md(path: Path, *, strict_lt: bool = False) -> dict[str, Any] | None:
+        rel, txt = path.relative_to(repo_root), path.read_bytes().decode("utf-8")
+        sz = path.stat().st_size
+        if (sz >= RULE_FILE_MAX_BYTES) if strict_lt else (sz > RULE_FILE_MAX_BYTES):
+            err(
+                f"{rel}: exceeds 24,000B body cap"
+                if strict_lt
+                else f"{rel}: exceeds {RULE_FILE_MAX_BYTES}B"
+            )
+        if HTML_COMMENT_RE.search(txt):
             err(f"{rel}: contains HTML comment")
-        fm, fm_err = parse_yaml_frontmatter(rtext)
+        fm, fm_err = parse_yaml_frontmatter(txt)
         if fm is None:
             err(f"{rel}: {fm_err}")
+        return fm
+
+    for rf in plugin_rules:
+        if (fm := _parse_plugin_md(rf)) is None:
             continue
-        trig = fm.get("trigger")
+        rel, trig = rf.relative_to(repo_root), fm.get("trigger")
         if not isinstance(trig, str) or trig not in PLUGIN_ALLOWED_RULE_TRIGGERS:
             err(f"{rel}: invalid progressive trigger={trig!r}")
         if trig == "glob" and not (isinstance(g := fm.get("globs"), str) and g.strip()):
@@ -2024,15 +2038,9 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         err(f"no skills found under {p}/skills/*/SKILL.md")
     plugin_skill_evals: list[Path] = []
     for sf in plugin_skills:
-        rel, stext = sf.relative_to(repo_root), sf.read_bytes().decode("utf-8")
-        if sf.stat().st_size >= RULE_FILE_MAX_BYTES:
-            err(f"{rel}: exceeds 24,000B body cap")
-        if HTML_COMMENT_RE.search(stext):
-            err(f"{rel}: contains HTML comment")
-        fm, fm_err = parse_yaml_frontmatter(stext)
-        if fm is None:
-            err(f"{rel}: {fm_err}")
+        if (fm := _parse_plugin_md(sf, strict_lt=True)) is None:
             continue
+        rel = sf.relative_to(repo_root)
         if fm.get("name") != sf.parent.name:
             err(f"{rel}: name != folder {sf.parent.name!r}")
         desc = fm.get("description")
@@ -2125,15 +2133,20 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             continue
         wtext, rel_w = wp.read_text(encoding="utf-8", errors="ignore"), wp.relative_to(repo_root)
         scan_blobs = [wtext]
-        if wp.suffix in {".yaml", ".yml"}:
-            ydoc, _ = _load_orca_yaml_stdlib(wtext)
-            scan_blobs.extend(s for _, s in _walk_strings(ydoc, "$"))
-        elif wp.suffix in {".toml", ".json"}:
-            loader = tomllib.loads if wp.suffix == ".toml" else json.loads
-            try:
-                scan_blobs.extend(s for _, s in _walk_strings(loader(wtext), "$"))
-            except (tomllib.TOMLDecodeError, json.JSONDecodeError, ValueError):
-                pass
+        try:
+            doc = (
+                _load_orca_yaml_stdlib(wtext)[0]
+                if wp.suffix in {".yaml", ".yml"}
+                else tomllib.loads(wtext)
+                if wp.suffix == ".toml"
+                else json.loads(wtext)
+                if wp.suffix == ".json"
+                else None
+            )
+            if doc is not None:
+                scan_blobs.extend(s for _, s in _walk_strings(doc, "$"))
+        except (tomllib.TOMLDecodeError, json.JSONDecodeError, ValueError):
+            pass
         if wmatch := BANNED_WRAPPER_RE.search("\n".join(scan_blobs)):
             err(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
         em = EXCLUDED_HARNESS_RE.search("\n".join(scan_blobs[1:]))
@@ -2149,14 +2162,14 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     for re_entry in reg.get("entries", []) if isinstance(reg, dict) else []:
         if not isinstance(re_entry, dict):
             err("clean_install_registry: non-object entry")
-        else:
-            eid = str(re_entry.get("id", ""))
-            rt = " ".join(
-                str(re_entry.get(k, ""))
-                for k in "id upstream_name install_command verify_command adapter_boundary".split()
-            )
-            if wm := BANNED_WRAPPER_RE.search(rt):
-                err(f"clean_install_registry ({eid}): banned wrapper reference {wm.group(0)!r}")
+            continue
+        eid = str(re_entry.get("id", ""))
+        rt = " ".join(
+            str(re_entry.get(k, ""))
+            for k in "id upstream_name install_command verify_command adapter_boundary".split()
+        )
+        if wm := BANNED_WRAPPER_RE.search(rt):
+            err(f"clean_install_registry ({eid}): banned wrapper reference {wm.group(0)!r}")
 
     extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
     resources = "references/dispatch.md scripts/dispatch_route.py scripts/seal_checkpoint.py"
@@ -2184,17 +2197,9 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         except tomllib.TOMLDecodeError:
             pass  # Reported by Gate [17]
 
-    ok = len(errors) == 0
-    return (
-        "agy_practice_plugin_and_zero_wrapper_contract",
-        ok,
-        f"plugins/agy-sota-practice valid ({len(plugin_rules)} rules, {len(plugin_skills)} skills, "
-        f"{len(plugin_agents)} least-privilege agents, {hook_group_count} opt-in disabled hook groups, "
-        f"{parity_ok_count}/{len(PLUGIN_SYNC_PAIRS)} byte-parity synced files, 0 shadow files, "
-        "0 banned wrappers, full-landscape guide wired in zensical.toml)"
-        if ok
-        else "; ".join(errors),
-    )
+    ok = not errors
+    ok_18 = f"plugins/agy-sota-practice valid ({len(plugin_rules)} rules, {len(plugin_skills)} skills, {len(plugin_agents)} least-privilege agents, {hook_group_count} opt-in disabled hook groups, {parity_ok_count}/{len(PLUGIN_SYNC_PAIRS)} byte-parity synced files, 0 shadow files, 0 banned wrappers, full-landscape guide wired in zensical.toml)"
+    return ("agy_practice_plugin_and_zero_wrapper_contract", ok, ok_18 if ok else "; ".join(errors))
 
 
 MISE_SPECS = "tasks:bkt:run,run_windows,skip_if,shell,file task_templates:bkt:run,run_windows,skip_if,shell,file hooks:b:run,run_windows,shell,script,scripts shell_alias:bk: wrappers:bk:command tools:k:postinstall,preinstall watch_files::run,shell doctor.checks::run,run_windows,shell daemons::run,init,ready_cmd:command bootstrap.hooks:b:run,run_windows bootstrap.services::command bootstrap.remote.hosts::bootstrap_command bootstrap.compose:::command,engine_command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: task_config:s:shell settings:s::unix_default_inline_shell_args,windows_default_inline_shell_args,unix_default_file_shell_args,windows_default_file_shell_args settings.node:s:make".split()
@@ -2493,15 +2498,13 @@ def check_semantic_and_saturation_invariants(
         and ratchets.get("rules_aggregate_budget_tokens") == 20000
         and isinstance(mcp_eager, int)
         and mcp_eager <= 3
-        and all(
-            ratchets.get(k) is True
-            for k in ("delete_to_add_policy", "temporal_invalidation_required")
-        )
-        and promo.get("skillevaluator_tier1_min_score", 0) >= 70
+        and ratchets.get("delete_to_add_policy") is True
+        and ratchets.get("temporal_invalidation_required") is True
         and promo.get("skillevaluator_tier1_max_high_or_critical") == 0
+        and promo.get("skillevaluator_tier1_min_score", 0) >= 70
         and promo.get("skillevaluator_tier3_min_per_dimension", 0) >= 0.50
         and promo.get("skillevaluator_tier3_min_skill_lift", 0) >= 0.05
-        and len(cadence_errors) == 0
+        and not cadence_errors
     )
     cadence_obj = flywheel.get("multi_hour_cadence")
     cadence_cycles = cadence_obj.get("cycles") if isinstance(cadence_obj, dict) else None
@@ -2658,13 +2661,14 @@ def _verify_manifest_data(
         *semantic_checks[7:],
     ]
 
-    print(f"Manifest  : {manifest_path}")
-    print(f"Schema    : {schema_path}")
-    print(f"Repo Root : {effective_root}")
-    passed_count = 0
+    for h in (
+        f"Manifest  : {manifest_path}",
+        f"Schema    : {schema_path}",
+        f"Repo Root : {effective_root}",
+    ):
+        print(h)
+    passed_count = sum(ok for _, ok, _ in ordered_results)
     for idx, (name, ok, detail) in enumerate(ordered_results, start=1):
-        if ok:
-            passed_count += 1
         print(f"[{idx:02d}][{'PASS' if ok else 'FAIL'}] {name}: {detail}")
         if name == "schema_validation":
             for err in schema_errors:

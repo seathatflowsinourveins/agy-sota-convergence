@@ -18954,8 +18954,16 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             (0, "extra_agent_args", "--model gpt-6.2-astra:free -c model_reasoning_effort=xhigh"),
             (0, "handoff_contract", 'bash -c "FOO=1 codex exec -m gpt-6.2-astra"'),
             (0, "handoff_contract", 'bash -lc "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'bash -ce "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'bash -c -e "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'ssh noesis "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'codex exec "--model"=gpt-6.2-astra'),
+            (0, "handoff_contract", 'codex exec -"m" gpt-6.2-astra'),
             (0, "handoff_contract", 'codex exec "--model=gpt-6.2-astra"'),
             (0, "handoff_contract", "codex exec -mgpt-6.2-astra"),
+            (2, "model", "us.anthropic.claude-opus-4-5-20251101-v1:0"),
+            (2, "model", "anthropic.claude-sonnet-4-20250514-v1:0"),
+            (2, "model", "haiku-4-5"),
         ):
             bad_m2 = copy.deepcopy(manifest)
             bad_m2["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx][field] = val
@@ -18993,19 +19001,22 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             )
         self.assertEqual(vm._model_vendor("google/claude-opus-5-5"), "anthropic")
 
-        # make seal / --seal / --se / uv run / npx / bash -c / -ce / python3 -c forbidden inside cadence gate_command (#410/#412 P1-1)
+        # make seal / --seal / --se / uv run / npx / bash -c / -ce / python3 -c / -m forbidden inside cadence gate_command (#410/#412/#414 P1-1)
         for bad_gate_cmd in (
             "make seal",
+            "make .DEFAULT_GOAL=seal && bash scripts/check.sh",
             "bash -c 'make seal'",
             "bash -lc 'make seal'",
             "bash -ce 'make seal'",
             "uv run make seal",
             "uv run bash -c 'make seal'",
+            "uv run python3.12 -m timeit -s 'pass'",
             "npx -c 'make seal'",
             "make --eval='x: ; python3 scripts/verify_manifest.py --seal' x",
             "python3 scripts/verify_manifest.py --seal",
             "python3 scripts/verify_manifest.py --se",
             "python3 -c 'import verify_manifest'",
+            "python3 -m timeit -s 'import verify_manifest'",
             "python3 \"-cimport os;os.system('make seal')\"",
         ):
             make_seal_bad = copy.deepcopy(manifest)
@@ -19014,8 +19025,53 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             ] = bad_gate_cmd
             self.assertTrue(
                 vm._validate_multi_hour_cadence(make_seal_bad),
-                msg=f"Gate [07] #410/#412 P1-1 missed gate_command={bad_gate_cmd!r}",
+                msg=f"Gate [07] #410/#412/#414 P1-1 missed gate_command={bad_gate_cmd!r}",
             )
+
+        # Positive gate_command allowlist controls (#414 follow-up: valid multi-flag tools must not false-positive)
+        for good_gate_cmd in (
+            "ruff check --select E9 .",
+            "npx promptfoo eval -c promptfooconfig.yaml",
+            "uv run ruff check .",
+            "python3 scripts/verify_manifest.py --verify",
+        ):
+            gate_ok = copy.deepcopy(manifest)
+            gate_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["gate_command"] = (
+                good_gate_cmd
+            )
+            self.assertEqual(
+                vm._validate_multi_hour_cadence(gate_ok),
+                [],
+                msg=f"Valid gate_command falsely rejected: {good_gate_cmd!r}",
+            )
+
+        # Dotted Bedrock/vendor model attribution & fail-closed unknown vendor (#414 P1-3)
+        self.assertEqual(
+            vm._model_vendor("amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0"),
+            "anthropic",
+        )
+        bedrock_same = copy.deepcopy(manifest)
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["provider"] = "pi"
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["model"] = (
+            "amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0"
+        )
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+            "extra_agent_args"
+        ] = "--model amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0 --effort high"
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+            "reviewer_provider"
+        ] = "claude"
+        self.assertTrue(vm._validate_multi_hour_cadence(bedrock_same))
+
+        unknown_av = copy.deepcopy(manifest)
+        unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["provider"] = "pi"
+        unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["model"] = (
+            "mystery-vendor/custom-model-1"
+        )
+        unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+            "extra_agent_args"
+        ] = "--model mystery-vendor/custom-model-1 --effort high"
+        self.assertTrue(vm._validate_multi_hour_cadence(unknown_av))
         abbr_proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts/verify_manifest.py"), "--se"],
             capture_output=True,
