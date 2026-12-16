@@ -249,12 +249,12 @@
       "canonical_upstream_cloud": [
         "Google Cloud Vertex AI / Gemini Enterprise endpoints (global, us, eu multi-region with regional PSC)",
         "Gemini Enterprise administrator-enabled third-party Claude 5.5 endpoints (with background first-party Gemini coordination)",
-        "Direct official Anthropic/OpenAI/Google provider SDKs seamlessly switchable with non-OAuth API-key-only cloud loopback omniroute-direct (http://127.0.0.1:20128, OMNIROUTE_EMERGENCY_FALLBACK=false, zero combo routing; dispatch_route.py gateway admits clean api-key and local-model routes, filters interactive-oauth and shared-route mixed-pool candidates per route, and holds exit=3 when no eligible route remains, a single route shares credential kinds, or binding=='omniroute-direct' encounters auto/* or combo/*; broad cross-route mixed pools stay policy-prohibited) for Lane-2 banked_api workloads while preserving Lane-1 native interactive OAuth login (2026-12-14 Owner Directive)"
+        "Direct official Anthropic/OpenAI/Google provider SDKs seamlessly switchable with non-OAuth API-key-only cloud loopback omniroute-direct (http://127.0.0.1:20128, OMNIROUTE_EMERGENCY_FALLBACK=false, zero combo routing; dispatch_route.py gateway excludes routes paired with non-api-key/local-model kinds and falls through to surviving eligible api-key/local-model routes at exit=0, returning exit=3 strictly when zero eligible routes remain, binding is invalid, or a surviving eligible route is malformed/unresolved or uses auto/* or combo/* under omniroute-direct; broad cross-route mixed pools stay policy-prohibited) for Lane-2 banked_api workloads while preserving Lane-1 native interactive OAuth login (2026-12-14 Owner Directive)"
       ],
       "protocol_or_contract": [
         "Explicit model slug pinning in CLI (--model/--effort) and SDK LocalAgentConfig (headless mode fails non-zero on unknown model)",
         "Zero effective Nov 30, 2026 sunset models in active configs (all active-slot bans enforced post-cutoff)",
-        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; Claude (claude 2.1.348 / claude-fable-5-2 / claude-opus-5-5) capped at <= 50% Fable/Max weekly budget; zero active legacy gemini-2.5*/gpt-6.2*/claude-4* fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py gateway admits clean api-key/local-model routes, filters interactive-oauth & shared-route mixed-pool entries per route, and holds exit=3 on no-eligible-route, single-route mixed-kind, auto/*, or combo/* invocations; broad cross-route mixed pools stay policy-prohibited) preserving Lane-1 native OAuth"
+        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; Claude (claude 2.1.348 / claude-fable-5-2 / claude-opus-5-5) capped at <= 50% Fable/Max weekly budget; zero active legacy gemini-2.5*/gpt-6.2*/claude-4*/claude-haiku-5-5 fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py gateway excludes non-api-key/local-model routes and falls through to surviving eligible api-key/local-model routes at exit=0, returning exit=3 strictly when zero eligible routes remain, binding is invalid, or a surviving eligible route fails format/resolved or uses auto/*/combo/*; broad cross-route mixed pools stay policy-prohibited) preserving Lane-1 native OAuth"
       ],
       "forbidden_self_invention": [
         "Custom multi-model prompt-router middleware duplicating native AGY Orchestrator",
@@ -409,7 +409,7 @@
       "protocol_or_contract": [
         "Deterministic workflow state separated from non-deterministic LLM/tool Activities with idempotency keys",
         "Explicit `conversation_id` / thread persistence contracts without implicit in-memory assumptions",
-        "Non-co-installation isolation (`Item 499` hold): `[dependency-groups].cloud` (`pydantic-ai==2.79.0` -> `logfire-sdk<1.46.0`) and `[dependency-groups].sdk` (`opentelemetry-sdk==1.46.1` / `0.67b1`) MUST install strictly in separate isolated environments (`uv pip compile --group sdk --group cloud` exits unsatisfiable); root `dependencies = []` stays empty and offline consumer tests verify `durable_pydantic_dbos.py` via isolated stdlib test doubles",
+        "Non-co-installation isolation (`Item 499` hold): `[dependency-groups].cloud` (`pydantic-ai==2.79.0` -> `pydantic-ai-slim[logfire]==2.79.0` -> `logfire>=4.39.0` -> `logfire-sdk==6.2.0` enforcing `opentelemetry-api<1.46.0` & `opentelemetry-semantic-conventions<0.67b0`, plus `<1.45.0` on earlier `logfire-sdk` betas) and `[dependency-groups].sdk` (`opentelemetry-sdk==1.46.1` / `0.67b1`) MUST install strictly in separate isolated environments (`UV_PROJECT_ENVIRONMENT=.venv-sdk uv sync --only-group sdk` vs `UV_PROJECT_ENVIRONMENT=.venv-cloud uv sync --only-group cloud`; enforced natively via `[tool.uv] conflicts = [[{ group = 'sdk' }, { group = 'cloud' }]]` after `uv pip compile --group sdk --group cloud` exited unsatisfiable); root `dependencies = []` stays empty and offline consumer tests verify `durable_pydantic_dbos.py` & `otel_genai_routing.py` via isolated stdlib test doubles",
         "Layer-A/Layer-B domain boundary (`ADR-0002`): downstream Layer-B frameworks (e.g., `NautilusTrader`, `FINOS OpenBB`) remain external reference-only consumer planes in their own lockfiles outside Layer-A `pyproject.toml`"
       ],
       "forbidden_self_invention": [
@@ -1026,7 +1026,7 @@
           "flywheel_stages": [
             "evaluate_gate"
           ],
-          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (host-local `orca-serve.service` scheduler owned by WSL MASTER on item 57; schedule `ad014647`, confirmed 2026-12-05 at 07:50 UTC; the 00:45 UTC readback recorded headless schedule `d3669337` and disabled native-Windows copy `c43a6700`). The precheck enters the primary checkout `~/agy-sota-convergence` and checks Docker, `skillevaluator` 1.2.1, tracked Git state, the skill file and `multi_hour_cadence`. It runs `scripts/wsl_storage.py` with seven hot paths and two scratch paths. The scheduled child uses a new-per-run worktree.",
+          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (host-local `orca-serve.service` scheduler owned by WSL MASTER on item 57; schedule `ad014647`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`, while `gpt-6.3-astra` here is the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner readback; the 00:45 UTC readback recorded headless schedule `d3669337` and disabled native-Windows copy `c43a6700`). The precheck enters the primary checkout `~/agy-sota-convergence` and checks Docker, `skillevaluator` 1.2.1, tracked Git state, the skill file and `multi_hour_cadence`. It runs `scripts/wsl_storage.py` with seven hot paths and two scratch paths. The scheduled child uses a new-per-run worktree.",
           "gate_command": "skillevaluator validate .agents/skills/sota-convergence-audit --tiers 1,3 --block-on-agent-eval --n-attempts 3",
           "handoff_contract": "Offload containerized SkillEvaluator Tier-3 Harbor A/B Skill Lift on the headless Noesis-WSL-SOTA runtime (schedule `ad014647`). The saved Heavy prompt tells the child to run `scripts/wsl_storage.py` before each evaluation. It enforces in-prompt guard + `publication_status == \"pass\"` (all 5 dims >= 0.50, `skill_lift >= 0.05`) from a JSON report in temporary scratch (`/tmp` read tmpfs on 2026-12-05) without mutating `main`, reading secrets or touching the excluded `/mnt/z/noesis` checkout. Orca marked the retained 2026-12-02 run completed. The evaluator exited 1 for missing Tier 3 dependencies and produced zero reports."
         },
@@ -1047,7 +1047,7 @@
           "flywheel_stages": [
             "prune_gc_ratchet"
           ],
-          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (schedule `f0fcdd87`, confirmed 2026-12-05 at 07:50 UTC; the 00:45 UTC readback recorded headless schedule `584a256a` and disabled native-Windows copy `bb0b3c70`). The precheck enters the dedicated parity worktree and requires the audit script, the Orca CLI and clean tracked Git state. It checks that `scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path before the parity audit.",
+          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (schedule `f0fcdd87`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`, while `gpt-6.3-astra` here is the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner readback; the 00:45 UTC readback recorded headless schedule `584a256a` and disabled native-Windows copy `bb0b3c70`). The precheck enters the dedicated parity worktree and requires the audit script, the Orca CLI and clean tracked Git state. It checks that `scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path before the parity audit.",
           "gate_command": "python3 scripts/audit_ecosystem_hygiene.py --json --strict",
           "handoff_contract": "Run `python scripts/audit_ecosystem_hygiene.py --json --strict` (`python3` on POSIX) on non-secret `~/.gemini/` and `~/.agents/` roots plus separate read-only host CLI checks (`orca agent installed --json`, `orca account list --json` confirming paid `promax` Codex selection, and non-secret harness checks confirming 0 custom global hooks, 0 legacy wrappers, 0 sub-frontier coding pins, and 0 global trading MCPs) without coupling Mac automations to Noesis uptime."
         }
@@ -1313,7 +1313,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "35040fe7671538eee4b047759f0018c945ee434cb51b6cc3fa99f0b9cc64a516"
+        "sha256": "65bec56bed513c640cee2906404401cc9cd3534fa73481fee2b8a3f4e11c676e"
       },
       {
         "id": "ADR-0002",
@@ -1333,7 +1333,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "3db16009d926981ec957b4524661646158dac3047b028c2be076409735e25e18"
+        "sha256": "234ac4f5ef43ba40b966ca70101c818d1a0fb04847f6af0a49da458a107dbdcd"
       },
       {
         "id": "ADR-0004",
@@ -1353,7 +1353,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "8aeafecb4f6357b7bb5c4764e23f3dbc4fa40ec55ec3e73ed576e6f24ab91057"
+        "sha256": "8ae86ee127562f98a91aec8c4caf2b92b27600901399ce8ab73ae596a00216b6"
       },
       {
         "id": "ADR-0006",
@@ -1363,7 +1363,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "30e1e5bf2c0687a514bd0a257459324cd237e8615aff1fe290b86b6b5f2eb66a"
+        "sha256": "a88698d6e5186b74ca05708885ea7ae3f11c84bf72f29a43a1a31de24f66ede7"
       },
       {
         "id": "ADR-0007",
@@ -1383,7 +1383,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "237879f3ab54470829e320afac12a1b020c897de34d5938308911de1724e5407"
+        "sha256": "8b956a1b2cc7b1a49776aae3062bfdb8509b635e25d87eb2393a14dfa3ecab24"
       },
       {
         "id": "ADR-0009",
@@ -1403,7 +1403,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "da1cfd3dabb1862ff24ee8efb5a18d7620639976f088309b610734aa6d15a9d1"
+        "sha256": "486c320f7cc05d87c121ecc80b0c172ec72b411864f50070c41ce17dd7b27162"
       },
       {
         "id": "ADR-0011",
@@ -1413,7 +1413,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "d215ed6f900ea4e54f3451b51148621b73f0943b1eb35dcab986c2b9640aa0ec"
+        "sha256": "d9cf511f2db35e1b5bcca9d95fa88f62e504363f51fdb221e30b4f4092b7f21c"
       },
       {
         "id": "ADR-0012",
@@ -1423,7 +1423,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "1c73fcd5a6057e0cd8f069f8f72ae23ea78be7ae58fb860838528db961d93cd2"
+        "sha256": "6850145ebe6c19423dc9f9e766fd30110461123794e2218f3d218328994bad52"
       }
     ]
   },
@@ -2404,6 +2404,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "6a59caee924ac80580127482b4f49295b2eae351eb462b6dee28366bc72dcf11"
+    "sha256": "3cf5e1fc16cb1516c2446931d6fc713ca8411fc97e6d7eb4c91f8a2e99d72080"
   }
 }

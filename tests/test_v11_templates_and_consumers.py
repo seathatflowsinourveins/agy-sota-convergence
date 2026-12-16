@@ -375,7 +375,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "typed_durable",
         )
 
-        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, packaging-normalized mcp<3,>=2.0, or bare mcp alongside edgartools[ai] (6.5.0 & 6.6.0)
+        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, packaging-normalized mcp<3,>=2.0, whitespace/parens, and bare mcp alongside edgartools[ai] (6.5.0 & 6.6.0)
         for mcp_spec in (
             "mcp==2.3.0",
             "mcp==2.*",
@@ -383,7 +383,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "mcp>=2.0,<3",
             "mcp<3,>=2.0",
             "mcp<3.0,>=2.3.0",
-            "mcp[cli]<3,>=2.0",
+            "mcp[cli, ws]==2.3.0",
+            "mcp (<3,>=2.0)",
             "mcp~=2.3",
             "mcp",
         ):
@@ -392,6 +393,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 "edgartools==6.5.0[ai]",
                 "edgartools[ai]==6.6.0",
                 "edgartools==6.6.0[ai]",
+                "edgartools [ai]==6.6.0",
+                "edgartools[sec, ai]==6.6.0",
             ):
                 conflicts = mod.check_optional_package_isolation([mcp_spec, edgar_spec])
                 self.assertEqual(
@@ -400,12 +403,19 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                     msg=f"Expected isolation conflict for {[mcp_spec, edgar_spec]}",
                 )
                 self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
+                if "6.5.0" in edgar_spec:
+                    self.assertIn("6.5.0", conflicts[0])
+                    self.assertNotIn("6.6.0 requires", conflicts[0])
         self.assertEqual(mod.ISOLATED_CONFLICTS["edgartools[ai]"]["measured_version"], "6.6.0")
+        self.assertEqual(
+            mod.ISOLATED_CONFLICTS["edgartools[ai]"]["published_utc"], "2026-12-10T13:46:22Z"
+        )
         for safe_pair in (
             ["mcp==2.3.0", "pydantic-ai==2.79.0"],
             ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
             ["mcp<2.0.0,>=1.28.1", "edgartools[ai]==6.6.0"],
             ["mcp==2.3.0", "edgartools==6.5.0"],
+            ["mcp==2.3.0", "edgartools[non-ai]==6.6.0"],
             ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
             ["mcp-server<3,>=2.0", "edgartools[ai]==6.6.0"],
         ):

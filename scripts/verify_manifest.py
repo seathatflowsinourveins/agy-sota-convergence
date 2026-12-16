@@ -85,8 +85,11 @@ RETIRING_NOV30_RE = re.compile(
     r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)(?:\b|_)"
 )
 CADENCE_LEGACY_MODEL_RE = re.compile(
-    r"(?i)\b(?:gpt-6\.2|gemini-2\.5|claude-(?:(?:opus|sonnet|haiku)-)?4)(?:[-a-z0-9._]*)\b"
+    r"(?i)^(?:gpt[-_ ]?6[._-]2(?![0-9])|gemini[-_ ]?2[._-]5(?![0-9])|"
+    r"claude(?:[-_ ]?(?:opus|sonnet|haiku))?[-_ ]?4(?![0-9])|"
+    r"claude[-_ ]?haiku[-_ ]?5[._-]5(?![0-9]))"
 )
+CADENCE_ARG_MODEL_RE = re.compile(r"(?i)(?:--model|-m)(?:\s+|=)([A-Za-z0-9._-]+)")
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 HTTPS_RE = re.compile(
@@ -621,9 +624,14 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
             )
         if not _is_valid_5field_cron(c["trigger_cron"]):
             err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
-        ea = str(cycle.get("extra_agent_args", ""))
-        if lm := (CADENCE_LEGACY_MODEL_RE.search(c["model"]) or CADENCE_LEGACY_MODEL_RE.search(ea)):
-            err(f"{cid}: legacy/non-frontier model {lm.group(0)!r} forbidden in multi_hour_cadence")
+        ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
+        for mslug in (
+            c["model"],
+            *CADENCE_ARG_MODEL_RE.findall(ea),
+            *CADENCE_ARG_MODEL_RE.findall(hc),
+        ):
+            if CADENCE_LEGACY_MODEL_RE.search(mslug):
+                err(f"{cid}: legacy/non-frontier model {mslug!r} forbidden in multi_hour_cadence")
         errors.extend(_validate_extra_agent_args(prov, ea, cid, c["model"], c["effort"], rev))
         if hs == "mac_local" and ds != "active_mac":
             err(f"{cid}: host_scope='mac_local' incompatible with deployment_state={ds!r}")
