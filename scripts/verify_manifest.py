@@ -37,30 +37,16 @@ DEFAULT_MANIFEST = REPO_ROOT / "manifest" / "compounding_manifest.v2.json"
 DEFAULT_SCHEMA = REPO_ROOT / "manifest" / "compounding_manifest.v2.schema.json"
 
 EXPECTED_LAYERS = [f"L{i}" for i in range(11)]
-EXPECTED_FLYWHEEL_STAGES = (
-    "capture distill deduplicate evaluate_gate promote_escalate consolidate_memory "
-    "prune_gc_ratchet".split()
-)
-EXPECTED_ROUTE_IDS = (
-    "conversation_service sidecars_agentapi swarm_board dynamic_workflows subagents "
-    "lifecycle_hooks remote_ssh_acp orca_heterogeneous a2a_v1".split()
-)
+EXPECTED_FLYWHEEL_STAGES = "capture distill deduplicate evaluate_gate promote_escalate consolidate_memory prune_gc_ratchet".split()
+EXPECTED_ROUTE_IDS = "conversation_service sidecars_agentapi swarm_board dynamic_workflows subagents lifecycle_hooks remote_ssh_acp orca_heterogeneous a2a_v1".split()
 EXPECTED_ADR_BIJECTION: list[tuple[str, str]] = [
     ("ADR-0001", "META"),
     *((f"ADR-{i + 2:04d}", f"L{i}") for i in range(11)),
 ]
 REQUIRED_FRONTMATTER_KEYS = "id layer status date decision-makers consulted informed".split()
-REQUIRED_MADR4_HEADINGS = [
-    "## Context and Problem Statement",
-    "## Decision Drivers",
-    "## Considered Options",
-    "## Decision Outcome",
-    "### Consequences",
-    "### Confirmation",
-    "## Pros and Cons of the Options",
-    "## Clean Upstream Installation & Adapter Boundary",
-    "## More Information",
-]
+REQUIRED_MADR4_HEADINGS = "## Context and Problem Statement|## Decision Drivers|## Considered Options|## Decision Outcome|### Consequences|### Confirmation|## Pros and Cons of the Options|## Clean Upstream Installation & Adapter Boundary|## More Information".split(
+    "|"
+)
 ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
 _MD_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 _MD_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
@@ -87,9 +73,8 @@ RETIRING_NOV30_RE = re.compile(
 CADENCE_LEGACY_MODEL_RE = re.compile(
     r"(?i)^(?:gpt[-_ ]?6[._-]2(?![0-9])|gemini[-_ ]?2[._-]5(?![0-9])|"
     r"claude(?:[-_ ]?(?:opus|sonnet|haiku))?[-_ ]?4(?![0-9])|"
-    r"claude[-_ ]?haiku[-_ ]?5[._-]5(?![0-9]))"
+    r"claude[-_ ]?haiku(?:[-_ ]?5[._-]5)?(?![0-9])|(?:haiku|sol)$)"
 )
-CADENCE_ARG_MODEL_RE = re.compile(r"(?i)(?:--model|-m)(?:\s+|=)([A-Za-z0-9._-]+)")
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 HTTPS_RE = re.compile(
@@ -184,7 +169,7 @@ PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = tuple(
 )
 BANNED_WRAPPER_RE = re.compile(
     r"(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|"
-    r"oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
+    r"oh-my-antigravity|claude-flow|ruflo|bmad-method|openclaw)\b"
 )
 EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
 OMP_CMD_RE = re.compile(r"(?i)^(?:.*[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
@@ -255,14 +240,42 @@ def _provider_vendor(provider: str) -> str | None:
 
 
 def _model_vendor(model: str) -> str | None:
-    low = model.strip().lower()
-    if low.startswith(("gpt-", "o1", "o3", "o4", "codex-")):
+    low = model.strip().strip("\"'").lower()
+    slug = low.rsplit("/", 1)[-1]
+    if slug.startswith(("gpt-", "o1", "o3", "o4", "codex-")) or low.startswith("openai/"):
         return "openai"
-    if low.startswith("claude-"):
+    if slug.startswith(("claude-", "opus", "sonnet", "haiku")) or low.startswith("anthropic/"):
         return "anthropic"
-    if low.startswith("gemini-"):
+    if slug.startswith("gemini-") or low.startswith("google/"):
         return "google"
     return None
+
+
+def _cadence_model_tokens(raw: str) -> list[str]:
+    vals, skip = [], {"--spec", "--prompt", "--message", "--add-dir"}
+    flags = {"--model", "-m", "-p", "--profile", "-c", "--config"}
+    for seg in re.findall(r"`([^`]+)`", raw) + [re.sub(r"`[^`]*`", " ", raw)]:
+        toks = seg.split()
+        for s in (seg, re.sub(r"(?<=\w)'(?=\w)", "", seg)):
+            try:
+                toks = shlex.split(s)
+                break
+            except ValueError:
+                pass
+        i = 0
+        while i < len(toks):
+            f, eq_v = toks[i].split("=", 1) if "=" in toks[i] else (toks[i], None)
+            if f in flags:
+                nxt = toks[i + 1] if i + 1 < len(toks) else ""
+                val = (nxt if eq_v is None else eq_v).strip("\"' ")
+                if f in {"-c", "--config"}:
+                    ck, sep, cv = val.partition("=")
+                    if sep and ck.strip().lower() in {"model", "profile"} and cv.strip():
+                        vals.append(cv.strip().strip("\"'"))
+                elif val:
+                    vals.append(val)
+            i += (1 if eq_v is not None else 2) if f in skip or f in flags else 1
+    return vals
 
 
 @functools.lru_cache(maxsize=512)
@@ -385,13 +398,9 @@ def _validate_extra_agent_args(
     except ValueError as exc:
         return [f"{cid}: malformed extra_agent_args ({exc})"]
 
-    allowed, parsed_model, parsed_effort, idx = (
-        ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset()),
-        None,
-        None,
-        0,
-    )
-    ban = ("-p=", "--profile=", "--reuse-session=")
+    allowed = ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset())
+    parsed_model = parsed_effort = None
+    idx, ban = 0, ("-p=", "--profile=", "--reuse-session=")
     while idx < len(tokens):
         tok, nxt = tokens[idx], idx + 1
         if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(ban):
@@ -401,9 +410,7 @@ def _validate_extra_agent_args(
         else:
             f, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
             if f not in allowed:
-                err(
-                    f"{cid}: disallowed flag {f!r} for provider {provider!r} (allowed: {sorted(allowed)})"
-                )
+                err(f"{cid}: disallowed flag {f!r} for {provider!r} ({sorted(allowed)})")
             else:
                 if raw_val is None:
                     if nxt >= len(tokens) or tokens[nxt].startswith("-"):
@@ -414,9 +421,7 @@ def _validate_extra_agent_args(
                 else:
                     v = raw_val.strip()
                 if not v or v.startswith("-"):
-                    err(
-                        f"{cid}: flag {f!r} has empty or flag-prefixed value {v!r} in extra_agent_args"
-                    )
+                    err(f"{cid}: flag {f!r} invalid value {v!r} in extra_agent_args")
                 elif f in {"--model", "-m"}:
                     if parsed_model is not None:
                         err(f"{cid}: duplicate model flag {f!r} in extra_agent_args")
@@ -425,46 +430,31 @@ def _validate_extra_agent_args(
                     if parsed_effort is not None:
                         err(f"{cid}: duplicate effort flag {f!r} in extra_agent_args")
                     if v not in ALLOWED_EFFORT_LEVELS:
-                        al = sorted(ALLOWED_EFFORT_LEVELS)
-                        err(f"{cid}: invalid effort {v!r} in extra_agent_args (allowed: {al})")
+                        err(f"{cid}: invalid effort {v!r} ({sorted(ALLOWED_EFFORT_LEVELS)})")
                     parsed_effort = v
                 elif f == "--add-dir" and not _is_safe_repo_relative_dir(v):
-                    tail = "must be a safe repo-relative path (no leading '/', '~', or '..')"
-                    err(f"{cid}: --add-dir {v!r} {tail}")
+                    err(f"{cid}: --add-dir {v!r} must be safe repo-relative path")
                 elif provider == "codex" and f in {"-c", "--config"}:
                     if "=" not in v:
-                        err(
-                            f"{cid}: codex {f!r} value {v!r} must be 'model_reasoning_effort=<level>'"
-                        )
+                        err(f"{cid}: codex {f!r} {v!r} needs model_reasoning_effort=<level>")
                     else:
-                        ck, cv = v.split("=", 1)
-                        ck, cv = ck.strip(), cv.strip().strip('"').strip("'")
+                        ck, cv = (s.strip().strip('"').strip("'") for s in v.split("=", 1))
                         if ck != "model_reasoning_effort":
-                            tail = "(only 'model_reasoning_effort' is allowed by Orca)"
-                            err(
-                                f"{cid}: disallowed codex config key {ck!r} in extra_agent_args {tail}"
-                            )
+                            err(f"{cid}: disallowed codex config {ck!r} (effort only)")
                         elif cv not in CODEX_ALLOWED_EFFORTS:
-                            al = sorted(CODEX_ALLOWED_EFFORTS)
                             err(
-                                f"{cid}: invalid codex model_reasoning_effort={cv!r} (allowed: {al})"
+                                f"{cid}: invalid codex effort {cv!r} ({sorted(CODEX_ALLOWED_EFFORTS)})"
                             )
                         elif parsed_effort is not None:
-                            err(
-                                f"{cid}: duplicate model_reasoning_effort override in extra_agent_args"
-                            )
+                            err(f"{cid}: duplicate model_reasoning_effort in extra_agent_args")
                         else:
                             parsed_effort = cv
         idx = nxt
 
     if expected_model and parsed_model != expected_model:
-        err(
-            f"{cid}: extra_agent_args model={parsed_model!r} does not match cycle.model={expected_model!r}"
-        )
+        err(f"{cid}: extra model {parsed_model!r} != cycle.model {expected_model!r}")
     if expected_effort and parsed_effort != expected_effort:
-        err(
-            f"{cid}: extra_agent_args effort={parsed_effort!r} does not match cycle.effort={expected_effort!r}"
-        )
+        err(f"{cid}: extra effort {parsed_effort!r} != cycle.effort {expected_effort!r}")
     eff_m = parsed_model or expected_model
     mv = _model_vendor(eff_m) if eff_m else None
     vmap = {
@@ -474,11 +464,12 @@ def _validate_extra_agent_args(
     }
     if provider in vmap and mv not in vmap[provider]:
         err(f"{cid}: {provider} provider incompatible with model {eff_m!r} ({mv})")
-    rv = _provider_vendor(reviewer_provider) if reviewer_provider else None
-    av = mv or _provider_vendor(provider)
+    rv, av = (
+        (_provider_vendor(reviewer_provider) if reviewer_provider else None),
+        (mv or _provider_vendor(provider)),
+    )
     if av is not None and rv is not None and av == rv:
-        tail = f"matches reviewer_provider={reviewer_provider!r})"
-        err(f"{cid}: cross-vendor separation violated (model/provider vendor={av!r} {tail}")
+        err(f"{cid}: cross-vendor violated (vendor={av!r} matches {reviewer_provider!r})")
     return errors
 
 
@@ -618,19 +609,16 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
             err(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate automation_name {aname!r}")
         else:
             seen_names.add(aname)
-        if not prov or not rev or prov == rev:
+        av0, rv = _model_vendor(c["model"]) or _provider_vendor(prov), _provider_vendor(rev)
+        if not prov or not rev or prov == rev or (av0 is not None and rv is not None and av0 == rv):
             err(
                 f"{cid}: cross-vendor review violated (provider={prov!r} == reviewer_provider={rev!r})"
             )
         if not _is_valid_5field_cron(c["trigger_cron"]):
             err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
         ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
-        for mslug in (
-            c["model"],
-            *CADENCE_ARG_MODEL_RE.findall(ea),
-            *CADENCE_ARG_MODEL_RE.findall(hc),
-        ):
-            if CADENCE_LEGACY_MODEL_RE.search(mslug):
+        for mslug in (c["model"], *_cadence_model_tokens(ea), *_cadence_model_tokens(hc)):
+            if CADENCE_LEGACY_MODEL_RE.search(mslug.strip().strip("\"'").rsplit("/", 1)[-1]):
                 err(f"{cid}: legacy/non-frontier model {mslug!r} forbidden in multi_hour_cadence")
         errors.extend(_validate_extra_agent_args(prov, ea, cid, c["model"], c["effort"], rev))
         if hs == "mac_local" and ds != "active_mac":

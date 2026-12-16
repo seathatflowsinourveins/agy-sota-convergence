@@ -39,12 +39,12 @@ ISOLATED_CONFLICTS: dict[str, dict[str, str]] = {
 
 _SAFE_WORKFLOW_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,127}$")
 _MCP_V2_OR_BARE_RE = re.compile(
-    r"^mcp(?:\s*\[[a-z0-9._,\s-]+\])?"
+    r"^mcp(?:\s*\[[a-z0-9._,\s-]*\])?"
     r"(?:(?:\s*;.*)?$|"
-    r"(?=(?:[^;]*,\s*|\s*\(?\s*)(?:===|==|~=|>=|>)\s*2(?:\.[0-9*]|[^0-9.]|$))"
+    r"(?=(?:[^;]*,\s*|\s*\(?\s*)(?:===|==|~=|>=|>)\s*v?2(?:\.[0-9*]|[^0-9.]|$))"
     r"\s*\(?\s*(?:===|==|~=|>=|<=|!=|>|<)[^;]*(?:\s*;.*)?$)"
 )
-_EDGAR_EXTRA_AI = r"\s*\[(?:[^\[\],]*,)*\s*ai\s*(?:,[^\[\]]*)*\]"
+_EDGAR_EXTRA_AI = r"\s*\[(?:[^\[\],]*,)*\s*ai\s*(?:,[^\[\],]*)*\]"
 _EDGARTOOLS_AI_RE = re.compile(
     rf"^edgartools(?:{_EDGAR_EXTRA_AI}(?:\s*(?:[^a-z0-9_-].*|$))"
     rf"|\s*\(?\s*(?:==|>=|<=|~=|!=|>|<)[^\[\];]*{_EDGAR_EXTRA_AI}.*$)"
@@ -91,8 +91,9 @@ def check_optional_package_isolation(requested_specs: list[str]) -> list[str]:
     errors: list[str] = []
     if has_mcp_v2 and edgar_matches:
         conflict = ISOLATED_CONFLICTS["edgartools[ai]"]
+        safe_spec = edgar_matches[0].split("@", 1)[0].split(";", 1)[0].strip()
         errors.append(
-            f"Incompatible optional specs in one venv: {edgar_matches[0]} "
+            f"Incompatible optional specs in one venv: {safe_spec} "
             f"requires {conflict['constraint']}, "
             f"incompatible with {conflict['conflicts_with']}. {conflict['remediation']}"
         )

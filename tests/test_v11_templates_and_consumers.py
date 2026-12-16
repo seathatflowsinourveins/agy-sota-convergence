@@ -384,6 +384,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "mcp<3,>=2.0",
             "mcp<3.0,>=2.3.0",
             "mcp[cli, ws]==2.3.0",
+            "mcp[]==2.3.0",
+            "mcp==v2.3.0",
             "mcp (<3,>=2.0)",
             "mcp~=2.3",
             "mcp",
@@ -406,6 +408,21 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 if "6.5.0" in edgar_spec:
                     self.assertIn("6.5.0", conflicts[0])
                     self.assertNotIn("6.6.0 requires", conflicts[0])
+        # Direct-URL credential/URL sanitization + ReDoS linear-time guard on malformed brackets
+        url_conflicts = mod.check_optional_package_isolation(
+            ["mcp==2.3.0", "edgartools[ai] @ https://user:secret@example.com/e.whl"]
+        )
+        self.assertEqual(len(url_conflicts), 1)
+        self.assertNotIn("secret", url_conflicts[0])
+        self.assertNotIn("https://", url_conflicts[0])
+        import time
+
+        t0 = time.monotonic()
+        self.assertEqual(
+            mod.check_optional_package_isolation(["mcp", "edgartools[ai" + "," * 100]),
+            [],
+        )
+        self.assertLess(time.monotonic() - t0, 0.25)
         self.assertEqual(mod.ISOLATED_CONFLICTS["edgartools[ai]"]["measured_version"], "6.6.0")
         self.assertEqual(
             mod.ISOLATED_CONFLICTS["edgartools[ai]"]["published_utc"], "2026-12-10T13:46:22Z"
@@ -605,6 +622,21 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             exported_spans,
             [{"gen_ai.operation.name": "invoke_workflow", "gen_ai.usage.input_tokens": 90}],
         )
+        self.assertEqual(plan["span_processor"].unattributed_spans, 1)
+        strict_proc = otel.AllowlistRedactingSpanProcessor(require_provider_name=True)
+        with self.assertRaises(ValueError):
+            strict_proc.on_end(
+                types.SimpleNamespace(attributes={"gen_ai.operation.name": "invoke_workflow"})
+            )
+        strict_proc.on_end(
+            types.SimpleNamespace(
+                attributes={
+                    "gen_ai.provider.name": "openai",
+                    "gen_ai.operation.name": "invoke_workflow",
+                }
+            )
+        )
+        self.assertEqual(strict_proc.unattributed_spans, 1)
         with self.assertRaises(ValueError):
             otel.OTelRoutingConfig(service_name="bad", mac_local_listener_enabled=True).validate()
         with self.assertRaises(ValueError):

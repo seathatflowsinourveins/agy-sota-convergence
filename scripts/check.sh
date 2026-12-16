@@ -911,7 +911,7 @@ if bad:
 Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
 PY
 cd -P .
-syft dir:. --exclude './.venv/**' --exclude './uv.lock' -o cyclonedx-json="$TMP_DIR/sbom.cdx.json" -o syft-json="$TMP_DIR/sbom.syft.json"
+syft dir:. --exclude './.venv/**' --exclude './.venv-*/**' --exclude './uv.lock' -o cyclonedx-json="$TMP_DIR/sbom.cdx.json" -o syft-json="$TMP_DIR/sbom.syft.json"
 syft "file:$TMP_DIR/requirements.txt" -o cyclonedx-json="$TMP_DIR/python-pins.cdx.json"
 osv-scanner scan source --no-resolve --format json --all-packages \
   -L "$TMP_DIR/sbom.cdx.json" -L "$TMP_DIR/requirements.txt" >"$TMP_DIR/osv.json"

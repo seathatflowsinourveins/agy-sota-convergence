@@ -1013,7 +1013,7 @@
           "id": "cycle_5_noesis_codex_heavy_eval_sandbox",
           "automation_name": "noesis-codex-heavy-eval-and-sandbox",
           "host_scope": "noesis_remote",
-          "deployment_state": "active_noesis",
+          "deployment_state": "queued_noesis",
           "provider": "codex",
           "model": "gpt-6.3-astra",
           "effort": "xhigh",
@@ -1026,7 +1026,7 @@
           "flywheel_stages": [
             "evaluate_gate"
           ],
-          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (host-local `orca-serve.service` scheduler owned by WSL MASTER on item 57; schedule `ad014647`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`, while `gpt-6.3-astra` here is the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner readback; the 00:45 UTC readback recorded headless schedule `d3669337` and disabled native-Windows copy `c43a6700`). The precheck enters the primary checkout `~/agy-sota-convergence` and checks Docker, `skillevaluator` 1.2.1, tracked Git state, the skill file and `multi_hour_cadence`. It runs `scripts/wsl_storage.py` with seven hot paths and two scratch paths. The scheduled child uses a new-per-run worktree.",
+          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (host-local `orca-serve.service` scheduler owned by WSL MASTER on item 57; schedule `ad014647`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`; `deployment_state: queued_noesis` encodes `gpt-6.3-astra` here as the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner rollover/readback; the 00:45 UTC readback recorded headless schedule `d3669337` and disabled native-Windows copy `c43a6700`). The precheck enters the primary checkout `~/agy-sota-convergence` and checks Docker, `skillevaluator` 1.2.1, tracked Git state, the skill file and `multi_hour_cadence`. It runs `scripts/wsl_storage.py` with seven hot paths and two scratch paths. The scheduled child uses a new-per-run worktree.",
           "gate_command": "skillevaluator validate .agents/skills/sota-convergence-audit --tiers 1,3 --block-on-agent-eval --n-attempts 3",
           "handoff_contract": "Offload containerized SkillEvaluator Tier-3 Harbor A/B Skill Lift on the headless Noesis-WSL-SOTA runtime (schedule `ad014647`). The saved Heavy prompt tells the child to run `scripts/wsl_storage.py` before each evaluation. It enforces in-prompt guard + `publication_status == \"pass\"` (all 5 dims >= 0.50, `skill_lift >= 0.05`) from a JSON report in temporary scratch (`/tmp` read tmpfs on 2026-12-05) without mutating `main`, reading secrets or touching the excluded `/mnt/z/noesis` checkout. Orca marked the retained 2026-12-02 run completed. The evaluator exited 1 for missing Tier 3 dependencies and produced zero reports."
         },
@@ -1034,7 +1034,7 @@
           "id": "cycle_6_noesis_codex_global_parity_sentinel",
           "automation_name": "noesis-codex-global-parity-sentinel",
           "host_scope": "noesis_remote",
-          "deployment_state": "active_noesis",
+          "deployment_state": "queued_noesis",
           "provider": "codex",
           "model": "gpt-6.3-astra",
           "effort": "xhigh",
@@ -1047,7 +1047,7 @@
           "flywheel_stages": [
             "prune_gc_ratchet"
           ],
-          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (schedule `f0fcdd87`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`, while `gpt-6.3-astra` here is the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner readback; the 00:45 UTC readback recorded headless schedule `584a256a` and disabled native-Windows copy `bb0b3c70`). The precheck enters the dedicated parity worktree and requires the audit script, the Orca CLI and clean tracked Git state. It checks that `scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path before the parity audit.",
+          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (schedule `f0fcdd87`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`; `deployment_state: queued_noesis` encodes `gpt-6.3-astra` here as the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner rollover/readback; the 00:45 UTC readback recorded headless schedule `584a256a` and disabled native-Windows copy `bb0b3c70`). The precheck enters the dedicated parity worktree and requires the audit script, the Orca CLI and clean tracked Git state. It checks that `scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path before the parity audit.",
           "gate_command": "python3 scripts/audit_ecosystem_hygiene.py --json --strict",
           "handoff_contract": "Run `python scripts/audit_ecosystem_hygiene.py --json --strict` (`python3` on POSIX) on non-secret `~/.gemini/` and `~/.agents/` roots plus separate read-only host CLI checks (`orca agent installed --json`, `orca account list --json` confirming paid `promax` Codex selection, and non-secret harness checks confirming 0 custom global hooks, 0 legacy wrappers, 0 sub-frontier coding pins, and 0 global trading MCPs) without coupling Mac automations to Noesis uptime."
         }
@@ -1313,7 +1313,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "65bec56bed513c640cee2906404401cc9cd3534fa73481fee2b8a3f4e11c676e"
+        "sha256": "1126ca81ad61aaca786708f0c69951fe34cea6dfb62143661687d9442a7ca08f"
       },
       {
         "id": "ADR-0002",
@@ -1333,7 +1333,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "234ac4f5ef43ba40b966ca70101c818d1a0fb04847f6af0a49da458a107dbdcd"
+        "sha256": "ebfec6b108c66c40c8c2fc8f3ccc10e9ef5889a752fcf37050ab4c8da76dc57d"
       },
       {
         "id": "ADR-0004",
@@ -1343,7 +1343,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "98df66beafff71bf108796ec42e7229129640dea66942cb2990b8f4f07c8fa6c"
+        "sha256": "0d429a0802d5eb6bcdb9cac07aa1477b92b92c33f482597103fe1f5094b858ed"
       },
       {
         "id": "ADR-0005",
@@ -1353,7 +1353,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "8ae86ee127562f98a91aec8c4caf2b92b27600901399ce8ab73ae596a00216b6"
+        "sha256": "32ca0846aa3c6bd96eec4280184843326ee610274d8b9a1adec376dea2c62455"
       },
       {
         "id": "ADR-0006",
@@ -1363,7 +1363,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "a88698d6e5186b74ca05708885ea7ae3f11c84bf72f29a43a1a31de24f66ede7"
+        "sha256": "4b8ea72d6d0f52f7abbe726661f9cdc5448d4f9490dfaeee82a44d087e2dd552"
       },
       {
         "id": "ADR-0007",
@@ -1373,7 +1373,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "1a9126906a611c70a5b0792e2eae1ab49942f395f29484b56495879f5c64ff1a"
+        "sha256": "4392c774c36cd1b6c429119cbd8b04e3c89f63df0ea741132e264f0cc78ee6c5"
       },
       {
         "id": "ADR-0008",
@@ -1383,7 +1383,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "8b956a1b2cc7b1a49776aae3062bfdb8509b635e25d87eb2393a14dfa3ecab24"
+        "sha256": "0abfb5c599d3f4cb7d1332fe5737076f31d5e8630e17b8deaba6f4fb2533a4c9"
       },
       {
         "id": "ADR-0009",
@@ -1403,7 +1403,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "486c320f7cc05d87c121ecc80b0c172ec72b411864f50070c41ce17dd7b27162"
+        "sha256": "b1df0755aae7683e97c0d7bfd43690a971316ddebd67d72de5322fe070ab2215"
       },
       {
         "id": "ADR-0011",
@@ -1413,7 +1413,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "d9cf511f2db35e1b5bcca9d95fa88f62e504363f51fdb221e30b4f4092b7f21c"
+        "sha256": "e5fccd2c584d34f45b7689c3bd34d6231de4b4b89801837e359651f4c0160e7e"
       },
       {
         "id": "ADR-0012",
@@ -1423,7 +1423,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "6850145ebe6c19423dc9f9e766fd30110461123794e2218f3d218328994bad52"
+        "sha256": "940b768a9b9af5c72157919b20abb940cdd6c507671144220ec9d6a91143d0e2"
       }
     ]
   },
@@ -1488,8 +1488,8 @@
         "upstream_name": "google-antigravity",
         "registry_or_channel": "pypi",
         "pinned_version": "0.1.24",
-        "install_command": "uv add --group sdk google-antigravity==0.1.24",
-        "verify_command": "uv run --group sdk python -c \"import google.antigravity as ag, sys, importlib.metadata as m; v = m.version('google-antigravity'); print(ag.__name__, v); sys.exit(v != '0.1.24')\"",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv add --group sdk google-antigravity==0.1.24",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv run --group sdk python -c \"import google.antigravity as ag, sys, importlib.metadata as m; v = m.version('google-antigravity'); print(ag.__name__, v); sys.exit(v != '0.1.24')\"",
         "adapter_boundary": "Binary-coupled Apache-2.0 wheel embedding localharness, policies, hooks, subagents, beta.workflows, and native OTel tracing",
         "official_url": "https://pypi.org/project/google-antigravity/0.1.24/"
       },
@@ -1543,8 +1543,8 @@
         "upstream_name": "mcp",
         "registry_or_channel": "pypi",
         "pinned_version": "2.3.0",
-        "install_command": "uv add --group sdk mcp==2.3.0",
-        "verify_command": "uv run --group sdk python -c \"import mcp, sys, importlib.metadata as m; v = m.version('mcp'); print(mcp.__name__, v); sys.exit(v != '2.3.0')\"",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv add --group sdk mcp==2.3.0",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv run --group sdk python -c \"import mcp, sys, importlib.metadata as m; v = m.version('mcp'); print(mcp.__name__, v); sys.exit(v != '2.3.0')\"",
         "adapter_boundary": "Stateless Streamable HTTP and Stdio MCP 2026-07-28 servers; zero SEP-2577 deprecated Roots/Sampling/Logging or legacy HTTP+SSE (mcp.server.sse/mcp.client.sse)",
         "official_url": "https://pypi.org/project/mcp/2.3.0/"
       },
@@ -1576,8 +1576,8 @@
         "upstream_name": "dbos",
         "registry_or_channel": "pypi",
         "pinned_version": "3.7.0",
-        "install_command": "uv add --group cloud dbos==3.7.0",
-        "verify_command": "uv run --group cloud python -c \"import dbos, sys, importlib.metadata as m; v = m.version('dbos'); print(dbos.__name__, v); sys.exit(v != '3.7.0')\"",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv add --group cloud dbos==3.7.0",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv run --group cloud python -c \"import dbos, sys, importlib.metadata as m; v = m.version('dbos'); print(dbos.__name__, v); sys.exit(v != '3.7.0')\"",
         "adapter_boundary": "Sole canonical durable workflow engine: crashproof Postgres/SQLite checkpointing paired with pydantic-ai (DBOSDurability) without a separate orchestrator cluster; dbos 3.7.0 omits dbos.__version__ so verify via importlib.metadata.version",
         "official_url": "https://pypi.org/project/dbos/3.7.0/"
       },
@@ -1587,8 +1587,8 @@
         "upstream_name": "pydantic-ai",
         "registry_or_channel": "pypi",
         "pinned_version": "2.79.0",
-        "install_command": "uv add --group cloud pydantic-ai==2.79.0",
-        "verify_command": "uv run --group cloud python -c \"import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.79.0')\"",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv add --group cloud pydantic-ai==2.79.0",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv run --group cloud python -c \"import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.79.0')\"",
         "adapter_boundary": "Strictly typed, provider-neutral, OTel-native Python agent framework paired with dbos==3.7.0 (DBOSDurability; Wave 5A 2026-12-14 cooled promotion [PyPI 2026-12-04T21:58:51Z, 9.85d, 0 yanks] superseding Dependabot #94; 2.80.0/2.81.0 in 7-day cooldown)",
         "official_url": "https://pypi.org/project/pydantic-ai/2.79.0/"
       },
@@ -1807,8 +1807,8 @@
         "upstream_name": "opentelemetry-sdk + opentelemetry-exporter-otlp",
         "registry_or_channel": "pypi",
         "pinned_version": "1.46.1",
-        "install_command": "uv add --group sdk opentelemetry-sdk==1.46.1 opentelemetry-exporter-otlp==1.46.1",
-        "verify_command": "uv run --group sdk python -c \"import opentelemetry.sdk, opentelemetry.exporter.otlp, sys, importlib.metadata as m; v = (m.version('opentelemetry-sdk'), m.version('opentelemetry-exporter-otlp')); print(*v); sys.exit(v != ('1.46.1', '1.46.1'))\"",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv add --group sdk opentelemetry-sdk==1.46.1 opentelemetry-exporter-otlp==1.46.1",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv run --group sdk python -c \"import opentelemetry.sdk, opentelemetry.exporter.otlp, sys, importlib.metadata as m; v = (m.version('opentelemetry-sdk'), m.version('opentelemetry-exporter-otlp')); print(*v); sys.exit(v != ('1.46.1', '1.46.1'))\"",
         "adapter_boundary": "Vendor-neutral OTel GenAI spans (gen_ai.invoke_agent.internal [absorbing invoke_workflow span in v0.1.0 while gen_ai.operation.name remains invoke_workflow], execute_tool, traceparent over MCP params._meta) complementing native AGY SDK OTel",
         "official_url": "https://github.com/open-telemetry/opentelemetry-python"
       },
@@ -1818,8 +1818,8 @@
         "upstream_name": "opentelemetry-semantic-conventions",
         "registry_or_channel": "pypi",
         "pinned_version": "0.67b1",
-        "install_command": "uv add --group sdk opentelemetry-semantic-conventions==0.67b1",
-        "verify_command": "uv run --group sdk python -c \"import opentelemetry.semconv, sys, importlib.metadata as m; v = m.version('opentelemetry-semantic-conventions'); print(v); sys.exit(v != '0.67b1')\"",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv add --group sdk opentelemetry-semantic-conventions==0.67b1",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-sdk uv run --group sdk python -c \"import opentelemetry.semconv, sys, importlib.metadata as m; v = m.version('opentelemetry-semantic-conventions'); print(v); sys.exit(v != '0.67b1')\"",
         "adapter_boundary": "Standardized OpenTelemetry GenAI semantic attribute constants (0.67b1 preserves deprecation of in-package gen_ai.* constants since 0.66b2 as conventions moved to open-telemetry/semantic-conventions-genai v0.1.0 @ d0e74ba6c48bcc4ded473b1828a8212f06b23753, Apache-2.0); zero proprietary trace attribute schemas",
         "official_url": "https://pypi.org/project/opentelemetry-semantic-conventions/"
       },
@@ -2404,6 +2404,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "3cf5e1fc16cb1516c2446931d6fc713ca8411fc97e6d7eb4c91f8a2e99d72080"
+    "sha256": "f0a5b37cc953f889c9b5ec44932e4014a49b0ec71530faa731238e856eef18a2"
   }
 }

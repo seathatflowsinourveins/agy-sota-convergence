@@ -69,8 +69,12 @@ class OTelRoutingConfig:
                 raise ValueError(f"Wildcard host forbidden for {label}: {url!r}")
 
 
-def redact_genai_attributes(raw_attrs: dict[str, Any]) -> dict[str, Any]:
+def redact_genai_attributes(
+    raw_attrs: dict[str, Any], *, strict_provider: bool = False
+) -> dict[str, Any]:
     """Allowlist-filter span/metric attributes before OTLP export (ADR-0010/0011/0012)."""
+    if strict_provider and not str(raw_attrs.get("gen_ai.provider.name", "")).strip():
+        raise ValueError("OTel GenAI attributes missing required non-empty gen_ai.provider.name")
     return {k: v for k, v in raw_attrs.items() if k in ALLOWED_GENAI_SPAN_ATTRS}
 
 
@@ -81,14 +85,21 @@ class AllowlistRedactingSpanProcessor:
     without requiring top-level OpenTelemetry SDK imports.
     """
 
-    def __init__(self, next_processor: Any | None = None) -> None:
+    def __init__(
+        self, next_processor: Any | None = None, *, require_provider_name: bool = False
+    ) -> None:
         self._next_processor = next_processor
+        self._require_provider_name = require_provider_name
+        self.unattributed_spans = 0
 
     def _redact_span(self, span: Any) -> dict[str, Any]:
         raw = getattr(span, "attributes", None)
         if raw is None:
             raw = getattr(span, "_attributes", None)
-        redacted = redact_genai_attributes(dict(raw or {}))
+        raw_dict = dict(raw or {})
+        if not str(raw_dict.get("gen_ai.provider.name", "")).strip():
+            self.unattributed_spans += 1
+        redacted = redact_genai_attributes(raw_dict, strict_provider=self._require_provider_name)
         if hasattr(span, "_attributes"):
             span._attributes = redacted
         elif hasattr(span, "attributes"):

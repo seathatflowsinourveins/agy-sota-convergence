@@ -293,7 +293,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             steward_path = agents_dir / "adr-steward.md"

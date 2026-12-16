@@ -6375,7 +6375,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertNotIn("1.5.20", text, msg=f"{label} still contains stale agy 1.5.20")
 
         # Gate 13 syft dir:. excludes local gitignored .venv and uv.lock across check.sh, Makefile, and CI
-        expected_excludes = "--exclude './.venv/**' --exclude './uv.lock'"
+        expected_excludes = "--exclude './.venv/**' --exclude './.venv-*/**' --exclude './uv.lock'"
         for rel in (
             "scripts/check.sh",
             "Makefile",
@@ -8353,7 +8353,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        expected_excludes = "--exclude './.venv/**' --exclude './uv.lock'"
+        expected_excludes = "--exclude './.venv/**' --exclude './.venv-*/**' --exclude './uv.lock'"
 
         # 1. Static parity across scripts/check.sh, Makefile sbom, and CI workflow
         self.assertIn(
@@ -8534,8 +8534,16 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                         self.assertEqual(rec["getcwd"], str(checkout))
                         self.assertEqual(rec["realpath"], str(checkout))
                         self.assertEqual(
-                            rec["args"][:5],
-                            ["dir:.", "--exclude", "./.venv/**", "--exclude", "./uv.lock"],
+                            rec["args"][:7],
+                            [
+                                "dir:.",
+                                "--exclude",
+                                "./.venv/**",
+                                "--exclude",
+                                "./.venv-*/**",
+                                "--exclude",
+                                "./uv.lock",
+                            ],
                         )
 
     def _write_offline_osv_shim(self, bin_dir: Path) -> None:
@@ -16176,7 +16184,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             steward_path = agents_dir / "adr-steward.md"
@@ -16427,7 +16435,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             steward_path = agents_dir / "adr-steward.md"
@@ -16804,7 +16812,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             steward_path = troot / "plugins" / "agy-sota-practice" / "agents" / "adr-steward.md"
             orig_steward = steward_path.read_text(encoding="utf-8")
@@ -16905,7 +16913,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
@@ -17081,7 +17089,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             _, clean_ok, clean_detail = gate(troot)
             self.assertTrue(clean_ok, msg=clean_detail)
@@ -17152,7 +17160,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             for label, rel_path, gate_fn in caller_targets:
                 target = troot / rel_path
@@ -17207,7 +17215,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             _, clean_ok, clean_detail = vm.check_adr_governance(manifest, troot)[0]
             self.assertTrue(clean_ok, msg=clean_detail)
@@ -18482,7 +18490,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
                 troot
@@ -18771,9 +18779,11 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-16")
 
-        # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* legacy models)
+        # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* / haiku legacy models)
         legacy_pat = re.compile(
-            r"(?i)\b(?:gpt-6\.2[-a-z0-9]*|gemini-2\.5[-a-z0-9]*|claude-4[-a-z0-9]*)"
+            r"(?i)\b(?:gpt[-_ ]?6[._-]2(?![0-9])|gemini[-_ ]?2[._-]5(?![0-9])|"
+            r"claude(?:[-_ ]?(?:opus|sonnet|haiku))?[-_ ]?4(?![0-9])|"
+            r"claude[-_ ]?haiku(?:[-_ ]?5[._-]5)?(?![0-9])|haiku(?![a-z0-9_.-]))"
         )
         cycles = manifest["compounding_flywheel"]["multi_hour_cadence"]["cycles"]
         for cyc in cycles:
@@ -18782,17 +18792,21 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 self.assertIsNone(
                     legacy_pat.search(cyc["extra_agent_args"]), msg=cyc["extra_agent_args"]
                 )
+        self.assertEqual(cycles[4]["deployment_state"], "queued_noesis")
+        self.assertEqual(cycles[5]["deployment_state"], "queued_noesis")
         codex_cycles = [c for c in cycles if c["provider"] == "codex"]
         self.assertTrue(codex_cycles)
         for cyc in codex_cycles:
             self.assertEqual(cyc["model"], "gpt-6.3-astra")
             self.assertIn("--model gpt-6.3-astra", cyc["extra_agent_args"])
 
-        # Gate [07] single-var mutations (model, extra_agent_args, handoff_contract) & non-legacy boundary controls
+        # Gate [07] single-var mutations (quoted, provider-qualified, -c model=, -p sol, haiku) & --spec prose control
         self.assertEqual(vm._validate_multi_hour_cadence(manifest), [])
         for bad_idx, bad_prov, bad_rev, field, val in (
             (0, "codex", "claude", "model", "gpt-6-2-astra"),
             (2, "claude", "codex", "model", "claude-haiku-5-5"),
+            (2, "claude", "codex", "model", "haiku"),
+            (0, "pi", "claude", "model", "openai/gpt-6.2-astra"),
             (
                 3,
                 "antigravity",
@@ -18814,6 +18828,48 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "handoff_contract",
                 "orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort high",
             ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                'orca orchestration worker-start --worktree current --agent codex --model "gpt-6.2-astra" --effort high',
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent codex --model='gpt-6.2-astra' --effort high",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent pi --model openai/gpt-6.2-astra --effort high",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "codex exec -c model=gpt-6.2-astra",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "codex exec -p sol",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "claude --model haiku",
+            ),
         ):
             mutated_m = copy.deepcopy(manifest)
             cyc_m = mutated_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx]
@@ -18826,6 +18882,18 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 msg=f"Gate [07] failed to reject {field}={val!r}: {cadence_errs}",
             )
 
+        # Provider-qualified model triggers cross-vendor rejection (pi + openai/gpt-6.3-astra vs codex reviewer)
+        pi_same_vendor = copy.deepcopy(manifest)
+        c0 = pi_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
+        c0["provider"] = "pi"
+        c0["model"] = "openai/gpt-6.3-astra"
+        c0["extra_agent_args"] = "--model openai/gpt-6.3-astra --effort xhigh"
+        c0["reviewer_provider"] = "codex"
+        self.assertTrue(
+            any("cross-vendor" in e for e in vm._validate_multi_hour_cadence(pi_same_vendor)),
+            msg="Gate [07] must reject provider-qualified openai/gpt-6.3-astra vs codex reviewer",
+        )
+
         for ok_idx, field, val in (
             (0, "model", "gpt-6.20-experimental"),
             (3, "extra_agent_args", "--model gemini-2.50 --effort xhigh"),
@@ -18833,6 +18901,11 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 2,
                 "extra_agent_args",
                 "--model claude-fable-5-2 --effort high --add-dir docs/gpt-6.2-archive",
+            ),
+            (
+                2,
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent codex --model gpt-6.3-astra --effort high --spec 'Migrate off --model gpt-6.2-astra and -p sol safely'",
             ),
         ):
             ok_m = copy.deepcopy(manifest)
@@ -18848,7 +18921,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             tmp_manifest = troot / "manifest/compounding_manifest.v2.json"
             tmp_schema = troot / "manifest/compounding_manifest.v2.schema.json"
@@ -18963,11 +19036,37 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             self.assertNotIn("NautilusTrader", local_text)
             self.assertNotIn("FINOS OpenBB", local_text)
 
-        # Preserve Layer-A domain neutrality and uv sdk/cloud conflict rule in pyproject.toml
-        self.assertIn("dependencies = []", pyproject_text)
-        self.assertIn('conflicts = [[{ group = "sdk" }, { group = "cloud" }]]', pyproject_text)
+        # Preserve Layer-A domain neutrality, uv sdk/cloud conflict rule (TOML-parsed), and isolated envs
+        import tomllib
+
+        parsed_pyproject = tomllib.loads(pyproject_text)
+        self.assertEqual(parsed_pyproject["project"]["dependencies"], [])
+        self.assertEqual(
+            parsed_pyproject["tool"]["uv"]["conflicts"],
+            [[{"group": "sdk"}, {"group": "cloud"}]],
+        )
         self.assertNotIn("nautilus", pyproject_text.lower())
         self.assertNotIn("openbb", pyproject_text.lower())
+        self.assertIsNotNone(vm.BANNED_WRAPPER_RE.search("openclaw --version"))
+
+        entries_by_id = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        for eid in (
+            "l2_google_antigravity_sdk",
+            "l5_mcp_python",
+            "l10_opentelemetry_sdk_otlp",
+            "l10_opentelemetry_semantic_conventions",
+        ):
+            self.assertIn(
+                "UV_PROJECT_ENVIRONMENT=.venv-sdk ", entries_by_id[eid]["install_command"]
+            )
+            self.assertIn("UV_PROJECT_ENVIRONMENT=.venv-sdk ", entries_by_id[eid]["verify_command"])
+        for eid in ("l6_dbos", "l6_pydantic_ai"):
+            self.assertIn(
+                "UV_PROJECT_ENVIRONMENT=.venv-cloud ", entries_by_id[eid]["install_command"]
+            )
+            self.assertIn(
+                "UV_PROJECT_ENVIRONMENT=.venv-cloud ", entries_by_id[eid]["verify_command"]
+            )
 
         otel_tpl = (REPO_ROOT / "templates/consumers/otel_genai_routing.py").read_text(
             encoding="utf-8"
