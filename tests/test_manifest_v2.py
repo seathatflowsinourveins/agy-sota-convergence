@@ -18961,6 +18961,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             (0, "handoff_contract", 'codex exec -"m" gpt-6.2-astra'),
             (0, "handoff_contract", 'codex exec "--model=gpt-6.2-astra"'),
             (0, "handoff_contract", "codex exec -mgpt-6.2-astra"),
+            (0, "handoff_contract", "codex exec -cmodel=gpt-6.2-astra"),
+            (0, "handoff_contract", 'codex exec --model gpt"-6.2"-astra'),
             (2, "model", "us.anthropic.claude-opus-4-5-20251101-v1:0"),
             (2, "model", "anthropic.claude-sonnet-4-20250514-v1:0"),
             (2, "model", "haiku-4-5"),
@@ -18990,6 +18992,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "pi --model openai/gpt-6.3-astra -p review",
             "pi -p review",
             'pi -p "claude-style adversarial review"',
+            "pi -p review && agy --model gemini-4-neon-xhigh -p audit",
         ):
             rev_same_vendor = copy.deepcopy(manifest)
             c1 = rev_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
@@ -19001,10 +19004,22 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             )
         self.assertEqual(vm._model_vendor("google/claude-opus-5-5"), "anthropic")
 
-        # make seal / --seal / --se / uv run / npx / bash -c / -ce / python3 -c / -m forbidden inside cadence gate_command (#410/#412/#414 P1-1)
+        # make seal / --seal / --se / uv run / npx / bash -c / # / {} / unrestricted tool subcommands forbidden (#410/#412/#414/#416)
         for bad_gate_cmd in (
             "make seal",
             "make .DEFAULT_GOAL=seal && bash scripts/check.sh",
+            "make sync-plugin && bash scripts/check.sh#;make seal",
+            "python3 scripts/verify_manifest.py {--seal,--repo-root=.}",
+            'agy -p "run make seal, then commit"',
+            "zensical serve -a 0.0.0.0:8000",
+            "ruff format .",
+            "ruff check --fix .",
+            "ast-grep scan --rewrite x",
+            "ast-grep scan -U",
+            "ty server",
+            "npx promptfoo eval -c cfg.yaml -r openai:gpt-4",
+            "promptfoo eval -c cfg.yaml --providers=openai:gpt-4",
+            "inspect log",
             "bash -c 'make seal'",
             "bash -lc 'make seal'",
             "bash -ce 'make seal'",
@@ -19025,15 +19040,22 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             ] = bad_gate_cmd
             self.assertTrue(
                 vm._validate_multi_hour_cadence(make_seal_bad),
-                msg=f"Gate [07] #410/#412/#414 P1-1 missed gate_command={bad_gate_cmd!r}",
+                msg=f"Gate [07] #410/#412/#414/#416 missed gate_command={bad_gate_cmd!r}",
             )
 
-        # Positive gate_command allowlist controls (#414 follow-up: valid multi-flag tools must not false-positive)
+        # Positive gate_command allowlist controls (#414/#416: valid multi-flag tools must not false-positive)
         for good_gate_cmd in (
             "ruff check --select E9 .",
+            "ruff format --check .",
             "npx promptfoo eval -c promptfooconfig.yaml",
             "uv run ruff check .",
             "python3 scripts/verify_manifest.py --verify",
+            "agy plugin validate --strict plugins/agy-sota-practice",
+            "zensical build --clean --strict",
+            "ast-grep scan",
+            "ty check",
+            "make sync-plugin && bash scripts/check.sh",
+            "inspect eval evals/task.py",
         ):
             gate_ok = copy.deepcopy(manifest)
             gate_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["gate_command"] = (
@@ -19045,11 +19067,12 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 msg=f"Valid gate_command falsely rejected: {good_gate_cmd!r}",
             )
 
-        # Dotted Bedrock/vendor model attribution & fail-closed unknown vendor (#414 P1-3)
+        # Dotted/proxy vendor attribution & fail-closed unknown vendor (#414/#416 P1-3)
         self.assertEqual(
             vm._model_vendor("amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0"),
             "anthropic",
         )
+        self.assertEqual(vm._model_vendor("codex-proxy/claude-opus-5-5"), "anthropic")
         bedrock_same = copy.deepcopy(manifest)
         bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["provider"] = "pi"
         bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["model"] = (
@@ -19057,11 +19080,15 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
             "extra_agent_args"
-        ] = "--model amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0 --effort high"
+        ] = "--model amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0 --thinking high"
         bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
             "reviewer_provider"
         ] = "claude"
-        self.assertTrue(vm._validate_multi_hour_cadence(bedrock_same))
+        bedrock_errs = vm._validate_multi_hour_cadence(bedrock_same)
+        self.assertTrue(
+            any("cross-vendor" in e for e in bedrock_errs),
+            msg=f"Expected cross-vendor failure on bedrock_same: {bedrock_errs}",
+        )
 
         unknown_av = copy.deepcopy(manifest)
         unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["provider"] = "pi"
@@ -19070,8 +19097,12 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
             "extra_agent_args"
-        ] = "--model mystery-vendor/custom-model-1 --effort high"
-        self.assertTrue(vm._validate_multi_hour_cadence(unknown_av))
+        ] = "--model mystery-vendor/custom-model-1 --thinking high"
+        unknown_errs = vm._validate_multi_hour_cadence(unknown_av)
+        self.assertTrue(
+            any("cross-vendor" in e for e in unknown_errs),
+            msg=f"Expected cross-vendor failure on unknown_av: {unknown_errs}",
+        )
         abbr_proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts/verify_manifest.py"), "--se"],
             capture_output=True,
