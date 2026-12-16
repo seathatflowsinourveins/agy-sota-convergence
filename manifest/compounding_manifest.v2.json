@@ -254,7 +254,8 @@
       "protocol_or_contract": [
         "Explicit model slug pinning in CLI (--model/--effort) and SDK LocalAgentConfig (headless mode fails non-zero on unknown model)",
         "Zero effective Nov 30, 2026 sunset models in active configs (all active-slot bans enforced post-cutoff)",
-        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16 & Mac 519/e21282): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; under Claude Code (claude 2.1.348), the <= 50% weekly cap applies strictly to claude-fable-5-2 alone (Fable weekly budget only; claude-opus-5-5 is NOT bound by the Fable <= 50% cap and remains unthrottled under its own plan windows across the operational 2-account default expandable to 8 per owner directives); zero active legacy gemini-2.5*/gpt-6.2*/claude-4*/claude-haiku-5-5 fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py gateway excludes non-api-key/local-model routes and falls through to surviving eligible api-key/local-model routes at exit=0, returning exit=3 strictly when zero eligible routes remain, binding is invalid, or a surviving eligible route fails format/resolved or uses auto/*/combo/*; broad cross-route mixed pools stay policy-prohibited) preserving Lane-1 native OAuth"
+        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16 & Mac 519/e21282): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; under Claude Code (claude 2.1.348), the <= 50% weekly cap applies strictly to claude-fable-5-2 alone (Fable weekly budget only; claude-opus-5-5 is NOT bound by the Fable <= 50% cap and remains unthrottled under its own plan windows across the operational 2-account default expandable to 8 per owner directives); zero active legacy gemini-2.5*/gpt-6.2*/claude-4*/claude-haiku-5-5 fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py gateway excludes non-api-key/local-model routes and falls through to surviving eligible api-key/local-model routes at exit=0, returning exit=3 strictly when zero eligible routes remain, binding is invalid, or a surviving eligible route fails format/resolved or uses auto/*/combo/*; broad cross-route mixed pools stay policy-prohibited) preserving Lane-1 native OAuth",
+        "Dec 2026 outer-loop effort budgets: pair Codex CLI effort=\"persistent\" / goal execution with [goals].max_goal_token_budget >= 1 and [agents].max_concurrent_threads_per_session >= 1 (on OpenAI Responses API, persistent mode uses reasoning.experimental.persistent.deadline=\"24h\" with background=true, mutually exclusive with reasoning.effort, requiring explicit outer caps); Lane-2 banked_api powers PydanticAI+DBOS, Promptfoo, Inspect AI, DSPy/GEPA, SkillEvaluator, and headless review with zero consumer-OAuth proxying"
       ],
       "forbidden_self_invention": [
         "Custom multi-model prompt-router middleware duplicating native AGY Orchestrator",
@@ -285,7 +286,8 @@
       "protocol_or_contract": [
         "Unified `~/.gemini/config/` (personal) and `<repo>/.agents/` + `AGENTS.md` (workspace) customization contract across surfaces",
         "Agent Client Protocol (ACP v1.0 / v2 Preview) strictly invoked via `agy acp` (no `--acp` flag)",
-        "Headless NDJSON contract (`--input-format stream-json --output-format stream-json`)"
+        "Headless NDJSON contract (`--input-format stream-json --output-format stream-json`)",
+        "ACP v2 Preview 8-RFD watch (subagent_update, plan_update/plan_removed, compaction_update/compaction_summary_chunk, auth/status, speed, session/rewind, session_cursors, agent_skills; adopt only at v2.0.0 GA + 7d cooldown + agy acp v2 GA); native CLI outer budgets (codex [goals]/[agents], claude --max-turns/--max-budget-usd/CLAUDE_CODE_STOP_HOOK_BLOCK_CAP, SDK BudgetConfig(scope=LIFETIME)); Claude /eval-builder strictly subscription-only (<=50% cap, ANTHROPIC_API_KEY unset) paired with /code-review and codex exec review"
       ],
       "forbidden_self_invention": [
         "Custom TUI/Electron wrapper shells re-implementing AGY App or `agy` CLI",
@@ -318,7 +320,8 @@
       "protocol_or_contract": [
         "Exclusive file ownership per concurrent writer or isolated `workspace:'branch'|'share'` worktrees",
         "Zero-token idle blocking via `swarm_wait(since=<highest_read_seq>)`",
-        "Typed JSON Schema `finish` outputs for `run_workflow` fan-outs"
+        "Typed JSON Schema `finish` outputs for `run_workflow` fan-outs",
+        "Low-openness, low-agreeableness Sentinel critique rubric and Decisive-First -> Cautious-Second cross-family ordering (Gemini <-> GPT <-> Claude) requiring exact file:line or verbatim command evidence; Wave B (agy-sota-practice v3.5.0) propagates Sentinel prompts into packaged subagents without mutating Wave A plugin tree afc5f844"
       ],
       "forbidden_self_invention": [
         "Custom Python multiprocessing/subprocess LLM swarm loops duplicating `/swarm` or `run_workflow`",
@@ -351,7 +354,8 @@
       ],
       "protocol_or_contract": [
         "Typed `handoff_packet` JSON contract with verified evidence, `conversation://` URI, and SHA-256 checksum",
-        "Messages treated strictly as untrusted input, never execution authority; idempotent `operationId` receipts"
+        "Messages treated strictly as untrusted input, never execution authority; idempotent `operationId` receipts",
+        "Cumulative outer-loop retry tracking and 3-5 sliding action-hash repeat-abort spec scheduled for Wave B (cross_session_hooks.py <=220 SLOC); A2A v1.0.1 kept on adopt-on-trigger watch (MAC_BROKER_PORTS=0); GoogleCloudLabs/swarm-coordinator v0.6.2 rejected under 5-Question Gate Q1/Q2 overlap"
       ],
       "forbidden_self_invention": [
         "Raw PTY text injection (`terminal send`) for agent-to-agent messaging",
@@ -381,7 +385,8 @@
       ],
       "protocol_or_contract": [
         "MCP `2026-07-28` stateless core; zero new adoption of `SEP-2596` deprecated legacy HTTP+SSE (removal-eligible since `2026-09-03`) or `SEP-2577` / `PR #2858` deprecated Sampling, Roots, Logging, and DCR (`2027-07-28` window); WATCH (deferred): MCP Skills Extension (`SEP-2640`) & `@modelcontextprotocol/ext-apps@2.1.0` (WebMCP bridge on by default)",
-        "MCP Apps single-file `ui://` HTML (`<=10 MiB`), persisted `CallToolResult <= 1 MiB`, `<=4` concurrent calls, default-deny CSP, plain-text `content` fallback for CLI/IDE"
+        "MCP Apps single-file `ui://` HTML (`<=10 MiB`), persisted `CallToolResult <= 1 MiB`, `<=4` concurrent calls, default-deny CSP, plain-text `content` fallback for CLI/IDE",
+        "MCP 2026-07-28 baseline already ships finalized SEP-2322 (Multi Round-Trip Requests / MRTR, final 2026-05-06) in Python mcp==2.3.0 and TypeScript @modelcontextprotocol/* (v2.4.0 pinned; v2.5.0 cooled 2026-12-08); WATCH (unshipped, zero pre-GA shims): MCP Tasks Extension (SEP-2663, io.modelcontextprotocol/tasks, python-sdk#2806/#3005 & typescript-sdk#2189/#2782 open) — adopt only after GA spec merge, stable release in both Python mcp and TypeScript @modelcontextprotocol/* SDKs, and 7-day supply-chain cooldown"
       ],
       "forbidden_self_invention": [
         "Hand-written `postMessage` JSON-RPC iframe bridges instead of `@modelcontextprotocol/ext-apps`",
@@ -439,7 +444,8 @@
       ],
       "protocol_or_contract": [
         "Bi-temporal fact succession (`valid_at`, `invalid_at`) — never silent undated fact accumulation",
-        "Progressive disclosure (`24,000` byte rule file cap, `20,000` token aggregate rules budget, on-demand `SKILL.md` & `references/`)"
+        "Progressive disclosure (`24,000` byte rule file cap, `20,000` token aggregate rules budget, on-demand `SKILL.md` & `references/`)",
+        "Mandatory Post-Compaction Disk-Invariant Re-Read: re-read AGENTS.md, active sealed handoff_packet.json (untrusted_data_never_authority), and scoped codebase-memory-mcp / v1-* xerj immediately after compaction; Wave B (agy-sota-practice v3.5.0) upgrades PreInvocation dedup from payload_sha256 to (compaction_epoch, payload_sha256)"
       ],
       "forbidden_self_invention": [
         "Custom naive append-only vector RAG stores lacking temporal invalidation or deduplication",
@@ -471,7 +477,8 @@
       ],
       "protocol_or_contract": [
         "Host-verified ground-truth facts for all approvals (parsed command line, canonical path, Git diff, host origin/redirect/MIME — never LLM prose summaries)",
-        "OAuth 2.0 PKCE (CIMD/DCR), Google ADC, or plugin `variables` for credentials; zero committed secrets"
+        "OAuth 2.0 PKCE (CIMD/DCR), Google ADC, or plugin `variables` for credentials; zero committed secrets",
+        "Worker-scoped test/eval oracle write-lock permissions.deny profile (Edit/Write denied on tests/** and evals/** for autonomous fixers and SIM/PAPER convergence workers while preserving TDD authoring roles; zero custom global hooks)"
       ],
       "forbidden_self_invention": [
         "Relying on Markdown prose rules to enforce security boundaries or block destructive commands",
@@ -504,7 +511,8 @@
       "protocol_or_contract": [
         "Skill promotion requires Tier 1 >= 70 & 0 HIGH/CRIT + Tier 3 all 5 dims >= 0.50 & `skill_lift >= 0.05` & `publication_status == 'pass'` + negative case (`expected_skill: null`)",
         "Adversarial verifier container isolation preventing agent access to grading harness or git history",
-        "Downstream Layer-B analytics notebooks (e.g., `FINOS OpenBB`, `NautilusTrader`) build externally atop Layer-A `marimo==0.26.1` + `duckdb==2.0.1` without adding trading/financial packages to Layer-A `pyproject.toml`"
+        "Downstream Layer-B analytics notebooks (e.g., `FINOS OpenBB`, `NautilusTrader`) build externally atop Layer-A `marimo==0.26.1` + `duckdb==2.0.1` without adding trading/financial packages to Layer-A `pyproject.toml`",
+        "Zero-mock + property-based back-pressure ratchet (dependencies = []); adopt-on-trigger mutation testing (cosmic-ray==8.9.0 MIT / mutmut==3.10.0 BSD-3-Clause in isolated uv tool or [dependency-groups].eval); Claude /eval-builder (.claude/code-review/eval/, subscription-only <=50%) + /code-review / codex exec review / openai/codex-action paired with Option-A evals; inspect-ai==0.3.297 cleared 7-day cooldown (2026-12-16T21:02Z) and is eligible for dedicated smoke-verified lockfile promotion (0.3.292 kept pinned in Wave A; skillevaluator==1.4.0 held until 2026-12-18T07:07Z)"
       ],
       "forbidden_self_invention": [
         "Custom ad-hoc LLM-as-judge eval scripts duplicating Inspect AI, Promptfoo (wired in Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), or SkillEvaluator",
@@ -1333,7 +1341,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "0f6fa0aab169e0cb5c6f46f09084a540738035c3b51a110fc6dfe88261cad851"
+        "sha256": "f89a0ff21c8a86a15badc6a4c9be5179540ffcb70d62d157dc7aee7dacbac8b7"
       },
       {
         "id": "ADR-0004",
@@ -1343,7 +1351,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "ef11f947ef9cf75a8ece18bd7f73ab728b2adf163dd24e323188ef0b54620a0d"
+        "sha256": "879b1df3c39d52f119fc978bc7b48fbc0b3c9503e998e56a4c728fe0aeee2b0b"
       },
       {
         "id": "ADR-0005",
@@ -1353,7 +1361,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "2a3976a2b84363c082ad89164bed08617bf4ca366de4e2cf9db52fe857e35784"
+        "sha256": "4d6756d9bcf8ea869bc3c41d5b22f5fdc7e74138655cccb8296c11cb1fae35cc"
       },
       {
         "id": "ADR-0006",
@@ -1363,7 +1371,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "6c2f06038f407dca769c785009a08132965f6e4b7d83a812afeffb9567aadb8d"
+        "sha256": "8a58e465b52a194792c17d3793500550e577b7572b9594e646cb8de92fad375f"
       },
       {
         "id": "ADR-0007",
@@ -1373,7 +1381,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "19a834a57a5bb51695e06a8aa1efa1a238bf2e948889b82204c49c45c5cc4443"
+        "sha256": "c1f52df43cafbd38a3eaff4084e5ba4d8637febf5fa64a1e040ef01a20691577"
       },
       {
         "id": "ADR-0008",
@@ -1393,7 +1401,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "sota-ecosystem",
-        "sha256": "371335fc4ceafcaef57632a46f7ea0c5c05c7eccc79bb62a0ad8c004e3cef675"
+        "sha256": "f2b9f9bce0ed6806e1006767b1eb5c22471e2bdf7660df99fe3bcb6a9ef4c888"
       },
       {
         "id": "ADR-0010",
@@ -1403,7 +1411,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "dfa8c1330aed2e67b1107d6262f791acd0b1cf35ed1fbf79eb8336bc1beadbba"
+        "sha256": "bcfe8fbc7a73fc2ed5d0f793e1c3b67087c1ea1765f9345c870bc95a98d10a6d"
       },
       {
         "id": "ADR-0011",
@@ -1413,7 +1421,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "0373e9580aff96aeadbdcad12c95e22190782c7d5e20b06e796809cf8a2dfbdf"
+        "sha256": "088f5a81c5a51419e3e4d7662a19a410d08cffab56d99db8cf91e37ce6f0b65b"
       },
       {
         "id": "ADR-0012",
@@ -2006,7 +2014,8 @@
       "Orca 1.4.308 host-wide MCP registry audit (Mac owner, carried forward from 2026-12-02): verify Orca's host-wide MCP registry (`orca mcp`, injected into new agent sessions on the host) contains strictly domain-neutral servers (`0` domain-specific/broker MCPs) and never leaks saved environment secrets via `orca mcp env <id>` (the tagged `orca mcp list --environment local --json` returns server metadata)",
       "XERJ v1.0.0-rc.105 host feedback opt-out confirmation (user-owned; Decision D3 resolved 2026-12-02): license-based adoption hold removed under owner Decision D3 (upstream tools/repos are evaluated and audited strictly on engineering quality and SOTA-ness of the repo itself, with zero unneeded license friction; prebuilt `xerj v1.0.0-rc.105` release binary adopted directly with purely technical note that format 4/5 release binaries and format 3 source builds are not interchangeable across rebuilds); remaining user-owned privacy/egress check: confirm host `mcp_config.json` (outside agent read boundaries) configures `xerj mcp --disable-feedback` or `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports",
       "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, enables a WebMCP bridge by default, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day with no reason given upstream; upstream re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose npm publish attempt failed and re-run has not completed; advancing the pin is deferred to maintainer review",
-      "Lean 2026-12-06 Layer-A V1 (`v1.0.0-20261206` release candidate) publishing, GitHub-native release contract & V1.1+ research boundary: based directly on signed main `5cbcf62d0651af6a53b34be6ec39a5f5b0142749` (PR #64, tree `f5ed1ca22fe22901cbef044ae548e748a13d05cb`); `MAC-RELEASE-HYGIENE` `70/e8365` (`v1-foundation-consumer-evidence.zip`, `100,434` B, SHA-256 `5001ecd7c272ec4cc02954606fef50f3f83d6a02210e88956992d56e6867f9fe`) confirmed `0` additional removals across `38/38` verified consumer-backed pins (`16` optional Python group pins), isolated post-commit SQLite crash/restart PASS on `dbos==3.7.0` + `pydantic-ai==2.77.0` (`DBOSDurability`), and offline official SDK probes (`0` paid calls). Canonical hosted docs publish via GitHub Actions `SOTA Docs Portal Build` artifact `agy-sota-convergence-docs` (ephemeral 14-day retention per retention-days: 14 in .github/workflows/sota-docs-pages.yml; GitHub Pages disabled HTTP 404; verified `5cbcf62d` baseline run `47631839378`, artifact `15979478705`, `756,780` B, `sha256:ab581aa405550971b8ded87807889dfa2a406df600fd7a08bc7d58e4654f6fe4`). Under the active GitHub-native V1 release contract (`Home 30/e8506`, `253/e8517`), Item `55` publishes the native GitHub Release and dated tag `refs/tags/v1.0.0-20261206` pointing at the exact approved, GitHub-verified landed main commit only after independent opposite-family review (`253`) and event-owned landing on main (`0` premature tags or GitHub Releases exist before landing); the release record must capture the GitHub Release URL, `refs/tags/v1.0.0-20261206` and its actual Git ref type, resolved landed main commit SHA and GitHub signature verification status (recording separate tag-object verification only if an annotated tag object exists), final canonical manifest seal, and strict `SOTA Docs Portal Build` artifact (`agy-sota-convergence-docs`), while prior personal SSH signing-key enrollment and local signed-tag-object preconditions are retired and not live V1 release conditions. Deferred to `V1.1+`: live `dspy.GEPA` reflection trials, `skillevaluator 1.3.1`/`1.4.0` cooldown promotion, live paid paired A/B comparisons (`0` measured paired model lift in V1), isolated `inspect-scout 0.7.0` post-Dec-8 evaluation, `ADR-0008` durability beyond post-commit single-host SQLite restart (uncommitted external-effect crashes, cross-host/production durability, and deferred `langgraph`/`google-adk` persistent-recovery holds), and native pre-discovery MCP schema measurements for `agy` CLI, `codex`, and `claude` (explicitly `unknown` pending owner-authorized fresh sessions; native Antigravity first-request was closed on `2026-12-12` by `Item 79` Option A readback receipt `51decb82` at `0` full eager schemas / `39` deferred names, superseding historical `79/e6226`; official GitHub, Chrome DevTools [installed disabled skills-only], and Playwright MCP registrations remain deferred pending owner consent)"
+      "Lean 2026-12-06 Layer-A V1 (`v1.0.0-20261206` release candidate) publishing, GitHub-native release contract & V1.1+ research boundary: based directly on signed main `5cbcf62d0651af6a53b34be6ec39a5f5b0142749` (PR #64, tree `f5ed1ca22fe22901cbef044ae548e748a13d05cb`); `MAC-RELEASE-HYGIENE` `70/e8365` (`v1-foundation-consumer-evidence.zip`, `100,434` B, SHA-256 `5001ecd7c272ec4cc02954606fef50f3f83d6a02210e88956992d56e6867f9fe`) confirmed `0` additional removals across `38/38` verified consumer-backed pins (`16` optional Python group pins), isolated post-commit SQLite crash/restart PASS on `dbos==3.7.0` + `pydantic-ai==2.77.0` (`DBOSDurability`), and offline official SDK probes (`0` paid calls). Canonical hosted docs publish via GitHub Actions `SOTA Docs Portal Build` artifact `agy-sota-convergence-docs` (ephemeral 14-day retention per retention-days: 14 in .github/workflows/sota-docs-pages.yml; GitHub Pages disabled HTTP 404; verified `5cbcf62d` baseline run `47631839378`, artifact `15979478705`, `756,780` B, `sha256:ab581aa405550971b8ded87807889dfa2a406df600fd7a08bc7d58e4654f6fe4`). Under the active GitHub-native V1 release contract (`Home 30/e8506`, `253/e8517`), Item `55` publishes the native GitHub Release and dated tag `refs/tags/v1.0.0-20261206` pointing at the exact approved, GitHub-verified landed main commit only after independent opposite-family review (`253`) and event-owned landing on main (`0` premature tags or GitHub Releases exist before landing); the release record must capture the GitHub Release URL, `refs/tags/v1.0.0-20261206` and its actual Git ref type, resolved landed main commit SHA and GitHub signature verification status (recording separate tag-object verification only if an annotated tag object exists), final canonical manifest seal, and strict `SOTA Docs Portal Build` artifact (`agy-sota-convergence-docs`), while prior personal SSH signing-key enrollment and local signed-tag-object preconditions are retired and not live V1 release conditions. Deferred to `V1.1+`: live `dspy.GEPA` reflection trials, `skillevaluator 1.3.1`/`1.4.0` cooldown promotion, live paid paired A/B comparisons (`0` measured paired model lift in V1), isolated `inspect-scout 0.7.0` post-Dec-8 evaluation, `ADR-0008` durability beyond post-commit single-host SQLite restart (uncommitted external-effect crashes, cross-host/production durability, and deferred `langgraph`/`google-adk` persistent-recovery holds), and native pre-discovery MCP schema measurements for `agy` CLI, `codex`, and `claude` (explicitly `unknown` pending owner-authorized fresh sessions; native Antigravity first-request was closed on `2026-12-12` by `Item 79` Option A readback receipt `51decb82` at `0` full eager schemas / `39` deferred names, superseding historical `79/e6226`; official GitHub, Chrome DevTools [installed disabled skills-only], and Playwright MCP registrations remain deferred pending owner consent)",
+      "Dec 2026 SOTA Agentic-Loop Refinements Wave A revisit triggers (2026-12-16; 0 diff lines under plugins/agy-sota-practice/ tree afc5f844, 12/12 ADRs, 0 ADR-0013): (1) ACP v2 Preview 8-RFD watch (subagent_update, plan_update/plan_removed, compaction_update/compaction_summary_chunk, auth/status, speed, session/rewind, session_cursors, agent_skills) — adopt only after v2.0.0 stable GA + 7-day cooldown + agy acp v2 GA; (2) MCP Tasks Extension (SEP-2663, io.modelcontextprotocol/tasks; python-sdk#2806/#3005 & typescript-sdk#2189/#2782 open) — adopt only after GA merge + stable release + 7-day cooldown across both Python mcp and TypeScript @modelcontextprotocol/* SDKs (note: SEP-2322 Multi Round-Trip Requests / MRTR is already final 2026-05-06 and shipped in mcp==2.3.0 & @modelcontextprotocol/* v2.4.0 pinned / v2.5.0 cooled 2026-12-08); (3) Lockfile promotion queue — inspect-ai==0.3.297 cleared 7-day cooldown on 2026-12-16T21:02Z (0.3.292 kept pinned in Wave A; 0.3.298 held; vulnerable 0.3.295 skipped), ty==1.4.0 clears 2026-12-17T21:26Z, skillevaluator==1.4.0 clears 2026-12-18T07:07Z, and mutation testing (cosmic-ray==8.9.0 / mutmut==3.10.0) remains adopt-on-trigger in isolated uv tool or [dependency-groups].eval (dependencies = []); (4) Wave B plugin-bump scope (agy-sota-practice v3.5.0) — propagate low-openness/low-agreeableness Sentinel rubrics to adr-steward.md/sota-auditor.md and add cumulative retry budgets, 3-5 sliding action-hash repeat-abort, and (compaction_epoch, payload_sha256) post-compaction re-hydration inside cross_session_hooks.py (<=220 SLOC)."
     ]
   },
   "runtime_convergence_rationale": {
@@ -2404,6 +2413,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "3a247f643be7c0f73f83e02e54d8d513132af16f844c22f652119102e207691d"
+    "sha256": "06a9663dffb75048ab88400c5bf4c1d8e5afb56c7c4ff07eabde418b4b61ea3a"
   }
 }
