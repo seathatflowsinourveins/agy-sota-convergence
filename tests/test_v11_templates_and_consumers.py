@@ -413,6 +413,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         # Direct-URL/comment userinfo sanitization + linear-time ReDoS guard on repeated ,ai
         for url_spec in (
             "edgartools[ai] @ https://user:secret@example.com/e.whl",
+            "edgartools[ai,https://user:secret@example.com/e.whl]==6.6.0",
             "edgartools[ai]==6.6.0 # https://demo:SYNTHETIC@example.invalid/a",
         ):
             url_conflicts = mod.check_optional_package_isolation(["mcp==2.3.0", url_spec])
@@ -427,9 +428,10 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "edgartools[ai" + "," * 100,
             "edgartools[ai" + ",ai" * 2000,
             "edgartools[ai" + ", " * 2000,
+            "edgartools==6.6.0" + " " * 50000,
         ):
             t0 = time.monotonic()
-            self.assertEqual(mod.check_optional_package_isolation(["mcp", evil]), [])
+            self.assertEqual(mod.check_optional_package_isolation(["mcp" + " " * 50000, evil]), [])
             self.assertLess(time.monotonic() - t0, 0.25)
         self.assertEqual(mod.ISOLATED_CONFLICTS["edgartools[ai]"]["measured_version"], "6.6.0")
         self.assertEqual(
@@ -644,9 +646,19 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         from collections.abc import MutableMapping
 
         class _BoundedAttrsStub(MutableMapping):
-            def __init__(self, initial: dict[str, Any], immutable: bool = False) -> None:
-                self._d = dict(initial)
+            def __init__(
+                self,
+                initial: dict[str, Any] | None = None,
+                immutable: bool = False,
+                *,
+                maxlen: int | None = None,
+                attributes: dict[str, Any] | None = None,
+                max_value_len: int | None = None,
+            ) -> None:
+                self._d = dict(attributes if attributes is not None else (initial or {}))
                 self._immutable = immutable
+                self.maxlen = maxlen
+                self.max_value_len = max_value_len
 
             def __getitem__(self, k: str) -> Any:
                 return self._d[k]
@@ -685,6 +697,30 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIsInstance(live_span._attributes, _BoundedAttrsStub)
         self.assertEqual(live_span.attributes, {"gen_ai.operation.name": "invoke_workflow"})
         self.assertEqual(permissive.unattributed_spans, 1)
+
+        # Immutable BoundedAttributes passed straight to on_end (without prior _on_ending)
+        frozen_only = _BoundedAttrsStub(
+            {
+                "gen_ai.provider.name": "openai",
+                "gen_ai.request.model": "gpt-6.3-astra",
+                "gen_ai.prompt": "DROP",
+            },
+            immutable=True,
+        )
+        frozen_span = _EndedSpan(888, frozen_only)
+        permissive.on_end(frozen_span)
+        self.assertIsInstance(frozen_span._attributes, _BoundedAttrsStub)
+        self.assertTrue(frozen_span._attributes._immutable)
+        self.assertEqual(
+            frozen_span.attributes,
+            {"gen_ai.provider.name": "openai", "gen_ai.request.model": "gpt-6.3-astra"},
+        )
+
+        # Bounded tracking prevents unbounded growth across thousands of unattributed span IDs
+        bounded_proc = otel.AllowlistRedactingSpanProcessor(require_provider_name=False)
+        for sid in range(1, 4120):
+            bounded_proc.on_end(_EndedSpan(sid, _BoundedAttrsStub({"gen_ai.operation.name": "x"})))
+        self.assertLessEqual(len(bounded_proc._seen_unattributed_ids), 4096)
 
         with self.assertRaises(ValueError):
             plan["span_processor"].on_end(

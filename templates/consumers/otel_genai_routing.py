@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib
 import weakref
+from collections import OrderedDict
 from collections.abc import MutableMapping
 from dataclasses import dataclass
 from typing import Any
@@ -83,6 +84,9 @@ def redact_genai_attributes(
     return {k: v for k, v in raw_attrs.items() if k in ALLOWED_GENAI_SPAN_ATTRS}
 
 
+_MAX_TRACKED_UNATTRIBUTED_IDS = 4096
+
+
 class AllowlistRedactingSpanProcessor:
     """OTel SpanProcessor that allowlist-redacts span attributes prior to export.
 
@@ -96,7 +100,7 @@ class AllowlistRedactingSpanProcessor:
         self._next_processor = next_processor
         self._require_provider_name = require_provider_name
         self.unattributed_spans = 0
-        self._seen_unattributed_ids: set[tuple[int, int]] = set()
+        self._seen_unattributed_ids: OrderedDict[tuple[int, int], None] = OrderedDict()
         self._seen_unattributed_spans: weakref.WeakSet[Any] = weakref.WeakSet()
 
     def _span_key(self, span: Any) -> tuple[int, int] | None:
@@ -118,7 +122,10 @@ class AllowlistRedactingSpanProcessor:
 
     def _mark_unattributed(self, span: Any, span_key: tuple[int, int] | None) -> None:
         if span_key is not None:
-            self._seen_unattributed_ids.add(span_key)
+            self._seen_unattributed_ids[span_key] = None
+            self._seen_unattributed_ids.move_to_end(span_key)
+            if len(self._seen_unattributed_ids) > _MAX_TRACKED_UNATTRIBUTED_IDS:
+                self._seen_unattributed_ids.popitem(last=False)
         try:
             self._seen_unattributed_spans.add(span)
         except TypeError:

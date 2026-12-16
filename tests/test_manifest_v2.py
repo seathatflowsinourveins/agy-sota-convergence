@@ -18937,6 +18937,32 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 msg=f"Gate [07] #397 regression missed {field}={val!r}",
             )
 
+        # #410 P1-2 regressions: nested -c w/ '=', backtick model value, O'Brien apostrophe, :free suffix, pi handoff w/o model
+        for bad_idx, field, val in (
+            (
+                0,
+                "handoff_contract",
+                'bash -c "codex exec -c model_reasoning_effort=xhigh -m gpt-6.2-astra"',
+            ),
+            (0, "handoff_contract", "Invoke codex exec --model `gpt-6.2-astra` for review"),
+            (
+                0,
+                "handoff_contract",
+                "Ask O'Brien to run codex exec --model gpt-6.2-astra --spec 'audit'",
+            ),
+            (0, "model", "gpt-6.2-astra:free"),
+            (0, "extra_agent_args", "--model gpt-6.2-astra:free -c model_reasoning_effort=xhigh"),
+        ):
+            bad_m2 = copy.deepcopy(manifest)
+            bad_m2["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx][field] = val
+            self.assertTrue(
+                any(
+                    "legacy/non-frontier model" in e
+                    for e in vm._validate_multi_hour_cadence(bad_m2)
+                ),
+                msg=f"Gate [07] #410 regression missed {field}={val!r}",
+            )
+
         # Backticked legacy flag inside --spec prose remains allowed
         bt_ok = copy.deepcopy(manifest)
         bt_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["handoff_contract"] = (
@@ -18947,23 +18973,33 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             [],
         )
 
-        # Cycle 1 codex author + pi reviewer using openai/gpt-6.3-astra violates cross-vendor independence
-        rev_same_vendor = copy.deepcopy(manifest)
-        c1 = rev_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
-        c1["reviewer_provider"] = "pi"
-        c1["handoff_contract"] = "pi --model openai/gpt-6.3-astra -p review"
-        self.assertTrue(
-            any("cross-vendor" in e for e in vm._validate_multi_hour_cadence(rev_same_vendor))
-        )
+        # Cycle 1 codex author + pi reviewer using openai/gpt-6.3-astra OR omitting model violates cross-vendor independence
+        for pi_hc in ("pi --model openai/gpt-6.3-astra -p review", "pi -p review"):
+            rev_same_vendor = copy.deepcopy(manifest)
+            c1 = rev_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
+            c1["reviewer_provider"] = "pi"
+            c1["handoff_contract"] = pi_hc
+            self.assertTrue(
+                any("cross-vendor" in e for e in vm._validate_multi_hour_cadence(rev_same_vendor)),
+                msg=f"Gate [07] must reject pi reviewer handoff={pi_hc!r}",
+            )
 
-        # make seal is forbidden inside cadence gate_command
-        make_seal_bad = copy.deepcopy(manifest)
-        make_seal_bad["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["gate_command"] = (
-            "make seal"
-        )
-        self.assertTrue(
-            any("make seal" in e for e in vm._validate_multi_hour_cadence(make_seal_bad))
-        )
+        # make seal / --seal / bash -c / python3 -c forbidden inside cadence gate_command (#410 P1-1)
+        for bad_gate_cmd in (
+            "make seal",
+            "bash -c 'make seal'",
+            "bash -lc 'make seal'",
+            "python3 scripts/verify_manifest.py --seal",
+            "python3 -c 'import verify_manifest'",
+        ):
+            make_seal_bad = copy.deepcopy(manifest)
+            make_seal_bad["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+                "gate_command"
+            ] = bad_gate_cmd
+            self.assertTrue(
+                vm._validate_multi_hour_cadence(make_seal_bad),
+                msg=f"Gate [07] #410 P1-1 missed gate_command={bad_gate_cmd!r}",
+            )
 
         for ok_idx, field, val in (
             (0, "model", "gpt-6.20-experimental"),
@@ -19167,6 +19203,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             _gn, g_ok, g_det = vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot18)
             self.assertFalse(g_ok)
             self.assertIn("banned meta-harness wrapper reference", g_det)
+
+            (troot18 / "pyproject.toml").write_text(
+                '[project]\nname = "t"\n[tool.custom]\ncmd = "oh-my-\\u0070i --help"\n',
+                encoding="utf-8",
+            )
+            _gn2, g_ok2, g_det2 = vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot18)
+            self.assertFalse(g_ok2)
+            self.assertIn("excluded standalone peer harness reference", g_det2)
 
         adr3 = (
             REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"

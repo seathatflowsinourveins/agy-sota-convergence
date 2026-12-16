@@ -237,15 +237,14 @@ _CADENCE_TOK_RE = re.compile(r"""`([^`]*)`|(?:'[^']*'|"[^"]*"|[^\s;&|<>()'"])+|[
 
 
 def _model_vendor(model: str) -> str | None:
-    low = model.strip().strip("\"'").lower()
-    parts = [p for p in re.split(r"[/:]", low) if p]
-    slug, pfx = (parts[-1] if parts else low), (parts[0] if len(parts) > 1 else "")
-    if slug.startswith(("gpt-", "o1", "o3", "o4", "codex-")) or pfx == "openai":
-        return "openai"
-    if slug.startswith(("claude-", "opus", "sonnet", "haiku")) or pfx == "anthropic":
-        return "anthropic"
-    if slug.startswith("gemini-") or pfx == "google":
-        return "google"
+    low = model.strip().strip("\"'`").lower()
+    for part in (p for p in re.split(r"[/:]", low) if p):
+        if part.startswith(("gpt-", "o1", "o3", "o4", "codex-")) or part == "openai":
+            return "openai"
+        if part.startswith(("claude-", "opus", "sonnet", "haiku")) or part == "anthropic":
+            return "anthropic"
+        if part.startswith("gemini-") or part == "google":
+            return "google"
     return None
 
 
@@ -253,7 +252,7 @@ def _cadence_model_tokens(raw: str) -> list[str]:
     vals, skip = [], {"--spec", "--prompt", "--message", "--add-dir"}
     flags = {"--model", "-m", "-p", "--profile", "-c", "--config"}
     cleaned = re.sub(
-        r"((?:^|[\s=])'[^']*')|(?<=[A-Za-z0-9])'(?=(?:s|t|re|ve|ll|d|m)\b)|(?<=[A-Za-z0-9]s)'(?=\s|$|[.,:;])",
+        r"((?:^|[\s=])(?:'[^']*'|\"[^\"]*\"))|(?<=[A-Za-z0-9])'(?=[A-Za-z0-9])|(?<=[A-Za-z0-9]s)'(?=\s|$|[.,:;])",
         lambda m: m.group(1) or "",
         raw,
     )
@@ -266,29 +265,25 @@ def _cadence_model_tokens(raw: str) -> list[str]:
             continue
         tok = m.group(0)
         f, eq_v = tok.split("=", 1) if "=" in tok else (tok, None)
-        nxt = (
-            ms[i + 1].group(0)
-            if (eq_v is None and i + 1 < len(ms) and ms[i + 1].group(1) is None)
-            else ""
-        )
+        nxt_m = ms[i + 1] if (eq_v is None and i + 1 < len(ms)) else None
+        nxt = (nxt_m.group(1) if nxt_m.group(1) is not None else nxt_m.group(0)) if nxt_m else ""
         has_nxt = bool(nxt) and not nxt.startswith("-") and not re.fullmatch(r"[;&|<>()]+", nxt)
         if f in skip:
-            has_arg = (
-                eq_v is None and i + 1 < len(ms) and (ms[i + 1].group(1) is not None or has_nxt)
-            )
-            i += 2 if has_arg else 1
+            i += 2 if (nxt_m is not None and (nxt_m.group(1) is not None or has_nxt)) else 1
             continue
         if f in flags:
-            val = (nxt if eq_v is None and has_nxt else (eq_v or "")).strip("\"' ")
+            val = (nxt if eq_v is None and has_nxt else (eq_v or "")).strip("\"'` ")
             i += 2 if (eq_v is None and has_nxt) else 1
             if f in {"-c", "--config"}:
                 ck, sep, cv = val.partition("=")
-                if sep and ck.strip().lower().endswith(("model", "profile")) and cv.strip():
-                    vals.append(cv.strip().strip("\"'"))
-                elif not sep and val:
+                if sep and re.fullmatch(r"[A-Za-z0-9_.-]+", ck.strip()):
+                    if ck.strip().lower().endswith(("model", "profile")) and cv.strip():
+                        vals.append(cv.strip().strip("\"'`"))
+                elif val:
                     vals.extend(_cadence_model_tokens(val))
             elif val:
-                vals.append(val)
+                is_bt_ws = nxt_m and nxt_m.group(1) is not None and any(c.isspace() for c in val)
+                vals.extend(_cadence_model_tokens(val) if is_bt_ws else [val])
             continue
         i += 1
     return vals
@@ -554,17 +549,26 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
             err(f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}")
         elif len(tokens) < 2:
             err(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
+        elif any(t == "--seal" or t.startswith("--seal=") for t in tokens[1:]):
+            err(f"{cid}: '--seal' forbidden in cadence gate_command={gate_cmd!r}")
         elif exe == "make" and any(t == "seal" or t.startswith("seal=") for t in tokens[1:]):
             err(f"{cid}: 'make seal' forbidden in cadence gate_command={gate_cmd!r}")
+        elif exe in {"python", "python3"} and any(
+            re.fullmatch(r"-[A-Za-z]*c", t) for t in tokens[1:]
+        ):
+            err(f"{cid}: inline {exe} -c forbidden in cadence gate_command={gate_cmd!r}")
+        elif exe in {"bash", "sh"} and any(re.fullmatch(r"-[A-Za-z]*c", t) for t in tokens[1:]):
+            c_idx = next(j for j, t in enumerate(tokens[1:], 1) if re.fullmatch(r"-[A-Za-z]*c", t))
+            if c_idx + 1 >= len(tokens):
+                err(f"{cid}: {exe} -c missing shell command in gate_command={gate_cmd!r}")
+            else:
+                errors.extend(_validate_gate_command(tokens[c_idx + 1], cid))
         else:
             head, need = (tokens[0], tokens[1]), None
             if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
-                rest = (
-                    tokens[3:] if head[1] == "tier3" and tokens[2:3] == ["evaluate"] else tokens[2:]
-                )
-                if head[1] == "tier3" and any(
-                    t == "--output-dir" or t.startswith("--output-dir=") for t in rest
-                ):
+                has_eval = head[1] == "tier3" and tokens[2:3] == ["evaluate"]
+                rest = tokens[3:] if has_eval else tokens[2:]
+                if head[1] == "tier3" and any(t.split("=")[0] == "--output-dir" for t in rest):
                     err(f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'")
                 if not _scan_eval_args(rest)[0]:
                     need = f"skillevaluator {head[1]} requires a non-flag SKILL_PATH target"
@@ -620,22 +624,31 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
         else:
             seen_names.add(aname)
         av0, rv = _model_vendor(c["model"]) or _provider_vendor(prov), _provider_vendor(rev)
-        if not prov or not rev or prov == rev or (av0 is not None and rv is not None and av0 == rv):
+        ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
+        hc_toks = _cadence_model_tokens(hc)
+        rev_vs = [v for hm in hc_toks if (v := _model_vendor(hm)) is not None]
+        if (
+            not prov
+            or not rev
+            or prov == rev
+            or (av0 is not None and rv is not None and av0 == rv)
+            or (rv is None and not rev_vs)
+        ):
             err(
                 f"{cid}: cross-vendor review violated (provider={prov!r} == reviewer_provider={rev!r})"
             )
         if not _is_valid_5field_cron(c["trigger_cron"]):
             err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
-        ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
         for mslug in (
             c["model"],
             *_cadence_model_tokens(ea),
-            *_cadence_model_tokens(hc),
+            *hc_toks,
             *_cadence_model_tokens(c["gate_command"]),
         ):
-            if CADENCE_LEGACY_MODEL_RE.search(re.split(r"[/:]", mslug.strip().strip("\"'"))[-1]):
+            parts = [p for p in re.split(r"[/:]", mslug.strip().strip("\"'`")) if p]
+            if any(CADENCE_LEGACY_MODEL_RE.search(p) for p in parts):
                 err(f"{cid}: legacy/non-frontier model {mslug!r} forbidden in multi_hour_cadence")
-        for hm in _cadence_model_tokens(hc):
+        for hm in hc_toks:
             if (hmv := _model_vendor(hm)) is not None and av0 is not None and hmv == av0:
                 err(
                     f"{cid}: handoff cross-vendor violated (author={av0!r} == handoff model={hm!r})"
@@ -1141,12 +1154,11 @@ def check_adr_governance(
     obs_pairs = [(str(a.get("id")), str(a.get("layer"))) for a in adrs if isinstance(a, dict)]
     if obs_pairs != EXPECTED_ADR_BIJECTION:
         merr(f"bijection mismatch: observed={obs_pairs} expected={EXPECTED_ADR_BIJECTION}")
-    adr_meta = (
+    for k, exp in (
         ("standard", "MADR 4.0.0"),
         ("adr_directory", "docs/adrs"),
         ("bounded_max_count", 12),
-    )
-    for k, exp in adr_meta:
+    ):
         if adr_gov.get(k) != exp:
             merr(f"adr_governance.{k}={adr_gov.get(k)!r} != {exp!r}")
     if adr_gov.get("required_frontmatter_keys") != REQUIRED_FRONTMATTER_KEYS:
@@ -1154,9 +1166,9 @@ def check_adr_governance(
     if adr_gov.get("required_madr4_headings") != REQUIRED_MADR4_HEADINGS:
         merr("adr_governance.required_madr4_headings does not match canonical 9 MADR 4.0 headings")
 
-    adr_dir = repo_root / "docs" / "adrs"
-    disk_adr_files = (
-        sorted(
+    adr_dir, disk_adr_files = repo_root / "docs" / "adrs", []
+    if adr_dir.is_dir():
+        disk_adr_files = sorted(
             rel
             for p in adr_dir.rglob("*")
             if (p.is_file() or p.is_symlink())
@@ -1164,9 +1176,6 @@ def check_adr_governance(
             and p.name.casefold().endswith(".md")
             and (rel := p.relative_to(repo_root).as_posix()) not in ALLOWED_NON_ADR_DOCS_FILES
         )
-        if adr_dir.is_dir()
-        else []
-    )
     manifest_adr_files = sorted(str(a.get("file", "")) for a in adrs if isinstance(a, dict))
     if disk_adr_files != manifest_adr_files:
         extra_disk = sorted(set(disk_adr_files) - set(manifest_adr_files))
@@ -1237,18 +1246,19 @@ def check_adr_governance(
 
 
 def _load_json_dict(
-    path: Path, label: str, err: Any, *, non_empty: bool = False
+    path: Path, label: str, err: Any, *, non_empty: bool = False, loader: Any = None
 ) -> dict[str, Any] | None:
     if not path.is_file():
         err(f"missing {label}")
         return None
+    fn, kind = (loader, "TOML") if loader else (json.loads, "JSON")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        err(f"{label} invalid JSON: {exc}")
+        raw = fn(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
+        err(f"{label} invalid {kind}: {exc}")
         return None
     if not isinstance(raw, dict) or (non_empty and not raw):
-        err(f"{label} must be a {'non-empty ' if non_empty else ''}JSON object")
+        err(f"{label} must be a {'non-empty ' if non_empty else ''}{kind} object")
         return None
     return raw
 
@@ -1431,11 +1441,9 @@ def check_upstream_registry_and_map_parity(
     if not upstream_map_path.is_file():
         err("upstream-map.toml missing at repo root")
     else:
-        try:
-            map_data = tomllib.loads(upstream_map_path.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            err(f"upstream-map.toml invalid TOML: {exc}")
-            map_data = {}
+        map_data = (
+            _load_json_dict(upstream_map_path, "upstream-map.toml", err, loader=tomllib.loads) or {}
+        )
         adapters = map_data.get("adapters")
         if not isinstance(adapters, list) or not adapters:
             err("upstream-map.toml missing non-empty [[adapters]] table array")
@@ -1678,9 +1686,7 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             current_top = key
             if key in {"scripts", "worktree"}:
                 rest_clean = re.split(r"(?:^|\s+)#", rest.strip(), maxsplit=1)[0].strip()
-                if rest_clean == "{}":
-                    doc.setdefault(key, {})
-                elif rest_clean:
+                if rest_clean and rest_clean != "{}":
                     errors.append(
                         f"orca.yaml:{lineno}: {key} must be a YAML mapping, not {rest_clean!r}"
                     )
@@ -1845,25 +1851,17 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
         resolved = resolve_safe_repo_path(repo_root, rel_file)
         if resolved is None or not resolved.is_file():
             err(f"missing required repo scaffolding file {rel_file!r}")
-    if (check_sh := repo_root / "scripts" / "check.sh").is_file() and not os.access(
-        check_sh, os.X_OK
-    ):
+    check_sh = repo_root / "scripts" / "check.sh"
+    if check_sh.is_file() and not os.access(check_sh, os.X_OK):
         err("scripts/check.sh is not executable (+x required)")
     if (gitleaks_toml := repo_root / ".gitleaks.toml").is_file():
-        try:
-            tomllib.loads(gitleaks_toml.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            err(f".gitleaks.toml invalid TOML: {exc}")
+        _load_json_dict(gitleaks_toml, ".gitleaks.toml", err, loader=tomllib.loads)
     if (orca_yaml := repo_root / "orca.yaml").is_file():
         errors.extend(_validate_orca_yaml(orca_yaml.read_text(encoding="utf-8")))
 
     nav_targets: list[str] = []
     if (zensical_toml := repo_root / "zensical.toml").is_file():
-        try:
-            zdata = tomllib.loads(zensical_toml.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            err(f"zensical.toml invalid TOML: {exc}")
-            zdata = {}
+        zdata = _load_json_dict(zensical_toml, "zensical.toml", err, loader=tomllib.loads) or {}
         project = zdata.get("project", {})
         if not isinstance(project, dict):
             err("zensical.toml missing [project] table")
@@ -1876,14 +1874,15 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
                     err("zensical.toml project.nav resolved 0 document paths")
                 for target in nav_targets:
                     doc_rel = f"{docs_dir}/{target}"
-                    if (
-                        dp := resolve_safe_repo_path(repo_root, doc_rel)
-                    ) is None or not dp.is_file():
+                    dp = resolve_safe_repo_path(repo_root, doc_rel)
+                    if dp is None or not dp.is_file():
                         err(f"zensical.toml nav target missing on disk: {doc_rel!r}")
 
     workflows_dir = repo_root / ".github" / "workflows"
     workflow_files = (
-        sorted(p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"})
+        sorted(
+            p for p in workflows_dir.glob("*.y*ml") if p.is_file() and p.suffix in {".yml", ".yaml"}
+        )
         if workflows_dir.is_dir()
         else []
     )
@@ -1940,15 +1939,13 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
     if plugin_meta:
         if unknown_keys := sorted(set(plugin_meta) - PLUGIN_ALLOWED_KEYS):
             err(f"{pj} has unknown keys: {unknown_keys}")
-        schema_url = "https://antigravity.google/schemas/v1/plugin.json"
-        if plugin_meta.get("$schema") != schema_url:
-            err(f"{pj} $schema must be {schema_url!r}")
-        pname = str(plugin_meta.get("name", ""))
+        if plugin_meta.get("$schema") != "https://antigravity.google/schemas/v1/plugin.json":
+            err(f"{pj} $schema must be 'https://antigravity.google/schemas/v1/plugin.json'")
+        pname, dname = str(plugin_meta.get("name", "")), str(plugin_meta.get("displayName", ""))
         if not PLUGIN_NAME_RE.match(pname):
             err(f"{pj} invalid kebab-case name {pname!r}")
         if any(pname.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
             err(f"{pj} name {pname!r} uses forbidden prefix")
-        dname = str(plugin_meta.get("displayName", ""))
         if not dname:
             err(f"{pj} missing displayName")
         else:
@@ -1957,10 +1954,9 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
                 err(f"{pj} displayName {dname!r} uses forbidden prefix")
             if dlow.endswith(("plugin", "mcp")):
                 err(f"{pj} displayName {dname!r} uses forbidden suffix")
-        repo_url = plugin_meta.get("repository")
+        repo_url, logo_rel = plugin_meta.get("repository"), str(plugin_meta.get("logo", ""))
         if not isinstance(repo_url, str) or not HTTPS_RE.match(repo_url):
             err(f"{pj} repository must be a plain HTTPS string")
-        logo_rel = str(plugin_meta.get("logo", ""))
         logo_path = resolve_safe_repo_path(plugin_root, logo_rel)
         if not logo_rel or logo_path is None or not logo_path.is_file():
             err(f"{pj} missing bundled logo {logo_rel!r}")
@@ -2122,34 +2118,31 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
             continue
         wtext, rel_w = wp.read_text(encoding="utf-8", errors="ignore"), wp.relative_to(repo_root)
         scan_blobs = [wtext]
-        loader = (
-            tomllib.loads
-            if wp.suffix == ".toml"
-            else (json.loads if wp.suffix == ".json" else None)
-        )
-        if loader is not None:
+        if wp.suffix in {".yaml", ".yml"}:
+            ydoc, _ = _load_orca_yaml_stdlib(wtext)
+            scan_blobs.extend(s for _, s in _walk_strings(ydoc, "$"))
+        elif wp.suffix in {".toml", ".json"}:
+            loader = tomllib.loads if wp.suffix == ".toml" else json.loads
             try:
                 scan_blobs.extend(s for _, s in _walk_strings(loader(wtext), "$"))
             except (tomllib.TOMLDecodeError, json.JSONDecodeError, ValueError):
                 pass
         if wmatch := BANNED_WRAPPER_RE.search("\n".join(scan_blobs)):
             err(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
-        if eref := _find_excluded_harness_ref(wtext, is_mise=wp.name == "mise.toml"):
+        em = EXCLUDED_HARNESS_RE.search("\n".join(scan_blobs[1:]))
+        if eref := _find_excluded_harness_ref(wtext, is_mise=wp.name == "mise.toml") or (
+            em and em.group(0)
+        ):
             err(f"{rel_w}: excluded standalone peer harness reference {eref!r}")
 
-    if (
-        manifest is None
-        and (mp := resolve_safe_repo_path(repo_root, "manifest/compounding_manifest.v2.json"))
-        and mp.is_file()
-    ):
-        manifest = _load_json_dict(mp, "manifest/compounding_manifest.v2.json", lambda _: None)
-    reg_entries = (
-        (manifest or {}).get("clean_install_registry", {}).get("entries", [])
-        if isinstance(manifest, dict)
-        else []
-    )
-    for re_entry in reg_entries if isinstance(reg_entries, list) else []:
-        if isinstance(re_entry, dict):
+    m_path = resolve_safe_repo_path(repo_root, "manifest/compounding_manifest.v2.json")
+    if manifest is None and m_path and m_path.is_file():
+        manifest = _load_json_dict(m_path, "manifest/compounding_manifest.v2.json", lambda _: None)
+    reg = manifest.get("clean_install_registry", {}) if isinstance(manifest, dict) else {}
+    for re_entry in reg.get("entries", []) if isinstance(reg, dict) else []:
+        if not isinstance(re_entry, dict):
+            err("clean_install_registry: non-object entry")
+        else:
             eid = str(re_entry.get("id", ""))
             rt = " ".join(
                 str(re_entry.get(k, ""))
@@ -2448,24 +2441,24 @@ def check_semantic_and_saturation_invariants(
     lmsg = ok_l if layers_ok else f"ids={layer_ids}, overlaps={overlaps}"
     checks.append(("disjoint_L0_L10_layers", layers_ok, lmsg))
 
+    def _walk_re(obj: Any, pfx: str, rx: re.Pattern[str]) -> list[str]:
+        return [
+            f"{p} matched {m.group(0)!r}" for p, t in _walk_strings(obj, pfx) if (m := rx.search(t))
+        ]
+
     # [4] Zero retiring Nov 30, 2026 models in active slots (all roots except deprecations_and_sunsets)
     retiring_hits = [
-        f"{p} matched {m.group(0)!r}"
+        h
         for rk, sec in manifest.items()
         if rk != "deprecations_and_sunsets"
-        for p, txt in _walk_strings(sec, f"$.{rk}")
-        if (m := RETIRING_NOV30_RE.search(txt))
+        for h in _walk_re(sec, f"$.{rk}", RETIRING_NOV30_RE)
     ]
     ok_r = "0 retiring Nov 30, 2026 models in active slots (dot/hyphen/underscore normalized)"
     rmsg = "; ".join(retiring_hits) if retiring_hits else ok_r
     checks.append(("zero_retiring_nov30_models_active", not retiring_hits, rmsg))
 
     # [5] Zero unpinned placeholders (TBD/TODO/FIXME/XXX/PLACEHOLDER/latest) anywhere
-    placeholder_hits = [
-        f"{p} matched {m.group(0)!r}"
-        for p, txt in _walk_strings(manifest, "$")
-        if (m := PLACEHOLDER_RE.search(txt))
-    ]
+    placeholder_hits = _walk_re(manifest, "$", PLACEHOLDER_RE)
     ok_p = "0 TBD/TODO/FIXME/XXX/PLACEHOLDER/latest tokens across entire manifest"
     pmsg = "; ".join(placeholder_hits) if placeholder_hits else ok_p
     checks.append(("zero_unpinned_placeholders", not placeholder_hits, pmsg))
@@ -2610,8 +2603,12 @@ def check_semantic_and_saturation_invariants(
         and not rcr_errors
     )
     ok_st = f"saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
-    st_err = f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
-    checks.append(("saturation_proof_invariants", sat_ok, ok_st if sat_ok else st_err))
+    stmsg = (
+        ok_st
+        if sat_ok
+        else f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
+    )
+    checks.append(("saturation_proof_invariants", sat_ok, stmsg))
 
     # [15]–[18] Hygiene, upstream provenance, portal integrity & zero-wrapper plugin contract
     checks.append(check_repo_hygiene_ratchet(repo_root))
