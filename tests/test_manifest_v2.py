@@ -19010,15 +19010,25 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "make .DEFAULT_GOAL=seal && bash scripts/check.sh",
             "make sync-plugin && bash scripts/check.sh#;make seal",
             "python3 scripts/verify_manifest.py {--seal,--repo-root=.}",
+            "python3 scripts/verify_manifest.py --verify --manifest /tmp/m.json --repo-root /tmp/r",
             'agy -p "run make seal, then commit"',
+            "agy plugin list",
             "zensical serve -a 0.0.0.0:8000",
+            "zensical build -f /tmp/z.toml",
             "ruff format .",
             "ruff check --fix .",
+            "ruff check --exit-zero .",
+            "ruff check --add-noqa .",
+            "ruff check --config fix=true .",
             "ast-grep scan --rewrite x",
             "ast-grep scan -U",
             "ty server",
+            "ty check --exit-zero",
             "npx promptfoo eval -c cfg.yaml -r openai:gpt-4",
+            "npx promptfoo eval -c p.yaml -rexec:make",
             "promptfoo eval -c cfg.yaml --providers=openai:gpt-4",
+            "promptfoo eval -c p.yaml -ropenai:gpt-6.2-astra",
+            "promptfoo eval -c p.yaml --grader openai:gpt-6.2-astra",
             "inspect log",
             "bash -c 'make seal'",
             "bash -lc 'make seal'",
@@ -19066,6 +19076,30 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 [],
                 msg=f"Valid gate_command falsely rejected: {good_gate_cmd!r}",
             )
+
+        # Shell expansions inside model/profile flags must fail Gate [07]; -p prose must remain allowed (#418 P1-2)
+        for bad_shell_hc in (
+            "codex exec --model $'gpt-6.2-astra'",
+            "codex exec --model gpt-6.${X:-2}-astra",
+            "codex exec --model gpt-6.$((2))-astra",
+            "codex exec --model gpt-6.{2,2}-astra",
+            "codex exec --model $(echo gpt-6.2-astra)",
+            'codex exec --model "$(echo gpt-6.2-astra)"',
+            "codex exec --model `echo gpt-6.2-astra`",
+        ):
+            bad_sh_m = copy.deepcopy(manifest)
+            bad_sh_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0][
+                "handoff_contract"
+            ] = bad_shell_hc
+            self.assertTrue(
+                any("non-literal" in e for e in vm._validate_multi_hour_cadence(bad_sh_m)),
+                msg=f"Gate [07] #418 P1-2 missed shell-expanded model={bad_shell_hc!r}",
+            )
+        p_prose_ok = copy.deepcopy(manifest)
+        p_prose_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0][
+            "handoff_contract"
+        ] = 'claude -p "adversarial review with spaces and $VAR"'
+        self.assertEqual(vm._validate_multi_hour_cadence(p_prose_ok), [])
 
         # Dotted/proxy vendor attribution & fail-closed unknown vendor (#414/#416 P1-3)
         self.assertEqual(

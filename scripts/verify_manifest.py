@@ -245,10 +245,24 @@ def _model_vendor(model: str) -> str | None:
     return None
 
 
-def _cadence_model_tokens(raw: str, *, model_flags_only: bool = False) -> list[str]:
+_CADENCE_SLUG_RE = re.compile(r"^[A-Za-z0-9._:/@-]+$")
+
+
+def _cadence_model_tokens(
+    raw: str, *, model_flags_only: bool = False, bad_slugs: list[str] | None = None
+) -> list[str]:
     vals, skip = [], {"--spec", "--prompt", "--message", "--add-dir"}
-    _fl_s = "--model -m" if model_flags_only else "--model -m -p --profile -c --config"
-    flags = set(_fl_s.split())
+    strict_fs = {"--model", "-m", "--profile"}
+    flags = {"--model", "-m"} if model_flags_only else strict_fs | {"-p", "-c", "--config"}
+
+    def _rec(t: str) -> list[str]:
+        return _cadence_model_tokens(t, model_flags_only=model_flags_only, bad_slugs=bad_slugs)
+
+    def _emit(uq: str, *, strict: bool = False) -> None:
+        if strict and bad_slugs is not None and not _CADENCE_SLUG_RE.fullmatch(uq):
+            bad_slugs.append(uq)
+        vals.append(uq)
+
     cleaned = re.sub(
         r"((?:^|[\s=])(?:'[^']*'|\"[^\"]*\"))|(?<=[A-Za-z0-9])'(?=[A-Za-z0-9])|(?<=[A-Za-z0-9]s)'(?=\s|$|[.,:;])",
         lambda m: m.group(1) or "",
@@ -258,14 +272,14 @@ def _cadence_model_tokens(raw: str, *, model_flags_only: bool = False) -> list[s
     while i < len(ms):
         m = ms[i]
         if m.group(1) is not None:
-            vals.extend(_cadence_model_tokens(m.group(1), model_flags_only=model_flags_only))
+            vals.extend(_rec(m.group(1)))
             i += 1
             continue
         tok = m.group(0)
         if len(tok) >= 2 and tok[0] in "'\"" and tok[-1] == tok[0]:
             inner = tok[1:-1]
             if any(c.isspace() for c in inner) or not inner.lstrip().startswith("-"):
-                vals.extend(_cadence_model_tokens(inner, model_flags_only=model_flags_only))
+                vals.extend(_rec(inner))
                 i += 1
                 continue
             tok = inner
@@ -298,14 +312,19 @@ def _cadence_model_tokens(raw: str, *, model_flags_only: bool = False) -> list[s
                         and cfg_k.lower().endswith(("model", "profile"))
                         and (uq := _unquote_cadence_val(cv))
                     ):
-                        vals.append(uq)
+                        _emit(uq, strict=True)
                 elif val:
-                    vals.extend(_cadence_model_tokens(val, model_flags_only=model_flags_only))
+                    vals.extend(_rec(val))
             elif val:
-                if nxt_m and nxt_m.group(1) is not None and any(c.isspace() for c in val):
-                    vals.extend(_cadence_model_tokens(val, model_flags_only=model_flags_only))
+                if (
+                    f not in strict_fs
+                    and nxt_m
+                    and nxt_m.group(1)
+                    and any(c.isspace() for c in val)
+                ):
+                    vals.extend(_rec(val))
                 elif uq := _unquote_cadence_val(raw_v):
-                    vals.append(uq)
+                    _emit(uq, strict=f in strict_fs)
             continue
         i += 1
     return vals
@@ -509,19 +528,16 @@ def _validate_extra_agent_args(
 def _scan_eval_args(rest: list[str]) -> tuple[list[str], bool]:
     pos, has_cfg, i = [], False, 0
     while i < len(rest):
-        tok = rest[i]
-        nxt = rest[i + 1] if i + 1 < len(rest) else ""
+        tok, nxt = rest[i], rest[i + 1] if i + 1 < len(rest) else ""
         if tok in {"-c", "--config"} and nxt and not nxt.startswith("-") and nxt.strip():
             has_cfg, i = True, i + 2
         elif tok.startswith(("-c=", "--config=")) and tok.split("=", 1)[1].strip():
             has_cfg, i = True, i + 1
         elif tok.startswith("-"):
-            step = (
-                2
-                if "=" not in tok and tok not in EVAL_BOOL_FLAGS and nxt and not nxt.startswith("-")
-                else 1
+            no_eq = (
+                "=" not in tok and tok not in EVAL_BOOL_FLAGS and nxt and not nxt.startswith("-")
             )
-            i += step
+            i += 2 if no_eq else 1
         else:
             if tok.strip():
                 pos.append(tok.strip())
@@ -534,7 +550,9 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
     if not stripped:
         return [f"{cid}: gate_command must be a non-empty executable command"]
     if any(ch in stripped for ch in "\n\r`${}[]()*?~!#'\"\\"):
-        return [f"{cid}: gate_command contains forbidden shell metacharacter (` / $ / newline)"]
+        return [
+            f"{cid}: gate_command contains forbidden shell metacharacter (`$#{{}}[]()*?~!\\'\"\\\\/nl)"
+        ]
     errors: list[str] = []
     err = errors.append
     try:
@@ -544,34 +562,28 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
     except ValueError as exc:
         return [f"{cid}: malformed gate_command ({exc})"]
 
-    subcommands: list[list[str]] = []
-    current: list[str] = []
+    subcommands: list[list[str]] = [[]]
     for tok in raw_tokens:
         if tok == "&&":
-            if not current:
-                err(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
+            if subcommands[-1]:
+                subcommands.append([])
             else:
-                subcommands.append(current)
-                current = []
+                err(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
         elif tok and all(ch in GATE_SHELL_PUNCT_CHARS for ch in tok):
-            err(
-                f"{cid}: forbidden shell operator {tok!r} in gate_command={gate_cmd!r} (only '&&' chaining is permitted)"
-            )
-            return errors
+            msg = f"{cid}: forbidden shell operator {tok!r} in gate_command={gate_cmd!r} (only '&&' chaining is permitted)"
+            return [*errors, msg]
         else:
-            current.append(tok)
-    if not current:
+            subcommands[-1].append(tok)
+    if not subcommands[-1]:
         err(f"{cid}: empty trailing subcommand in gate_command={gate_cmd!r}")
-    else:
-        subcommands.append(current)
+        subcommands.pop()
 
     _uv_tools = frozenset("ruff ty ast-grep zensical skillevaluator inspect promptfoo".split())
-    _vm_flags = frozenset("--verify --manifest --schema --repo-root".split())
-    _sub_rules = {
-        "agy": (["plugin", "validate"], ()),
-        "zensical": (["build"], ()),
-        "ty": (["check"], ()),
-        "ast-grep": (["scan"], ("-U", "--update-all", "-r", "--rewrite")),
+    _rule_s = "ruff check:--select --output-format|ruff format:--check|ty check:|ast-grep scan:--config --no-ignore|zensical build:--clean --strict|agy plugin:--strict --json|inspect eval:|promptfoo eval:-c --config --no-share --no-cache --no-write|skillevaluator tier1:--no-llm --output-dir --strict --json|skillevaluator tier3:--results-dir --env-mode --strict --tiers --n-attempts --block-on-agent-eval|skillevaluator validate:--tiers --block-on-agent-eval --n-attempts --strict --fail-on-error --json|skillevaluator similarity-check:--type --threshold -r -o --json"
+    _gate_rules = {
+        tuple(a.split()): frozenset(b.split())
+        for p in _rule_s.split("|")
+        for a, b in (p.split(":", 1),)
     }
     for tokens in subcommands:
         if tokens[:2] == ["uv", "run"] and len(tokens) >= 4 and tokens[2] in _uv_tools:
@@ -594,43 +606,33 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
             if len(tokens) != 2 or not re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.sh", tokens[1]):
                 err(f"{cid}: bash requires single scripts/*.sh target in gate_command={gate_cmd!r}")
         elif exe in {"python", "python3"}:
-            bad_vm = tokens[1] == "scripts/verify_manifest.py" and (
-                len(tokens) < 3
-                or any(
-                    t.startswith("-") and t.split("=", 1)[0] not in _vm_flags for t in tokens[2:]
-                )
-            )
-            if bad_vm or not re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.py", tokens[1]):
+            flags = {t.split("=", 1)[0] for t in tokens[2:] if t.startswith("-")}
+            is_vm = tokens[1] == "scripts/verify_manifest.py"
+            ok_vm = tokens[2:] == ["--verify"] if is_vm else flags <= {"--json", "--strict"}
+            if not re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.py", tokens[1]) or not ok_vm:
                 err(f"{cid}: {exe} requires allowlisted scripts/*.py in gate_command={gate_cmd!r}")
         elif exe in {"uv", "npx"}:
             err(f"{cid}: {exe} requires allowlisted non-shell tool in gate_command={gate_cmd!r}")
         else:
-            sub, flags, need = tokens[1], {t.split("=", 1)[0] for t in tokens[2:]}, None
-            if exe == "skillevaluator" and sub in "tier1 tier3 validate similarity-check".split():
-                has_eval = sub == "tier3" and tokens[2:3] == ["evaluate"]
-                rest = tokens[3:] if has_eval else tokens[2:]
+            sub, flags = tokens[1], {t.split("=", 1)[0] for t in tokens[2:] if t.startswith("-")}
+            allowed, need = _gate_rules.get((exe, sub)), None
+            bad_fmt = exe == "ruff" and sub == "format" and "--check" not in flags
+            if allowed is None or (exe == "agy" and tokens[2:3] != ["validate"]):
+                need = f"disallowed {exe} subcommand/flags {tokens[1:]!r}"
+            elif exe == "skillevaluator":
                 if sub == "tier3" and "--output-dir" in flags:
                     err(f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'")
-                if not _scan_eval_args(rest)[0]:
+                rest = tokens[3:] if sub == "tier3" and tokens[2:3] == ["evaluate"] else tokens[2:]
+                if not flags <= allowed:
+                    need = f"disallowed skillevaluator flags {sorted(flags - allowed)!r}"
+                elif not _scan_eval_args(rest)[0]:
                     need = f"skillevaluator {sub} requires a non-flag SKILL_PATH target"
-            elif (exe, sub) == ("inspect", "eval"):
-                if not _scan_eval_args(tokens[2:])[0]:
-                    need = "inspect eval requires a task target path/name"
-            elif (exe, sub) == ("promptfoo", "eval"):
-                if (flags & {"-r", "--providers"}) or not any(_scan_eval_args(tokens[2:])):
-                    need = "promptfoo eval requires --config/-c or target (no -r/--providers)"
-            elif exe in _sub_rules:
-                pfx, badf = _sub_rules[exe]
-                if tokens[1 : 1 + len(pfx)] != pfx or (flags & set(badf)):
-                    need = f"disallowed {exe} subcommand/flags {tokens[1:]!r}"
-            elif not (
-                exe == "ruff"
-                and (
-                    (sub == "check" and not (flags & {"--fix", "--fix-only", "--unsafe-fixes"}))
-                    or (sub == "format" and "--check" in tokens[2:])
-                )
-            ):
-                need = f"disallowed {exe} subcommand/flags {tokens[1:]!r}"
+            elif not flags <= allowed or bad_fmt:
+                need = f"disallowed {exe} flags {sorted(flags - allowed) or tokens[1:]!r}"
+            elif (exe, sub) == ("inspect", "eval") and not _scan_eval_args(tokens[2:])[0]:
+                need = "inspect eval requires a task target path/name"
+            elif (exe, sub) == ("promptfoo", "eval") and not any(_scan_eval_args(tokens[2:])):
+                need = "promptfoo eval requires --config/-c or target"
             if need:
                 err(f"{cid}: {need} in gate_command={gate_cmd!r}")
     return errors
@@ -678,19 +680,25 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
             seen_names.add(aname)
         av0, rv = _model_vendor(c["model"]) or _provider_vendor(prov), _provider_vendor(rev)
         ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
-        hc_toks = _cadence_model_tokens(hc)
+        bad_slugs: list[str] = []
+        hc_toks = _cadence_model_tokens(hc, bad_slugs=bad_slugs)
         if not prov or not rev or prov == rev or av0 is None or rv is None or av0 == rv:
             err(
                 f"{cid}: cross-vendor review violated (provider={prov!r} == reviewer_provider={rev!r})"
             )
         if not _is_valid_5field_cron(c["trigger_cron"]):
             err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
-        for mslug in (
+        if c["model"] and not _CADENCE_SLUG_RE.fullmatch(c["model"]):
+            bad_slugs.append(c["model"])
+        all_mslugs = (
             c["model"],
-            *_cadence_model_tokens(ea),
+            *_cadence_model_tokens(ea, bad_slugs=bad_slugs),
             *hc_toks,
-            *_cadence_model_tokens(c["gate_command"]),
-        ):
+            *_cadence_model_tokens(c["gate_command"], bad_slugs=bad_slugs),
+        )
+        for bad_s in bad_slugs:
+            err(f"{cid}: non-literal/shell-expanded model/profile {bad_s!r} forbidden in cadence")
+        for mslug in all_mslugs:
             if any(CADENCE_LEGACY_MODEL_RE.search(p) for p in _norm_model_parts(mslug)):
                 err(f"{cid}: legacy/non-frontier model {mslug!r} forbidden in multi_hour_cadence")
         for hm in hc_toks:
@@ -1863,10 +1871,11 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
                 elif not (
                     isinstance(wval, list)
                     and len(wval) <= 100
-                    and all(_is_valid_orca_shared_dir(item) for item in wval)
+                    and all(_is_valid_orca_shared_dir(i) for i in wval)
                 ):
-                    msg = "worktree.sharedDirectories must be a list of <=100 safe relative paths"
-                    err(f"{p}: {msg}")
+                    err(
+                        f"{p}: worktree.sharedDirectories must be a list of <=100 safe relative paths"
+                    )
     return errors
 
 
@@ -1886,8 +1895,7 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
     err = errors.append
 
     for rel_file in REQUIRED_REPO_SCAFFOLDING_FILES:
-        resolved = resolve_safe_repo_path(repo_root, rel_file)
-        if resolved is None or not resolved.is_file():
+        if (rp := resolve_safe_repo_path(repo_root, rel_file)) is None or not rp.is_file():
             err(f"missing required repo scaffolding file {rel_file!r}")
     check_sh = repo_root / "scripts" / "check.sh"
     if check_sh.is_file() and not os.access(check_sh, os.X_OK):
@@ -1903,18 +1911,17 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
         project = zdata.get("project", {})
         if not isinstance(project, dict):
             err("zensical.toml missing [project] table")
+        elif not isinstance(nav := project.get("nav"), list) or not nav:
+            err("zensical.toml missing non-empty project.nav list")
         else:
-            docs_dir, nav = str(project.get("docs_dir", "docs")).strip(), project.get("nav")
-            if not isinstance(nav, list) or not nav:
-                err("zensical.toml missing non-empty project.nav list")
-            else:
-                if not (nav_targets := _collect_nav_targets(nav)):
-                    err("zensical.toml project.nav resolved 0 document paths")
-                for target in nav_targets:
-                    doc_rel = f"{docs_dir}/{target}"
-                    dp = resolve_safe_repo_path(repo_root, doc_rel)
-                    if dp is None or not dp.is_file():
-                        err(f"zensical.toml nav target missing on disk: {doc_rel!r}")
+            docs_dir = str(project.get("docs_dir", "docs")).strip()
+            if not (nav_targets := _collect_nav_targets(nav)):
+                err("zensical.toml project.nav resolved 0 document paths")
+            for target in nav_targets:
+                doc_rel = f"{docs_dir}/{target}"
+                dp = resolve_safe_repo_path(repo_root, doc_rel)
+                if dp is None or not dp.is_file():
+                    err(f"zensical.toml nav target missing on disk: {doc_rel!r}")
 
     workflows_dir = repo_root / ".github" / "workflows"
     wfs = [p for p in workflows_dir.glob("*.y*ml") if p.is_file() and p.suffix in {".yml", ".yaml"}]
@@ -2177,9 +2184,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(
         if wm := BANNED_WRAPPER_RE.search(rt):
             err(f"clean_install_registry ({eid}): banned wrapper reference {wm.group(0)!r}")
 
-    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
-    resources = "references/dispatch.md scripts/dispatch_route.py scripts/seal_checkpoint.py"
-    extra_plugin_rels.extend(f"skills/cross-session-handoff/{rel}" for rel in resources.split())
+    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py skills/cross-session-handoff/references/dispatch.md skills/cross-session-handoff/scripts/dispatch_route.py skills/cross-session-handoff/scripts/seal_checkpoint.py".split()
     owned_plugin_files = [*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents]
     for rel in (*plugin_cfg_rels, *extra_plugin_rels):
         path = resolve_safe_repo_path(plugin_root, rel)
@@ -2391,8 +2396,9 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
         return ["runtime_convergence_rationale.decisions must be a non-empty list"]
     errors, seen_ids = [], set()
     skeys = "name verified_version verified_date license convergence_rationale".split()
-    _lkeys_s = "sota_strengths verified_gaps_or_risks operational_guardrails primary_evidence_urls"
-    lkeys = _lkeys_s.split()
+    lkeys = (
+        "sota_strengths verified_gaps_or_risks operational_guardrails primary_evidence_urls".split()
+    )
     for idx, item in enumerate(decisions):
         if not isinstance(item, dict):
             errors.append(f"runtime_convergence_rationale.decisions[{idx}] must be an object")
@@ -2417,9 +2423,10 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
             errors.append(f"{rid or idx}: upstream_url must be a valid HTTPS URL with hostname")
         for ak in lkeys:
             arr = item.get(ak)
-            if not (
+            ok_arr = (
                 isinstance(arr, list) and arr and all(isinstance(x, str) and x.strip() for x in arr)
-            ):
+            )
+            if not ok_arr:
                 errors.append(f"{rid or idx}: {ak} must be a non-empty list of non-blank strings")
             elif ak == "primary_evidence_urls" and not all(_is_valid_https_url(x) for x in arr):
                 errors.append(f"{rid or idx}: primary_evidence_urls require valid HTTPS hostnames")
@@ -2518,11 +2525,8 @@ def check_semantic_and_saturation_invariants(
     if isinstance(cadence_cycles, list):
         cn = f", multi_hour_cadence ({len(cadence_cycles)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
     ok_f = f"7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add){cn}"
-    fmsg = (
-        ok_f
-        if flywheel_ok
-        else f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}"
-    )
+    f_err = f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}"
+    fmsg = ok_f if flywheel_ok else f_err
     checks.append(("compounding_7_stages_and_ratchets", flywheel_ok, fmsg))
 
     # [8] Security invariants (zero AGY Linux bubblewrap, resolved absolute deny paths, fail-closed)
@@ -2540,8 +2544,7 @@ def check_semantic_and_saturation_invariants(
         and sec.get("permission_precedence") == "Deny > Ask > Allow"
         and deny_paths_resolved
         and csr_inv.get("messages_are_input_never_authority") is True
-        and "bubblewrap" not in linux_prim.lower()
-        and "bubblewrap" not in l0_local.lower()
+        and "bubblewrap" not in (linux_prim + "\n" + l0_local).lower()
     )
     ok_s = "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
     smsg = ok_s if sec_ok else "One or more mandatory security invariants failed"
