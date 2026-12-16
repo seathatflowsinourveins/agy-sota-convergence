@@ -18788,14 +18788,59 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             self.assertEqual(cyc["model"], "gpt-6.3-astra")
             self.assertIn("--model gpt-6.3-astra", cyc["extra_agent_args"])
 
-        # Negative counterexample: synthetic legacy gpt-6.2 injection must trigger guard
-        bad_sample = "gpt-6.2-sol"
-        self.assertIsNotNone(legacy_pat.search(bad_sample))
+        # Gate [07] itself rejects gpt-6.2* / gemini-2.5* / claude-4* in multi_hour_cadence (model & extra_agent_args)
+        self.assertEqual(vm._validate_multi_hour_cadence(manifest), [])
+        for bad_idx, bad_prov, bad_model, bad_rev in (
+            (0, "codex", "gpt-6.2-sol", "claude"),
+            (3, "antigravity", "gemini-2.5-pro", "codex"),
+            (2, "claude", "claude-4-sonnet", "codex"),
+        ):
+            mutated_m = copy.deepcopy(manifest)
+            cyc_m = mutated_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx]
+            cyc_m["provider"] = bad_prov
+            cyc_m["reviewer_provider"] = bad_rev
+            cyc_m["model"] = bad_model
+            cyc_m["extra_agent_args"] = f"--model {bad_model}"
+            cadence_errs = vm._validate_multi_hour_cadence(mutated_m)
+            self.assertTrue(
+                any("legacy/non-frontier model" in e for e in cadence_errs),
+                msg=f"Gate [07] failed to reject {bad_model!r}: {cadence_errs}",
+            )
 
-        # Native CLI governance, Layer-A/Layer-B separation, and OTel gen_ai.provider.name invariants
+        with tempfile.TemporaryDirectory(prefix="w26_g07_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+            )
+            tmp_manifest = troot / "manifest/compounding_manifest.v2.json"
+            tmp_schema = troot / "manifest/compounding_manifest.v2.schema.json"
+            mutated_disk = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+            c0 = mutated_disk["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
+            c0["model"] = "gpt-6.2-sol"
+            c0["extra_agent_args"] = "--model gpt-6.2-sol -c model_reasoning_effort=xhigh"
+            tmp_manifest.write_text(json.dumps(mutated_disk), encoding="utf-8")
+            rc_bad, out_bad = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_bad, 1, msg=out_bad)
+            self.assertIn("[07][FAIL] compounding_7_stages_and_ratchets", out_bad)
+
+        # Native CLI governance, Layer-A/Layer-B separation, sdk-vs-cloud isolation, cooldown watch & OTel gen_ai.provider.name
+        adr1 = (
+            REPO_ROOT / "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+        ).read_text(encoding="utf-8")
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
         adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
             encoding="utf-8"
         )
+        adr5 = (
+            REPO_ROOT / "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"
+        ).read_text(encoding="utf-8")
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
         adr8 = (
             REPO_ROOT / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"
         ).read_text(encoding="utf-8")
@@ -18811,6 +18856,18 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
         pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
+        self.assertIn("- **Date:** `2026-12-16`", adr1)
+        self.assertNotIn("* **Date:** `2026-12-16`", adr1)
+        self.assertIn("`claude 2.1.347`", adr3)
+        self.assertIn("`2.1.348`", adr3)
+        self.assertIn('-c model_reasoning_effort="xhigh"', adr3)
+        self.assertNotIn("`--effort xhigh` adversarial sign-off", adr3)
+        self.assertIn("BANNED_WRAPPER_RE", adr5)
+        self.assertNotIn(
+            "`REVIEW.md` fail-closed `--merge` contract (prohibiting unverified auto-merge `--auto`",
+            adr6,
+        )
+
         for tok in (
             "2.1.348",
             "/code-review",
@@ -18823,13 +18880,44 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             self.assertIn(tok, adr4)
         for tok in ("2.1.348", "/code-review", "/eval-builder", "codex review", "/swarm", "xhigh"):
             self.assertIn(tok, review_md)
-        self.assertIn("NautilusTrader", adr8)
-        self.assertIn("FINOS OpenBB", adr8)
+        for tok in (
+            "NautilusTrader",
+            "FINOS OpenBB",
+            "logfire-sdk",
+            "<1.46.0",
+            "isolated stdlib test doubles",
+            "6.6.0",
+        ):
+            self.assertIn(tok, adr8)
         self.assertIn("gemini-embedding-2", adr9)
         self.assertIn("known_at_ns", adr9)
-        self.assertIn("/eval-builder", adr11)
-        self.assertIn("gen_ai.provider.name", adr12)
-        self.assertIn("gen_ai.system", adr12)
+        for tok in (
+            "/eval-builder",
+            "mlflow 3.18.1",
+            "2026-12-16T06:02Z",
+            "CVE-2026-134164",
+            "CVE-2026-127056",
+            "inspect-ai 0.3.297",
+            "2026-12-16T21:02Z",
+            "GHSA-842h-2m37-r4xw",
+        ):
+            self.assertIn(tok, adr11)
+        for tok in (
+            "gen_ai.provider.name",
+            "gen_ai.system",
+            "logfire-sdk",
+            "<1.46.0",
+            "isolated stdlib test doubles",
+            "mlflow 3.18.1",
+            "inspect-ai 0.3.297",
+        ):
+            self.assertIn(tok, adr12)
+
+        layers_by_id = {layer["id"]: layer for layer in manifest["layers"]}
+        for lid in ("L6", "L9"):
+            local_text = " ".join(layers_by_id[lid]["canonical_upstream_local"])
+            self.assertNotIn("NautilusTrader", local_text)
+            self.assertNotIn("FINOS OpenBB", local_text)
 
         # Preserve Layer-A domain neutrality: zero downstream trading deps in agy-sota-convergence pyproject.toml
         self.assertIn("dependencies = []", pyproject_text)

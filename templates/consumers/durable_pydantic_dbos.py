@@ -27,17 +27,21 @@ PINNED_VERSIONS: dict[str, str] = {
 
 ISOLATED_CONFLICTS: dict[str, dict[str, str]] = {
     "edgartools[ai]": {
-        "measured_version": "6.5.0",
-        "published_utc": "2026-11-30T01:35:26Z",
+        "measured_version": "6.6.0",
+        "prior_measured_version": "6.5.0",
+        "prior_published_utc": "2026-11-30T01:35:26Z",
         "constraint": "mcp<2.0.0,>=1.28.1",
         "conflicts_with": "mcp==2.3.0",
-        "remediation": "Keep edgartools==6.5.0[ai] in a dedicated isolated venv.",
+        "remediation": "Keep edgartools[ai] (6.5.0 / 6.6.0) in a dedicated isolated venv.",
     }
 }
 
 _SAFE_WORKFLOW_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,127}$")
 _MCP_V2_OR_BARE_RE = re.compile(
-    r"^mcp(?:\[[a-z0-9._,-]+\])?(?:\s*(?:==|~=|>=)\s*2(?:\.[0-9*][^\s;]*|\s*,[^\s;]*|$))?$"
+    r"^mcp(?:\[[a-z0-9._,-]+\])?"
+    r"(?:(?:\s*;.*)?$|"
+    r"(?=(?:[^;]*,\s*|\s*)(?:===|==|~=|>=|>)\s*2(?:\.[0-9*]|[^0-9.]|$))"
+    r"\s*(?:===|==|~=|>=|<=|!=|>|<)[^;]*(?:\s*;.*)?$)"
 )
 _EDGARTOOLS_AI_RE = re.compile(
     r"^edgartools(?:\[[^\]]*\bai\b[^\]]*\](?:[^a-z0-9_-].*|$)|(?:==|>=|<=|~=|!=|>|<)[^\[]*\[[^\]]*\bai\b[^\]]*\].*)$"

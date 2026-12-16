@@ -375,9 +375,24 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "typed_durable",
         )
 
-        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, or bare mcp alongside PEP 508 & spec edgartools[ai]
-        for mcp_spec in ("mcp==2.3.0", "mcp==2.*", "mcp>=2", "mcp>=2.0,<3", "mcp~=2.3", "mcp"):
-            for edgar_spec in ("edgartools[ai]==6.5.0", "edgartools==6.5.0[ai]"):
+        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, packaging-normalized mcp<3,>=2.0, or bare mcp alongside edgartools[ai] (6.5.0 & 6.6.0)
+        for mcp_spec in (
+            "mcp==2.3.0",
+            "mcp==2.*",
+            "mcp>=2",
+            "mcp>=2.0,<3",
+            "mcp<3,>=2.0",
+            "mcp<3.0,>=2.3.0",
+            "mcp[cli]<3,>=2.0",
+            "mcp~=2.3",
+            "mcp",
+        ):
+            for edgar_spec in (
+                "edgartools[ai]==6.5.0",
+                "edgartools==6.5.0[ai]",
+                "edgartools[ai]==6.6.0",
+                "edgartools==6.6.0[ai]",
+            ):
                 conflicts = mod.check_optional_package_isolation([mcp_spec, edgar_spec])
                 self.assertEqual(
                     len(conflicts),
@@ -385,11 +400,14 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                     msg=f"Expected isolation conflict for {[mcp_spec, edgar_spec]}",
                 )
                 self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
+        self.assertEqual(mod.ISOLATED_CONFLICTS["edgartools[ai]"]["measured_version"], "6.6.0")
         for safe_pair in (
             ["mcp==2.3.0", "pydantic-ai==2.79.0"],
             ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
+            ["mcp<2.0.0,>=1.28.1", "edgartools[ai]==6.6.0"],
             ["mcp==2.3.0", "edgartools==6.5.0"],
             ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
+            ["mcp-server<3,>=2.0", "edgartools[ai]==6.6.0"],
         ):
             self.assertEqual(
                 mod.check_optional_package_isolation(safe_pair),
