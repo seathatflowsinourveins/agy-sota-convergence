@@ -19379,6 +19379,89 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertTrue(cycles[4]["precheck_contract"].startswith("Declared Wave 26 target"))
         self.assertTrue(cycles[5]["precheck_contract"].startswith("Declared Wave 26 target"))
 
+        # Mac 519/e21282 Fable-only <= 50% weekly cap alignment + combined-cap reversal negative controls
+        combined_cap_re = re.compile(
+            r"(?i)(?:fable\s*/\s*max|"
+            r"claude-fable-5-2`?\s*(?:/|\+|and)\s*`?(?:claude-)?opus(?:-5-5)?[^.;\n]{0,40}<=\s*50%|"
+            r"claude-opus-5-5`?\s*(?:/|\+|and)\s*`?claude-fable-5-2`?[^.;\n]{0,40}<=\s*50%|"
+            r"claude-opus-5-5`?\s*/\s*<=\s*50%)"
+        )
+        cap_policy_files = (
+            "REVIEW.md",
+            "UPSTREAM.md",
+            "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+            "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+            "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md",
+            "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "docs/adrs/CATALOG.md",
+            "docs/clean-install-registry.md",
+            "docs/convergence-stack.md",
+            "docs/agy-harness-frameworks-and-full-landscape.md",
+            "manifest/compounding_manifest.v2.json",
+        )
+        for rel in cap_policy_files:
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(check="fable_only_cap_no_combined_wording", file=rel):
+                self.assertIsNone(
+                    combined_cap_re.search(content),
+                    msg=f"{rel} must not lump Opus or Max into the Fable-only <= 50% weekly cap",
+                )
+        for rel in (
+            "REVIEW.md",
+            "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+            "manifest/compounding_manifest.v2.json",
+        ):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(check="fable_only_cap_positive_ruling", file=rel):
+                self.assertIn("519/e21282", content)
+                self.assertIn("claude-fable-5-2", content)
+                self.assertIn("unthrottled", content)
+        for reversal in (
+            "Claude Code (2.1.348, claude-fable-5-2/claude-opus-5-5) is strictly capped at <= 50% of Fable/Max weekly budget.",
+            "paired with claude-opus-5-5 and claude-fable-5-2 (strictly capped at <= 50% weekly budget)",
+            "claude 2.1.348 / claude-opus-5-5 / <= 50% cap",
+        ):
+            with self.subTest(check="fable_only_cap_reversal_rejected", sample=reversal):
+                self.assertIsNotNone(combined_cap_re.search(reversal))
+
+        # Identifier hygiene: no literal Free-tier hex profile ID or personal account counts/aliases in active contracts
+        extra_contract = manifest["compounding_flywheel"]["multi_hour_cadence"][
+            "extra_agent_args_contract"
+        ]
+        flywheel_md = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
+        profile_hex_re = re.compile(r"(?i)free-tier[^;\n]{0,40}`[0-9a-f]{8}`")
+        acct_count_re = re.compile(r"(?i)(?:3/5\s+paid|2/5\s+free-tier|4\s+orca\s*\+\s*1\s+system)")
+        for label, txt in (
+            ("manifest.extra_agent_args_contract", extra_contract),
+            ("docs/compounding-flywheel.md", flywheel_md),
+            ("docs/adrs/ADR-0003", adr3),
+        ):
+            with self.subTest(check="profile_identifier_hygiene", target=label):
+                self.assertIsNone(profile_hex_re.search(txt))
+                self.assertIsNone(acct_count_re.search(txt))
+        self.assertIn('planType != "free"', extra_contract)
+        self.assertIsNotNone(profile_hex_re.search("excluding Free-tier `~/.codex` and `deadbeef`"))
+
+        # pydantic-ai 2.80.0 cooldown date accuracy (2.79.0 pin retained; 2.80.0 cleared 2026-12-16T01:14:46Z)
+        stale_cooldown_re = re.compile(
+            r"(?i)(?:2\.80\.0`?\s*/\s*`?2\.81\.0`?\s+in\s+(?:7-day\s+)?cooldown|"
+            r"2\.80\.0`?\s*(?:/|and)\s*`?2\.81\.0`?\s+(?:remain|stay)\s+(?:in|under)\s+(?:7-day\s+)?cooldown)"
+        )
+        for rel in (
+            "docs/clean-install-registry.md",
+            "docs/ecosystem-frameworks-matrix.md",
+            "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
+            "docs/adrs/CATALOG.md",
+            "UPSTREAM.md",
+            "manifest/compounding_manifest.v2.json",
+        ):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(check="pydantic_ai_280_cooldown_accuracy", file=rel):
+                self.assertIsNone(stale_cooldown_re.search(txt))
+                self.assertIn("2026-12-16T01:14:46Z", txt)
+                self.assertIn("2026-12-18T20:51Z", txt)
+        self.assertIsNotNone(stale_cooldown_re.search("`2.80.0`/`2.81.0` in cooldown"))
+
 
 if __name__ == "__main__":
     unittest.main()
