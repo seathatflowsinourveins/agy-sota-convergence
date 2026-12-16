@@ -39,15 +39,21 @@ ISOLATED_CONFLICTS: dict[str, dict[str, str]] = {
 
 _SAFE_WORKFLOW_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,127}$")
 _MCP_V2_OR_BARE_RE = re.compile(
-    r"^mcp(?:\s*\[[a-z0-9._,\s-]*\])?"
+    r"^mcp(?:\s*\[[^\[\]]*\])?"
     r"(?:(?:\s*;.*)?$|"
-    r"(?=(?:[^;]*,\s*|\s*\(?\s*)(?:===|==|~=|>=|>)\s*v?2(?:\.[0-9*]|[^0-9.]|$))"
+    r"(?=(?:[^;]*,\s*|\s*\(?\s*)(?:===|==|~=|>=|>)\s*(?:v|0!)?0*2(?:\.[0-9*]|[^0-9.]|$))"
     r"\s*\(?\s*(?:===|==|~=|>=|<=|!=|>|<)[^;]*(?:\s*;.*)?$)"
 )
-_EDGAR_EXTRA_AI = r"\s*\[(?:[^\[\],]*,)*\s*ai\s*(?:,[^\[\],]*)*\]"
-_EDGARTOOLS_AI_RE = re.compile(
-    rf"^edgartools(?:{_EDGAR_EXTRA_AI}(?:\s*(?:[^a-z0-9_-].*|$))"
-    rf"|\s*\(?\s*(?:==|>=|<=|~=|!=|>|<)[^\[\];]*{_EDGAR_EXTRA_AI}.*$)"
+_EDGARTOOLS_SPEC_RE = re.compile(
+    r"^edgartools(?:\s*\[([^\[\]]*)\])?"
+    r"(?:\s*\(?\s*(?:===|==|~=|>=|<=|!=|>|<)[^\[\];@#]*(?:\s*\[([^\[\]]*)\])?)?"
+    r"(?:[^a-z0-9_.\[\]-].*|$)"
+)
+_EDGAR_SAFE_SUMMARY_RE = re.compile(
+    r"^edgartools(?:\s*\[[^\[\]]*\])?"
+    r"(?:\s*(?:===|==|~=|>=|<=|!=|>|<)\s*[a-z0-9!.*+-]+"
+    r"(?:\s*,\s*(?:===|==|~=|>=|<=|!=|>|<)\s*[a-z0-9!.*+-]+)*)?"
+    r"(?:\s*\[[^\[\]]*\])?"
 )
 
 
@@ -83,15 +89,23 @@ def select_execution_lane(
     return "interactive"
 
 
+def _has_edgartools_ai(spec: str) -> bool:
+    if (m := _EDGARTOOLS_SPEC_RE.fullmatch(spec)) is None:
+        return False
+    extras = m.group(1) or m.group(2) or ""
+    return "ai" in {part.strip() for part in extras.split(",") if part.strip()}
+
+
 def check_optional_package_isolation(requested_specs: list[str]) -> list[str]:
     """Reject known incompatible optional packages inside a shared mcp==2.3.0 environment."""
     normalized = [spec.strip().lower() for spec in requested_specs if spec.strip()]
     has_mcp_v2 = any(_MCP_V2_OR_BARE_RE.fullmatch(spec) is not None for spec in normalized)
-    edgar_matches = [spec for spec in normalized if _EDGARTOOLS_AI_RE.fullmatch(spec) is not None]
+    edgar_matches = [spec for spec in normalized if _has_edgartools_ai(spec)]
     errors: list[str] = []
     if has_mcp_v2 and edgar_matches:
         conflict = ISOLATED_CONFLICTS["edgartools[ai]"]
-        safe_spec = edgar_matches[0].split("@", 1)[0].split(";", 1)[0].strip()
+        summary_m = _EDGAR_SAFE_SUMMARY_RE.match(edgar_matches[0])
+        safe_spec = summary_m.group(0).strip() if summary_m else "edgartools[ai]"
         errors.append(
             f"Incompatible optional specs in one venv: {safe_spec} "
             f"requires {conflict['constraint']}, "

@@ -12,6 +12,8 @@ pre-export allowlist redaction so prompts, raw secrets, and PII never leak into 
 from __future__ import annotations
 
 import importlib
+import weakref
+from collections.abc import MutableMapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -73,8 +75,11 @@ def redact_genai_attributes(
     raw_attrs: dict[str, Any], *, strict_provider: bool = False
 ) -> dict[str, Any]:
     """Allowlist-filter span/metric attributes before OTLP export (ADR-0010/0011/0012)."""
-    if strict_provider and not str(raw_attrs.get("gen_ai.provider.name", "")).strip():
-        raise ValueError("OTel GenAI attributes missing required non-empty gen_ai.provider.name")
+    prov = raw_attrs.get("gen_ai.provider.name")
+    if strict_provider and (not isinstance(prov, str) or not prov.strip()):
+        raise ValueError(
+            "OTel GenAI attributes missing required non-empty str gen_ai.provider.name"
+        )
     return {k: v for k, v in raw_attrs.items() if k in ALLOWED_GENAI_SPAN_ATTRS}
 
 
@@ -91,19 +96,81 @@ class AllowlistRedactingSpanProcessor:
         self._next_processor = next_processor
         self._require_provider_name = require_provider_name
         self.unattributed_spans = 0
+        self._seen_unattributed_ids: set[tuple[int, int]] = set()
+        self._seen_unattributed_spans: weakref.WeakSet[Any] = weakref.WeakSet()
+
+    def _span_key(self, span: Any) -> tuple[int, int] | None:
+        ctx = (
+            span.get_span_context()
+            if hasattr(span, "get_span_context")
+            else getattr(span, "context", None)
+        )
+        sid = getattr(ctx, "span_id", None)
+        if isinstance(sid, int) and sid != 0:
+            tid = getattr(ctx, "trace_id", 0)
+            return (tid if isinstance(tid, int) else 0, sid)
+        return None
+
+    def _is_seen_unattributed(self, span: Any, span_key: tuple[int, int] | None) -> bool:
+        if span_key is not None and span_key in self._seen_unattributed_ids:
+            return True
+        return span in self._seen_unattributed_spans
+
+    def _mark_unattributed(self, span: Any, span_key: tuple[int, int] | None) -> None:
+        if span_key is not None:
+            self._seen_unattributed_ids.add(span_key)
+        try:
+            self._seen_unattributed_spans.add(span)
+        except TypeError:
+            pass
+        self.unattributed_spans += 1
 
     def _redact_span(self, span: Any) -> dict[str, Any]:
-        raw = getattr(span, "attributes", None)
+        raw = getattr(span, "_attributes", None)
+        attr_name = "_attributes"
         if raw is None:
-            raw = getattr(span, "_attributes", None)
+            raw = getattr(span, "attributes", None)
+            attr_name = "attributes"
         raw_dict = dict(raw or {})
-        if not str(raw_dict.get("gen_ai.provider.name", "")).strip():
-            self.unattributed_spans += 1
-        redacted = redact_genai_attributes(raw_dict, strict_provider=self._require_provider_name)
-        if hasattr(span, "_attributes"):
-            span._attributes = redacted
-        elif hasattr(span, "attributes"):
-            span.attributes = redacted
+        span_key = self._span_key(span)
+        is_genai = any(isinstance(k, str) and k.startswith("gen_ai.") for k in raw_dict)
+        prov = raw_dict.get("gen_ai.provider.name")
+        unattributed_genai = is_genai and (not isinstance(prov, str) or not prov.strip())
+        seen_unattributed = self._is_seen_unattributed(span, span_key)
+        fail_closed_strip = (
+            unattributed_genai or seen_unattributed
+        ) and self._require_provider_name
+        redacted = (
+            {} if fail_closed_strip else redact_genai_attributes(raw_dict, strict_provider=False)
+        )
+        keep_keys = set(redacted)
+        if isinstance(raw, MutableMapping) and not getattr(raw, "_immutable", False):
+            for k in list(raw):
+                if k not in keep_keys:
+                    del raw[k]
+        elif (
+            raw is not None
+            and hasattr(span, attr_name)
+            and any(k not in keep_keys for k in raw_dict)
+        ):
+            if getattr(raw, "_immutable", False):
+                raw_cls: Any = type(raw)
+                rebuilt = raw_cls(
+                    maxlen=getattr(raw, "maxlen", None),
+                    attributes=redacted,
+                    immutable=True,
+                    max_value_len=getattr(raw, "max_value_len", None),
+                )
+                setattr(span, attr_name, rebuilt)
+            else:
+                setattr(span, attr_name, redacted)
+        if unattributed_genai or seen_unattributed:
+            if unattributed_genai and not seen_unattributed:
+                self._mark_unattributed(span, span_key)
+            if self._require_provider_name:
+                raise ValueError(
+                    "OTel GenAI span missing required non-empty str gen_ai.provider.name"
+                )
         return redacted
 
     def on_start(self, span: Any, parent_context: Any | None = None) -> None:
@@ -136,10 +203,14 @@ def build_otel_routing_plan(
     otel_sdk_trace_mod: Any | None = None,
     otel_sdk_metrics_mod: Any | None = None,
     downstream_span_processor: Any | None = None,
+    require_provider_name: bool = True,
 ) -> dict[str, Any]:
     """Build the split OTel GenAI routing plan and wire allowlist-redacting SDK providers."""
     config.validate()
-    redacting_processor = AllowlistRedactingSpanProcessor(next_processor=downstream_span_processor)
+    redacting_processor = AllowlistRedactingSpanProcessor(
+        next_processor=downstream_span_processor,
+        require_provider_name=require_provider_name,
+    )
     plan: dict[str, Any] = {
         "pins": dict(PINNED_VERSIONS),
         "service_name": config.service_name,

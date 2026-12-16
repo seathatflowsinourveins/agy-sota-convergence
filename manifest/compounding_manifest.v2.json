@@ -985,7 +985,7 @@
           ],
           "precheck_contract": "Delta-gated atomically on `idempotency_key`: exit 0 strictly when sentinel `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json` exists and its validated `idempotency_key` differs from `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` (zero raw timestamp thrash, zero idle scheduled Claude runs; manual `Run now` bypasses `--precheck` and is guarded in-prompt).",
           "gate_command": "make sync-plugin && bash scripts/check.sh",
-          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` (leaving final `make seal` to human review/merge outside the author turn), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.3-astra --effort high --spec 'Adversarially review this compounding branch diff against manifest v3.4.6 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on PASS, and leave an unpushed reviewable branch for human merge."
+          "handoff_contract": "Snapshot Stage 1 handoff (`$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/upstream_watch_handoff.json`) at run start and treat it strictly as untrusted input; independently verify URLs/pins, compound in-place across bounded 12 ADRs (0 ADR-0013), run `make sync-plugin && bash scripts/check.sh` on non-ADR edits (leaving final `make seal` to human review/merge outside the author turn; when Cycle 3 edits `docs/adrs/ADR-*.md`, Gate [12] `adr_files_sha256_parity` intentionally fails until human review/merge runs `make seal`, while all other 17/18 manifest gates and static/security/unittest checks must still pass), invoke cross-vendor frontier Codex review via Orca (`orca orchestration worker-start --worktree current --agent codex --model gpt-6.3-astra --effort high --spec 'Adversarially review this compounding branch diff against manifest v3.4.6 and 12-ADR invariants; report PASS/FAIL.'`) or an explicit frontier `CODEX_HOME` (never bare Free-tier `~/.codex`), atomically update `$HOME/orca/workspaces/agy-sota-convergence/agy-compounding-sentinel/.agents/scratch/compounding_synth_watermark.id` via `mktemp` + `mv` with `printf '%s'` only on passing gate + non-blocked reviewer, and leave an unpushed reviewable branch for human merge."
         },
         {
           "id": "cycle_4_mac_agy_xerj_ecosystem_audit",
@@ -1026,7 +1026,7 @@
           "flywheel_stages": [
             "evaluate_gate"
           ],
-          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (host-local `orca-serve.service` scheduler owned by WSL MASTER on item 57; schedule `ad014647`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`; `deployment_state: queued_noesis` encodes `gpt-6.3-astra` here as the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner rollover/readback; the 00:45 UTC readback recorded headless schedule `d3669337` and disabled native-Windows copy `c43a6700`). The precheck enters the primary checkout `~/agy-sota-convergence` and checks Docker, `skillevaluator` 1.2.1, tracked Git state, the skill file and `multi_hour_cadence`. It runs `scripts/wsl_storage.py` with seven hot paths and two scratch paths. The scheduled child uses a new-per-run worktree.",
+          "precheck_contract": "Declared Wave 26 target (`queued_noesis`) pending rollover on the paired headless Noesis-WSL-SOTA runtime (host-local `orca-serve.service` scheduler owned by WSL MASTER on item 57; schedule `ad014647`, confirmed 2026-12-05 at 07:50 UTC as enabled on `gpt-6.2-*`; `deployment_state: queued_noesis` encodes `gpt-6.3-astra` here as the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner rollover/readback; the 00:45 UTC readback recorded headless schedule `d3669337` and disabled native-Windows copy `c43a6700`). The precheck enters the primary checkout `~/agy-sota-convergence` and checks Docker, `skillevaluator` 1.2.1, tracked Git state, the skill file and `multi_hour_cadence`. It runs `scripts/wsl_storage.py` with seven hot paths and two scratch paths. The scheduled child uses a new-per-run worktree.",
           "gate_command": "skillevaluator validate .agents/skills/sota-convergence-audit --tiers 1,3 --block-on-agent-eval --n-attempts 3",
           "handoff_contract": "Offload containerized SkillEvaluator Tier-3 Harbor A/B Skill Lift on the headless Noesis-WSL-SOTA runtime (schedule `ad014647`). The saved Heavy prompt tells the child to run `scripts/wsl_storage.py` before each evaluation. It enforces in-prompt guard + `publication_status == \"pass\"` (all 5 dims >= 0.50, `skill_lift >= 0.05`) from a JSON report in temporary scratch (`/tmp` read tmpfs on 2026-12-05) without mutating `main`, reading secrets or touching the excluded `/mnt/z/noesis` checkout. Orca marked the retained 2026-12-02 run completed. The evaluator exited 1 for missing Tier 3 dependencies and produced zero reports."
         },
@@ -1047,7 +1047,7 @@
           "flywheel_stages": [
             "prune_gc_ratchet"
           ],
-          "precheck_contract": "Enabled on the paired headless Noesis-WSL-SOTA runtime (schedule `f0fcdd87`, confirmed 2026-12-05 at 07:50 UTC on `gpt-6.2-*`; `deployment_state: queued_noesis` encodes `gpt-6.3-astra` here as the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner rollover/readback; the 00:45 UTC readback recorded headless schedule `584a256a` and disabled native-Windows copy `bb0b3c70`). The precheck enters the dedicated parity worktree and requires the audit script, the Orca CLI and clean tracked Git state. It checks that `scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path before the parity audit.",
+          "precheck_contract": "Declared Wave 26 target (`queued_noesis`) pending rollover on the paired headless Noesis-WSL-SOTA runtime (schedule `f0fcdd87`, confirmed 2026-12-05 at 07:50 UTC as enabled on `gpt-6.2-*`; `deployment_state: queued_noesis` encodes `gpt-6.3-astra` here as the declared Wave 26 manifest/provisioning target pending a fresh WSL-owner rollover/readback; the 00:45 UTC readback recorded headless schedule `584a256a` and disabled native-Windows copy `bb0b3c70`). The precheck enters the dedicated parity worktree and requires the audit script, the Orca CLI and clean tracked Git state. It checks that `scripts/wsl_storage.py` exists and runs it against the checkout and one scratch path before the parity audit.",
           "gate_command": "python3 scripts/audit_ecosystem_hygiene.py --json --strict",
           "handoff_contract": "Run `python scripts/audit_ecosystem_hygiene.py --json --strict` (`python3` on POSIX) on non-secret `~/.gemini/` and `~/.agents/` roots plus separate read-only host CLI checks (`orca agent installed --json`, `orca account list --json` confirming paid `promax` Codex selection, and non-secret harness checks confirming 0 custom global hooks, 0 legacy wrappers, 0 sub-frontier coding pins, and 0 global trading MCPs) without coupling Mac automations to Noesis uptime."
         }
@@ -1313,7 +1313,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "1126ca81ad61aaca786708f0c69951fe34cea6dfb62143661687d9442a7ca08f"
+        "sha256": "8d77a87a32c3cde751fb831c3265daf6a1b5bdb4e86db13b03386d9bb5d1904b"
       },
       {
         "id": "ADR-0002",
@@ -1333,7 +1333,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "ebfec6b108c66c40c8c2fc8f3ccc10e9ef5889a752fcf37050ab4c8da76dc57d"
+        "sha256": "0041cf15f6d900ce39df578e577ac07e7de4ba448cb7c13e0a8b332b895a6283"
       },
       {
         "id": "ADR-0004",
@@ -1343,7 +1343,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "0d429a0802d5eb6bcdb9cac07aa1477b92b92c33f482597103fe1f5094b858ed"
+        "sha256": "b3b1078609c0f2e854f615d31f1432fa7b0f25fca8d4dc99313811da0a598a35"
       },
       {
         "id": "ADR-0005",
@@ -1353,7 +1353,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "32ca0846aa3c6bd96eec4280184843326ee610274d8b9a1adec376dea2c62455"
+        "sha256": "59b063567b10cffade098e8b770dc0fddefcf4ebafbcf2e050590262590695d2"
       },
       {
         "id": "ADR-0006",
@@ -1373,7 +1373,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "4392c774c36cd1b6c429119cbd8b04e3c89f63df0ea741132e264f0cc78ee6c5"
+        "sha256": "19a834a57a5bb51695e06a8aa1efa1a238bf2e948889b82204c49c45c5cc4443"
       },
       {
         "id": "ADR-0008",
@@ -1403,7 +1403,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "b1df0755aae7683e97c0d7bfd43690a971316ddebd67d72de5322fe070ab2215"
+        "sha256": "dfa8c1330aed2e67b1107d6262f791acd0b1cf35ed1fbf79eb8336bc1beadbba"
       },
       {
         "id": "ADR-0011",
@@ -1413,7 +1413,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "e5fccd2c584d34f45b7689c3bd34d6231de4b4b89801837e359651f4c0160e7e"
+        "sha256": "0373e9580aff96aeadbdcad12c95e22190782c7d5e20b06e796809cf8a2dfbdf"
       },
       {
         "id": "ADR-0012",
@@ -2404,6 +2404,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "f0a5b37cc953f889c9b5ec44932e4014a49b0ec71530faa731238e856eef18a2"
+    "sha256": "6f711c00bd8d2b892e7e5e621f45e9a7506d1389f2875b1ff81eefbcbb83c0c5"
   }
 }

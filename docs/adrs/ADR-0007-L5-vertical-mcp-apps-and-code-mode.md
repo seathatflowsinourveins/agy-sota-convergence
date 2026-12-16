@@ -32,6 +32,12 @@ Connecting AI agents downward to databases, issue trackers, cloud APIs, memory s
 
 Chosen option: **Option 1 — MCP `2026-07-28` Stateless Core + Formal Extensions (`Tasks` & `MCP Apps SEP-1865`) + Lazy Loading / Code Mode**, because it aligns 1:1 with Linux Foundation AAIF governance, AGY App `v2.40.1` (MCP OAuth offline refresh tokens introduced in `v2.36.0` + `ui://` MCP Apps) / CLI `1.5.22` / SDK native MCP support, and late-2026 token-efficiency economics (up to 99.9% schema overhead reduction via Code Mode / lazy loading).
 
+**2026-12-16 L5 Living ADR Amendment (Wave 26 `UV_PROJECT_ENVIRONMENT=.venv-sdk` Isolation Alignment for `mcp==2.3.0` vs. `[dependency-groups].cloud`):**
+- **Date:** `2026-12-16`
+- **Evidence:** Wave 26 dependency-group conflict verification (`pyproject.toml` `[tool.uv] conflicts = [[{ group = "sdk" }, { group = "cloud" }]]` after `logfire-sdk==6.2.0` under `pydantic-ai==2.79.0` caps OTel `<1.46.0` / `<0.67b0`), `manifest/compounding_manifest.v2.json` `l5_mcp_python` entry parity, and `docs/clean-install-registry.md` registry checks.
+- **Consequence:** Aligns the `L5` clean-install and verify commands for `mcp==2.3.0` (`[dependency-groups].sdk`) strictly to `UV_PROJECT_ENVIRONMENT=.venv-sdk uv add --group sdk "mcp==2.3.0"` and `UV_PROJECT_ENVIRONMENT=.venv-sdk uv run --group sdk python -c ...`, isolating `.venv-sdk` away from `.venv-cloud` (`ADR-0008`/`ADR-0012`) without changing pinned runtime versions. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place if `logfire-sdk` lifts its OpenTelemetry ceiling and allows unifying `--group sdk` and `--group cloud`, or when `mcp` advances past `2.3.0`.
+
 **2026-12-12 L5 Living ADR Amendment (Sealed Option A Mac First-Request MCP Readback `51decb82` Closing Superseded `79/e6226` Antigravity Null Claim):**
 - **Date:** `2026-12-12`
 - **Evidence:** Independently verified `2026-12-12` Option A read-only Mac MCP readback (`Item 79`, mode-`0600` sealed receipt SHA-256 `51decb823dee17f2bbb4e6fcd2dbe2321338cd02fb1e19123cff72eb6bbd4992`, `P228-MAC-UNSHARED-3P-OPUS`, signed Mac `904f92d8`), superseding the historical `2026-12-06` `79/e6226` / `CI 245/e7508` placeholder that left native Antigravity first-request counts unmeasured.
