@@ -101,9 +101,9 @@ def canonical_payload_sha256(p: dict[str, Any]) -> str:
     return _sha(_j({k: v for k, v in p.items() if k != "payload_sha256"}))
 
 
-def _clean(val: object, mx: int) -> str:
+def _clean(val: object, mx: int = 0) -> str:
     s = WS_RE.sub(" ", str(val)).strip()
-    return s if len(s) <= mx else s[: max(0, mx - 3)].rstrip() + "..."
+    return s if not mx or len(s) <= mx else s[: max(0, mx - 3)].rstrip() + "..."
 
 
 def validate_handoff_packet(raw: bytes) -> tuple[dict[str, Any] | None, str, str]:
@@ -136,10 +136,10 @@ def _ws0(ev: dict[str, Any]) -> Path | None:
 
 def _epoch(ev: dict[str, Any], ws: Path) -> str:
     v = ev.get("compactionEpoch", ev.get("compaction_epoch"))
-    s = _clean(v, 4096) if (isinstance(v, str) or _i(v)) else ""
+    s = _clean(v) if (isinstance(v, str) or _i(v)) else ""
     if not s:
         try:
-            s = _clean(_read_regular_packet(ws, (*SCR, ".compaction_epoch"), 4096).decode(), 4096)
+            s = _clean(_read_regular_packet(ws, (*SCR, ".compaction_epoch"), 4096).decode())
         except (OSError, UnicodeDecodeError):
             return "0"
     return "0" if not s else (s if len(s) <= 64 else f"{s[:47]}:{_sha(s)[:16]}")
@@ -197,7 +197,7 @@ def _state(ev: dict[str, Any], ws: Path, sv: Any = None) -> tuple[int, list[str]
         if not (_i(rv) and rv >= 0 and isinstance(av, list)):
             return None
         return (rv, [x for x in av if isinstance(x, str) and x][-WIN:])
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
 
 
@@ -211,7 +211,7 @@ def evaluate_stop(ev: object) -> dict[str, str]:
         return {"decision": "allow"}
     st_in = _state(ev, ws)
     retries, acts = st_in or (0, [])
-    b = ev.get("recentActions") or ev.get("recentToolCalls")
+    b = ev["recentActions"] if ev.get("recentActions") is not None else ev.get("recentToolCalls")
     if isinstance(b, list):
         acts = [h for x in b if (h := _act_hash(x))][-WIN:]
     elif h := _act_hash(ev.get("lastAction") or ev.get("toolCall")):
