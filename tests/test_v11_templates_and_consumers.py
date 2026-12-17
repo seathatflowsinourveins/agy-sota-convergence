@@ -127,15 +127,19 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             r"volume\s+delta|rel\s+vol|institutional\s+2-pane|alpaca|ibkr|nautilus-engine",
             re.IGNORECASE,
         )
-        required_rule4_clauses = (
-            "4. **Real SOTA Substance Over Name-Only Compliance",
-            "Naming an upstream library or compiling with `0` errors is NEVER sufficient for `APPROVE`.",
-            "MUST prove real functional and behavioral substance against its actual requirements",
-            "maintain unobstructed ergonomic visual clarity (verified via direct `read_file` pixel-level screenshot inspection by an independent verifier, issuing `REQUEST_CHANGES` on clutter, occlusion, truncation, overlap, or duplicate elements)",
-            "avoid custom shims whenever a verified OSI/official upstream library solves the job",
-            "defer domain-specific visualization or application-layer rules strictly to Layer-B repository `AGENTS.md`/`ADR` overlays (`ADR-0002`)",
+        expected_guardrails_rule4 = (
+            "4. **Real SOTA Substance Over Name-Only Compliance (Mandatory Across All Peers & "
+            "Future Sessions):** Naming an upstream library or compiling with `0` errors is NEVER "
+            "sufficient for `APPROVE`. Every implementation, workflow, evaluation, or rendered UI "
+            "MUST prove real functional and behavioral substance against its actual requirements, "
+            "maintain unobstructed ergonomic visual clarity (verified via direct `read_file` "
+            "pixel-level screenshot inspection by an independent verifier, issuing "
+            "`REQUEST_CHANGES` on clutter, occlusion, truncation, overlap, or duplicate elements), "
+            "avoid custom shims whenever a verified OSI/official upstream library solves the job, "
+            "and defer domain-specific visualization or application-layer rules strictly to "
+            "Layer-B repository `AGENTS.md`/`ADR` overlays (`ADR-0002`)."
         )
-        required_agents_clause = (
+        expected_agents_rule4 = (
             "4. **SOTA Substance Over Name-Only:** Upstream names/`0`-error builds never suffice; "
             "prove empirical functional substance, unobstructed ergonomic UI clarity via direct "
             "`read_file` visual audit, zero shims over OSI upstreams, & defer domain rules to "
@@ -144,19 +148,11 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
         def _validate(agents_text: str, plugin_texts: dict[str, str]) -> list[str]:
             errors: list[str] = []
-            if required_agents_clause not in agents_text:
-                errors.append("AGENTS.md missing substantive Rule 4 clause")
+            if agents_text.splitlines().count(expected_agents_rule4) != 1:
+                errors.append("AGENTS.md missing exact uniquely numbered Rule 4 line")
             g_text = plugin_texts.get(guardrails_rel, "")
-            rule4_lines = [
-                ln for ln in g_text.splitlines() if ln.startswith("4. **Real SOTA Substance")
-            ]
-            if len(rule4_lines) != 1:
-                errors.append("sota-harness-guardrails.md missing single numbered Rule 4")
-            else:
-                rule4_line = rule4_lines[0]
-                for clause in required_rule4_clauses:
-                    if clause not in rule4_line:
-                        errors.append(f"Rule 4 missing substantive clause: {clause!r}")
+            if g_text.splitlines().count(expected_guardrails_rule4) != 1:
+                errors.append("sota-harness-guardrails.md missing exact uniquely numbered Rule 4")
             for rel, content in [("AGENTS.md", agents_text), *sorted(plugin_texts.items())]:
                 match = bleed_re.search(content)
                 if match is not None:
@@ -172,24 +168,47 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertGreaterEqual(len(plugin_texts), 25)
         self.assertEqual(_validate(agents_text, plugin_texts), [])
 
-        # Negative mutations: substantive Rule 4 reversals or token-soup collapse MUST fail.
+        # Negative mutations: substantive reversals, scope narrowing, or renumbering MUST fail.
         orig_g = plugin_texts[guardrails_rel]
-        for label, mutated_g in (
+        for label, mutated_a, mutated_g in (
             (
                 "self-review reversal",
+                agents_text,
                 orig_g.replace("by an independent verifier", "by self-review"),
             ),
-            ("Layer-B reversal", orig_g.replace("defer domain-specific", "embed domain-specific")),
-            ("shim reversal", orig_g.replace("avoid custom shims", "allow custom shims")),
+            (
+                "do-not-avoid negation",
+                agents_text,
+                orig_g.replace("avoid custom shims", "do not avoid custom shims"),
+            ),
+            (
+                "do-not-defer negation",
+                agents_text,
+                orig_g.replace("defer domain-specific", "do not defer domain-specific"),
+            ),
+            (
+                "scope narrowing",
+                agents_text,
+                orig_g.replace(
+                    "Every implementation, workflow, evaluation, or rendered UI",
+                    "Only a rendered UI",
+                ),
+            ),
+            (
+                "AGENTS.md renumbering 4. -> 14.",
+                agents_text.replace("4. **SOTA Substance", "14. **SOTA Substance"),
+                orig_g,
+            ),
             (
                 "bare token soup",
+                agents_text,
                 orig_g.splitlines()[0]
                 + "\n4. **Real SOTA Substance Over Name-Only Compliance** read_file REQUEST_CHANGES Layer-B ADR-0002\n",
             ),
         ):
             mutated_plugins = {**plugin_texts, guardrails_rel: mutated_g}
             self.assertTrue(
-                _validate(agents_text, mutated_plugins),
+                _validate(mutated_a, mutated_plugins),
                 msg=f"Validator failed to reject Rule 4 mutation: {label}",
             )
 
