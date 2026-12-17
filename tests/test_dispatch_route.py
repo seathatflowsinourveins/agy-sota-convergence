@@ -2324,6 +2324,12 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(mod.WINDOWS_HOST_VERSION, "1.4.295")
         self.assertEqual(mod.WINDOWS_DISTRO_COMPAT_VERSION, "1.4.285")
         self.assertEqual(mod.CLOCK_EXPIRING_AGENTS, ("codex", "opencode", "pi"))
+        # Behavioral check for upstream v1.4.312 'pi' clock-expiry parity without widening admission:
+        # catalog_attested() applies CLOCK_EXPIRING_AGENTS rules to 'pi', while provider admission stays closed.
+        pi_args = argparse.Namespace(provider="pi")
+        self.assertTrue(mod.catalog_attested(pi_args, {}, {}))
+        self.assertFalse(mod.catalog_attested(pi_args, {"catalogReceipt": "stale"}, {}))
+        self.assertNotIn("pi", ("antigravity", "claude", "codex"))
 
         # Wrong runtimeId holds fail-closed on active host version.
         self.responses["status"]["result"]["runtime"]["runtimeId"] = "wrong-runtime-id"

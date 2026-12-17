@@ -5237,7 +5237,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("23/39 cited Orca source paths are byte-identical to v1.4.297", residuals)
         self.assertIn("newer official v1.4.305", residuals)
         self.assertIn(
-            "native Windows pin v1.4.295 with WSL 1.4.304 & Windows viewer 1.4.308 unqualified",
+            "native Windows pin v1.4.295 with WSL 1.4.304 & Windows viewer 1.4.312 / prior 1.4.308 unqualified",
             residuals,
         )
         self.assertIn("upgraded to official stablyai/orca v1.4.297", residuals)
