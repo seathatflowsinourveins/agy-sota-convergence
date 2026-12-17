@@ -5148,6 +5148,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "https://github.com/stablyai/orca/releases/tag/v1.4.297",
             "https://github.com/stablyai/orca/releases/tag/v1.4.304",
             "https://github.com/stablyai/orca/releases/tag/v1.4.308",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.312",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5166,7 +5167,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.308 (Mac)",
+            "v1.4.312 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -15603,6 +15604,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             [
                 "2026-12-16",
                 "2026-12-16",
+                "2026-12-16",
                 "2026-12-14",
                 "2026-12-13",
                 "2026-12-13",
@@ -15614,7 +15616,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 12 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 13 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -19533,6 +19535,57 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         soul_md = (REPO_ROOT / "templates" / "SOUL.template.md").read_text(encoding="utf-8")
         for tok in ("Sentinel Critique", "Post-Compaction Re-Anchor", "oracle write-locks"):
             self.assertIn(tok, soul_md, msg=f"SOUL.template.md missing Wave A token {tok!r}")
+
+    def test_wave36c_orca_14312_qualification_and_gpt62_purge(self) -> None:
+        """Wave 36C/41A: Mac Orca v1.4.312 qualified in ADR-0006/manifest/dispatch with zero gpt-6.2 in plugins/."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.312 (Mac)")
+        self.assertEqual(
+            entries["l4_orca_cli"]["official_url"],
+            "https://github.com/stablyai/orca/releases/tag/v1.4.312",
+        )
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        self.assertEqual(decisions["orca"]["verified_version"], "v1.4.312 (Mac)")
+        self.assertEqual(decisions["orca"]["verified_date"], "2026-12-16")
+
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "v1.4.312",
+            "9753563a05cb900946dbb97008146cd8aaacb587",
+            "9e391d93703592dabfb638e4a057bd48c2c52d3e",
+            "793324c370ef421af46be2d245315213d9e177bf",
+            "main-pane-verdict.ts",
+            "terminal.verdict",
+            "#68348",
+            "inactiveAntigravityReads",
+            "chatBilledMethod",
+            'CLOCK_EXPIRING_AGENTS = ("codex", "opencode", "pi")',
+            'MAC_ORCA_VERSION` from `"1.4.308"` to `"1.4.312"`',
+        ):
+            self.assertIn(tok, adr6, msg=f"ADR-0006 missing Wave 36C token {tok!r}")
+
+        dispatch_doc = (
+            REPO_ROOT
+            / "plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("1.4.312", dispatch_doc)
+        self.assertIn("gpt-6.3-astra", dispatch_doc)
+        self.assertNotIn("gpt-6.2", dispatch_doc)
+
+        dispatch_py = (
+            REPO_ROOT
+            / "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('MAC_ORCA_VERSION = "1.4.312"', dispatch_py)
+        self.assertIn('WINDOWS_HOST_VERSION = "1.4.295"', dispatch_py)
+        self.assertIn('WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"', dispatch_py)
+        self.assertIn('"chatBilledMethod"', dispatch_py)
+        self.assertNotIn("gpt-6.2", dispatch_py)
 
 
 if __name__ == "__main__":

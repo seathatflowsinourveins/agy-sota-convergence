@@ -24,13 +24,13 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
-MAC_ORCA_VERSION = "1.4.308"
+MAC_ORCA_VERSION = "1.4.312"
 WINDOWS_HOST_VERSION = "1.4.295"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
 CALLER_SCOPE = ("launch", "workload", "workspace", "runtime_id")
 ROUTE_SCOPE = ("provider", "model", "effort")
-CLOCK_EXPIRING_AGENTS = ("codex", "opencode")
+CLOCK_EXPIRING_AGENTS = ("codex", "opencode", "pi")
 COHERENT_CATALOG = "agent-session.coherent-model-catalog.v1"
 CATALOG_RELIST = "agent-session.model-catalog.relist.v1"
 MAX_DISPATCH_FAILURES = 3
@@ -286,7 +286,7 @@ def _closed_terminal_ok(
         terminal.get("handle") != handle
         or terminal.get("connected") is not False
         or terminal.get("writable") is not False
-        or terminal.get("verdict") in ("live", "unverifiable")
+        or terminal.get("verdict") not in (None, "exited")
     ):
         return False
     cause = terminal.get("exitCause")
