@@ -122,18 +122,44 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         ).read_text(encoding="utf-8")
         for tok in (
             "Real SOTA Substance Over Name-Only Compliance",
+            "NEVER sufficient for `APPROVE`",
+            "functional and behavioral substance",
+            "unobstructed ergonomic visual clarity",
             "read_file",
             "REQUEST_CHANGES",
+            "avoid custom shims",
             "Layer-B",
             "ADR-0002",
         ):
             self.assertIn(tok, guardrails, msg=f"sota-harness-guardrails.md missing {tok!r}")
 
+        # Pre-existing mandatory MAC_BROKER_PORTS=0 / live-broker safeguards stay required;
+        # trading/Pine/charting-specific terms remain strictly banned from Layer-A.
         bleed_re = re.compile(
-            r"i_show_card|i_plot_vwap|volume\s+delta|rel\s+vol|institutional\s+2-pane|"
-            r"tradingview|pinescript|pine\s+script|alpaca|ibkr|nautilus-engine|\bsvp\b",
+            r"\btrading\b|\bpine\b|pinescript|tradingview|\bcharting\b|"
+            r"i_show_card|i_plot_|i_svp|volume\s+delta|rel\s+vol|"
+            r"institutional\s+2-pane|alpaca|ibkr|nautilus-engine|\bsvp\b",
             re.IGNORECASE,
         )
+        # Negative mutation counterexamples: bleed_re MUST reject every prohibited Layer-B token.
+        for bad_sample in (
+            "trading strategy",
+            "Pine v6 companion",
+            "charting canvas",
+            "i_svp_mode=true",
+            "i_plot_vwap=false",
+            "i_show_card=false",
+            "Volume delta sub-pane",
+            "Rel vol brick wall",
+            "Institutional 2-Pane layout",
+            "SVP <=20%",
+            "TradingView overlay",
+        ):
+            self.assertIsNotNone(
+                bleed_re.search(bad_sample),
+                msg=f"ADR-0002 bleed regex failed to reject counterexample {bad_sample!r}",
+            )
+
         targets = [REPO_ROOT / "AGENTS.md"] + sorted(
             p for p in (REPO_ROOT / "plugins/agy-sota-practice").rglob("*") if p.is_file()
         )
