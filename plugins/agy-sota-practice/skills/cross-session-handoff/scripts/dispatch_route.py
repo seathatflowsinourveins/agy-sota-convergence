@@ -10,6 +10,7 @@ import argparse
 import ctypes
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -36,6 +37,19 @@ CATALOG_RELIST = "agent-session.model-catalog.relist.v1"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
+DEFAULT_FABLE_MAX_USED_PERCENT = 50.0
+DEFAULT_NATIVE_MAX_AGE_MS = 3_600_000
+RECOVERABLE_ACTIVE_READ_ERRORS = frozenset(
+    {
+        "active-read-error",
+        "stale-reading",
+        "usage retry pending",
+        "window-expired",
+        "active-needs-signin",
+        "active-reading-unavailable",
+    }
+)
+STANDBY_UNREAD_STATUSES = frozenset({"not-read", "not_read"})
 
 
 class WindowsStorage:
@@ -433,6 +447,475 @@ def exited_terminal(
     )
 
 
+def _valid_saved_account_id(provider: str, account: Any) -> bool:
+    return (
+        isinstance(account, str)
+        and bool(account)
+        and account.strip() == account
+        and account.isprintable()
+        and not any(ch.isspace() for ch in account)
+        and not account.startswith("-")
+        and "@" not in account
+        and account not in ("system", f"{provider}-system-default")
+    )
+
+
+def _switch_command(provider: str, account: str) -> list[str]:
+    if provider not in ("claude", "codex", "antigravity") or not _valid_saved_account_id(
+        provider, account
+    ):
+        raise ValueError("account")
+    return ["orca", "account", "select", "--agent", provider, "--account", account, "--json"]
+
+
+def _resolve_fable_cap(args: argparse.Namespace, grant: dict | None = None) -> float | None:
+    cli_val = getattr(args, "fable_max_used_percent", None)
+    grant_val = grant.get("fableMaxUsedPercent") if isinstance(grant, dict) else None
+    if cli_val is not None and not percentage(cli_val):
+        raise ValueError("authorization")
+    if grant_val is not None and not percentage(grant_val):
+        raise ValueError("authorization")
+    if cli_val is not None and grant_val is not None and float(cli_val) != float(grant_val):
+        raise ValueError("authorization")
+    resolved = grant_val if grant_val is not None else cli_val
+    return float(resolved) if resolved is not None else None
+
+
+def _recommend_standby_enabled(args: argparse.Namespace, grant: dict | None = None) -> bool:
+    cli_flag = bool(getattr(args, "recommend_standby", False))
+    if isinstance(grant, dict) and "recommendStandby" in grant:
+        raw = grant["recommendStandby"]
+        if type(raw) is not bool:
+            raise ValueError("authorization")
+        return cli_flag or raw
+    return cli_flag
+
+
+def _fable_requested(args: argparse.Namespace, grant: dict) -> bool:
+    return (
+        args.provider == "claude"
+        and "fable" in str(grant.get("resolvedModel", args.model)).casefold()
+    )
+
+
+def _meta_has_reading_fault(meta: Any) -> bool:
+    if not isinstance(meta, dict):
+        return True
+    return (
+        any(
+            meta.get(k)
+            for k in (
+                "failureKind",
+                "authFailureAccount",
+                "signedOutAt",
+                "unverifiableOwner",
+                "ownerNotSetUp",
+            )
+        )
+        or ("apiKeyBilling" in meta and meta["apiKeyBilling"] is not False)
+        or "chatBilledMethod" in meta
+    )
+
+
+def _collect_antigravity_standby_unread(
+    data: dict, allowed_ids: Any, selected: str | None
+) -> list[str]:
+    """Identify Antigravity 1.4.312 (#68348) inactive 'not-read' standbys distinct from broken creds."""
+    limits = data.get("rateLimits")
+    state = data.get("antigravity")
+    if not isinstance(limits, dict) or not isinstance(state, dict):
+        return []
+    inactive_reads = limits.get("inactiveAntigravityReads")
+    if not isinstance(inactive_reads, list):
+        return []
+    accounts = state.get("accounts")
+    unread: list[str] = []
+    seen: set[str] = set()
+    for candidate in allowed_ids:
+        if (
+            candidate == selected
+            or candidate in seen
+            or not _valid_saved_account_id("antigravity", candidate)
+        ):
+            continue
+        seen.add(candidate)
+        acc_row = one_row(accounts, "id", candidate)
+        if not acc_row or acc_row.get("needsSignIn") or acc_row.get("runsOnSystemDefault"):
+            continue
+        read_row = one_row(inactive_reads, "accountId", candidate)
+        if not read_row:
+            continue
+        status = read_row.get("status")
+        meta = read_row.get("usageMetadata", {})
+        if (
+            isinstance(status, str)
+            and status.strip().lower() in STANDBY_UNREAD_STATUSES
+            and read_row.get("error") is None
+            and not _meta_has_reading_fault(acc_row)
+            and not _meta_has_reading_fault(read_row)
+            and not _meta_has_reading_fault(meta)
+        ):
+            unread.append(candidate)
+    return sorted(unread)
+
+
+def _validate_native_window(
+    window: Any, now: int, *, antigravity_bucket: bool = False
+) -> tuple[str, float | None, int | None]:
+    """Validate a single native quota window. Returns (state, used_percent, future_reset_ms).
+
+    state is 'ok', 'expired' (valid integer resetsAt <= now), or 'corrupt'.
+    """
+    if not isinstance(window, dict):
+        return ("corrupt", None, None)
+    used = window.get("usedPercent")
+    if not percentage(used):
+        return ("corrupt", None, None)
+    if "windowMinutes" in window and (
+        not _is_non_bool_int(window["windowMinutes"]) or window["windowMinutes"] < 0
+    ):
+        return ("corrupt", None, None)
+    reset = window.get("resetsAt")
+    unused_agy_reset = (
+        antigravity_bucket
+        and used == 0
+        and (reset is None or (_is_non_bool_int(reset) and reset == 0))
+    )
+    if not unused_agy_reset:
+        if not _is_non_bool_int(reset):
+            return ("corrupt", None, None)
+        if reset <= now:
+            return ("expired", float(used), None)
+        return ("ok", float(used), reset)
+    return ("ok", float(used), None)
+
+
+def _native_reading_has_integrity_fault(
+    provider: str,
+    reading: Any,
+    account_id: str,
+    slot: str,
+    distro: str | None,
+    now: int,
+) -> bool:
+    """Detect non-recoverable integrity/spoofing/corrupt-window faults on an active native reading."""
+    if not isinstance(reading, dict):
+        return False
+    if reading.get("provider") not in (None, provider):
+        return True
+    meta = reading.get("usageMetadata", {})
+    if not isinstance(meta, dict):
+        return True
+    if (
+        any(meta.get(k) for k in ("unverifiableOwner", "ownerNotSetUp"))
+        or ("apiKeyBilling" in meta and meta["apiKeyBilling"] is not False)
+        or "chatBilledMethod" in meta
+    ):
+        return True
+    expected_slot = {"accountId": account_id, "runtime": slot, "wslDistro": distro}
+    if any(k in meta and meta[k] != expected_slot for k in ("readingAccount", "attemptedAccount")):
+        return True
+    if provider == "antigravity" and "account" in meta:
+        if not isinstance(meta["account"], dict) or meta["account"].get("id") != account_id:
+            return True
+    if "retryAtMs" in meta and not _is_non_bool_int(meta["retryAtMs"]):
+        return True
+    if reading.get("status") == "ok" and reading.get("error") is None:
+        if provider != "antigravity" and (
+            meta.get("readingAccount") != expected_slot
+            or meta.get("attemptedAccount") != expected_slot
+        ):
+            return True
+        if provider == "antigravity":
+            if reading.get("monthly") is not None:
+                if _validate_native_window(reading["monthly"], now)[0] == "corrupt":
+                    return True
+            buckets = reading.get("buckets")
+            if isinstance(buckets, list):
+                for bucket in buckets:
+                    if not isinstance(bucket, dict):
+                        return True
+                    dis = bucket.get("disabled", False)
+                    if dis is True:
+                        continue
+                    if dis is not False:
+                        return True
+                    if (
+                        _validate_native_window(bucket, now, antigravity_bucket=True)[0]
+                        == "corrupt"
+                    ):
+                        return True
+        else:
+            for key in ("session", "weekly", "monthly", "fableWeekly"):
+                win = reading.get(key)
+                if win is not None and _validate_native_window(win, now)[0] == "corrupt":
+                    return True
+    return False
+
+
+def _reading_summary_for_native(
+    provider: str,
+    reading: Any,
+    now: int,
+    *,
+    account_id: str,
+    slot: str,
+    distro: str | None,
+    fable_cap: float | None = None,
+    max_age_ms: int = DEFAULT_NATIVE_MAX_AGE_MS,
+) -> tuple[bool, float | None, int | None, bool]:
+    """Check whether a native account-list rateLimits row is attributed, fresh, valid, and healthy."""
+    if not isinstance(reading, dict):
+        return (False, None, None, False)
+    meta = reading.get("usageMetadata", {})
+    if (
+        reading.get("provider") not in (None, provider)
+        or reading.get("status") != "ok"
+        or reading.get("error") is not None
+        or not isinstance(meta, dict)
+        or _meta_has_reading_fault(meta)
+        or not fresh(reading.get("updatedAt"), now, max_age_ms)
+    ):
+        return (False, None, None, False)
+    expected_slot = {"accountId": account_id, "runtime": slot, "wslDistro": distro}
+    if any(k in meta and meta[k] != expected_slot for k in ("readingAccount", "attemptedAccount")):
+        return (False, None, None, False)
+    if provider == "antigravity":
+        if "account" in meta and (
+            not isinstance(meta["account"], dict) or meta["account"].get("id") != account_id
+        ):
+            return (False, None, None, False)
+    else:
+        if (
+            meta.get("readingAccount") != expected_slot
+            or meta.get("attemptedAccount") != expected_slot
+        ):
+            return (False, None, None, False)
+    if "retryAtMs" in meta and (not _is_non_bool_int(meta["retryAtMs"]) or meta["retryAtMs"] > now):
+        return (False, None, None, False)
+    used_values: list[float] = []
+    resets: list[int] = []
+    if provider == "antigravity":
+        if reading.get("monthly") is not None:
+            m_state, m_used, m_reset = _validate_native_window(reading["monthly"], now)
+            if m_state != "ok" or m_used is None:
+                return (False, None, None, False)
+            used_values.append(m_used)
+            if m_reset is not None:
+                resets.append(m_reset)
+        buckets = reading.get("buckets")
+        if not isinstance(buckets, list) or not buckets:
+            return (False, None, None, False)
+        for bucket in buckets:
+            if not isinstance(bucket, dict):
+                return (False, None, None, False)
+            dis = bucket.get("disabled", False)
+            if dis is True:
+                continue
+            if dis is not False:
+                return (False, None, None, False)
+            b_state, b_used, b_reset = _validate_native_window(bucket, now, antigravity_bucket=True)
+            if b_state != "ok" or b_used is None:
+                return (False, None, None, False)
+            used_values.append(b_used)
+            if b_reset is not None:
+                resets.append(b_reset)
+    else:
+        for key in ("session", "weekly", "monthly"):
+            win = reading.get(key)
+            if win is None:
+                continue
+            w_state, w_used, w_reset = _validate_native_window(win, now)
+            if w_state != "ok" or w_used is None:
+                return (False, None, None, False)
+            used_values.append(w_used)
+            if w_reset is not None:
+                resets.append(w_reset)
+        if provider == "claude" and fable_cap is not None:
+            fable_win = reading.get("fableWeekly")
+            f_state, f_used, f_reset = _validate_native_window(fable_win, now)
+            if f_state != "ok" or f_used is None:
+                return (False, None, None, False)
+            if f_used > fable_cap:
+                return (False, f_used, None, True)
+            used_values.append(f_used)
+            if f_reset is not None:
+                resets.append(f_reset)
+    if not used_values:
+        return (False, None, None, False)
+    max_used = max(used_values)
+    return (max_used < 100.0, max_used, min(resets) if resets else None, False)
+
+
+def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
+    """Read-only native selection that surfaces named healthy standbys & AGY unread rows on fault."""
+    try:
+        fable_cap = _resolve_fable_cap(args)
+    except ValueError:
+        return reason("authorization")
+    provider = args.provider
+    state = data.get(provider)
+    raw_limits_present = "rateLimits" in data
+    raw_limits = data.get("rateLimits")
+    if not isinstance(state, dict) or not isinstance(state.get("accounts"), list):
+        return HOLD
+    if raw_limits_present and raw_limits is not None and not isinstance(raw_limits, dict):
+        return reason("evidence")
+    limits = raw_limits if isinstance(raw_limits, dict) else {}
+    now = time.time_ns() // 1_000_000
+    slot = "host" if args.distro is None else "wsl"
+    unread = (
+        _collect_antigravity_standby_unread(data, args.allowed, state.get("selectedAccountId"))
+        if provider == "antigravity"
+        else []
+    )
+    if provider == "antigravity":
+        if args.distro is not None:
+            return HOLD
+        selected = state.get("selectedAccountId")
+        active_matches = selected == state.get("activeAccountId")
+    else:
+        lanes = state.get("activeAccountIdsByRuntime")
+        if not isinstance(lanes, dict):
+            return HOLD
+        if slot == "wsl":
+            distros = lanes.get("wsl")
+            if not args.distro or not isinstance(distros, dict):
+                return HOLD
+            selected = distros.get(args.distro)
+        else:
+            selected = lanes.get("host")
+        active_matches = True
+
+    def _account_row_ok(account_id: str) -> bool:
+        if not _valid_saved_account_id(provider, account_id) or account_id == args.failed:
+            return False
+        row = one_row(state["accounts"], "id", account_id)
+        if not row or row.get("needsSignIn") or row.get("runsOnSystemDefault"):
+            return False
+        if provider != "antigravity":
+            if (
+                row.get(ACCOUNT_RUNTIME_FIELD[provider]) != slot
+                or row.get("wslDistro") != args.distro
+            ):
+                return False
+            if provider == "claude" and row.get("authMethod") != "subscription-oauth":
+                return False
+        return True
+
+    active_fable_over_cap = False
+    active_ok = (
+        active_matches
+        and isinstance(selected, str)
+        and selected in args.allowed
+        and _account_row_ok(selected)
+    )
+    if active_ok and isinstance(selected, str):
+        if raw_limits_present:
+            if not isinstance(raw_limits, dict):
+                active_ok = False
+            else:
+                active_reading = limits.get(provider)
+                if isinstance(active_reading, dict):
+                    if _native_reading_has_integrity_fault(
+                        provider, active_reading, selected, slot, args.distro, now
+                    ):
+                        return reason("evidence")
+                    reading_ok, _, _, active_fable_over_cap = _reading_summary_for_native(
+                        provider,
+                        active_reading,
+                        now,
+                        account_id=selected,
+                        slot=slot,
+                        distro=args.distro,
+                        fable_cap=fable_cap,
+                    )
+                    active_ok = reading_ok
+                elif active_reading is None:
+                    # Fail closed when rateLimits is present but the active provider reading is null/missing.
+                    active_ok = False
+                else:
+                    return reason("evidence")
+        elif provider == "claude" and fable_cap is not None:
+            active_ok = False
+    if active_ok and isinstance(selected, str):
+        out: dict[str, Any] = {"decision": "selected", "account": selected}
+        if unread:
+            out["standby_unread"] = unread
+        return out
+
+    # Active seat failed, is stale/errored, or is outside --allowed: scan healthy --allowed standbys.
+    if provider == "claude":
+        inactive_rows = limits.get("inactiveClaudeAccounts", [])
+    elif provider == "codex":
+        inactive_rows = limits.get("inactiveCodexAccounts", [])
+    else:
+        inactive_rows = limits.get("antigravityAccounts", [])
+
+    ranked: list[tuple[int, int, int, float, str]] = []
+    seen: set[str] = set()
+    for candidate in args.allowed:
+        if candidate == selected or candidate in seen or not _account_row_ok(candidate):
+            continue
+        seen.add(candidate)
+        cached = one_row(inactive_rows, "accountId", candidate)
+        if not isinstance(cached, dict) or cached.get("isFetching") is True:
+            continue
+        if "updatedAt" in cached and not fresh(cached["updatedAt"], now, DEFAULT_NATIVE_MAX_AGE_MS):
+            continue
+        reading = cached.get("rateLimits")
+        if reading is None:
+            continue
+        ok, max_used, reset_ms, _ = _reading_summary_for_native(
+            provider,
+            reading,
+            now,
+            account_id=candidate,
+            slot=slot,
+            distro=args.distro,
+            fable_cap=fable_cap,
+        )
+        if ok and max_used is not None:
+            healthy_tier = 0 if max_used <= 85.0 else 1
+            ranked.append(
+                (
+                    healthy_tier,
+                    0 if reset_ms is not None else 1,
+                    reset_ms if reset_ms is not None else sys.maxsize,
+                    max_used,
+                    candidate,
+                )
+            )
+    if ranked:
+        ranked.sort()
+        _, _, _, best_used, best_id = ranked[0]
+        rec_out: dict[str, Any] = {
+            "decision": "hold",
+            "reason": "owner-selection-required",
+            "recommended_account": best_id,
+            "recommended_headroom_percent": round(100.0 - best_used, 2),
+            "switch_command": _switch_command(provider, best_id),
+            "standby_unread": unread,
+        }
+        if active_fable_over_cap:
+            rec_out["fable_cap_exceeded"] = True
+        return rec_out
+    if unread:
+        return {
+            "decision": "hold",
+            "reason": "standby-unread",
+            "standby_unread": unread,
+        }
+    hold_out: dict[str, Any] = {
+        "decision": "hold",
+        "reason": "no-eligible-alternate",
+        "standby_unread": [],
+    }
+    if active_fable_over_cap:
+        hold_out["fable_cap_exceeded"] = True
+    return hold_out
+
+
 def native(args: argparse.Namespace, state: dict) -> dict:
     if not isinstance(state.get("accounts"), list):
         return HOLD
@@ -479,7 +962,7 @@ def fresh(stamp: Any, now: int, max_age: int) -> bool:
 
 
 def percentage(value: Any) -> bool:
-    return type(value) in (int, float) and 0 <= value <= 100
+    return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 100
 
 
 def remaining(
@@ -499,46 +982,85 @@ def remaining(
         or (minutes is not None and window["windowMinutes"] != minutes)
         or (antigravity_bucket and window.get("disabled", False) is not False)
         # Enabled AGY buckets can report null (1.4.297 PR #59234) or Unix epoch 0 (1.4.295) while unused.
-        or (not unused_antigravity_reset and (not _is_non_bool_int(reset) or reset <= now))
+        or (not unused_antigravity_reset and not _is_non_bool_int(reset))
     ):
         raise ValueError("window")
+    if not unused_antigravity_reset and reset <= now:
+        raise ValueError("window-expired")
     return 100 - used
 
 
 def available(
-    provider: str, reading: dict, profile: dict, account: str, now: int, age: int
+    provider: str,
+    reading: dict,
+    profile: dict,
+    account: str,
+    now: int,
+    age: int,
+    *,
+    fable_max_used_percent: float | None = None,
 ) -> tuple[float, bool]:
+    headroom, fits_windows, _, _ = available_details(
+        provider,
+        reading,
+        profile,
+        account,
+        now,
+        age,
+        fable_max_used_percent=fable_max_used_percent,
+    )
+    return headroom, fits_windows
+
+
+def available_details(
+    provider: str,
+    reading: dict,
+    profile: dict,
+    account: str,
+    now: int,
+    age: int,
+    *,
+    fable_max_used_percent: float | None = None,
+) -> tuple[float, bool, int | None, bool]:
     meta = reading.get("usageMetadata", {})
-    if (
-        reading["provider"] != provider
-        or reading["status"] != "ok"
-        or reading["error"] is not None
-        or not isinstance(meta, dict)
-        or any(
-            meta.get(k)
-            for k in (
-                "failureKind",
-                "authFailureAccount",
-                "unverifiableOwner",
-                "ownerNotSetUp",
-            )
-        )
-        or ("apiKeyBilling" in meta and meta["apiKeyBilling"] is not False)
-        or "chatBilledMethod" in meta
-        or not fresh(reading["updatedAt"], now, age)
-        or not percentage(profile["allocationRemainingPercent"])
-    ):
-        raise ValueError("reading")
-    if "retryAtMs" in meta and (not _is_non_bool_int(meta["retryAtMs"]) or meta["retryAtMs"] > now):
-        raise ValueError("usage retry pending")
-    allowances = []
-    fits_windows = True
     slot = {"accountId": account, "runtime": "host", "wslDistro": None}
-    if provider == "antigravity":
-        if any(k in meta and meta[k] != slot for k in ("readingAccount", "attemptedAccount")) or (
-            "account" in meta and meta["account"]["id"] != account
-        ):
+    # Integrity, ownership, billing, attribution, and grant checks fail closed immediately (non-recoverable).
+    if reading["provider"] != provider:
+        raise ValueError("provider")
+    if not isinstance(meta, dict):
+        raise ValueError("metadata")
+    if any(meta.get(k) for k in ("unverifiableOwner", "ownerNotSetUp")):
+        raise ValueError("ownership")
+    if ("apiKeyBilling" in meta and meta["apiKeyBilling"] is not False) or (
+        "chatBilledMethod" in meta
+    ):
+        raise ValueError("billing")
+    if not percentage(profile["allocationRemainingPercent"]):
+        raise ValueError("allocation")
+    if any(k in meta and meta[k] != slot for k in ("readingAccount", "attemptedAccount")):
+        raise ValueError("identity")
+    if provider == "antigravity" and "account" in meta:
+        if not isinstance(meta["account"], dict) or meta["account"].get("id") != account:
             raise ValueError("identity")
+    # Recoverable active-seat telemetry / auth / freshness faults may fail over to an authorized standby.
+    if (
+        reading["status"] != "ok"
+        or reading["error"] is not None
+        or any(meta.get(k) for k in ("failureKind", "authFailureAccount"))
+    ):
+        raise ValueError("active-read-error")
+    if not fresh(reading["updatedAt"], now, age):
+        raise ValueError("stale-reading")
+    if "retryAtMs" in meta:
+        if not _is_non_bool_int(meta["retryAtMs"]):
+            raise ValueError("metadata")
+        if meta["retryAtMs"] > now:
+            raise ValueError("usage retry pending")
+    allowances = []
+    future_resets: list[int] = []
+    fits_windows = True
+    fable_cap_exceeded = False
+    if provider == "antigravity":
         # Match AGY buckets by unique (group, name); 1.4.295+ also exports optional id and windowName.
         needed = {(w["group"], w["name"]): w["applicable"] for w in profile["buckets"]}
         if len(needed) != len(profile["buckets"]) or not all(
@@ -549,6 +1071,9 @@ def available(
             raise ValueError("bucket name")
         if reading.get("monthly") is not None:
             allowances.append(remaining(reading["monthly"], now, 43200))
+            m_reset = reading["monthly"].get("resetsAt")
+            if _is_non_bool_int(m_reset) and m_reset > now:
+                future_resets.append(m_reset)
         found = set()
         for bucket in reading["buckets"]:
             key = (bucket["group"], bucket["name"])
@@ -557,6 +1082,9 @@ def available(
             found.add(key)
             if needed[key]:
                 allowances.append(remaining(bucket, now, antigravity_bucket=True))
+                b_reset = bucket.get("resetsAt")
+                if _is_non_bool_int(b_reset) and b_reset > now:
+                    future_resets.append(b_reset)
         if not any(needed.values()) or any(yes and k not in found for k, yes in needed.items()):
             raise ValueError("missing bucket")
     else:
@@ -589,13 +1117,56 @@ def available(
                 minutes = {"session": 300, "weekly": 10080, "monthly": 43200, "fableWeekly": 10080}
                 left = remaining(reading[field], now, minutes[field])
                 allowances.append(left)
-                fits_windows &= left >= forecasts.get(field, 0)
-    return min(allowances), fits_windows
+                w_reset = reading[field].get("resetsAt")
+                if _is_non_bool_int(w_reset) and w_reset > now:
+                    future_resets.append(w_reset)
+                min_left = forecasts.get(field, 0)
+                if field == "fableWeekly" and required and fable_max_used_percent is not None:
+                    cap_floor = 100.0 - fable_max_used_percent
+                    if left < cap_floor:
+                        fable_cap_exceeded = True
+                    min_left = max(min_left, cap_floor)
+                fits_windows &= left >= min_left
+    return (
+        min(allowances),
+        fits_windows,
+        (min(future_resets) if future_resets else None),
+        fable_cap_exceeded,
+    )
 
 
 def profile_meter(
-    args: argparse.Namespace, snapshot: dict, grant: dict, account: str, *, active: bool, now: int
+    args: argparse.Namespace,
+    snapshot: dict,
+    grant: dict,
+    account: str,
+    *,
+    active: bool,
+    now: int,
+    fable_max_used_percent: float | None = None,
 ) -> tuple[float, bool]:
+    headroom, fits_windows, _, _ = profile_meter_details(
+        args,
+        snapshot,
+        grant,
+        account,
+        active=active,
+        now=now,
+        fable_max_used_percent=fable_max_used_percent,
+    )
+    return headroom, fits_windows
+
+
+def profile_meter_details(
+    args: argparse.Namespace,
+    snapshot: dict,
+    grant: dict,
+    account: str,
+    *,
+    active: bool,
+    now: int,
+    fable_max_used_percent: float | None = None,
+) -> tuple[float, bool, int | None, bool]:
     profile = grant["profiles"][account]
     state, limits = snapshot[args.provider], snapshot["rateLimits"]
     row = one_row(state["accounts"], "id", account)
@@ -605,7 +1176,9 @@ def profile_meter(
         or profile["entitled"] is not True
     ):
         raise ValueError("profile")
-    if args.provider == "claude" and "fable" in grant.get("resolvedModel", args.model).casefold():
+    fable_active = _fable_requested(args, grant)
+    effective_fable_cap = fable_max_used_percent if fable_active else None
+    if fable_active:
         included = profile["plan"] in {
             "max",
             "max-5x",
@@ -652,30 +1225,49 @@ def profile_meter(
             ):
                 raise ValueError("shared login")
         reading = cached["rateLimits"]
-        cached_remaining = available(
+        if not isinstance(reading, dict):
+            raise ValueError("active-reading-unavailable" if active else "inactive reading")
+        cached_left, cached_fits, cached_reset, cached_fable = available_details(
             args.provider, reading, profile, account, now, grant["maxAgeMs"]
         )
         if not active:
-            return cached_remaining
+            return cached_left, cached_fits, cached_reset, cached_fable
         live = limits[args.provider]
-        if live["usageMetadata"]["account"]["id"] != account:
+        if not isinstance(live, dict):
+            raise ValueError("active-reading-unavailable")
+        live_meta = live.get("usageMetadata")
+        if live_meta is not None and not isinstance(live_meta, dict):
+            raise ValueError("metadata")
+        live_acc = live_meta.get("account") if isinstance(live_meta, dict) else None
+        if live_acc is not None:
+            if not isinstance(live_acc, dict) or live_acc.get("id") != account:
+                raise ValueError("shared login attribution")
+        elif live.get("status") == "ok" and live.get("error") is None:
             raise ValueError("shared login attribution")
-        live_remaining, live_fits = available(
+        live_left, live_fits, live_reset, live_fable = available_details(
             args.provider, live, profile, account, now, grant["maxAgeMs"]
         )
-        cached_left, cached_fits = cached_remaining
-        return min(cached_left, live_remaining), cached_fits and live_fits
+        resets = [r for r in (cached_reset, live_reset) if r is not None]
+        return (
+            min(cached_left, live_left),
+            cached_fits and live_fits,
+            min(resets) if resets else None,
+            cached_fable or live_fable,
+        )
     else:
         if (
             row.get(ACCOUNT_RUNTIME_FIELD[args.provider]) != "host"
             or row.get("wslDistro") is not None
-            or row.get("needsSignIn")
             or row.get("runsOnSystemDefault")
             or (args.provider == "claude" and row.get("authMethod") != "subscription-oauth")
         ):
             raise ValueError("saved slot")
+        if row.get("needsSignIn"):
+            raise ValueError("active-needs-signin" if active else "saved slot")
         if active:
             reading = limits[args.provider]
+            if not isinstance(reading, dict):
+                raise ValueError("active-reading-unavailable")
         else:
             rows = limits[
                 "inactiveClaudeAccounts" if args.provider == "claude" else "inactiveCodexAccounts"
@@ -686,7 +1278,15 @@ def profile_meter(
             ):
                 raise ValueError("inactive reading")
             reading = cached["rateLimits"]
-    return available(args.provider, reading, profile, account, now, grant["maxAgeMs"])
+    return available_details(
+        args.provider,
+        reading,
+        profile,
+        account,
+        now,
+        grant["maxAgeMs"],
+        fable_max_used_percent=effective_fable_cap,
+    )
 
 
 def valid_launch_scope(scope: dict) -> bool:
@@ -829,6 +1429,11 @@ def persistent_authorized(args: argparse.Namespace, grant: dict) -> bool:
 
 def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool) -> dict:
     """Use a grant supplied by the execution owner, independently of the request on argv."""
+    try:
+        fable_cap = _resolve_fable_cap(args, grant)
+        recommend = _recommend_standby_enabled(args, grant)
+    except ValueError:
+        return reason("authorization")
     scope = {key: getattr(args, key) for key in CALLER_SCOPE + ROUTE_SCOPE}
     if (
         grant["scope"] != scope
@@ -921,22 +1526,88 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
         or selected not in grant["profiles"]
     ):
         return reason("authorization")
-    headroom, fits_windows = profile_meter(args, data, grant, selected, active=True, now=now)
-    if headroom < 15:
+    active_error: str | None = None
+    active_fable_over_cap = False
+    try:
+        headroom, fits_windows, _, active_fable_over_cap = profile_meter_details(
+            args, data, grant, selected, active=True, now=now, fable_max_used_percent=fable_cap
+        )
+    except ValueError as exc:
+        err_msg = str(exc)
+        if err_msg not in RECOVERABLE_ACTIVE_READ_ERRORS:
+            raise
+        active_error = err_msg
+        headroom = -1.0
+        fits_windows = False
+
+    if active_error is not None or headroom < 15 or active_fable_over_cap:
+        unread = (
+            _collect_antigravity_standby_unread(data, grant["profiles"], selected)
+            if args.provider == "antigravity"
+            else []
+        )
+        ranked: list[tuple[int, int, float, str]] = []
         for account in grant["profiles"]:
-            if account in (selected, "", "system"):
+            if account == selected or not _valid_saved_account_id(args.provider, account):
                 continue
             try:
-                candidate, fits = profile_meter(args, data, grant, account, active=False, now=now)
+                candidate, fits, reset_ms, cand_fable_over_cap = profile_meter_details(
+                    args,
+                    data,
+                    grant,
+                    account,
+                    active=False,
+                    now=now,
+                    fable_max_used_percent=fable_cap,
+                )
             except (AttributeError, KeyError, TypeError, ValueError):
                 continue
             if (
                 fits
+                and not cand_fable_over_cap
                 and candidate >= max(15, grant["requiredPercent"])
                 and grant["profiles"][account]["allocationRemainingPercent"]
                 >= grant["requiredPercent"]
             ):
+                ranked.append(
+                    (
+                        0 if reset_ms is not None else 1,
+                        reset_ms if reset_ms is not None else sys.maxsize,
+                        -candidate,
+                        account,
+                    )
+                )
+        if ranked:
+            ranked.sort()
+            _, _, neg_headroom, best_account = ranked[0]
+            if not recommend:
                 return reason("owner-selection-required")
+            out: dict[str, Any] = {
+                "decision": "hold",
+                "reason": "owner-selection-required",
+                "recommended_account": best_account,
+                "recommended_headroom_percent": round(-neg_headroom, 2),
+                "switch_command": _switch_command(args.provider, best_account),
+                "standby_unread": unread,
+            }
+            if active_error is not None:
+                out["active_read_error"] = active_error
+            if active_fable_over_cap:
+                out["fable_cap_exceeded"] = True
+            return out
+        if recommend:
+            hold_out: dict[str, Any] = {
+                "decision": "hold",
+                "reason": "standby-unread" if unread else "no-eligible-alternate",
+                "standby_unread": unread,
+            }
+            if active_error is not None:
+                hold_out["active_read_error"] = active_error
+            if active_fable_over_cap:
+                hold_out["fable_cap_exceeded"] = True
+            return hold_out
+        if active_error is not None:
+            raise ValueError(active_error)
         return reason("no-eligible-alternate")
     if (
         not fits_windows
@@ -984,11 +1655,19 @@ def read_selection(
     args: argparse.Namespace, grant: dict | None = None, *, preview: bool = False
 ) -> dict:
     checking_capacity = args.mode == "capacity"
+    recommend_native = bool(getattr(args, "recommend_standby", False)) and not checking_capacity
     if checking_capacity and (
         args.provider not in ("claude", "codex", "antigravity") or args.distro is not None
     ):
         return reason("host")
-    if not checking_capacity and (args.provider not in ACCOUNT_RUNTIME_FIELD or not args.allowed):
+    if not checking_capacity and (
+        (
+            args.provider not in ("claude", "codex", "antigravity")
+            if recommend_native
+            else args.provider not in ACCOUNT_RUNTIME_FIELD
+        )
+        or not args.allowed
+    ):
         return HOLD
     retry = (args.failed, args.task, args.retry_of)
     if any(value is not None for value in retry) and not all(retry):
@@ -1115,6 +1794,11 @@ def read_selection(
                 require_verdict=(platform == "darwin"),
             ):
                 return HOLD
+        if recommend_native:
+            accounts = json.loads(
+                read("account", "list", "--json"), object_pairs_hook=unique_object
+            )
+            return native_with_recommendations(args, local_result(accounts, args.runtime_id))
         accounts = json.loads(read("account", "list", "--agent", args.provider, "--json"))
         return native(args, local_result(accounts, args.runtime_id))
     except FileExistsError:
@@ -1184,7 +1868,11 @@ def choose(args: argparse.Namespace, policy: dict) -> dict:
         )
         preview = read_selection(candidate, grant, preview=True)
         if preview.get("decision") != "eligible":
-            if last.get("reason") != "owner-selection-required":
+            prev_reason = preview.get("reason")
+            last_reason = last.get("reason")
+            if last_reason != "owner-selection-required" and (
+                prev_reason == "owner-selection-required" or last_reason != "standby-unread"
+            ):
                 last = preview if preview != HOLD else reason("host")
             continue
         route = {k: grant["scope"][k] for k in ROUTE_SCOPE}
@@ -1552,6 +2240,18 @@ def main() -> int:
             action="append",
             default=[],
             help="fixed caller-supplied executable argument",
+        )
+        mode.add_argument(
+            "--recommend-standby",
+            action="store_true",
+            default=False,
+            help="surface named recommended_account, switch_command, and AGY standby_unread on hold",
+        )
+        mode.add_argument(
+            "--fable-max-used-percent",
+            type=float,
+            default=None,
+            help="optional decoupled Claude Fable weekly usedPercent ceiling (e.g. 50; never throttles Opus)",
         )
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)

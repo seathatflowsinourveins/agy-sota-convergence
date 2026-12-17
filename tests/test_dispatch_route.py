@@ -3526,6 +3526,612 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("model")
         self.assertNotIn("accounts", reads.read_text(encoding="utf-8").splitlines())
 
+    def _run_capacity_raw(self, *extra_args: str) -> tuple[int, dict]:
+        (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+        args = [sys.executable, "-IB", str(CHECK), "capacity", *orca_options(self.orca)]
+        for opt in ("provider", "runtime_id", "launch", "workload", "workspace", "model", "effort"):
+            args.extend(("--" + opt.replace("_", "-"), self.scope[opt]))
+        args.extend(extra_args)
+        proc = subprocess.run(
+            args, input=json.dumps(self.grant), capture_output=True, text=True, env=fixture_env()
+        )
+        self.assertFalse(proc.stderr, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(proc.returncode, 0 if data.get("decision") == "admit" else 3)
+        if data.get("decision") == "admit":
+            for path in self.claims.iterdir():
+                if WIN32:
+                    path.unlink()
+                else:
+                    path.rmdir()
+        return proc.returncode, data
+
+    def test_wave43_active_read_error_scans_standbys_and_preserves_integrity_holds(self):
+        self.set_provider("claude")
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-opus-5-5"
+        )
+        self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+        self.profile["windows"]["fableWeekly"] = False
+        self.grant["profiles"]["sample-b"]["windows"]["fableWeekly"] = False
+        self.attest_listing()
+        # Make standby sample-b healthy while active sample-a fails telemetry.
+        alt = self.inactive[0]["rateLimits"]
+        alt.update(status="ok", error=None, weekly=self.window(85, 10080))
+        alt["usageMetadata"].pop("failureKind", None)
+
+        # 1. Active stale-token error: legacy mode scans standby -> owner-selection-required;
+        # --recommend-standby surfaces named recommended_account + exact switch_command (rc=3, 0 claims).
+        self.meter.update(status="error", error="stale token")
+        self.meter["usageMetadata"]["failureKind"] = "stale-token"
+        self.decision("owner-selection-required")
+        rc, rec = self._run_capacity_raw("--recommend-standby")
+        self.assertEqual(rc, 3)
+        self.assertEqual(rec["reason"], "owner-selection-required")
+        self.assertEqual(rec["recommended_account"], "sample-b")
+        self.assertEqual(
+            rec["switch_command"],
+            ["orca", "account", "select", "--agent", "claude", "--account", "sample-b", "--json"],
+        )
+        self.assertEqual(rec["active_read_error"], "active-read-error")
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+        # 2. Active stale updatedAt, elapsed resetsAt, needsSignIn, and missing reading fail over cleanly.
+        self.meter.update(status="ok", error=None)
+        self.meter["usageMetadata"].pop("failureKind", None)
+        self.meter["updatedAt"] = self.now - 600000
+        _, rec_stale = self._run_capacity_raw("--recommend-standby")
+        self.assertEqual(rec_stale["recommended_account"], "sample-b")
+        self.assertEqual(rec_stale["active_read_error"], "stale-reading")
+
+        self.meter["updatedAt"] = self.now
+        self.meter["weekly"]["resetsAt"] = self.now - 1
+        _, rec_win = self._run_capacity_raw("--recommend-standby")
+        self.assertEqual(rec_win["recommended_account"], "sample-b")
+        self.assertEqual(rec_win["active_read_error"], "window-expired")
+
+        self.meter["weekly"] = self.window(80, 10080)
+        self.state["accounts"][0]["needsSignIn"] = True
+        _, rec_sign = self._run_capacity_raw("--recommend-standby")
+        self.assertEqual(rec_sign["recommended_account"], "sample-b")
+        self.assertEqual(rec_sign["active_read_error"], "active-needs-signin")
+        self.state["accounts"][0].pop("needsSignIn")
+
+        saved_meter = self.limits["claude"]
+        self.limits["claude"] = None
+        _, rec_none = self._run_capacity_raw("--recommend-standby")
+        self.assertEqual(rec_none["recommended_account"], "sample-b")
+        self.assertEqual(rec_none["active_read_error"], "active-reading-unavailable")
+        self.limits["claude"] = saved_meter
+
+        # 3. Adversarial integrity controls: spoofing/billing/ownership/corrupt-window/bad-grant
+        # MUST fail closed immediately with evidence even when a healthy standby exists!
+        integrity_cases = [
+            (
+                "attribution",
+                lambda m, p: m["usageMetadata"]["readingAccount"].update(accountId="sample-b"),
+            ),
+            ("provider_spoof", lambda m, p: m.update(provider="codex")),
+            ("api_key_billing", lambda m, p: m["usageMetadata"].update(apiKeyBilling=True)),
+            ("unverifiable_owner", lambda m, p: m["usageMetadata"].update(unverifiableOwner=True)),
+            ("corrupt_used_percent", lambda m, p: m["weekly"].update(usedPercent=150)),
+            ("corrupt_retry_at", lambda m, p: m["usageMetadata"].update(retryAtMs="soon")),
+            ("corrupt_allocation", lambda m, p: p.update(allocationRemainingPercent=-5)),
+        ]
+        for label, mutate in integrity_cases:
+            with self.subTest(integrity_case=label):
+                snap_meter = copy.deepcopy(self.meter)
+                snap_prof = copy.deepcopy(self.profile)
+                try:
+                    mutate(self.meter, self.profile)
+                    _, rec_int = self._run_capacity_raw("--recommend-standby")
+                    self.assertEqual(rec_int, {"decision": "hold", "reason": "evidence"})
+                finally:
+                    self.meter.clear()
+                    self.meter.update(snap_meter)
+                    self.profile.clear()
+                    self.profile.update(snap_prof)
+
+    def test_wave43_deterministic_standby_ranking_switch_command_and_choose_preservation(self):
+        # Codex: active sample-a exhausted (5% left), two healthy standbys sample-b (later reset, 90% left)
+        # and sample-c (earlier reset, 70% left). Earliest future reset wins deterministically.
+        self.meter["weekly"] = self.window(5, 10080)
+        self.grant["profiles"]["sample-b"]["windows"]["weekly"] = False
+        self.grant["profiles"]["sample-c"]["windows"]["weekly"] = False
+        self.grant["profiles"]["sample-c"]["allocationRemainingPercent"] = 70
+        self.inactive[0]["rateLimits"]["session"] = {
+            "usedPercent": 10,
+            "windowMinutes": 300,
+            "resetsAt": self.now + 7200_000,
+            "resetDescription": None,
+        }
+        self.inactive[1]["rateLimits"]["session"] = {
+            "usedPercent": 30,
+            "windowMinutes": 300,
+            "resetsAt": self.now + 1800_000,
+            "resetDescription": None,
+        }
+        # Inject unsafe option-looking / email / system keys into profiles: must never be recommended.
+        self.grant["profiles"]["-evil"] = copy.deepcopy(self.grant["profiles"]["sample-c"])
+        self.grant["profiles"]["user@example.invalid"] = copy.deepcopy(
+            self.grant["profiles"]["sample-c"]
+        )
+        self.grant["recommendStandby"] = True
+        rc, rec = self._run_capacity_raw()
+        self.assertEqual(rc, 3)
+        self.assertEqual(rec["reason"], "owner-selection-required")
+        self.assertEqual(rec["recommended_account"], "sample-c")
+        self.assertEqual(rec["recommended_headroom_percent"], 70.0)
+        self.assertEqual(
+            rec["switch_command"],
+            ["orca", "account", "select", "--agent", "codex", "--account", "sample-c", "--json"],
+        )
+
+        # Equal reset tie-break -> higher headroom wins (sample-b 90% > sample-c 70%).
+        self.inactive[0]["rateLimits"]["session"]["resetsAt"] = self.now + 1800_000
+        _, rec_tie = self._run_capacity_raw()
+        self.assertEqual(rec_tie["recommended_account"], "sample-b")
+        self.assertEqual(rec_tie["recommended_headroom_percent"], 90.0)
+
+        # In choose, owner-selection-required + recommended_account is preserved over a later hold.
+        cand2 = copy.deepcopy(self.grant)
+        cand2["profiles"]["sample-b"]["entitled"] = False
+        cand2["profiles"]["sample-c"]["entitled"] = False
+        policy = {
+            "purpose": "model-specific",
+            "claimDirectory": str(self.claims),
+            "excludeFamilies": [],
+            "candidates": [self.grant, cand2],
+        }
+        chosen = self.choose(policy)
+        self.assertEqual(chosen["reason"], "owner-selection-required")
+        self.assertEqual(chosen["recommended_account"], "sample-b")
+        self.assertEqual(
+            chosen["switch_command"],
+            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+        )
+
+    def test_wave43_decoupled_fable_50_cap_and_opus_55_independence(self):
+        self.set_provider("claude")
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-fable-5-2"
+        )
+        self.attest_listing()
+        self.grant["fableMaxUsedPercent"] = 50
+        self.grant["recommendStandby"] = True
+        self.meter["weekly"] = self.window(90, 10080)
+        alt = self.inactive[0]["rateLimits"]
+        alt.update(status="ok", error=None, weekly=self.window(90, 10080))
+        alt["usageMetadata"].pop("failureKind", None)
+
+        # 1. Active Fable <= 50% used (51% and exact 50% left) -> ADMIT (active 0->50% preserved!).
+        for used in (49, 50):
+            with self.subTest(fable_used=used):
+                self.meter["fableWeekly"] = self.window(100 - used, 10080)
+                rc, res = self._run_capacity_raw()
+                self.assertEqual((rc, res), (0, {"decision": "admit"}))
+
+        # 2. Active Fable > 50% used (50.01% -> 49.99% left): fails over to compliant standby (20% used).
+        self.meter["fableWeekly"] = self.window(49.99, 10080)
+        alt["fableWeekly"] = self.window(80, 10080)
+        rc, rec = self._run_capacity_raw()
+        self.assertEqual(rc, 3)
+        self.assertEqual(rec["reason"], "owner-selection-required")
+        self.assertEqual(rec["recommended_account"], "sample-b")
+        self.assertTrue(rec["fable_cap_exceeded"])
+        self.assertEqual(
+            rec["switch_command"],
+            ["orca", "account", "select", "--agent", "claude", "--account", "sample-b", "--json"],
+        )
+
+        # 3. Standby ALSO over 50% Fable cap (55% used -> 45% left) -> rejected, no-eligible-alternate.
+        alt["fableWeekly"] = self.window(45, 10080)
+        rc_none, rec_none = self._run_capacity_raw()
+        self.assertEqual(rc_none, 3)
+        self.assertEqual(rec_none["reason"], "no-eligible-alternate")
+        self.assertTrue(rec_none["fable_cap_exceeded"])
+
+        # 4. Opus 5.5 completely decoupled: admits even when fableWeekly is 100% used AND cap=50 passed!
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-opus-5-5"
+        )
+        self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+        self.profile["windows"]["fableWeekly"] = False
+        self.meter["fableWeekly"] = self.window(0, 10080)
+        self.attest_listing()
+        rc_opus, res_opus = self._run_capacity_raw("--fable-max-used-percent", "50")
+        self.assertEqual((rc_opus, res_opus), (0, {"decision": "admit"}))
+
+        # 5. Invalid Fable caps & conflicting CLI/grant values fail closed as authorization.
+        _, bad_conflict = self._run_capacity_raw("--fable-max-used-percent", "40")
+        self.assertEqual(bad_conflict, {"decision": "hold", "reason": "authorization"})
+        for bad_cap in (True, -1, 101, "50"):
+            with self.subTest(bad_cap=bad_cap):
+                self.grant["fableMaxUsedPercent"] = bad_cap
+                _, bad_res = self._run_capacity_raw()
+                self.assertEqual(bad_res, {"decision": "hold", "reason": "authorization"})
+        self.grant["fableMaxUsedPercent"] = 50
+        self.grant["recommendStandby"] = "yes"
+        _, bad_rec = self._run_capacity_raw()
+        self.assertEqual(bad_rec, {"decision": "hold", "reason": "authorization"})
+
+    def test_wave43_antigravity_14312_standby_unread_and_native_recommend_standby(self):
+        self.set_provider("antigravity")
+        self.grant["recommendStandby"] = True
+        self.meter["buckets"][1]["usedPercent"] = 95
+        self.limits["antigravityAccounts"][0]["rateLimits"]["buckets"][1]["usedPercent"] = 95
+        # 1. Orca 1.4.312 (#68348) not-read standby -> classified as standby-unread (not broken cred).
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": "sample-b", "status": "not-read", "error": None, "usageMetadata": {}}
+        ]
+        rc, res = self._run_capacity_raw()
+        self.assertEqual(rc, 3)
+        self.assertEqual(res["reason"], "standby-unread")
+        self.assertEqual(res["standby_unread"], ["sample-b"])
+
+        # 2. Broken / signed-out standby (top-level OR usageMetadata faults) MUST NOT be misclassified.
+        for bad_row in (
+            {"accountId": "sample-b", "status": "error", "error": "auth"},
+            {
+                "accountId": "sample-b",
+                "status": "not-read",
+                "error": None,
+                "failureKind": "stale-token",
+                "signedOutAt": "2026-12-16T00:00:00Z",
+            },
+            {
+                "accountId": "sample-b",
+                "status": "not-read",
+                "error": None,
+                "usageMetadata": {"failureKind": "stale-token"},
+            },
+            {
+                "accountId": "sample-b",
+                "status": "not-read",
+                "error": None,
+                "usageMetadata": {"signedOutAt": self.now},
+            },
+        ):
+            with self.subTest(bad_row=bad_row):
+                self.limits["inactiveAntigravityReads"] = [bad_row]
+                _, bad_res = self._run_capacity_raw()
+                self.assertEqual(bad_res["reason"], "no-eligible-alternate")
+                self.assertEqual(bad_res["standby_unread"], [])
+
+        # 3. native --recommend-standby on Antigravity (surfaces standby_unread) and Codex failover.
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": "sample-b", "status": "not-read", "error": None, "usageMetadata": {}}
+        ]
+        (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+        proc_agy = subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                str(CHECK),
+                "native",
+                *orca_options(self.orca),
+                "--runtime-id",
+                self.scope["runtime_id"],
+                "--provider",
+                "antigravity",
+                "--allowed",
+                "sample-a",
+                "--allowed",
+                "sample-b",
+                "--recommend-standby",
+            ],
+            capture_output=True,
+            text=True,
+            env=fixture_env(),
+        )
+        self.assertEqual(proc_agy.returncode, 0, proc_agy.stderr)
+        self.assertEqual(
+            json.loads(proc_agy.stdout),
+            {"decision": "selected", "account": "sample-a", "standby_unread": ["sample-b"]},
+        )
+
+        # Codex native --recommend-standby with active seat stale/errored recommends healthy standby.
+        self.set_provider("codex")
+        self.meter.update(status="error", error="stale")
+        self.meter["usageMetadata"]["failureKind"] = "stale-token"
+        self.inactive[0]["rateLimits"]["session"]["usedPercent"] = 10
+        self.inactive[0]["rateLimits"].pop("weekly", None)
+        (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+        proc_cdx = subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                str(CHECK),
+                "native",
+                *orca_options(self.orca),
+                "--runtime-id",
+                self.scope["runtime_id"],
+                "--provider",
+                "codex",
+                "--allowed",
+                "sample-a",
+                "--allowed",
+                "sample-b",
+                "--recommend-standby",
+            ],
+            capture_output=True,
+            text=True,
+            env=fixture_env(),
+        )
+        self.assertEqual(proc_cdx.returncode, 3, proc_cdx.stderr)
+        cdx_out = json.loads(proc_cdx.stdout)
+        self.assertEqual(cdx_out["reason"], "owner-selection-required")
+        self.assertEqual(cdx_out["recommended_account"], "sample-b")
+        self.assertEqual(
+            cdx_out["switch_command"],
+            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+        )
+
+        # Claude native --recommend-standby --fable-max-used-percent 50:
+        # fails over when active fableWeekly > 50% (surfacing fable_cap_exceeded + Fable headroom)
+        # and fails closed when active rateLimits.claude is None.
+        self.set_provider("claude")
+        self.meter["weekly"] = self.window(90, 10080)
+        self.meter["fableWeekly"] = self.window(45, 10080)  # 55% used > 50% cap
+        alt_cl = self.inactive[0]["rateLimits"]
+        alt_cl.update(
+            status="ok",
+            error=None,
+            weekly=self.window(90, 10080),
+            fableWeekly=self.window(60, 10080),  # 40% used <= 50% cap
+        )
+        alt_cl["usageMetadata"].pop("failureKind", None)
+        (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+        proc_cl = subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                str(CHECK),
+                "native",
+                *orca_options(self.orca),
+                "--runtime-id",
+                self.scope["runtime_id"],
+                "--provider",
+                "claude",
+                "--allowed",
+                "sample-a",
+                "--allowed",
+                "sample-b",
+                "--recommend-standby",
+                "--fable-max-used-percent",
+                "50",
+            ],
+            capture_output=True,
+            text=True,
+            env=fixture_env(),
+        )
+        self.assertEqual(proc_cl.returncode, 3, proc_cl.stderr)
+        cl_out = json.loads(proc_cl.stdout)
+        self.assertEqual(cl_out["reason"], "owner-selection-required")
+        self.assertEqual(cl_out["recommended_account"], "sample-b")
+        self.assertEqual(cl_out["recommended_headroom_percent"], 60.0)
+        self.assertTrue(cl_out["fable_cap_exceeded"])
+
+        self.limits["claude"] = None
+        alt_cl["fableWeekly"] = self.window(40, 10080)  # standby also > 50% used
+        (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+        proc_cl_none = subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                str(CHECK),
+                "native",
+                *orca_options(self.orca),
+                "--runtime-id",
+                self.scope["runtime_id"],
+                "--provider",
+                "claude",
+                "--allowed",
+                "sample-a",
+                "--allowed",
+                "sample-b",
+                "--recommend-standby",
+                "--fable-max-used-percent",
+                "50",
+            ],
+            capture_output=True,
+            text=True,
+            env=fixture_env(),
+        )
+        self.assertEqual(proc_cl_none.returncode, 3, proc_cl_none.stderr)
+        self.assertEqual(json.loads(proc_cl_none.stdout)["reason"], "no-eligible-alternate")
+
+    def test_wave43_native_recommend_standby_adversarial_probes(self):
+        # Covers Wave 43D R1 adversarial probes 1-5 on native --recommend-standby:
+        # Probe 1: 15d-stale & expired-window standby rejected (never recommended as 95% headroom).
+        # Probe 2 & 3: Corrupt string ("CORRUPT") and out-of-range (105) windows fail closed (evidence).
+        # Probe 4: Spoofed readingAccount / attemptedAccount / missing attribution fail closed (evidence).
+        # Probe 5: Antigravity spoofed account.id & corrupt bucket fail closed (evidence).
+        def run_native(provider: str, allowed: list[str]) -> tuple[int, dict]:
+            (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    str(CHECK),
+                    "native",
+                    *orca_options(self.orca),
+                    "--runtime-id",
+                    self.scope["runtime_id"],
+                    "--provider",
+                    provider,
+                    *[x for acc in allowed for x in ("--allowed", acc)],
+                    "--recommend-standby",
+                ],
+                capture_output=True,
+                text=True,
+                env=fixture_env(),
+            )
+            return proc.returncode, json.loads(proc.stdout)
+
+        # Probe 1a & 1b: Active exhausted, standby 15d stale OR expired resetsAt -> rejected!
+        self.set_provider("codex")
+        self.meter["weekly"] = self.window(0, 10080)  # 100% used active
+        alt = self.inactive[0]["rateLimits"]
+        alt["updatedAt"] = self.now - 15 * 86_400_000
+        alt["weekly"] = {"usedPercent": 5, "windowMinutes": 10080, "resetsAt": self.now + 3600_000}
+        self.inactive[0]["updatedAt"] = self.now
+        rc_stale, out_stale = run_native("codex", ["sample-a", "sample-b"])
+        self.assertEqual(rc_stale, 3)
+        self.assertEqual(out_stale["reason"], "no-eligible-alternate")
+
+        alt["updatedAt"] = self.now
+        alt["weekly"] = {
+            "usedPercent": 5,
+            "windowMinutes": 10080,
+            "resetsAt": self.now - 3 * 86_400_000,
+        }
+        rc_exp, out_exp = run_native("codex", ["sample-a", "sample-b"])
+        self.assertEqual(rc_exp, 3)
+        self.assertEqual(out_exp["reason"], "no-eligible-alternate")
+
+        # Probes 2, 3, 4: Corrupt windows & spoofed/missing attribution on active Codex -> evidence hold!
+        for label, mutate in (
+            (
+                "corrupt_str_window",
+                lambda m: m.update(
+                    weekly={
+                        "usedPercent": "CORRUPT",
+                        "windowMinutes": 10080,
+                        "resetsAt": self.now + 3600_000,
+                    }
+                ),
+            ),
+            (
+                "out_of_range_105",
+                lambda m: m.update(
+                    weekly={
+                        "usedPercent": 105,
+                        "windowMinutes": 10080,
+                        "resetsAt": self.now + 3600_000,
+                    }
+                ),
+            ),
+            (
+                "spoofed_reading_account",
+                lambda m: m["usageMetadata"]["readingAccount"].update(accountId="other-9999"),
+            ),
+            (
+                "spoofed_attempted_account",
+                lambda m: m["usageMetadata"]["attemptedAccount"].update(accountId="other-9999"),
+            ),
+            ("missing_attribution", lambda m: m["usageMetadata"].pop("readingAccount")),
+        ):
+            with self.subTest(native_probe=label):
+                self.set_provider("codex")
+                self.meter["session"] = self.window(90, 300)
+                self.meter["weekly"] = self.window(80, 10080)
+                mutate(self.meter)
+                rc_bad, out_bad = run_native("codex", ["sample-a", "sample-b"])
+                self.assertEqual((rc_bad, out_bad), (3, {"decision": "hold", "reason": "evidence"}))
+
+        # Probe 5 (AGY): Spoofed account.id & corrupt bucket on active Antigravity -> evidence hold!
+        for label, mutate in (
+            (
+                "agy_spoofed_account",
+                lambda m: m["usageMetadata"]["account"].update(id="other-9999"),
+            ),
+            ("agy_corrupt_bucket", lambda m: m["buckets"][0].update(usedPercent="CORRUPT")),
+        ):
+            with self.subTest(native_probe=label):
+                self.set_provider("antigravity")
+                mutate(self.meter)
+                rc_agy, out_agy = run_native("antigravity", ["sample-a", "sample-b"])
+                self.assertEqual((rc_agy, out_agy), (3, {"decision": "hold", "reason": "evidence"}))
+
+    def test_wave43_p1_null_active_reading_native_and_p2_agy_live_error_failover(self):
+        def run_native(provider: str, allowed: list[str]) -> tuple[int, dict]:
+            (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    str(CHECK),
+                    "native",
+                    *orca_options(self.orca),
+                    "--runtime-id",
+                    self.scope["runtime_id"],
+                    "--provider",
+                    provider,
+                    *[x for acc in allowed for x in ("--allowed", acc)],
+                    "--recommend-standby",
+                ],
+                capture_output=True,
+                text=True,
+                env=fixture_env(),
+            )
+            return proc.returncode, json.loads(proc.stdout)
+
+        # P1a: Codex null active meter in native --recommend-standby fails over to healthy standby.
+        self.set_provider("codex")
+        self.limits["codex"] = None
+        self.inactive[0]["rateLimits"]["session"]["usedPercent"] = 10
+        self.inactive[0]["rateLimits"].pop("weekly", None)
+        rc_cdx, out_cdx = run_native("codex", ["sample-a", "sample-b"])
+        self.assertEqual(rc_cdx, 3)
+        self.assertEqual(out_cdx["reason"], "owner-selection-required")
+        self.assertEqual(out_cdx["recommended_account"], "sample-b")
+        self.assertEqual(
+            out_cdx["switch_command"],
+            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+        )
+
+        # P1b: Antigravity null active meter in native --recommend-standby surfaces standby-unread.
+        self.set_provider("antigravity")
+        self.limits["antigravity"] = None
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": "sample-b", "status": "not-read", "error": None, "usageMetadata": {}}
+        ]
+        rc_agy, out_agy = run_native("antigravity", ["sample-a", "sample-b"])
+        self.assertEqual(rc_agy, 3)
+        self.assertEqual(out_agy["reason"], "standby-unread")
+        self.assertEqual(out_agy["standby_unread"], ["sample-b"])
+
+        # P1c: Non-Fable Claude null active meter fails over without --fable-max-used-percent.
+        self.set_provider("claude")
+        self.limits["claude"] = None
+        alt_cl = self.inactive[0]["rateLimits"]
+        alt_cl.update(status="ok", error=None, weekly=self.window(85, 10080))
+        alt_cl["usageMetadata"].pop("failureKind", None)
+        rc_cl, out_cl = run_native("claude", ["sample-a", "sample-b"])
+        self.assertEqual(rc_cl, 3)
+        self.assertEqual(out_cl["reason"], "owner-selection-required")
+        self.assertEqual(out_cl["recommended_account"], "sample-b")
+
+        # P1d: Malformed non-dict active reading fails closed as evidence.
+        self.set_provider("codex")
+        self.limits["codex"] = "corrupt-reading"
+        rc_bad, out_bad = run_native("codex", ["sample-a", "sample-b"])
+        self.assertEqual((rc_bad, out_bad), (3, {"decision": "hold", "reason": "evidence"}))
+
+        # P2a: Antigravity errored live reading omitting usageMetadata.account fails over cleanly.
+        self.set_provider("antigravity")
+        self.grant["recommendStandby"] = True
+        self.meter.update(status="error", error="stale token")
+        self.meter["usageMetadata"] = {"failureKind": "stale-token"}
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": "sample-b", "status": "not-read", "error": None, "usageMetadata": {}}
+        ]
+        rc_err, out_err = self._run_capacity_raw()
+        self.assertEqual(rc_err, 3)
+        self.assertEqual(out_err["reason"], "standby-unread")
+        self.assertEqual(out_err["active_read_error"], "active-read-error")
+        self.assertEqual(out_err["standby_unread"], ["sample-b"])
+
+        # P2b: Negative control — an "ok" Antigravity live reading missing account still holds evidence.
+        self.set_provider("antigravity")
+        self.grant["recommendStandby"] = True
+        self.meter["usageMetadata"] = {}
+        rc_ok_no_acc, out_ok_no_acc = self._run_capacity_raw()
+        self.assertEqual(
+            (rc_ok_no_acc, out_ok_no_acc), (3, {"decision": "hold", "reason": "evidence"})
+        )
+
 
 class TestFundedAPI(unittest.TestCase):
     def setUp(self):
