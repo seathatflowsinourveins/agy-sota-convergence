@@ -4044,6 +4044,94 @@ class TestLaunchCapacity(unittest.TestCase):
                 rc_agy, out_agy = run_native("antigravity", ["sample-a", "sample-b"])
                 self.assertEqual((rc_agy, out_agy), (3, {"decision": "hold", "reason": "evidence"}))
 
+    def test_wave43_p1_null_active_reading_native_and_p2_agy_live_error_failover(self):
+        def run_native(provider: str, allowed: list[str]) -> tuple[int, dict]:
+            (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    str(CHECK),
+                    "native",
+                    *orca_options(self.orca),
+                    "--runtime-id",
+                    self.scope["runtime_id"],
+                    "--provider",
+                    provider,
+                    *[x for acc in allowed for x in ("--allowed", acc)],
+                    "--recommend-standby",
+                ],
+                capture_output=True,
+                text=True,
+                env=fixture_env(),
+            )
+            return proc.returncode, json.loads(proc.stdout)
+
+        # P1a: Codex null active meter in native --recommend-standby fails over to healthy standby.
+        self.set_provider("codex")
+        self.limits["codex"] = None
+        self.inactive[0]["rateLimits"]["session"]["usedPercent"] = 10
+        self.inactive[0]["rateLimits"].pop("weekly", None)
+        rc_cdx, out_cdx = run_native("codex", ["sample-a", "sample-b"])
+        self.assertEqual(rc_cdx, 3)
+        self.assertEqual(out_cdx["reason"], "owner-selection-required")
+        self.assertEqual(out_cdx["recommended_account"], "sample-b")
+        self.assertEqual(
+            out_cdx["switch_command"],
+            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+        )
+
+        # P1b: Antigravity null active meter in native --recommend-standby surfaces standby-unread.
+        self.set_provider("antigravity")
+        self.limits["antigravity"] = None
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": "sample-b", "status": "not-read", "error": None, "usageMetadata": {}}
+        ]
+        rc_agy, out_agy = run_native("antigravity", ["sample-a", "sample-b"])
+        self.assertEqual(rc_agy, 3)
+        self.assertEqual(out_agy["reason"], "standby-unread")
+        self.assertEqual(out_agy["standby_unread"], ["sample-b"])
+
+        # P1c: Non-Fable Claude null active meter fails over without --fable-max-used-percent.
+        self.set_provider("claude")
+        self.limits["claude"] = None
+        alt_cl = self.inactive[0]["rateLimits"]
+        alt_cl.update(status="ok", error=None, weekly=self.window(85, 10080))
+        alt_cl["usageMetadata"].pop("failureKind", None)
+        rc_cl, out_cl = run_native("claude", ["sample-a", "sample-b"])
+        self.assertEqual(rc_cl, 3)
+        self.assertEqual(out_cl["reason"], "owner-selection-required")
+        self.assertEqual(out_cl["recommended_account"], "sample-b")
+
+        # P1d: Malformed non-dict active reading fails closed as evidence.
+        self.set_provider("codex")
+        self.limits["codex"] = "corrupt-reading"
+        rc_bad, out_bad = run_native("codex", ["sample-a", "sample-b"])
+        self.assertEqual((rc_bad, out_bad), (3, {"decision": "hold", "reason": "evidence"}))
+
+        # P2a: Antigravity errored live reading omitting usageMetadata.account fails over cleanly.
+        self.set_provider("antigravity")
+        self.grant["recommendStandby"] = True
+        self.meter.update(status="error", error="stale token")
+        self.meter["usageMetadata"] = {"failureKind": "stale-token"}
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": "sample-b", "status": "not-read", "error": None, "usageMetadata": {}}
+        ]
+        rc_err, out_err = self._run_capacity_raw()
+        self.assertEqual(rc_err, 3)
+        self.assertEqual(out_err["reason"], "standby-unread")
+        self.assertEqual(out_err["active_read_error"], "active-read-error")
+        self.assertEqual(out_err["standby_unread"], ["sample-b"])
+
+        # P2b: Negative control — an "ok" Antigravity live reading missing account still holds evidence.
+        self.set_provider("antigravity")
+        self.grant["recommendStandby"] = True
+        self.meter["usageMetadata"] = {}
+        rc_ok_no_acc, out_ok_no_acc = self._run_capacity_raw()
+        self.assertEqual(
+            (rc_ok_no_acc, out_ok_no_acc), (3, {"decision": "hold", "reason": "evidence"})
+        )
+
 
 class TestFundedAPI(unittest.TestCase):
     def setUp(self):

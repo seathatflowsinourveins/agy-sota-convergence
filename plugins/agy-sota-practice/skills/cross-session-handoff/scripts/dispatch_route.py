@@ -755,11 +755,13 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
         return reason("authorization")
     provider = args.provider
     state = data.get(provider)
-    limits = data.get("rateLimits")
+    raw_limits_present = "rateLimits" in data
+    raw_limits = data.get("rateLimits")
     if not isinstance(state, dict) or not isinstance(state.get("accounts"), list):
         return HOLD
-    if not isinstance(limits, dict):
-        limits = {}
+    if raw_limits_present and raw_limits is not None and not isinstance(raw_limits, dict):
+        return reason("evidence")
+    limits = raw_limits if isinstance(raw_limits, dict) else {}
     now = time.time_ns() // 1_000_000
     slot = "host" if args.distro is None else "wsl"
     unread = (
@@ -809,22 +811,31 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
         and _account_row_ok(selected)
     )
     if active_ok and isinstance(selected, str):
-        active_reading = limits.get(provider)
-        if active_reading is not None:
-            if _native_reading_has_integrity_fault(
-                provider, active_reading, selected, slot, args.distro, now
-            ):
-                return reason("evidence")
-            reading_ok, _, _, active_fable_over_cap = _reading_summary_for_native(
-                provider,
-                active_reading,
-                now,
-                account_id=selected,
-                slot=slot,
-                distro=args.distro,
-                fable_cap=fable_cap,
-            )
-            active_ok = reading_ok
+        if raw_limits_present:
+            if not isinstance(raw_limits, dict):
+                active_ok = False
+            else:
+                active_reading = limits.get(provider)
+                if isinstance(active_reading, dict):
+                    if _native_reading_has_integrity_fault(
+                        provider, active_reading, selected, slot, args.distro, now
+                    ):
+                        return reason("evidence")
+                    reading_ok, _, _, active_fable_over_cap = _reading_summary_for_native(
+                        provider,
+                        active_reading,
+                        now,
+                        account_id=selected,
+                        slot=slot,
+                        distro=args.distro,
+                        fable_cap=fable_cap,
+                    )
+                    active_ok = reading_ok
+                elif active_reading is None:
+                    # Fail closed when rateLimits is present but the active provider reading is null/missing.
+                    active_ok = False
+                else:
+                    return reason("evidence")
         elif provider == "claude" and fable_cap is not None:
             active_ok = False
     if active_ok and isinstance(selected, str):
@@ -1224,7 +1235,14 @@ def profile_meter_details(
         live = limits[args.provider]
         if not isinstance(live, dict):
             raise ValueError("active-reading-unavailable")
-        if live["usageMetadata"]["account"]["id"] != account:
+        live_meta = live.get("usageMetadata")
+        if live_meta is not None and not isinstance(live_meta, dict):
+            raise ValueError("metadata")
+        live_acc = live_meta.get("account") if isinstance(live_meta, dict) else None
+        if live_acc is not None:
+            if not isinstance(live_acc, dict) or live_acc.get("id") != account:
+                raise ValueError("shared login attribution")
+        elif live.get("status") == "ok" and live.get("error") is None:
             raise ValueError("shared login attribution")
         live_left, live_fits, live_reset, live_fable = available_details(
             args.provider, live, profile, account, now, grant["maxAgeMs"]
