@@ -111,8 +111,130 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "Git",
             "gitleaks dir --redact .",
             "zizmor --strict-collection --offline .github/workflows/",
+            "SOTA Substance Over Name-Only",
         ):
             self.assertIn(tok, text, msg=f"AGENTS.md missing required V1.1 pointer token {tok!r}")
+
+    def test_adr0002_substance_rule_and_zero_layer_b_bleed_in_layer_a(self) -> None:
+        """ADR-0002 firewall: Real SOTA Substance rule stays substantive and 100% domain-neutral."""
+        guardrails_rel = "plugins/agy-sota-practice/rules/sota-harness-guardrails.md"
+        # Pre-existing mandatory MAC_BROKER_PORTS=0 / live-broker safeguards stay required;
+        # trading/Pine/charting-specific terms remain strictly banned from Layer-A
+        # (using ASCII alphanumeric boundaries so underscores like trading_strategy also match).
+        bleed_re = re.compile(
+            r"(?<![A-Za-z0-9])(?:trading|pine|charting|svp)(?![A-Za-z0-9])|"
+            r"pinescript|tradingview|i_show_card|i_plot_|i_svp|"
+            r"volume\s+delta|rel\s+vol|institutional\s+2-pane|alpaca|ibkr|nautilus-engine",
+            re.IGNORECASE,
+        )
+        expected_guardrails_rule4 = (
+            "4. **Real SOTA Substance Over Name-Only Compliance (Mandatory Across All Peers & "
+            "Future Sessions):** Naming an upstream library or compiling with `0` errors is NEVER "
+            "sufficient for `APPROVE`. Every implementation, workflow, evaluation, or rendered UI "
+            "MUST prove real functional and behavioral substance against its actual requirements, "
+            "maintain unobstructed ergonomic visual clarity (verified via direct `read_file` "
+            "pixel-level screenshot inspection by an independent verifier, issuing "
+            "`REQUEST_CHANGES` on clutter, occlusion, truncation, overlap, or duplicate elements), "
+            "avoid custom shims whenever a verified OSI/official upstream library solves the job, "
+            "and defer domain-specific visualization or application-layer rules strictly to "
+            "Layer-B repository `AGENTS.md`/`ADR` overlays (`ADR-0002`)."
+        )
+        expected_agents_rule4 = (
+            "4. **SOTA Substance Over Name-Only:** Upstream names/`0`-error builds never suffice; "
+            "prove empirical functional substance, unobstructed ergonomic UI clarity via direct "
+            "`read_file` visual audit, zero shims over OSI upstreams, & defer domain rules to "
+            "Layer-B overlays (`sota-harness-guardrails.md`)."
+        )
+
+        def _validate(agents_text: str, plugin_texts: dict[str, str]) -> list[str]:
+            errors: list[str] = []
+            if agents_text.splitlines().count(expected_agents_rule4) != 1:
+                errors.append("AGENTS.md missing exact uniquely numbered Rule 4 line")
+            g_text = plugin_texts.get(guardrails_rel, "")
+            if g_text.splitlines().count(expected_guardrails_rule4) != 1:
+                errors.append("sota-harness-guardrails.md missing exact uniquely numbered Rule 4")
+            for rel, content in [("AGENTS.md", agents_text), *sorted(plugin_texts.items())]:
+                match = bleed_re.search(content)
+                if match is not None:
+                    errors.append(f"ADR-0002 Layer-B bleed {match.group(0)!r} in {rel}")
+            return errors
+
+        agents_text = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        plugin_texts = {
+            str(p.relative_to(REPO_ROOT)): p.read_text(encoding="utf-8")
+            for p in sorted((REPO_ROOT / "plugins/agy-sota-practice").rglob("*"))
+            if p.is_file()
+        }
+        self.assertGreaterEqual(len(plugin_texts), 25)
+        self.assertEqual(_validate(agents_text, plugin_texts), [])
+
+        # Negative mutations: substantive reversals, scope narrowing, or renumbering MUST fail.
+        orig_g = plugin_texts[guardrails_rel]
+        for label, mutated_a, mutated_g in (
+            (
+                "self-review reversal",
+                agents_text,
+                orig_g.replace("by an independent verifier", "by self-review"),
+            ),
+            (
+                "do-not-avoid negation",
+                agents_text,
+                orig_g.replace("avoid custom shims", "do not avoid custom shims"),
+            ),
+            (
+                "do-not-defer negation",
+                agents_text,
+                orig_g.replace("defer domain-specific", "do not defer domain-specific"),
+            ),
+            (
+                "scope narrowing",
+                agents_text,
+                orig_g.replace(
+                    "Every implementation, workflow, evaluation, or rendered UI",
+                    "Only a rendered UI",
+                ),
+            ),
+            (
+                "AGENTS.md renumbering 4. -> 14.",
+                agents_text.replace("4. **SOTA Substance", "14. **SOTA Substance"),
+                orig_g,
+            ),
+            (
+                "bare token soup",
+                agents_text,
+                orig_g.splitlines()[0]
+                + "\n4. **Real SOTA Substance Over Name-Only Compliance** read_file REQUEST_CHANGES Layer-B ADR-0002\n",
+            ),
+        ):
+            mutated_plugins = {**plugin_texts, guardrails_rel: mutated_g}
+            self.assertTrue(
+                _validate(mutated_a, mutated_plugins),
+                msg=f"Validator failed to reject Rule 4 mutation: {label}",
+            )
+
+        # Negative mutations: Layer-B bleed tokens (including underscore-bounded IDs) MUST fail.
+        for bad_sample in (
+            "trading strategy",
+            "trading_strategy",
+            "Pine v6 companion",
+            "pine_script",
+            "charting canvas",
+            "charting_canvas",
+            "svp_mode",
+            "i_svp_mode=true",
+            "i_plot_vwap=false",
+            "i_show_card=false",
+            "Volume delta sub-pane",
+            "Rel vol brick wall",
+            "Institutional 2-Pane layout",
+            "SVP <=20%",
+            "TradingView overlay",
+        ):
+            mutated_plugins = {**plugin_texts, guardrails_rel: orig_g + f"\n{bad_sample}\n"}
+            self.assertTrue(
+                _validate(agents_text, mutated_plugins),
+                msg=f"Validator failed to reject Layer-B bleed counterexample: {bad_sample!r}",
+            )
 
     def test_canonical_soul_and_agents_templates_single_non_duplicative_copy(self) -> None:
         soul_path = TEMPLATES_DIR / "SOUL.template.md"
