@@ -18781,13 +18781,15 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
             ),
         )
+        w54_amended_ids = {"ADR-0003", "ADR-0010", "ADR-0011"}
         for adr_id, rel in amended_w26:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            expected_newest = "2026-12-17" if adr_id in w54_amended_ids else "2026-12-16"
             with self.subTest(adr=adr_id, mode="w26_desc_2026_12_16"):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
                     adr_id, text, order="desc", require_date="2026-12-16"
                 )
-                self.assertEqual(dates[0], "2026-12-16")
+                self.assertEqual(dates[0], expected_newest)
             with self.subTest(adr=adr_id, mode="w26_negative_drop_traceable"):
                 mutated = text.replace("traceable in Git", "REMOVED_GIT_TRAIL", 1)
                 self.assertNotEqual(mutated, text)
@@ -18799,7 +18801,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-16")
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-17")
 
         # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* / haiku legacy models)
         legacy_pat = re.compile(
@@ -19620,6 +19622,154 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 pf.read_text(encoding="utf-8"),
                 msg=f"Residual gpt-6.2 found in {pf.relative_to(REPO_ROOT)}",
             )
+
+    def test_wave54_in_place_madr4_l1_l8_l9_evidence_contract(self) -> None:
+        """Wave 54 (2026-12-17): L1/L8/L9 in-place MADR 4.0.0 evidence amendments & domain neutrality."""
+        adr_paths = sorted((REPO_ROOT / "docs/adrs").glob("ADR-*.md"))
+        self.assertEqual(len(adr_paths), 12)
+        self.assertFalse(any("ADR-0013" in p.name for p in adr_paths))
+
+        # Mirrors PR #109 Layer-A anti-bleed firewall (ASCII alphanumeric boundaries so
+        # underscore-delimited identifiers match too; pre-existing MAC_BROKER_PORTS=0 stays valid).
+        layer_b_bleed_re = re.compile(
+            r"(?<![A-Za-z0-9])(?:"
+            r"trading|tradingview|pine(?:[-_ ]?v6)?|pinescript|charting|svp|"
+            r"alpaca(?:[-_ ]?py)?|ibkr|nautilus[-_ ]?engine|rule[-_ ]?612|"
+            r"cpcv|pbo|deflated[-_ ]?sharpe|collared[-_ ]?stop|"
+            r"paper[-_ ]?jev[-_ ]?shadow[-_ ]?v1|shorting|stop[-_ ]?limit|"
+            r"vwap|nbbo|order[-_ ]?eligible|no[-_ ]?trade|brokerage"
+            r")(?![A-Za-z0-9])",
+            re.IGNORECASE,
+        )
+        amended_w54 = (
+            (
+                "ADR-0003",
+                "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+                (
+                    "cache_creation_in_prompt=false",
+                    "OMNIROUTE_EMERGENCY_FALLBACK=false",
+                    "Item 500",
+                    "2027-03-16",
+                ),
+            ),
+            (
+                "ADR-0010",
+                "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md",
+                (
+                    "149/149",
+                    "Zero-Bare-`assert`",
+                    "SC2337",
+                    "zero-TOCTOU",
+                ),
+            ),
+            (
+                "ADR-0011",
+                "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md",
+                (
+                    "ast_contract_v3",
+                    "0% -> 100%",
+                    "github.com/typesafe-ai",
+                    "cannot_tell",
+                ),
+            ),
+        )
+        checked_surfaces: list[tuple[str, str]] = []
+        for adr_id, rel, tokens in amended_w54:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="w54_desc_2026_12_17"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date="2026-12-17"
+                )
+                self.assertEqual(dates[0], "2026-12-17")
+            first_block = next(
+                TestItem431SemanticAdrCounterexamples.AMENDMENT_BLOCK_RE.finditer(text)
+            )
+            block_text = first_block.group(0)
+            checked_surfaces.append((adr_id, block_text))
+            for tok in tokens:
+                self.assertIn(tok, block_text, msg=f"{adr_id} 2026-12-17 amendment missing {tok!r}")
+            with self.subTest(adr=adr_id, mode="w54_negative_drop_traceable"):
+                mutated = text.replace("traceable in Git", "REMOVED_GIT_TRAIL", 1)
+                self.assertNotEqual(mutated, text)
+                with self.assertRaisesRegex(AssertionError, r"traceable in Git"):
+                    self._assert_adr_madr4_and_amendment_chronology(
+                        adr_id, mutated, order="desc", require_date="2026-12-17"
+                    )
+            with self.subTest(adr=adr_id, mode="w54_negative_unexpected_future_date"):
+                future_text = text.replace(
+                    "- **Date:** `2026-12-17`", "- **Date:** `2026-12-18`", 1
+                )
+                future_dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, future_text, order="desc", require_date=None
+                )
+                self.assertNotEqual(future_dates[0], "2026-12-17")
+
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-17")
+
+        catalog_lines = (
+            (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8").splitlines()
+        )
+        w54_catalog_lines = [
+            ln for ln in catalog_lines if ln.startswith("**2026-12-17 Living ADR Amendment Summary")
+        ]
+        self.assertEqual(len(w54_catalog_lines), 1)
+        checked_surfaces.append(("CATALOG.md:2026-12-17", w54_catalog_lines[0]))
+
+        guide_lines = (
+            (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8").splitlines()
+        )
+        w54_as_of_lines = [ln for ln in guide_lines if ln.startswith("- **As of:** `2026-12-17`")]
+        self.assertEqual(len(w54_as_of_lines), 1)
+        w54_as_of_prefix = w54_as_of_lines[0].split("building on `2026-12-16`", 1)[0]
+        checked_surfaces.append(("docs/manifest-guide.md:AsOf2026-12-17", w54_as_of_prefix))
+
+        for surface_name, surface_text in checked_surfaces:
+            with self.subTest(surface=surface_name, mode="layer_a_domain_neutrality"):
+                self.assertIsNone(
+                    layer_b_bleed_re.search(surface_text),
+                    msg=f"{surface_name} leaked Layer-B domain terminology",
+                )
+
+        # Independent parameterized negative controls for every forbidden token class
+        for forbidden_probe in (
+            "trading",
+            "trading_strategy",
+            "tradingview",
+            "pine",
+            "pine_v6",
+            "pinescript",
+            "charting",
+            "svp",
+            "alpaca",
+            "alpaca_client",
+            "alpaca-py",
+            "ibkr",
+            "nautilus_engine",
+            "rule-612",
+            "cpcv",
+            "pbo",
+            "deflated_sharpe",
+            "collared-stop",
+            "paper_jev_shadow_v1",
+            "shorting",
+            "stop_limit",
+            "vwap",
+            "nbbo",
+            "order_eligible",
+            "NO_TRADE",
+            "brokerage",
+        ):
+            with self.subTest(forbidden_probe=forbidden_probe):
+                self.assertIsNotNone(layer_b_bleed_re.search(forbidden_probe))
+        # Benign Layer-A control: pre-existing MAC_BROKER_PORTS=0 and technical prose must pass
+        self.assertIsNone(
+            layer_b_bleed_re.search(
+                "ADR-0002 Layer-A neutrality with MAC_BROKER_PORTS=0 and ast_contract_v3"
+            )
+        )
 
 
 if __name__ == "__main__":
