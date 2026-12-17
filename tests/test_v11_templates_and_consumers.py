@@ -375,9 +375,31 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "typed_durable",
         )
 
-        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, or bare mcp alongside PEP 508 & spec edgartools[ai]
-        for mcp_spec in ("mcp==2.3.0", "mcp==2.*", "mcp>=2", "mcp>=2.0,<3", "mcp~=2.3", "mcp"):
-            for edgar_spec in ("edgartools[ai]==6.5.0", "edgartools==6.5.0[ai]"):
+        # nit-3: catch mcp==2.*, mcp>=2, mcp~=2, packaging-normalized mcp<3,>=2.0, whitespace/parens, and bare mcp alongside edgartools[ai] (6.5.0 & 6.6.0)
+        for mcp_spec in (
+            "mcp==2.3.0",
+            "mcp==2.*",
+            "mcp>=2",
+            "mcp>=2.0,<3",
+            "mcp<3,>=2.0",
+            "mcp<3.0,>=2.3.0",
+            "mcp[cli, ws]==2.3.0",
+            "mcp[]==2.3.0",
+            "mcp==v2.3.0",
+            "mcp==02.3.0",
+            "mcp==0!2.3.0",
+            "mcp (<3,>=2.0)",
+            "mcp~=2.3",
+            "mcp",
+        ):
+            for edgar_spec in (
+                "edgartools[ai]==6.5.0",
+                "edgartools==6.5.0[ai]",
+                "edgartools[ai]==6.6.0",
+                "edgartools==6.6.0[ai]",
+                "edgartools [ai]==6.6.0",
+                "edgartools[sec, ai]==6.6.0",
+            ):
                 conflicts = mod.check_optional_package_isolation([mcp_spec, edgar_spec])
                 self.assertEqual(
                     len(conflicts),
@@ -385,11 +407,44 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                     msg=f"Expected isolation conflict for {[mcp_spec, edgar_spec]}",
                 )
                 self.assertIn("mcp<2.0.0,>=1.28.1", conflicts[0])
+                if "6.5.0" in edgar_spec:
+                    self.assertIn("6.5.0", conflicts[0])
+                    self.assertNotIn("6.6.0 requires", conflicts[0])
+        # Direct-URL/comment userinfo sanitization + linear-time ReDoS guard on repeated ,ai
+        for url_spec in (
+            "edgartools[ai] @ https://user:secret@example.com/e.whl",
+            "edgartools[ai,https://user:secret@example.com/e.whl]==6.6.0",
+            "edgartools[ai]==6.6.0 # https://demo:SYNTHETIC@example.invalid/a",
+        ):
+            url_conflicts = mod.check_optional_package_isolation(["mcp==2.3.0", url_spec])
+            self.assertEqual(len(url_conflicts), 1)
+            self.assertNotIn("secret", url_conflicts[0])
+            self.assertNotIn("SYNTHETIC", url_conflicts[0])
+            self.assertNotIn("https://", url_conflicts[0])
+            self.assertNotIn("demo:", url_conflicts[0])
+        import time
+
+        for evil in (
+            "edgartools[ai" + "," * 100,
+            "edgartools[ai" + ",ai" * 2000,
+            "edgartools[ai" + ", " * 2000,
+            "edgartools==6.6.0" + " " * 50000,
+        ):
+            t0 = time.monotonic()
+            self.assertEqual(mod.check_optional_package_isolation(["mcp" + " " * 50000, evil]), [])
+            self.assertLess(time.monotonic() - t0, 0.25)
+        self.assertEqual(mod.ISOLATED_CONFLICTS["edgartools[ai]"]["measured_version"], "6.6.0")
+        self.assertEqual(
+            mod.ISOLATED_CONFLICTS["edgartools[ai]"]["published_utc"], "2026-12-10T13:46:22Z"
+        )
         for safe_pair in (
             ["mcp==2.3.0", "pydantic-ai==2.79.0"],
             ["mcp==1.28.1", "edgartools[ai]==6.5.0"],
+            ["mcp<2.0.0,>=1.28.1", "edgartools[ai]==6.6.0"],
             ["mcp==2.3.0", "edgartools==6.5.0"],
+            ["mcp==2.3.0", "edgartools[non-ai]==6.6.0"],
             ["mcp-server==2.0.0", "edgartools[ai]==6.5.0"],
+            ["mcp-server<3,>=2.0", "edgartools[ai]==6.6.0"],
         ):
             self.assertEqual(
                 mod.check_optional_package_isolation(safe_pair),
@@ -562,6 +617,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
         raw_span = _FakeSpan(
             {
+                "gen_ai.provider.name": "openai",
                 "gen_ai.operation.name": "invoke_workflow",
                 "gen_ai.usage.input_tokens": 90,
                 "prompt.raw": "SECRET_SHOULD_DROP",
@@ -569,14 +625,122 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             }
         )
         plan["span_processor"].on_end(raw_span)
-        self.assertEqual(
-            raw_span.attributes,
-            {"gen_ai.operation.name": "invoke_workflow", "gen_ai.usage.input_tokens": 90},
+        expected_ok = {
+            "gen_ai.provider.name": "openai",
+            "gen_ai.operation.name": "invoke_workflow",
+            "gen_ai.usage.input_tokens": 90,
+        }
+        self.assertEqual(raw_span.attributes, expected_ok)
+        self.assertEqual(exported_spans, [expected_ok])
+        # Non-GenAI spans pass cleanly under build_otel_routing_plan(require_provider_name=True)
+        http_span = _FakeSpan({"http.request.method": "GET", "authorization": "Bearer secret"})
+        plan["span_processor"].on_end(http_span)
+        self.assertEqual(http_span.attributes, {})
+        self.assertEqual(plan["span_processor"].unattributed_spans, 0)
+        # strict_provider rejects falsy/non-string provider values; processor deduplicates span_id across _on_ending+on_end
+        for bad_prov in (None, False, 0, [], {}, "", "   "):
+            with self.assertRaises(ValueError):
+                otel.redact_genai_attributes(
+                    {"gen_ai.provider.name": bad_prov}, strict_provider=True
+                )
+        from collections.abc import MutableMapping
+
+        class _BoundedAttrsStub(MutableMapping):
+            def __init__(
+                self,
+                initial: dict[str, Any] | None = None,
+                immutable: bool = False,
+                *,
+                maxlen: int | None = None,
+                attributes: dict[str, Any] | None = None,
+                max_value_len: int | None = None,
+            ) -> None:
+                self._d = dict(attributes if attributes is not None else (initial or {}))
+                self._immutable = immutable
+                self.maxlen = maxlen
+                self.max_value_len = max_value_len
+
+            def __getitem__(self, k: str) -> Any:
+                return self._d[k]
+
+            def __setitem__(self, k: str, v: Any) -> None:
+                self._d[k] = v
+
+            def __delitem__(self, k: str) -> None:
+                if self._immutable:
+                    raise TypeError("immutable")
+                del self._d[k]
+
+            def __iter__(self):
+                return iter(self._d)
+
+            def __len__(self) -> int:
+                return len(self._d)
+
+        class _EndedSpan:
+            def __init__(self, sid: int, attrs: _BoundedAttrsStub) -> None:
+                self.context = types.SimpleNamespace(span_id=sid)
+                self._attributes = attrs
+
+            @property
+            def attributes(self) -> dict[str, Any]:
+                return dict(self._attributes)
+
+        permissive = otel.AllowlistRedactingSpanProcessor(require_provider_name=False)
+        b_attrs = _BoundedAttrsStub(
+            {"gen_ai.operation.name": "invoke_workflow", "prompt.raw": "drop"}
         )
-        self.assertEqual(
-            exported_spans,
-            [{"gen_ai.operation.name": "invoke_workflow", "gen_ai.usage.input_tokens": 90}],
+        live_span = _EndedSpan(777, b_attrs)
+        permissive._on_ending(live_span)
+        b_attrs._immutable = True  # Mimics real OTel Span.end() finally block
+        permissive.on_end(live_span)
+        self.assertIsInstance(live_span._attributes, _BoundedAttrsStub)
+        self.assertEqual(live_span.attributes, {"gen_ai.operation.name": "invoke_workflow"})
+        self.assertEqual(permissive.unattributed_spans, 1)
+
+        # Immutable BoundedAttributes passed straight to on_end (without prior _on_ending)
+        frozen_only = _BoundedAttrsStub(
+            {
+                "gen_ai.provider.name": "openai",
+                "gen_ai.request.model": "gpt-6.3-astra",
+                "gen_ai.prompt": "DROP",
+            },
+            immutable=True,
         )
+        frozen_span = _EndedSpan(888, frozen_only)
+        permissive.on_end(frozen_span)
+        self.assertIsInstance(frozen_span._attributes, _BoundedAttrsStub)
+        self.assertTrue(frozen_span._attributes._immutable)
+        self.assertEqual(
+            frozen_span.attributes,
+            {"gen_ai.provider.name": "openai", "gen_ai.request.model": "gpt-6.3-astra"},
+        )
+
+        # Bounded tracking prevents unbounded growth across thousands of unattributed span IDs
+        bounded_proc = otel.AllowlistRedactingSpanProcessor(require_provider_name=False)
+        for sid in range(1, 4120):
+            bounded_proc.on_end(_EndedSpan(sid, _BoundedAttrsStub({"gen_ai.operation.name": "x"})))
+        self.assertLessEqual(len(bounded_proc._seen_unattributed_ids), 4096)
+
+        with self.assertRaises(ValueError):
+            plan["span_processor"].on_end(
+                types.SimpleNamespace(attributes={"gen_ai.operation.name": "invoke_workflow"})
+            )
+        self.assertEqual(plan["span_processor"].unattributed_spans, 1)
+        strict_proc = otel.AllowlistRedactingSpanProcessor(require_provider_name=True)
+        with self.assertRaises(ValueError):
+            strict_proc.on_end(
+                types.SimpleNamespace(attributes={"gen_ai.operation.name": "invoke_workflow"})
+            )
+        strict_proc.on_end(
+            types.SimpleNamespace(
+                attributes={
+                    "gen_ai.provider.name": "openai",
+                    "gen_ai.operation.name": "invoke_workflow",
+                }
+            )
+        )
+        self.assertEqual(strict_proc.unattributed_spans, 1)
         with self.assertRaises(ValueError):
             otel.OTelRoutingConfig(service_name="bad", mac_local_listener_enabled=True).validate()
         with self.assertRaises(ValueError):

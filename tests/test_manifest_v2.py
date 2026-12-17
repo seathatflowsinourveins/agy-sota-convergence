@@ -853,7 +853,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 cycle0 = data["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
                 cycle0["trigger_cron"] = "5/15 8-18/2 * * MON-FRI"
                 cycle0["extra_agent_args"] = (
-                    "--model=gpt-6.2-sol --config model_reasoning_effort=xhigh"
+                    f"--model={cycle0['model']} --config model_reasoning_effort=xhigh"
                 )
                 tmp_manifest.write_text(json.dumps(data), encoding="utf-8")
                 rc, out = _run_quiet(vm.run_seal, tmp_manifest, tmp_schema, troot)
@@ -5091,7 +5091,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertTrue(decisions["claude_code"]["verified_version"].startswith("2.1.337"))
         self.assertIn(
-            "Mac live upstream-stable 2.1.347", decisions["claude_code"]["verified_version"]
+            "Mac live upstream-stable 2.1.348", decisions["claude_code"]["verified_version"]
         )
         self.assertTrue(decisions["codex"]["verified_version"].startswith("rust-v0.175.0"))
         self.assertIn(
@@ -6375,7 +6375,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertNotIn("1.5.20", text, msg=f"{label} still contains stale agy 1.5.20")
 
         # Gate 13 syft dir:. excludes local gitignored .venv and uv.lock across check.sh, Makefile, and CI
-        expected_excludes = "--exclude './.venv/**' --exclude './uv.lock'"
+        expected_excludes = "--exclude './.venv/**' --exclude './.venv-*/**' --exclude './uv.lock'"
         for rel in (
             "scripts/check.sh",
             "Makefile",
@@ -7914,6 +7914,8 @@ SKIPPED=2
 
 class TestGate13SyftAliasPath(unittest.TestCase):
     VENV_SENTINEL = ("venv-excluded-sentinel", "9.9.1")
+    VENV_SDK_SENTINEL = ("venvsdk-excluded-sentinel", "9.9.2")
+    VENV_CLOUD_SENTINEL = ("venvcloud-excluded-sentinel", "9.9.3")
     UVLOCK_SENTINEL = ("uvlock-excluded-sentinel", "8.8.2")
     MIXED_NON_ACTION_PIN = ("packaging", "25.0", "/.github/requirements.txt")
     WORKFLOW_DIR_NON_ACTION_PIN = ("packaging", "25.0", "/.github/workflows/requirements.txt")
@@ -8196,21 +8198,25 @@ class TestGate13SyftAliasPath(unittest.TestCase):
             'source = { registry = "https://pypi.org/simple" }\n',
             encoding="utf-8",
         )
-        venv_name, venv_ver = self.VENV_SENTINEL
-        venv_dist_slug = venv_name.replace("-", "_")
-        dist_info = (
-            checkout
-            / ".venv"
-            / "lib"
-            / "python3.12"
-            / "site-packages"
-            / f"{venv_dist_slug}-{venv_ver}.dist-info"
-        )
-        dist_info.mkdir(parents=True)
-        (dist_info / "METADATA").write_text(
-            f"Metadata-Version: 2.1\nName: {venv_name}\nVersion: {venv_ver}\n",
-            encoding="utf-8",
-        )
+        for vdir, (venv_name, venv_ver) in (
+            (".venv", self.VENV_SENTINEL),
+            (".venv-sdk", self.VENV_SDK_SENTINEL),
+            (".venv-cloud", self.VENV_CLOUD_SENTINEL),
+        ):
+            venv_dist_slug = venv_name.replace("-", "_")
+            dist_info = (
+                checkout
+                / vdir
+                / "lib"
+                / "python3.12"
+                / "site-packages"
+                / f"{venv_dist_slug}-{venv_ver}.dist-info"
+            )
+            dist_info.mkdir(parents=True)
+            (dist_info / "METADATA").write_text(
+                f"Metadata-Version: 2.1\nName: {venv_name}\nVersion: {venv_ver}\n",
+                encoding="utf-8",
+            )
         alias_parent = real_base / alias_parent_name
         alias_parent.symlink_to(real_parent)
         leaf_alias = real_base / leaf_alias_name
@@ -8353,7 +8359,7 @@ class TestGate13SyftAliasPath(unittest.TestCase):
         ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        expected_excludes = "--exclude './.venv/**' --exclude './uv.lock'"
+        expected_excludes = "--exclude './.venv/**' --exclude './.venv-*/**' --exclude './uv.lock'"
 
         # 1. Static parity across scripts/check.sh, Makefile sbom, and CI workflow
         self.assertIn(
@@ -8534,8 +8540,16 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                         self.assertEqual(rec["getcwd"], str(checkout))
                         self.assertEqual(rec["realpath"], str(checkout))
                         self.assertEqual(
-                            rec["args"][:5],
-                            ["dir:.", "--exclude", "./.venv/**", "--exclude", "./uv.lock"],
+                            rec["args"][:7],
+                            [
+                                "dir:.",
+                                "--exclude",
+                                "./.venv/**",
+                                "--exclude",
+                                "./.venv-*/**",
+                                "--exclude",
+                                "./uv.lock",
+                            ],
                         )
 
     def _write_offline_osv_shim(self, bin_dir: Path) -> None:
@@ -8623,15 +8637,20 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                 if isinstance(loc, dict)
             ]
             unexcluded_pkgs.setdefault(key, []).extend(art_locs)
-        self.assertIn(
-            self.VENV_SENTINEL,
-            unexcluded_pkgs,
-            msg=f"{run_prefix}: planted .venv sentinel {self.VENV_SENTINEL} not detected: {sorted(unexcluded_pkgs)}",
-        )
-        self.assertTrue(
-            any(p.startswith("/.venv/") for p in unexcluded_pkgs[self.VENV_SENTINEL]),
-            msg=f"{run_prefix}: expected .venv sentinel under /.venv/, got {unexcluded_pkgs[self.VENV_SENTINEL]}",
-        )
+        for vdir, vsent in (
+            (".venv", self.VENV_SENTINEL),
+            (".venv-sdk", self.VENV_SDK_SENTINEL),
+            (".venv-cloud", self.VENV_CLOUD_SENTINEL),
+        ):
+            self.assertIn(
+                vsent,
+                unexcluded_pkgs,
+                msg=f"{run_prefix}: planted {vdir} sentinel {vsent} not detected: {sorted(unexcluded_pkgs)}",
+            )
+            self.assertTrue(
+                any(p.startswith(f"/{vdir}/") for p in unexcluded_pkgs[vsent]),
+                msg=f"{run_prefix}: expected {vdir} sentinel under /{vdir}/, got {unexcluded_pkgs[vsent]}",
+            )
         self.assertIn(
             self.UVLOCK_SENTINEL,
             unexcluded_pkgs,
@@ -8643,7 +8662,12 @@ class TestGate13SyftAliasPath(unittest.TestCase):
             msg=f"{run_prefix}: expected uv.lock sentinel at /uv.lock, got {unexcluded_pkgs[self.UVLOCK_SENTINEL]}",
         )
 
-        sentinel_names = {self.VENV_SENTINEL[0], self.UVLOCK_SENTINEL[0]}
+        sentinel_names = {
+            self.VENV_SENTINEL[0],
+            self.VENV_SDK_SENTINEL[0],
+            self.VENV_CLOUD_SENTINEL[0],
+            self.UVLOCK_SENTINEL[0],
+        }
         observed: dict[str, tuple[Any, ...]] = {}
         physical_tmp: Path | None = None
         for label, target in targets:
@@ -8873,11 +8897,12 @@ class TestGate13SyftAliasPath(unittest.TestCase):
                         payload_text,
                         msg=f"{run_prefix}/{label}: excluded sentinel {sentinel_pkg!r} leaked into {out_name}",
                     )
-                self.assertNotIn(
-                    "/.venv/",
-                    payload_text,
-                    msg=f"{run_prefix}/{label}: excluded /.venv/ path leaked into {out_name}",
-                )
+                for vprefix in ("/.venv/", "/.venv-sdk/", "/.venv-cloud/"):
+                    self.assertNotIn(
+                        vprefix,
+                        payload_text,
+                        msg=f"{run_prefix}/{label}: excluded {vprefix} path leaked into {out_name}",
+                    )
                 self.assertNotIn(
                     "/uv.lock",
                     payload_text,
@@ -15575,6 +15600,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertEqual(
             adr6_dates,
             [
+                "2026-12-16",
                 "2026-12-14",
                 "2026-12-13",
                 "2026-12-13",
@@ -15586,7 +15612,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 10 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 11 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -16175,7 +16201,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             steward_path = agents_dir / "adr-steward.md"
@@ -16426,7 +16452,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             steward_path = agents_dir / "adr-steward.md"
@@ -16803,7 +16829,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             steward_path = troot / "plugins" / "agy-sota-practice" / "agents" / "adr-steward.md"
             orig_steward = steward_path.read_text(encoding="utf-8")
@@ -16904,7 +16930,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", "site"),
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
             )
             agents_dir = troot / "plugins" / "agy-sota-practice" / "agents"
             _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
@@ -17080,7 +17106,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             _, clean_ok, clean_detail = gate(troot)
             self.assertTrue(clean_ok, msg=clean_detail)
@@ -17151,7 +17177,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             for label, rel_path, gate_fn in caller_targets:
                 target = troot / rel_path
@@ -17206,7 +17232,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             _, clean_ok, clean_detail = vm.check_adr_governance(manifest, troot)[0]
             self.assertTrue(clean_ok, msg=clean_detail)
@@ -18481,7 +18507,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             shutil.copytree(
                 REPO_ROOT,
                 troot,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "site"),
+                ignore=shutil.ignore_patterns(".git", ".venv", ".venv-*", "__pycache__", "site"),
             )
             _, clean_ok, clean_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
                 troot
@@ -18662,7 +18688,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "local-model",
             "agy 1.5.30",
             "codex 0.177.3",
-            "claude 2.1.347",
+            "claude 2.1.348",
             "claude-opus-5-5",
         ):
             self.assertIn(tok, l1_contracts)
@@ -18678,7 +18704,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "local-model",
             "agy 1.5.30",
             "codex 0.177.3",
-            "claude 2.1.347",
+            "claude 2.1.348",
             "orca 1.4.308",
         ):
             self.assertIn(tok, adr3)
@@ -18694,11 +18720,11 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         registry_md = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
         self.assertNotIn("— `1.5.27` on Mac", registry_md)
         self.assertIn("— `1.5.30` on Mac & WSL2", registry_md)
-        self.assertIn("Mac live upstream-stable `2.1.347`", registry_md)
+        self.assertIn("Mac live upstream-stable `2.1.348`", registry_md)
 
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
         self.assertIn("1.5.30", decisions["antigravity"]["verified_version"])
-        self.assertIn("2.1.347", decisions["claude_code"]["verified_version"])
+        self.assertIn("2.1.348", decisions["claude_code"]["verified_version"])
         self.assertIn("claude-opus-5-5", decisions["claude_code"]["verified_version"])
         self.assertIn("0.177.3", decisions["codex"]["verified_version"])
         self.assertIn("gpt-6.3-astra", decisions["codex"]["verified_version"])
@@ -18728,6 +18754,713 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "--merge",
         ):
             self.assertIn(tok, review_md, msg=f"REVIEW.md missing required invariant {tok!r}")
+
+    def test_wave26_final_sota_frameworks_native_cli_and_otel_convergence(self) -> None:
+        """Wave 26 Track C: bounded 12 ADRs, frontier cadence, native CLI workflows, Layer-B isolation & gen_ai.provider.name."""
+        adr_paths = sorted((REPO_ROOT / "docs" / "adrs").glob("ADR-*.md"))
+        self.assertEqual(len(adr_paths), 12)
+        self.assertFalse(any("ADR-0013" in p.name for p in adr_paths))
+
+        amended_w26 = (
+            ("ADR-0001", "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"),
+            ("ADR-0003", "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"),
+            ("ADR-0004", "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md"),
+            ("ADR-0005", "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"),
+            ("ADR-0006", "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"),
+            ("ADR-0007", "docs/adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md"),
+            ("ADR-0008", "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"),
+            ("ADR-0009", "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md"),
+            ("ADR-0010", "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"),
+            ("ADR-0011", "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"),
+            (
+                "ADR-0012",
+                "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
+            ),
+        )
+        for adr_id, rel in amended_w26:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(adr=adr_id, mode="w26_desc_2026_12_16"):
+                dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, text, order="desc", require_date="2026-12-16"
+                )
+                self.assertEqual(dates[0], "2026-12-16")
+            with self.subTest(adr=adr_id, mode="w26_negative_drop_traceable"):
+                mutated = text.replace("traceable in Git", "REMOVED_GIT_TRAIL", 1)
+                self.assertNotEqual(mutated, text)
+                with self.assertRaisesRegex(AssertionError, r"traceable in Git"):
+                    self._assert_adr_madr4_and_amendment_chronology(
+                        adr_id, mutated, order="desc", require_date="2026-12-16"
+                    )
+
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-16")
+
+        # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* / haiku legacy models)
+        legacy_pat = re.compile(
+            r"(?i)\b(?:gpt[-_ ]?6[._-]2(?![0-9])|gemini[-_ ]?2[._-]5(?![0-9])|"
+            r"claude(?:[-_ ]?(?:opus|sonnet|haiku))?[-_ ]?4(?![0-9])|"
+            r"claude[-_ ]?haiku(?:[-_ ]?5[._-]5)?(?![0-9])|haiku(?![a-z0-9_.-]))"
+        )
+        cycles = manifest["compounding_flywheel"]["multi_hour_cadence"]["cycles"]
+        for cyc in cycles:
+            with self.subTest(cycle=cyc["id"]):
+                self.assertIsNone(legacy_pat.search(cyc["model"]), msg=cyc["model"])
+                self.assertIsNone(
+                    legacy_pat.search(cyc["extra_agent_args"]), msg=cyc["extra_agent_args"]
+                )
+        self.assertEqual(cycles[4]["deployment_state"], "queued_noesis")
+        self.assertEqual(cycles[5]["deployment_state"], "queued_noesis")
+        codex_cycles = [c for c in cycles if c["provider"] == "codex"]
+        self.assertTrue(codex_cycles)
+        for cyc in codex_cycles:
+            self.assertEqual(cyc["model"], "gpt-6.3-astra")
+            self.assertIn("--model gpt-6.3-astra", cyc["extra_agent_args"])
+
+        # Gate [07] single-var mutations (quoted, provider-qualified, -c model=, -p sol, haiku) & --spec prose control
+        self.assertEqual(vm._validate_multi_hour_cadence(manifest), [])
+        for bad_idx, bad_prov, bad_rev, field, val in (
+            (0, "codex", "claude", "model", "gpt-6-2-astra"),
+            (2, "claude", "codex", "model", "claude-haiku-5-5"),
+            (2, "claude", "codex", "model", "haiku"),
+            (0, "pi", "claude", "model", "openai/gpt-6.2-astra"),
+            (
+                3,
+                "antigravity",
+                "codex",
+                "extra_agent_args",
+                "--model gemini_2.5_pro --effort xhigh",
+            ),
+            (
+                0,
+                "codex",
+                "claude",
+                "extra_agent_args",
+                "--model=claude_opus_4_5 -c model_reasoning_effort=xhigh",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent codex --model gpt-6.2-astra --effort high",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                'orca orchestration worker-start --worktree current --agent codex --model "gpt-6.2-astra" --effort high',
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent codex --model='gpt-6.2-astra' --effort high",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent pi --model openai/gpt-6.2-astra --effort high",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "codex exec -c model=gpt-6.2-astra",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "codex exec -p sol",
+            ),
+            (
+                2,
+                "claude",
+                "codex",
+                "handoff_contract",
+                "claude --model haiku",
+            ),
+        ):
+            mutated_m = copy.deepcopy(manifest)
+            cyc_m = mutated_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx]
+            cyc_m["provider"] = bad_prov
+            cyc_m["reviewer_provider"] = bad_rev
+            cyc_m[field] = val
+            cadence_errs = vm._validate_multi_hour_cadence(mutated_m)
+            self.assertTrue(
+                any("legacy/non-frontier model" in e for e in cadence_errs),
+                msg=f"Gate [07] failed to reject {field}={val!r}: {cadence_errs}",
+            )
+
+        # Provider-qualified model triggers cross-vendor rejection (pi + openai/gpt-6.3-astra vs codex reviewer)
+        pi_same_vendor = copy.deepcopy(manifest)
+        c0 = pi_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
+        c0["provider"] = "pi"
+        c0["model"] = "openai/gpt-6.3-astra"
+        c0["extra_agent_args"] = "--model openai/gpt-6.3-astra --thinking xhigh"
+        c0["reviewer_provider"] = "codex"
+        self.assertTrue(
+            any("cross-vendor" in e for e in vm._validate_multi_hour_cadence(pi_same_vendor)),
+            msg="Gate [07] must reject provider-qualified openai/gpt-6.3-astra vs codex reviewer",
+        )
+
+        # #397 Gate [07] regressions: shell punctuation, -p --model, nested -c, gate_command legacy/make-seal, colon vendor
+        for bad_idx, field, val in (
+            (1, "handoff_contract", "claude --model haiku; echo done"),
+            (0, "handoff_contract", "codex exec -p sol&& echo done"),
+            (0, "extra_agent_args", "--model=gpt-6.2-astra>/dev/null"),
+            (1, "handoff_contract", "claude -p --model claude-haiku-5-5 'review'"),
+            (
+                0,
+                "handoff_contract",
+                "Reviewer's job: run codex exec --model gpt-6.2-astra and check worker's verdict.",
+            ),
+            (0, "handoff_contract", "bash -c 'codex exec -m gpt-6.2-astra'"),
+            (0, "extra_agent_args", "-c review_model=gpt-6.2-astra"),
+            (0, "model", "openai:gpt-6.2-astra"),
+            (0, "gate_command", "agy --model gemini-2.5-pro -p audit"),
+        ):
+            bad_m = copy.deepcopy(manifest)
+            bad_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx][field] = val
+            self.assertTrue(
+                any(
+                    "legacy/non-frontier model" in e for e in vm._validate_multi_hour_cadence(bad_m)
+                ),
+                msg=f"Gate [07] #397 regression missed {field}={val!r}",
+            )
+
+        # #410 P1-2 regressions: nested -c w/ '=', backtick model value, O'Brien apostrophe, :free suffix, pi handoff w/o model
+        for bad_idx, field, val in (
+            (
+                0,
+                "handoff_contract",
+                'bash -c "codex exec -c model_reasoning_effort=xhigh -m gpt-6.2-astra"',
+            ),
+            (0, "handoff_contract", "Invoke codex exec --model `gpt-6.2-astra` for review"),
+            (
+                0,
+                "handoff_contract",
+                "Ask O'Brien to run codex exec --model gpt-6.2-astra --spec 'audit'",
+            ),
+            (0, "model", "gpt-6.2-astra:free"),
+            (0, "extra_agent_args", "--model gpt-6.2-astra:free -c model_reasoning_effort=xhigh"),
+            (0, "handoff_contract", 'bash -c "FOO=1 codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'bash -lc "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'bash -ce "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'bash -c -e "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'ssh noesis "codex exec -m gpt-6.2-astra"'),
+            (0, "handoff_contract", 'codex exec "--model"=gpt-6.2-astra'),
+            (0, "handoff_contract", 'codex exec -"m" gpt-6.2-astra'),
+            (0, "handoff_contract", 'codex exec "--model=gpt-6.2-astra"'),
+            (0, "handoff_contract", "codex exec -mgpt-6.2-astra"),
+            (0, "handoff_contract", "codex exec -cmodel=gpt-6.2-astra"),
+            (0, "handoff_contract", 'codex exec --model gpt"-6.2"-astra'),
+            (2, "model", "us.anthropic.claude-opus-4-5-20251101-v1:0"),
+            (2, "model", "anthropic.claude-sonnet-4-20250514-v1:0"),
+            (2, "model", "haiku-4-5"),
+        ):
+            bad_m2 = copy.deepcopy(manifest)
+            bad_m2["compounding_flywheel"]["multi_hour_cadence"]["cycles"][bad_idx][field] = val
+            self.assertTrue(
+                any(
+                    "legacy/non-frontier model" in e
+                    for e in vm._validate_multi_hour_cadence(bad_m2)
+                ),
+                msg=f"Gate [07] #410 regression missed {field}={val!r}",
+            )
+
+        # Backticked legacy flag inside --spec prose remains allowed
+        bt_ok = copy.deepcopy(manifest)
+        bt_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["handoff_contract"] = (
+            "orca orchestration worker-start --worktree current --agent codex --model gpt-6.3-astra --spec 'See `--model gpt-6.2-astra` docs'"
+        )
+        self.assertEqual(
+            [e for e in vm._validate_multi_hour_cadence(bt_ok) if "legacy/non-frontier model" in e],
+            [],
+        )
+
+        # Cycle 1 codex author + pi reviewer using openai/gpt-6.3-astra OR omitting model / prose-only -p violates cross-vendor independence (#410/#412)
+        for pi_hc in (
+            "pi --model openai/gpt-6.3-astra -p review",
+            "pi -p review",
+            'pi -p "claude-style adversarial review"',
+            "pi -p review && agy --model gemini-4-neon-xhigh -p audit",
+        ):
+            rev_same_vendor = copy.deepcopy(manifest)
+            c1 = rev_same_vendor["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0]
+            c1["reviewer_provider"] = "pi"
+            c1["handoff_contract"] = pi_hc
+            self.assertTrue(
+                any("cross-vendor" in e for e in vm._validate_multi_hour_cadence(rev_same_vendor)),
+                msg=f"Gate [07] must reject pi reviewer handoff={pi_hc!r}",
+            )
+        self.assertEqual(vm._model_vendor("google/claude-opus-5-5"), "anthropic")
+
+        # make seal / --seal / --se / uv run / npx / bash -c / # / {} / unrestricted tool subcommands forbidden (#410/#412/#414/#416)
+        for bad_gate_cmd in (
+            "make seal",
+            "make .DEFAULT_GOAL=seal && bash scripts/check.sh",
+            "make sync-plugin && bash scripts/check.sh#;make seal",
+            "python3 scripts/verify_manifest.py {--seal,--repo-root=.}",
+            "python3 scripts/verify_manifest.py --verify --manifest /tmp/m.json --repo-root /tmp/r",
+            'agy -p "run make seal, then commit"',
+            "agy plugin list",
+            "zensical serve -a 0.0.0.0:8000",
+            "zensical build -f /tmp/z.toml",
+            "ruff format .",
+            "ruff check --fix .",
+            "ruff check --exit-zero .",
+            "ruff check --add-noqa .",
+            "ruff check --config fix=true .",
+            "ast-grep scan --rewrite x",
+            "ast-grep scan -U",
+            "ty server",
+            "ty check --exit-zero",
+            "npx promptfoo eval -c cfg.yaml -r openai:gpt-4",
+            "npx promptfoo eval -c p.yaml -rexec:make",
+            "promptfoo eval -c cfg.yaml --providers=openai:gpt-4",
+            "promptfoo eval -c p.yaml -ropenai:gpt-6.2-astra",
+            "promptfoo eval -c p.yaml --grader openai:gpt-6.2-astra",
+            "inspect log",
+            "bash -c 'make seal'",
+            "bash -lc 'make seal'",
+            "bash -ce 'make seal'",
+            "uv run make seal",
+            "uv run bash -c 'make seal'",
+            "uv run python3.12 -m timeit -s 'pass'",
+            "npx -c 'make seal'",
+            "make --eval='x: ; python3 scripts/verify_manifest.py --seal' x",
+            "python3 scripts/verify_manifest.py --seal",
+            "python3 scripts/verify_manifest.py --se",
+            "python3 -c 'import verify_manifest'",
+            "python3 -m timeit -s 'import verify_manifest'",
+            "python3 \"-cimport os;os.system('make seal')\"",
+        ):
+            make_seal_bad = copy.deepcopy(manifest)
+            make_seal_bad["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+                "gate_command"
+            ] = bad_gate_cmd
+            self.assertTrue(
+                vm._validate_multi_hour_cadence(make_seal_bad),
+                msg=f"Gate [07] #410/#412/#414/#416 missed gate_command={bad_gate_cmd!r}",
+            )
+
+        # Positive gate_command allowlist controls (#414/#416: valid multi-flag tools must not false-positive)
+        for good_gate_cmd in (
+            "ruff check --select E9 .",
+            "ruff format --check .",
+            "npx promptfoo eval -c promptfooconfig.yaml",
+            "uv run ruff check .",
+            "python3 scripts/verify_manifest.py --verify",
+            "agy plugin validate --strict plugins/agy-sota-practice",
+            "zensical build --clean --strict",
+            "ast-grep scan",
+            "ty check",
+            "make sync-plugin && bash scripts/check.sh",
+            "inspect eval evals/task.py",
+        ):
+            gate_ok = copy.deepcopy(manifest)
+            gate_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["gate_command"] = (
+                good_gate_cmd
+            )
+            self.assertEqual(
+                vm._validate_multi_hour_cadence(gate_ok),
+                [],
+                msg=f"Valid gate_command falsely rejected: {good_gate_cmd!r}",
+            )
+
+        # Shell expansions inside model/profile flags must fail Gate [07]; -p prose must remain allowed (#418 P1-2)
+        for bad_shell_hc in (
+            "codex exec --model $'gpt-6.2-astra'",
+            "codex exec --model gpt-6.${X:-2}-astra",
+            "codex exec --model gpt-6.$((2))-astra",
+            "codex exec --model gpt-6.{2,2}-astra",
+            "codex exec --model $(echo gpt-6.2-astra)",
+            'codex exec --model "$(echo gpt-6.2-astra)"',
+            "codex exec --model `echo gpt-6.2-astra`",
+        ):
+            bad_sh_m = copy.deepcopy(manifest)
+            bad_sh_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0][
+                "handoff_contract"
+            ] = bad_shell_hc
+            self.assertTrue(
+                any("non-literal" in e for e in vm._validate_multi_hour_cadence(bad_sh_m)),
+                msg=f"Gate [07] #418 P1-2 missed shell-expanded model={bad_shell_hc!r}",
+            )
+        p_prose_ok = copy.deepcopy(manifest)
+        p_prose_ok["compounding_flywheel"]["multi_hour_cadence"]["cycles"][0][
+            "handoff_contract"
+        ] = 'claude -p "adversarial review with spaces and $VAR"'
+        self.assertEqual(vm._validate_multi_hour_cadence(p_prose_ok), [])
+
+        # Dotted/proxy vendor attribution & fail-closed unknown vendor (#414/#416 P1-3)
+        self.assertEqual(
+            vm._model_vendor("amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0"),
+            "anthropic",
+        )
+        self.assertEqual(vm._model_vendor("codex-proxy/claude-opus-5-5"), "anthropic")
+        bedrock_same = copy.deepcopy(manifest)
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["provider"] = "pi"
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["model"] = (
+            "amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0"
+        )
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+            "extra_agent_args"
+        ] = "--model amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0 --thinking high"
+        bedrock_same["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+            "reviewer_provider"
+        ] = "claude"
+        bedrock_errs = vm._validate_multi_hour_cadence(bedrock_same)
+        self.assertTrue(
+            any("cross-vendor" in e for e in bedrock_errs),
+            msg=f"Expected cross-vendor failure on bedrock_same: {bedrock_errs}",
+        )
+
+        unknown_av = copy.deepcopy(manifest)
+        unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["provider"] = "pi"
+        unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]["model"] = (
+            "mystery-vendor/custom-model-1"
+        )
+        unknown_av["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2][
+            "extra_agent_args"
+        ] = "--model mystery-vendor/custom-model-1 --thinking high"
+        unknown_errs = vm._validate_multi_hour_cadence(unknown_av)
+        self.assertTrue(
+            any("cross-vendor" in e for e in unknown_errs),
+            msg=f"Expected cross-vendor failure on unknown_av: {unknown_errs}",
+        )
+        abbr_proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts/verify_manifest.py"), "--se"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(abbr_proc.returncode, 0)
+
+        for ok_idx, field, val in (
+            (0, "model", "gpt-6.20-experimental"),
+            (3, "extra_agent_args", "--model gemini-2.50 --effort xhigh"),
+            (
+                2,
+                "extra_agent_args",
+                "--model claude-fable-5-2 --effort high --add-dir docs/gpt-6.2-archive",
+            ),
+            (
+                2,
+                "handoff_contract",
+                "orca orchestration worker-start --worktree current --agent codex --model gpt-6.3-astra --effort high --spec 'Migrate off --model gpt-6.2-astra and -p sol safely'",
+            ),
+        ):
+            ok_m = copy.deepcopy(manifest)
+            ok_cyc = ok_m["compounding_flywheel"]["multi_hour_cadence"]["cycles"][ok_idx]
+            ok_cyc[field] = val
+            ok_errs = [
+                e for e in vm._validate_multi_hour_cadence(ok_m) if "legacy/non-frontier model" in e
+            ]
+            self.assertEqual(ok_errs, [], msg=f"False positive on {field}={val!r}: {ok_errs}")
+
+        with tempfile.TemporaryDirectory(prefix="w26_g07_") as td:
+            troot = (Path(td) / "repo").resolve()
+            shutil.copytree(
+                REPO_ROOT,
+                troot,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", ".venv", ".venv-*", "site"),
+            )
+            tmp_manifest = troot / "manifest/compounding_manifest.v2.json"
+            tmp_schema = troot / "manifest/compounding_manifest.v2.schema.json"
+            mutated_disk = json.loads(tmp_manifest.read_text(encoding="utf-8"))
+            c2 = mutated_disk["compounding_flywheel"]["multi_hour_cadence"]["cycles"][2]
+            c2["handoff_contract"] = c2["handoff_contract"].replace(
+                "gpt-6.3-astra", "gpt-6.2-astra"
+            )
+            tmp_manifest.write_text(json.dumps(mutated_disk), encoding="utf-8")
+            rc_bad, out_bad = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_bad, 1, msg=out_bad)
+            self.assertIn("[07][FAIL] compounding_7_stages_and_ratchets", out_bad)
+
+        # Native CLI governance, Layer-A/Layer-B separation, sdk-vs-cloud isolation, cooldown watch & OTel gen_ai.provider.name
+        adr1 = (
+            REPO_ROOT / "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md"
+        ).read_text(encoding="utf-8")
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        adr5 = (
+            REPO_ROOT / "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"
+        ).read_text(encoding="utf-8")
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        adr8 = (
+            REPO_ROOT / "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md"
+        ).read_text(encoding="utf-8")
+        adr9 = (REPO_ROOT / "docs/adrs/ADR-0009-L7-tri-layer-compounding-memory.md").read_text(
+            encoding="utf-8"
+        )
+        adr11 = (
+            REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
+        ).read_text(encoding="utf-8")
+        adr12 = (
+            REPO_ROOT / "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md"
+        ).read_text(encoding="utf-8")
+        review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
+        pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+        self.assertIn("- **Date:** `2026-12-16`", adr1)
+        self.assertNotIn("* **Date:**", adr1)
+        self.assertIn("`claude 2.1.347`", adr3)
+        self.assertIn("`2.1.348`", adr3)
+        self.assertIn('-c model_reasoning_effort="xhigh"', adr3)
+        self.assertNotIn("`--effort xhigh` adversarial sign-off", adr3)
+        self.assertIn("Erratum", adr3)
+        self.assertIn("BANNED_WRAPPER_RE", adr5)
+        self.assertNotIn(
+            "`REVIEW.md` fail-closed `--merge` contract (prohibiting unverified auto-merge `--auto`",
+            adr6,
+        )
+        self.assertIn("gh pr merge --auto", adr6)
+        self.assertIn("declared", adr6)
+
+        for tok in (
+            "2.1.348",
+            "/code-review",
+            "/eval-builder",
+            "codex review",
+            "multi_agent_v2",
+            "goals",
+            "memories",
+        ):
+            self.assertIn(tok, adr4)
+        for tok in ("2.1.348", "/code-review", "/eval-builder", "codex review", "/swarm", "xhigh"):
+            self.assertIn(tok, review_md)
+        for tok in (
+            "NautilusTrader",
+            "FINOS OpenBB",
+            "logfire-sdk==6.2.0",
+            "UV_PROJECT_ENVIRONMENT=.venv-sdk",
+            "UV_PROJECT_ENVIRONMENT=.venv-cloud",
+            "isolated stdlib test doubles",
+            "6.6.0",
+        ):
+            self.assertIn(tok, adr8)
+        self.assertIn("gemini-embedding-2", adr9)
+        self.assertIn("known_at_ns", adr9)
+        for tok in (
+            "/eval-builder",
+            "mlflow 3.18.1",
+            "2026-12-16T06:02Z",
+            "CVE-2026-134164",
+            "CVE-2026-127056",
+            "inspect-ai 0.3.297",
+            "2026-12-16T21:02Z",
+            "GHSA-842h-2m37-r4xw",
+            "< 0.3.297",
+        ):
+            self.assertIn(tok, adr11)
+        for tok in (
+            "gen_ai.provider.name",
+            "gen_ai.system",
+            "logfire-sdk==6.2.0",
+            "UV_PROJECT_ENVIRONMENT=.venv-sdk",
+            "isolated stdlib test doubles",
+            "mlflow 3.18.1",
+            "inspect-ai 0.3.297",
+            "GHSA-842h-2m37-r4xw",
+            "< 0.3.297",
+        ):
+            self.assertIn(tok, adr12)
+
+        layers_by_id = {layer["id"]: layer for layer in manifest["layers"]}
+        for lid in ("L6", "L9"):
+            local_text = " ".join(layers_by_id[lid]["canonical_upstream_local"])
+            self.assertNotIn("NautilusTrader", local_text)
+            self.assertNotIn("FINOS OpenBB", local_text)
+
+        # Preserve Layer-A domain neutrality, uv sdk/cloud conflict rule (TOML-parsed), and isolated envs
+        import tomllib
+
+        parsed_pyproject = tomllib.loads(pyproject_text)
+        self.assertEqual(parsed_pyproject["project"]["dependencies"], [])
+        self.assertEqual(
+            parsed_pyproject["tool"]["uv"]["conflicts"],
+            [[{"group": "sdk"}, {"group": "cloud"}]],
+        )
+        self.assertNotIn("nautilus", pyproject_text.lower())
+        self.assertNotIn("openbb", pyproject_text.lower())
+        self.assertIsNotNone(vm.BANNED_WRAPPER_RE.search("openclaw --version"))
+
+        entries_by_id = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        for eid in (
+            "l2_google_antigravity_sdk",
+            "l5_mcp_python",
+            "l10_opentelemetry_sdk_otlp",
+            "l10_opentelemetry_semantic_conventions",
+        ):
+            self.assertIn(
+                "UV_PROJECT_ENVIRONMENT=.venv-sdk ", entries_by_id[eid]["install_command"]
+            )
+            self.assertIn("UV_PROJECT_ENVIRONMENT=.venv-sdk ", entries_by_id[eid]["verify_command"])
+        for eid in ("l6_dbos", "l6_pydantic_ai"):
+            self.assertIn(
+                "UV_PROJECT_ENVIRONMENT=.venv-cloud ", entries_by_id[eid]["install_command"]
+            )
+            self.assertIn(
+                "UV_PROJECT_ENVIRONMENT=.venv-cloud ", entries_by_id[eid]["verify_command"]
+            )
+
+        otel_tpl = (REPO_ROOT / "templates/consumers/otel_genai_routing.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("gen_ai.provider.name", otel_tpl)
+        self.assertNotIn("gen_ai.system", otel_tpl)
+
+        # #397 P1/P2 alignment checks across Gate [18], ADRs, and multi_hour_cadence
+        for tok in ("omx --help", "omc --help", "omo --help", "openclaw --version"):
+            self.assertIsNotNone(vm.BANNED_WRAPPER_RE.search(tok))
+
+        bad_reg = copy.deepcopy(manifest)
+        bad_reg["clean_install_registry"]["entries"][0]["verify_command"] = "openclaw --version"
+        _g18_name, g18_ok, g18_detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(
+            REPO_ROOT, bad_reg
+        )
+        self.assertFalse(g18_ok)
+        self.assertIn("banned wrapper reference", g18_detail)
+
+        with tempfile.TemporaryDirectory(prefix="w26_g18_") as td18:
+            troot18 = (Path(td18) / "repo").resolve()
+            shutil.copytree(REPO_ROOT, troot18, ignore=shutil.ignore_patterns(".git", ".venv*"))
+            (troot18 / "pyproject.toml").write_text(
+                '[project]\nname = "t"\n[tool.custom]\ncmd = "opencl\\u0061w --version"\n',
+                encoding="utf-8",
+            )
+            _gn, g_ok, g_det = vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot18)
+            self.assertFalse(g_ok)
+            self.assertIn("banned meta-harness wrapper reference", g_det)
+
+            (troot18 / "pyproject.toml").write_text(
+                '[project]\nname = "t"\n[tool.custom]\ncmd = "oh-my-\\u0070i --help"\n',
+                encoding="utf-8",
+            )
+            _gn2, g_ok2, g_det2 = vm.check_agy_practice_plugin_and_zero_wrapper_contract(troot18)
+            self.assertFalse(g_ok2)
+            self.assertIn("excluded standalone peer harness reference", g_det2)
+
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
+        adr4 = (REPO_ROOT / "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md").read_text(
+            encoding="utf-8"
+        )
+        adr5 = (
+            REPO_ROOT / "docs/adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md"
+        ).read_text(encoding="utf-8")
+        adr10 = (
+            REPO_ROOT / "docs/adrs/ADR-0010-L8-deterministic-security-and-fail-closed-gates.md"
+        ).read_text(encoding="utf-8")
+        for tok in ("omniroute-direct", "bifrost", "combo/*"):
+            self.assertIn(tok, adr3)
+        self.assertIn("OpenClaw", adr4)
+        self.assertIn("OpenClaw", adr5)
+        self.assertIn("[2026-12-16 Clarifying Erratum:", adr10)
+        self.assertIn("[2026-12-16 Erratum:", adr11)
+
+        cycles = manifest["compounding_flywheel"]["multi_hour_cadence"]["cycles"]
+        self.assertTrue(cycles[4]["precheck_contract"].startswith("Declared Wave 26 target"))
+        self.assertTrue(cycles[5]["precheck_contract"].startswith("Declared Wave 26 target"))
+
+        # Mac 519/e21282 Fable-only <= 50% weekly cap alignment + combined-cap reversal negative controls
+        combined_cap_re = re.compile(
+            r"(?i)(?:fable\s*/\s*max|"
+            r"claude-fable-5-2`?\s*(?:/|\+|and)\s*`?(?:claude-)?opus(?:-5-5)?[^.;\n]{0,40}<=\s*50%|"
+            r"claude-opus-5-5`?\s*(?:/|\+|and)\s*`?claude-fable-5-2`?[^.;\n]{0,40}<=\s*50%|"
+            r"claude-opus-5-5`?\s*/\s*<=\s*50%)"
+        )
+        cap_policy_files = (
+            "REVIEW.md",
+            "UPSTREAM.md",
+            "docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md",
+            "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+            "docs/adrs/ADR-0004-L2-multi-surface-agy-harness-and-acp.md",
+            "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md",
+            "docs/adrs/CATALOG.md",
+            "docs/clean-install-registry.md",
+            "docs/convergence-stack.md",
+            "docs/agy-harness-frameworks-and-full-landscape.md",
+            "manifest/compounding_manifest.v2.json",
+        )
+        for rel in cap_policy_files:
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(check="fable_only_cap_no_combined_wording", file=rel):
+                self.assertIsNone(
+                    combined_cap_re.search(content),
+                    msg=f"{rel} must not lump Opus or Max into the Fable-only <= 50% weekly cap",
+                )
+        for rel in (
+            "REVIEW.md",
+            "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md",
+            "manifest/compounding_manifest.v2.json",
+        ):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(check="fable_only_cap_positive_ruling", file=rel):
+                self.assertIn("519/e21282", content)
+                self.assertIn("claude-fable-5-2", content)
+                self.assertIn("unthrottled", content)
+        for reversal in (
+            "Claude Code (2.1.348, claude-fable-5-2/claude-opus-5-5) is strictly capped at <= 50% of Fable/Max weekly budget.",
+            "paired with claude-opus-5-5 and claude-fable-5-2 (strictly capped at <= 50% weekly budget)",
+            "claude 2.1.348 / claude-opus-5-5 / <= 50% cap",
+        ):
+            with self.subTest(check="fable_only_cap_reversal_rejected", sample=reversal):
+                self.assertIsNotNone(combined_cap_re.search(reversal))
+
+        # Identifier hygiene: no literal Free-tier hex profile ID or personal account counts/aliases in active contracts
+        extra_contract = manifest["compounding_flywheel"]["multi_hour_cadence"][
+            "extra_agent_args_contract"
+        ]
+        flywheel_md = (REPO_ROOT / "docs/compounding-flywheel.md").read_text(encoding="utf-8")
+        profile_hex_re = re.compile(r"(?i)free-tier[^;\n]{0,40}`[0-9a-f]{8}`")
+        acct_count_re = re.compile(r"(?i)(?:3/5\s+paid|2/5\s+free-tier|4\s+orca\s*\+\s*1\s+system)")
+        for label, txt in (
+            ("manifest.extra_agent_args_contract", extra_contract),
+            ("docs/compounding-flywheel.md", flywheel_md),
+            ("docs/adrs/ADR-0003", adr3),
+        ):
+            with self.subTest(check="profile_identifier_hygiene", target=label):
+                self.assertIsNone(profile_hex_re.search(txt))
+                self.assertIsNone(acct_count_re.search(txt))
+        self.assertIn('planType != "free"', extra_contract)
+        self.assertIsNotNone(profile_hex_re.search("excluding Free-tier `~/.codex` and `deadbeef`"))
+
+        # pydantic-ai 2.80.0 cooldown date accuracy (2.79.0 pin retained; 2.80.0 cleared 2026-12-16T01:14:46Z)
+        stale_cooldown_re = re.compile(
+            r"(?i)(?:2\.80\.0`?\s*/\s*`?2\.81\.0`?\s+in\s+(?:7-day\s+)?cooldown|"
+            r"2\.80\.0`?\s*(?:/|and)\s*`?2\.81\.0`?\s+(?:remain|stay)\s+(?:in|under)\s+(?:7-day\s+)?cooldown)"
+        )
+        for rel in (
+            "docs/clean-install-registry.md",
+            "docs/ecosystem-frameworks-matrix.md",
+            "docs/adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md",
+            "docs/adrs/CATALOG.md",
+            "UPSTREAM.md",
+            "manifest/compounding_manifest.v2.json",
+        ):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(check="pydantic_ai_280_cooldown_accuracy", file=rel):
+                self.assertIsNone(stale_cooldown_re.search(txt))
+                self.assertIn("2026-12-16T01:14:46Z", txt)
+                self.assertIn("2026-12-18T20:51Z", txt)
+        self.assertIsNotNone(stale_cooldown_re.search("`2.80.0`/`2.81.0` in cooldown"))
 
 
 if __name__ == "__main__":

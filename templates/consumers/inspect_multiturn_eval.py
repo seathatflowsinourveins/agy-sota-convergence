@@ -1,7 +1,7 @@
 """Drop-in V1.1 consumer for Inspect AI multi-turn evaluation + Inspect View (ADR-0011).
 
 Pins:
-- inspect-ai==0.3.292 (cooldown preserved; skip vulnerable 0.3.295, 0.3.297 clears 2026-12-16T21:02Z)
+- inspect-ai==0.3.292 (cooldown preserved; GHSA-842h-2m37-r4xw affects < 0.3.297 incl. 0.3.292 and skipped 0.3.295 — trusted/offline datasets in isolated containers only until 0.3.297 clears 2026-12-16T21:02Z)
 - Standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 (Delete-to-Add; Inspect AI covers multi-turn evaluation).
 
 Role: Multi-turn behavioral evaluation with native Inspect View log inspection.

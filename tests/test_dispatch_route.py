@@ -685,6 +685,54 @@ class TestDispatchRoute(unittest.TestCase):
                     {"decision": "hold"},
                 )
 
+    def test_gateway_mixed_fallthrough_and_bifrost_combo_contract(self):
+        # Mixed clean+oauth candidates on different routes fall through to clean surviving route,
+        # while same-route oauth taint holds, and combo/* is unrestricted on --binding bifrost
+        # (only blocked on --binding omniroute-direct). Pins ADR-0003:47/59/100/104/112.
+        self.assertEqual(
+            self.check_route(
+                "gateway",
+                "--binding",
+                "omniroute-direct",
+                "--allowed",
+                "p/a",
+                "--allowed",
+                "p/b",
+                "--candidate",
+                "api-key",
+                "p/a",
+                "--candidate",
+                "interactive-oauth",
+                "p/a",
+                "--candidate",
+                "api-key",
+                "p/b",
+                "--resolved",
+                "p",
+                "a",
+                "--resolved",
+                "p",
+                "b",
+            ),
+            {"model": "p/b"},
+        )
+        self.assertEqual(
+            self.check_route(
+                "gateway",
+                "--binding",
+                "bifrost",
+                "--allowed",
+                "combo/a",
+                "--candidate",
+                "api-key",
+                "combo/a",
+                "--resolved",
+                "combo",
+                "a",
+            ),
+            {"model": "combo/a", "fallbacks": []},
+        )
+
     def test_resumable_write_once_fixture(self):
         # The entire external effect is publishing one Git ref. Git owns the atomic
         # creation and the durable outcome lookup, even across callback processes.

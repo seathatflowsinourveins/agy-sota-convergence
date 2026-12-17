@@ -134,7 +134,7 @@ jobs:
               sys.exit(f"[ERROR] Unpinned pyproject.toml specs: {bad}")
           Path(sys.argv[1]).write_text("\n".join(pins) + "\n", encoding="utf-8")
           PY
-          syft dir:. --exclude './.venv/**' --exclude './uv.lock' -o cyclonedx-json="$tmp_dir/sbom.cdx.json" -o syft-json="$tmp_dir/sbom.syft.json"
+          syft dir:. --exclude './.venv/**' --exclude './.venv-*/**' --exclude './uv.lock' -o cyclonedx-json="$tmp_dir/sbom.cdx.json" -o syft-json="$tmp_dir/sbom.syft.json"
           syft "file:$tmp_dir/requirements.txt" -o cyclonedx-json="$tmp_dir/python-pins.cdx.json"
           osv-scanner scan source --no-resolve --format json --all-packages \
             -L "$tmp_dir/sbom.cdx.json" -L "$tmp_dir/requirements.txt" >"$tmp_dir/osv.json"

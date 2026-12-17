@@ -37,52 +37,35 @@ DEFAULT_MANIFEST = REPO_ROOT / "manifest" / "compounding_manifest.v2.json"
 DEFAULT_SCHEMA = REPO_ROOT / "manifest" / "compounding_manifest.v2.schema.json"
 
 EXPECTED_LAYERS = [f"L{i}" for i in range(11)]
-EXPECTED_FLYWHEEL_STAGES = (
-    "capture distill deduplicate evaluate_gate promote_escalate consolidate_memory "
-    "prune_gc_ratchet".split()
-)
-EXPECTED_ROUTE_IDS = (
-    "conversation_service sidecars_agentapi swarm_board dynamic_workflows subagents "
-    "lifecycle_hooks remote_ssh_acp orca_heterogeneous a2a_v1".split()
-)
-EXPECTED_ADR_BIJECTION: list[tuple[str, str]] = [
-    ("ADR-0001", "META"),
-    *((f"ADR-{i + 2:04d}", f"L{i}") for i in range(11)),
-]
+EXPECTED_FLYWHEEL_STAGES = "capture distill deduplicate evaluate_gate promote_escalate consolidate_memory prune_gc_ratchet".split()
+EXPECTED_ROUTE_IDS = "conversation_service sidecars_agentapi swarm_board dynamic_workflows subagents lifecycle_hooks remote_ssh_acp orca_heterogeneous a2a_v1".split()
+EXPECTED_ADR_BIJECTION = [("ADR-0001", "META"), *((f"ADR-{i + 2:04d}", f"L{i}") for i in range(11))]
 REQUIRED_FRONTMATTER_KEYS = "id layer status date decision-makers consulted informed".split()
-REQUIRED_MADR4_HEADINGS = [
-    "## Context and Problem Statement",
-    "## Decision Drivers",
-    "## Considered Options",
-    "## Decision Outcome",
-    "### Consequences",
-    "### Confirmation",
-    "## Pros and Cons of the Options",
-    "## Clean Upstream Installation & Adapter Boundary",
-    "## More Information",
-]
+_MADR4_H = "## Context and Problem Statement|## Decision Drivers|## Considered Options|## Decision Outcome|### Consequences|### Confirmation|## Pros and Cons of the Options|## Clean Upstream Installation & Adapter Boundary|## More Information"
+REQUIRED_MADR4_HEADINGS = _MADR4_H.split("|")
 ALLOWED_NON_ADR_DOCS_FILES: frozenset[str] = frozenset({"docs/adrs/CATALOG.md"})
 _MD_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 _MD_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
 _MD_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|([0-9]{1,9})[.)])(?=[ \t]|$)")
 _MD_THEMATIC_BREAK_RE = re.compile(r"^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _MD_SETEXT_UNDERLINE_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
-_MD_RAW_HTML_OPEN_RE = re.compile(
-    r"^<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.ASCII | re.IGNORECASE
-)
+_MD_RAW_HTML_OPEN_RE = re.compile(r"^<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.I | re.A)
 _MD_RAW_HTML_CLOSE_RE = re.compile(r"</(?:pre|script|style|textarea)>", re.ASCII | re.IGNORECASE)
 VALID_RULE_TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 
-AGENTS_MD_MAX_LINES = 45
-AGENTS_MD_MAX_CHARS = 1600
-SKILL_DESC_MAX_CHARS = 1024
-RULE_FILE_MAX_BYTES = 24000
+AGENTS_MD_MAX_LINES, AGENTS_MD_MAX_CHARS = 45, 1600
+SKILL_DESC_MAX_CHARS, RULE_FILE_MAX_BYTES = 1024, 24000
 
 RETIRING_NOV30_RE = re.compile(
     r"(?i)\b(gemini[-_ ]?4[-_ ]?argon(?:[-_ ]?(?:low|medium|high|xhigh))?|"
     r"argon[-_ ]?(?:low|medium|high|xhigh)|(?:gemini[-_ ]pro[-_ ]orchestrator[-_ ]|orchestrator *[(])argon|"
     r"gemini[-_ ]?3[._-]8(?:[-_ ]?flash)?|gpt[-_ ]?oss[-_ ]?120b|"
     r"(?:claude[-_ ]?)?(?:sonnet|opus)[-_ ]?4[._-]6|claude[-_ ]?4[._-]6)(?:\b|_)"
+)
+CADENCE_LEGACY_MODEL_RE = re.compile(
+    r"(?i)^(?:gpt[-_ ]?6[._-]2(?![0-9])|gemini[-_ ]?2[._-]5(?![0-9])|"
+    r"(?:claude[-_ ]?)?(?:opus|sonnet|haiku)[-_ ]?4(?![0-9])|claude[-_ ]?4(?![0-9])|"
+    r"claude[-_ ]?haiku(?:[-_ ]?5[._-]5)?(?![0-9])|(?:haiku|sol)$)"
 )
 PLACEHOLDER_RE = re.compile(r"(?i)\b(TBD|TODO|FIXME|XXX|PLACEHOLDER|latest)\b")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -94,9 +77,10 @@ UPSTREAM_ROW_RE = re.compile(
     r"^\|\s*\*\*(L(?:10|[0-9]))\*\*\s*\|\s*`([a-z0-9_]+)`\s*\|\s*"
     r"\[[^\]]+\]\((https://[^)\s]+)\)\s*\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|$"
 )
-VALID_SPDX_LICENSES: frozenset[str] = frozenset(
-    "MIT Apache-2.0 PSF-2.0 GPL-3.0-or-later BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Proprietary".split()
+_SPDX_S = (
+    "MIT Apache-2.0 PSF-2.0 GPL-3.0-or-later BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Proprietary"
 )
+VALID_SPDX_LICENSES: frozenset[str] = frozenset(_SPDX_S.split())
 VALID_ADR_IDS = {aid for aid, _ in EXPECTED_ADR_BIJECTION}
 RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts", "plugins/agy-sota-practice/skills")
 OWNED_AGENTS_JSON_FILES: tuple[str, ...] = (
@@ -121,15 +105,10 @@ YAML_NON_STRING_LITERALS: frozenset[str] = frozenset("null ~ true false yes no o
 YAML_NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$")
 YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 YAML_BAD_LINE_SEP_RE = re.compile(r"[\x0b\x0c\r\x1c-\x1e\x85\u2028\u2029]")
-SECRET_BASENAMES: frozenset[str] = frozenset(
-    ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc".split()
-)
-REQUIRED_REPO_SCAFFOLDING_FILES = tuple(
-    "LICENSE SECURITY.md .gitleaks.toml .gitignore orca.yaml Makefile scripts/check.sh UPSTREAM.md "
-    "upstream-map.toml zensical.toml docs/adrs/CATALOG.md .github/CODEOWNERS .github/dependabot.yml "
-    ".github/pull_request_template.md .github/workflows/sota-convergence-gates.yml "
-    ".github/workflows/sota-docs-pages.yml".split()
-)
+_SECRET_S = ".env auth.json config.json mcp_config.json mcp_oauth_tokens.json .git-credentials .netrc _netrc"
+SECRET_BASENAMES: frozenset[str] = frozenset(_SECRET_S.split())
+_SCAFFOLD_S = "LICENSE SECURITY.md .gitleaks.toml .gitignore orca.yaml Makefile scripts/check.sh UPSTREAM.md upstream-map.toml zensical.toml docs/adrs/CATALOG.md .github/CODEOWNERS .github/dependabot.yml .github/pull_request_template.md .github/workflows/sota-convergence-gates.yml .github/workflows/sota-docs-pages.yml"
+REQUIRED_REPO_SCAFFOLDING_FILES = tuple(_SCAFFOLD_S.split())
 WORKFLOW_USES_RE = re.compile(
     r"""^\s*(?:-\s*|\{\s*)?['"]?uses['"]?\s*:\s*['"]?([^\s#,'"}]+)['"]?"""
 )
@@ -138,27 +117,17 @@ DOCKER_SHA_PIN_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 HARDEN_RUNNER_RE = re.compile(r"step-security/harden-runner@[0-9a-f]{40}\b")
 PLUGIN_ROOT_REL = "plugins/agy-sota-practice"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-PLUGIN_ALLOWED_KEYS = set(
-    (
-        "$schema name displayName version description logo suggestedPrompts skills "
-        "disabled author homepage repository license keywords extensions"
-    ).split()
-)
+_PLUGIN_KEYS_S = "$schema name displayName version description logo suggestedPrompts skills disabled author homepage repository license keywords extensions"
+PLUGIN_ALLOWED_KEYS = set(_PLUGIN_KEYS_S.split())
 PLUGIN_FORBIDDEN_BRAND_PREFIXES = ("antigravity", "gemini", "claude", "cursor")
-PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(
-    (
-        "hooks/hooks.json commands AGENTS.md GEMINI.md .mcp.json mcp.json "
-        "mcp_config.json sidecars rules/AGENTS.md rules/GEMINI.md"
-    ).split()
-)
+_SHADOW_S = "hooks/hooks.json commands AGENTS.md GEMINI.md .mcp.json mcp.json mcp_config.json sidecars rules/AGENTS.md rules/GEMINI.md"
+PLUGIN_FORBIDDEN_SHADOW_PATHS = tuple(_SHADOW_S.split())
 PLUGIN_ALLOWED_RULE_TRIGGERS = {"model_decision", "glob", "manual"}
-PLUGIN_ALLOWED_AGENT_TOOLS = set(
-    "read_file grep_search find_by_name list_dir run_command send_message".split()
-)
+_AGENT_TOOLS_S = "read_file grep_search find_by_name list_dir run_command send_message"
+PLUGIN_ALLOWED_AGENT_TOOLS = set(_AGENT_TOOLS_S.split())
 _RO_AGENT_TOOLS = frozenset("read_file grep_search find_by_name send_message".split())
-PLUGIN_AGENT_ALLOWED_KEYS: frozenset[str] = frozenset(
-    "name description model mainAgent subagent commandExecutionPolicy inheritMcp tools".split()
-)
+_AGENT_KEYS_S = "name description model mainAgent subagent commandExecutionPolicy inheritMcp tools"
+PLUGIN_AGENT_ALLOWED_KEYS: frozenset[str] = frozenset(_AGENT_KEYS_S.split())
 PLUGIN_AGENT_ROLE_BINDINGS: dict[str, tuple[str, frozenset[str]]] = {
     "adr-steward": ("off", _RO_AGENT_TOOLS),
     "sota-auditor": ("sandbox", _RO_AGENT_TOOLS | {"run_command"}),
@@ -178,7 +147,7 @@ PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = tuple(
 )
 BANNED_WRAPPER_RE = re.compile(
     r"(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|"
-    r"oh-my-antigravity|claude-flow|ruflo|bmad-method)\b"
+    r"oh-my-antigravity|claude-flow|ruflo|bmad-method|openclaw|omc|omx|omo)\b"
 )
 EXCLUDED_HARNESS_RE = re.compile(r"(?i)\boh-my-pi\b")
 OMP_CMD_RE = re.compile(r"(?i)^(?:.*[/\\])?omp(?:\.(?:cmd|exe|ps1|bat|sh))?\Z")
@@ -187,10 +156,8 @@ _SH_SUB = r"""\\[\s\S]|`((?:\\[\s\S]|[^`\\])*)`|\$\((?!\()((?:[^()"'\\]|\\[\s\S]
 _SH_Q = r"""'[^']*'|"(?:\\[\s\S]|\$\((?!\()(?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*\)|\$(?!\((?!\())|[^"\\$])*"|\$'(?:\\[\s\S]|[^'\\])*'|\$\(\((?:[^()$`]|\([^()$`]*\))*\)\)|`((?:\\[\s\S]|[^`\\])*)`|\$\((?!\()((?:[^()"'\\]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*)\)"""
 _SH_T = rf"\\\n|(?P<op>[;&|()\n]+)|(?P<w>(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\#])(?:{_SH_Q}|[<>]&|\\[\s\S]?|[^ \t\r\n;&|()'\"`\\])*)|(?P<err>['\"`])|#[^\n]*"
 CFG_PREFIX_RE = re.compile(r"""^\s*(?:-\s*)?(?:["']?(?P<k>[A-Za-z0-9_.-]+)["']?\s*[:=]\s*)?""")
-REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(
-    "antigravity claude_code codex opencode pi orca oh_my_pi "
-    "goose cline cursor hermes_agent omc_omx_omo_ruflo".split()
-)
+_CONVERGENCE_S = "antigravity claude_code codex opencode pi orca oh_my_pi goose cline cursor hermes_agent omc_omx_omo_ruflo"
+REQUIRED_CONVERGENCE_IDS: frozenset[str] = frozenset(_CONVERGENCE_S.split())
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 WORKSTATION_PATH_RE = re.compile(
     r"(?:/Users/|/home/|C:\\Users\\)[A-Za-z0-9._-]+/|antigravity/brain/[0-9a-f-]{36}"
@@ -198,11 +165,10 @@ WORKSTATION_PATH_RE = re.compile(
 FULL_LANDSCAPE_DOC_TARGET = "agy-harness-frameworks-and-full-landscape.md"
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 CRON_BOUNDS: tuple[tuple[int, int], ...] = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
-CRON_MONTH_NAMES: dict[str, int] = {
-    m: i for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(), 1)
-}
+_MONTHS_S = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC"
+CRON_MONTH_NAMES: dict[str, int] = {m: i for i, m in enumerate(_MONTHS_S.split(), 1)}
 CRON_DOW_NAMES: dict[str, int] = {d: i for i, d in enumerate("SUN MON TUE WED THU FRI SAT".split())}
-CRON_MONTH_MAX_DAYS: dict[int, int] = {
+CRON_MONTH_MAX_DAYS = {
     i: d for i, d in enumerate((31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), 1)
 }
 ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
@@ -214,26 +180,19 @@ ORCA_EXTRA_ARGS_ALLOWED_FLAGS: dict[str, frozenset[str]] = {
 }
 CODEX_ALLOWED_EFFORTS: frozenset[str] = frozenset({"minimal", "low", "medium", "high", "xhigh"})
 ALLOWED_EFFORT_LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
-ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(
-    "python3 python bash make skillevaluator inspect promptfoo uv npx ast-grep ruff ty zensical agy".split()
+_GATE_EXES_S = (
+    "python3 python bash make skillevaluator inspect promptfoo uv npx ast-grep ruff ty zensical agy"
 )
+ALLOWED_GATE_EXECUTABLES: frozenset[str] = frozenset(_GATE_EXES_S.split())
 GATE_SHELL_PUNCT_CHARS: frozenset[str] = frozenset(";|&<>")
-EVAL_BOOL_FLAGS: frozenset[str] = frozenset(
-    (
-        "-h --help -v --verbose -q --quiet --json --dry-run --no-llm --strict "
-        "--block-on-agent-eval --skip-baseline --skip-with-skill --stop-on-pass "
-        "--no-stop-on-pass --fail-on-error --no-fail-on-error --sandbox-cleanup "
-        "--no-sandbox-cleanup --no-cache --no-write --no-progress-bar"
-    ).split()
-)
+_EVAL_BOOL_STR = "-h --help -v --verbose -q --quiet --json --dry-run --no-llm --strict --block-on-agent-eval --skip-baseline --skip-with-skill --stop-on-pass --no-stop-on-pass --fail-on-error --no-fail-on-error --sandbox-cleanup --no-sandbox-cleanup --no-cache --no-write --no-progress-bar"
+EVAL_BOOL_FLAGS: frozenset[str] = frozenset(_EVAL_BOOL_STR.split())
 
 
 def _is_secret_path(path: Path) -> bool:
-    name_cf = path.name.casefold()
+    n = path.name.casefold()
     return (
-        name_cf in SECRET_BASENAMES
-        or name_cf.startswith(".env.")
-        or name_cf.endswith(("-auth.json", "_auth.json"))
+        n in SECRET_BASENAMES or n.startswith(".env.") or n.endswith(("-auth.json", "_auth.json"))
     )
 
 
@@ -248,15 +207,127 @@ def _provider_vendor(provider: str) -> str | None:
     return {"codex": "openai", "claude": "anthropic", "antigravity": "google"}.get(p)
 
 
+_CADENCE_TOK_RE = re.compile(r"""`([^`]*)`|(?:'[^']*'|"[^"]*"|[^\s;&|<>()'"])+|[;&|<>()]+""")
+
+
+_DOT_PFX_RE = re.compile(
+    r"^(?:[a-z0-9-]+\.)+(?=(?:gpt|o[134]|codex|claude|opus|sonnet|haiku|gemini)(?:[-_.]|$))"
+)
+
+
+def _norm_model_parts(model: str) -> list[str]:
+    low = model.strip().strip("\"'`").lower()
+    return [_DOT_PFX_RE.sub("", p) for p in re.split(r"[/:]", low) if p]
+
+
+def _unquote_cadence_val(v: str) -> str:
+    try:
+        parts = shlex.split(v)
+        if len(parts) == 1:
+            return parts[0].strip("\"'` ")
+    except ValueError:
+        pass
+    return re.sub(r"""["'\\]""", "", v.strip("\"'` "))
+
+
 def _model_vendor(model: str) -> str | None:
-    low = model.strip().lower()
-    if low.startswith(("gpt-", "o1", "o3", "o4", "codex-")):
-        return "openai"
-    if low.startswith("claude-"):
-        return "anthropic"
-    if low.startswith("gemini-"):
-        return "google"
+    parts = _norm_model_parts(model)
+    for p in reversed(parts):
+        if p.startswith(("gpt-", "o1", "o3", "o4", "codex-")):
+            return "openai"
+        if p.startswith(("claude-", "opus", "sonnet", "haiku")):
+            return "anthropic"
+        if p.startswith("gemini-"):
+            return "google"
+    for p in reversed(parts):
+        if p in {"openai", "anthropic", "google"}:
+            return p
     return None
+
+
+_CADENCE_SLUG_RE = re.compile(r"^[A-Za-z0-9._:/@-]+$")
+
+
+def _cadence_model_tokens(
+    raw: str, *, model_flags_only: bool = False, bad_slugs: list[str] | None = None
+) -> list[str]:
+    vals, skip = [], {"--spec", "--prompt", "--message", "--add-dir"}
+    strict_fs = {"--model", "-m", "--profile"}
+    flags = {"--model", "-m"} if model_flags_only else strict_fs | {"-p", "-c", "--config"}
+
+    def _rec(t: str) -> list[str]:
+        return _cadence_model_tokens(t, model_flags_only=model_flags_only, bad_slugs=bad_slugs)
+
+    def _emit(uq: str, *, strict: bool = False) -> None:
+        if strict and bad_slugs is not None and not _CADENCE_SLUG_RE.fullmatch(uq):
+            bad_slugs.append(uq)
+        vals.append(uq)
+
+    cleaned = re.sub(
+        r"((?:^|[\s=])(?:'[^']*'|\"[^\"]*\"))|(?<=[A-Za-z0-9])'(?=[A-Za-z0-9])|(?<=[A-Za-z0-9]s)'(?=\s|$|[.,:;])",
+        lambda m: m.group(1) or "",
+        raw,
+    )
+    ms, i = list(_CADENCE_TOK_RE.finditer(cleaned)), 0
+    while i < len(ms):
+        m = ms[i]
+        if m.group(1) is not None:
+            vals.extend(_rec(m.group(1)))
+            i += 1
+            continue
+        tok = m.group(0)
+        if len(tok) >= 2 and tok[0] in "'\"" and tok[-1] == tok[0]:
+            inner = tok[1:-1]
+            if any(c.isspace() for c in inner) or not inner.lstrip().startswith("-"):
+                vals.extend(_rec(inner))
+                i += 1
+                continue
+            tok = inner
+        raw_f, eq_v = tok.split("=", 1) if "=" in tok else (tok, None)
+        tok_f = re.sub(r"""["'\\]""", "", raw_f)
+        if tok_f.startswith("-m") and len(tok_f) > 2:
+            f, eq_v = "-m", tok_f[2:] + (f"={eq_v}" if eq_v is not None else "")
+        elif tok_f.startswith("-c") and len(tok_f) > 2 and eq_v is not None:
+            f, eq_v = "-c", f"{tok_f[2:]}={eq_v}"
+        else:
+            f = tok_f
+        nxt_m = ms[i + 1] if (eq_v is None and i + 1 < len(ms)) else None
+        nxt = (nxt_m.group(1) if nxt_m.group(1) is not None else nxt_m.group(0)) if nxt_m else ""
+        nxt_c = re.sub(r"""["'\\]""", "", nxt)
+        has_nxt = bool(nxt) and not nxt_c.startswith("-") and not re.fullmatch(r"[;&|<>()]+", nxt)
+        if f in skip:
+            i += 2 if (nxt_m is not None and (nxt_m.group(1) is not None or has_nxt)) else 1
+            continue
+        is_sh_c = f != "-c" and bool(re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", f))
+        if f in flags or is_sh_c:
+            raw_v = nxt if eq_v is None and has_nxt else (eq_v or "")
+            val = raw_v.strip("\"'` ")
+            i += 2 if (eq_v is None and has_nxt) else 1
+            if f in {"-c", "--config"} or is_sh_c:
+                ck, sep, cv = val.partition("=")
+                cfg_k = "" if (is_sh_c or not sep or any(c.isspace() for c in val)) else ck.strip()
+                if cfg_k and re.fullmatch(r"[A-Za-z0-9_.-]+", cfg_k):
+                    if (
+                        not model_flags_only
+                        and cfg_k.lower().endswith(("model", "profile"))
+                        and (uq := _unquote_cadence_val(cv))
+                    ):
+                        _emit(uq, strict=True)
+                elif val:
+                    vals.extend(_rec(val))
+            elif val:
+                if (
+                    f not in strict_fs
+                    and nxt_m
+                    and nxt_m.group(1)
+                    and any(c.isspace() for c in val)
+                ):
+                    vals.extend(_rec(val))
+                elif uq := _unquote_cadence_val(raw_v):
+                    _emit(uq, strict=f in strict_fs)
+            continue
+        i += 1
+    return vals
 
 
 @functools.lru_cache(maxsize=512)
@@ -379,13 +450,9 @@ def _validate_extra_agent_args(
     except ValueError as exc:
         return [f"{cid}: malformed extra_agent_args ({exc})"]
 
-    allowed, parsed_model, parsed_effort, idx = (
-        ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset()),
-        None,
-        None,
-        0,
-    )
-    ban = ("-p=", "--profile=", "--reuse-session=")
+    allowed = ORCA_EXTRA_ARGS_ALLOWED_FLAGS.get(provider, frozenset())
+    parsed_model = parsed_effort = None
+    idx, ban = 0, ("-p=", "--profile=", "--reuse-session=")
     while idx < len(tokens):
         tok, nxt = tokens[idx], idx + 1
         if tok in {"-p", "--profile", "--reuse-session"} or tok.startswith(ban):
@@ -395,9 +462,7 @@ def _validate_extra_agent_args(
         else:
             f, raw_val = tok.split("=", 1) if "=" in tok else (tok, None)
             if f not in allowed:
-                err(
-                    f"{cid}: disallowed flag {f!r} for provider {provider!r} (allowed: {sorted(allowed)})"
-                )
+                err(f"{cid}: disallowed flag {f!r} for {provider!r} ({sorted(allowed)})")
             else:
                 if raw_val is None:
                     if nxt >= len(tokens) or tokens[nxt].startswith("-"):
@@ -408,9 +473,7 @@ def _validate_extra_agent_args(
                 else:
                     v = raw_val.strip()
                 if not v or v.startswith("-"):
-                    err(
-                        f"{cid}: flag {f!r} has empty or flag-prefixed value {v!r} in extra_agent_args"
-                    )
+                    err(f"{cid}: flag {f!r} invalid value {v!r} in extra_agent_args")
                 elif f in {"--model", "-m"}:
                     if parsed_model is not None:
                         err(f"{cid}: duplicate model flag {f!r} in extra_agent_args")
@@ -419,46 +482,31 @@ def _validate_extra_agent_args(
                     if parsed_effort is not None:
                         err(f"{cid}: duplicate effort flag {f!r} in extra_agent_args")
                     if v not in ALLOWED_EFFORT_LEVELS:
-                        al = sorted(ALLOWED_EFFORT_LEVELS)
-                        err(f"{cid}: invalid effort {v!r} in extra_agent_args (allowed: {al})")
+                        err(f"{cid}: invalid effort {v!r} ({sorted(ALLOWED_EFFORT_LEVELS)})")
                     parsed_effort = v
                 elif f == "--add-dir" and not _is_safe_repo_relative_dir(v):
-                    tail = "must be a safe repo-relative path (no leading '/', '~', or '..')"
-                    err(f"{cid}: --add-dir {v!r} {tail}")
+                    err(f"{cid}: --add-dir {v!r} must be safe repo-relative path")
                 elif provider == "codex" and f in {"-c", "--config"}:
                     if "=" not in v:
-                        err(
-                            f"{cid}: codex {f!r} value {v!r} must be 'model_reasoning_effort=<level>'"
-                        )
+                        err(f"{cid}: codex {f!r} {v!r} needs model_reasoning_effort=<level>")
                     else:
-                        ck, cv = v.split("=", 1)
-                        ck, cv = ck.strip(), cv.strip().strip('"').strip("'")
+                        ck, cv = (s.strip().strip('"').strip("'") for s in v.split("=", 1))
                         if ck != "model_reasoning_effort":
-                            tail = "(only 'model_reasoning_effort' is allowed by Orca)"
-                            err(
-                                f"{cid}: disallowed codex config key {ck!r} in extra_agent_args {tail}"
-                            )
+                            err(f"{cid}: disallowed codex config {ck!r} (effort only)")
                         elif cv not in CODEX_ALLOWED_EFFORTS:
-                            al = sorted(CODEX_ALLOWED_EFFORTS)
                             err(
-                                f"{cid}: invalid codex model_reasoning_effort={cv!r} (allowed: {al})"
+                                f"{cid}: invalid codex effort {cv!r} ({sorted(CODEX_ALLOWED_EFFORTS)})"
                             )
                         elif parsed_effort is not None:
-                            err(
-                                f"{cid}: duplicate model_reasoning_effort override in extra_agent_args"
-                            )
+                            err(f"{cid}: duplicate model_reasoning_effort in extra_agent_args")
                         else:
                             parsed_effort = cv
         idx = nxt
 
     if expected_model and parsed_model != expected_model:
-        err(
-            f"{cid}: extra_agent_args model={parsed_model!r} does not match cycle.model={expected_model!r}"
-        )
+        err(f"{cid}: extra model {parsed_model!r} != cycle.model {expected_model!r}")
     if expected_effort and parsed_effort != expected_effort:
-        err(
-            f"{cid}: extra_agent_args effort={parsed_effort!r} does not match cycle.effort={expected_effort!r}"
-        )
+        err(f"{cid}: extra effort {parsed_effort!r} != cycle.effort {expected_effort!r}")
     eff_m = parsed_model or expected_model
     mv = _model_vendor(eff_m) if eff_m else None
     vmap = {
@@ -468,30 +516,28 @@ def _validate_extra_agent_args(
     }
     if provider in vmap and mv not in vmap[provider]:
         err(f"{cid}: {provider} provider incompatible with model {eff_m!r} ({mv})")
-    rv = _provider_vendor(reviewer_provider) if reviewer_provider else None
-    av = mv or _provider_vendor(provider)
+    rv, av = (
+        (_provider_vendor(reviewer_provider) if reviewer_provider else None),
+        (mv or _provider_vendor(provider)),
+    )
     if av is not None and rv is not None and av == rv:
-        tail = f"matches reviewer_provider={reviewer_provider!r})"
-        err(f"{cid}: cross-vendor separation violated (model/provider vendor={av!r} {tail}")
+        err(f"{cid}: cross-vendor violated (vendor={av!r} matches {reviewer_provider!r})")
     return errors
 
 
 def _scan_eval_args(rest: list[str]) -> tuple[list[str], bool]:
     pos, has_cfg, i = [], False, 0
     while i < len(rest):
-        tok = rest[i]
-        nxt = rest[i + 1] if i + 1 < len(rest) else ""
+        tok, nxt = rest[i], rest[i + 1] if i + 1 < len(rest) else ""
         if tok in {"-c", "--config"} and nxt and not nxt.startswith("-") and nxt.strip():
             has_cfg, i = True, i + 2
         elif tok.startswith(("-c=", "--config=")) and tok.split("=", 1)[1].strip():
             has_cfg, i = True, i + 1
         elif tok.startswith("-"):
-            step = (
-                2
-                if "=" not in tok and tok not in EVAL_BOOL_FLAGS and nxt and not nxt.startswith("-")
-                else 1
+            no_eq = (
+                "=" not in tok and tok not in EVAL_BOOL_FLAGS and nxt and not nxt.startswith("-")
             )
-            i += step
+            i += 2 if no_eq else 1
         else:
             if tok.strip():
                 pos.append(tok.strip())
@@ -503,70 +549,92 @@ def _validate_gate_command(gate_cmd: str, cid: str) -> list[str]:
     stripped = gate_cmd.strip()
     if not stripped:
         return [f"{cid}: gate_command must be a non-empty executable command"]
-    if any(ch in stripped for ch in ("\n", "\r", "`", "$")):
-        return [f"{cid}: gate_command contains forbidden shell metacharacter (` / $ / newline)"]
+    if any(ch in stripped for ch in "\n\r`${}[]()*?~!#'\"\\"):
+        return [
+            f"{cid}: gate_command contains forbidden shell metacharacter (`$#{{}}[]()*?~!\\'\"\\\\/nl)"
+        ]
     errors: list[str] = []
     err = errors.append
     try:
         lex = shlex.shlex(stripped, posix=True, punctuation_chars=";&|<>")
-        lex.whitespace_split = True
+        lex.commenters, lex.whitespace_split = "", True
         raw_tokens = list(lex)
     except ValueError as exc:
         return [f"{cid}: malformed gate_command ({exc})"]
 
-    subcommands: list[list[str]] = []
-    current: list[str] = []
+    subcommands: list[list[str]] = [[]]
     for tok in raw_tokens:
         if tok == "&&":
-            if not current:
-                err(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
+            if subcommands[-1]:
+                subcommands.append([])
             else:
-                subcommands.append(current)
-                current = []
+                err(f"{cid}: empty subcommand in gate_command={gate_cmd!r}")
         elif tok and all(ch in GATE_SHELL_PUNCT_CHARS for ch in tok):
-            err(
-                f"{cid}: forbidden shell operator {tok!r} in gate_command={gate_cmd!r} "
-                "(only '&&' chaining is permitted)"
-            )
-            return errors
+            msg = f"{cid}: forbidden shell operator {tok!r} in gate_command={gate_cmd!r} (only '&&' chaining is permitted)"
+            return [*errors, msg]
         else:
-            current.append(tok)
-    if not current:
+            subcommands[-1].append(tok)
+    if not subcommands[-1]:
         err(f"{cid}: empty trailing subcommand in gate_command={gate_cmd!r}")
-    else:
-        subcommands.append(current)
+        subcommands.pop()
 
+    _uv_tools = frozenset("ruff ty ast-grep zensical skillevaluator inspect promptfoo".split())
+    _rule_s = "ruff check:--select --output-format|ruff format:--check|ty check:|ast-grep scan:--config --no-ignore|zensical build:--clean --strict|agy plugin:--strict --json|inspect eval:|promptfoo eval:-c --config --no-share --no-cache --no-write|skillevaluator tier1:--no-llm --output-dir --strict --json|skillevaluator tier3:--results-dir --env-mode --strict --tiers --n-attempts --block-on-agent-eval|skillevaluator validate:--tiers --block-on-agent-eval --n-attempts --strict --fail-on-error --json|skillevaluator similarity-check:--type --threshold -r -o --json"
+    _gate_rules = {
+        tuple(a.split()): frozenset(b.split())
+        for p in _rule_s.split("|")
+        for a, b in (p.split(":", 1),)
+    }
     for tokens in subcommands:
+        if tokens[:2] == ["uv", "run"] and len(tokens) >= 4 and tokens[2] in _uv_tools:
+            tokens = tokens[2:]
+        elif tokens[:2] == ["npx", "promptfoo"] and len(tokens) >= 3:
+            tokens = tokens[1:]
         exe = tokens[0]
         if "=" in exe or exe not in ALLOWED_GATE_EXECUTABLES:
             err(f"{cid}: disallowed gate executable/prefix {exe!r} in gate_command={gate_cmd!r}")
-            continue
-        if len(tokens) < 2:
+        elif len(tokens) < 2:
             err(f"{cid}: gate subcommand {exe!r} missing required target/arguments")
-            continue
-        head = (tokens[0], tokens[1])
-        if head in {("skillevaluator", "tier3"), ("skillevaluator", "validate")}:
-            rest = tokens[3:] if head[1] == "tier3" and tokens[2:3] == ["evaluate"] else tokens[2:]
-            if head[1] == "tier3":
-                for tok in rest:
-                    if tok == "--output-dir" or tok.startswith("--output-dir="):
-                        err(f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'")
-            if not _scan_eval_args(rest)[0]:
+        elif any(t == "--seal" or t.startswith("--seal=") for t in tokens[1:]):
+            err(f"{cid}: '--seal' forbidden in cadence gate_command={gate_cmd!r}")
+        elif exe == "make":
+            if tokens[1:] not in (["sync-plugin"], ["check"], ["verify"]):
                 err(
-                    f"{cid}: skillevaluator {head[1]} requires a non-flag SKILL_PATH target in "
-                    f"gate_command={gate_cmd!r}"
+                    f"{cid}: 'make seal' / non-allowlisted target forbidden in gate_command={gate_cmd!r}"
                 )
-        elif head == ("inspect", "eval") and not _scan_eval_args(tokens[2:])[0]:
-            err(
-                f"{cid}: inspect eval requires a task target path/name in gate_command={gate_cmd!r}"
-            )
-        elif head == ("promptfoo", "eval"):
-            pos, has_cfg = _scan_eval_args(tokens[2:])
-            if not has_cfg and not pos:
-                err(
-                    f"{cid}: promptfoo eval requires --config/-c or target path in "
-                    f"gate_command={gate_cmd!r}"
-                )
+        elif exe == "bash":
+            if len(tokens) != 2 or not re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.sh", tokens[1]):
+                err(f"{cid}: bash requires single scripts/*.sh target in gate_command={gate_cmd!r}")
+        elif exe in {"python", "python3"}:
+            flags = {t.split("=", 1)[0] for t in tokens[2:] if t.startswith("-")}
+            is_vm = tokens[1] == "scripts/verify_manifest.py"
+            ok_vm = tokens[2:] == ["--verify"] if is_vm else flags <= {"--json", "--strict"}
+            if not re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.py", tokens[1]) or not ok_vm:
+                err(f"{cid}: {exe} requires allowlisted scripts/*.py in gate_command={gate_cmd!r}")
+        elif exe in {"uv", "npx"}:
+            err(f"{cid}: {exe} requires allowlisted non-shell tool in gate_command={gate_cmd!r}")
+        else:
+            sub, flags = tokens[1], {t.split("=", 1)[0] for t in tokens[2:] if t.startswith("-")}
+            allowed, need = _gate_rules.get((exe, sub)), None
+            bad_fmt = exe == "ruff" and sub == "format" and "--check" not in flags
+            if allowed is None or (exe == "agy" and tokens[2:3] != ["validate"]):
+                need = f"disallowed {exe} subcommand/flags {tokens[1:]!r}"
+            elif exe == "skillevaluator":
+                if sub == "tier3" and "--output-dir" in flags:
+                    err(f"{cid}: skillevaluator tier3 uses '--results-dir', not '--output-dir'")
+                rest = tokens[3:] if sub == "tier3" and tokens[2:3] == ["evaluate"] else tokens[2:]
+                if not flags <= allowed:
+                    need = f"disallowed skillevaluator flags {sorted(flags - allowed)!r}"
+                elif not _scan_eval_args(rest)[0]:
+                    need = f"skillevaluator {sub} requires a non-flag SKILL_PATH target"
+            elif not flags <= allowed or bad_fmt:
+                need = f"disallowed {exe} flags {sorted(flags - allowed) or tokens[1:]!r}"
+            elif (exe, sub) == ("inspect", "eval") and not _scan_eval_args(tokens[2:])[0]:
+                need = "inspect eval requires a task target path/name"
+            elif (exe, sub) == ("promptfoo", "eval") and not any(_scan_eval_args(tokens[2:])):
+                need = "promptfoo eval requires --config/-c or target"
+            if need:
+                err(f"{cid}: {need} in gate_command={gate_cmd!r}")
     return errors
 
 
@@ -579,16 +647,14 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
     cadence = manifest.get("compounding_flywheel", {}).get("multi_hour_cadence")
     if cadence is None:
         if ver_tuple is not None and ver_tuple >= (3, 3, 0):
-            err(
+            return [
                 f"manifest_version {ver_str!r} >= 3.3.0 requires compounding_flywheel.multi_hour_cadence"
-            )
+            ]
         return errors
     if not isinstance(cadence, dict):
         return ["compounding_flywheel.multi_hour_cadence must be an object"]
-    for bk in (
-        "cross_vendor_author_reviewer_required precheck_watermark_gating_required "
-        "human_merge_required zero_global_hook_bloat"
-    ).split():
+    _cbools = "cross_vendor_author_reviewer_required precheck_watermark_gating_required human_merge_required zero_global_hook_bloat"
+    for bk in _cbools.split():
         if cadence.get(bk) is not True:
             err(f"multi_hour_cadence.{bk} must be true")
     cycles = cadence.get("cycles")
@@ -612,13 +678,34 @@ def _validate_multi_hour_cadence(manifest: dict[str, Any]) -> list[str]:
             err(f"multi_hour_cadence.cycles[{idx}]: missing or duplicate automation_name {aname!r}")
         else:
             seen_names.add(aname)
-        if not prov or not rev or prov == rev:
+        av0, rv = _model_vendor(c["model"]) or _provider_vendor(prov), _provider_vendor(rev)
+        ea, hc = str(cycle.get("extra_agent_args", "")), str(cycle.get("handoff_contract", ""))
+        bad_slugs: list[str] = []
+        hc_toks = _cadence_model_tokens(hc, bad_slugs=bad_slugs)
+        if not prov or not rev or prov == rev or av0 is None or rv is None or av0 == rv:
             err(
                 f"{cid}: cross-vendor review violated (provider={prov!r} == reviewer_provider={rev!r})"
             )
         if not _is_valid_5field_cron(c["trigger_cron"]):
             err(f"{cid}: invalid 5-field cron trigger_cron={c['trigger_cron']!r}")
-        ea = str(cycle.get("extra_agent_args", ""))
+        if c["model"] and not _CADENCE_SLUG_RE.fullmatch(c["model"]):
+            bad_slugs.append(c["model"])
+        all_mslugs = (
+            c["model"],
+            *_cadence_model_tokens(ea, bad_slugs=bad_slugs),
+            *hc_toks,
+            *_cadence_model_tokens(c["gate_command"], bad_slugs=bad_slugs),
+        )
+        for bad_s in bad_slugs:
+            err(f"{cid}: non-literal/shell-expanded model/profile {bad_s!r} forbidden in cadence")
+        for mslug in all_mslugs:
+            if any(CADENCE_LEGACY_MODEL_RE.search(p) for p in _norm_model_parts(mslug)):
+                err(f"{cid}: legacy/non-frontier model {mslug!r} forbidden in multi_hour_cadence")
+        for hm in hc_toks:
+            if (hmv := _model_vendor(hm)) is not None and av0 is not None and hmv == av0:
+                err(
+                    f"{cid}: handoff cross-vendor violated (author={av0!r} == handoff model={hm!r})"
+                )
         errors.extend(_validate_extra_agent_args(prov, ea, cid, c["model"], c["effort"], rev))
         if hs == "mac_local" and ds != "active_mac":
             err(f"{cid}: host_scope='mac_local' incompatible with deployment_state={ds!r}")
@@ -1120,12 +1207,11 @@ def check_adr_governance(
     obs_pairs = [(str(a.get("id")), str(a.get("layer"))) for a in adrs if isinstance(a, dict)]
     if obs_pairs != EXPECTED_ADR_BIJECTION:
         merr(f"bijection mismatch: observed={obs_pairs} expected={EXPECTED_ADR_BIJECTION}")
-    adr_meta = (
+    for k, exp in (
         ("standard", "MADR 4.0.0"),
         ("adr_directory", "docs/adrs"),
         ("bounded_max_count", 12),
-    )
-    for k, exp in adr_meta:
+    ):
         if adr_gov.get(k) != exp:
             merr(f"adr_governance.{k}={adr_gov.get(k)!r} != {exp!r}")
     if adr_gov.get("required_frontmatter_keys") != REQUIRED_FRONTMATTER_KEYS:
@@ -1133,9 +1219,9 @@ def check_adr_governance(
     if adr_gov.get("required_madr4_headings") != REQUIRED_MADR4_HEADINGS:
         merr("adr_governance.required_madr4_headings does not match canonical 9 MADR 4.0 headings")
 
-    adr_dir = repo_root / "docs" / "adrs"
-    disk_adr_files = (
-        sorted(
+    adr_dir, disk_adr_files = repo_root / "docs" / "adrs", []
+    if adr_dir.is_dir():
+        disk_adr_files = sorted(
             rel
             for p in adr_dir.rglob("*")
             if (p.is_file() or p.is_symlink())
@@ -1143,9 +1229,6 @@ def check_adr_governance(
             and p.name.casefold().endswith(".md")
             and (rel := p.relative_to(repo_root).as_posix()) not in ALLOWED_NON_ADR_DOCS_FILES
         )
-        if adr_dir.is_dir()
-        else []
-    )
     manifest_adr_files = sorted(str(a.get("file", "")) for a in adrs if isinstance(a, dict))
     if disk_adr_files != manifest_adr_files:
         extra_disk = sorted(set(disk_adr_files) - set(manifest_adr_files))
@@ -1188,31 +1271,46 @@ def check_adr_governance(
                 merr(f"{aid}: frontmatter {k}={fm.get(k)!r} != {exp!r}")
 
         headings = _extract_markdown_headings(text)
-        h1_prefix = f"# {aid}:"
-        if not any(h.startswith(h1_prefix) for h in headings):
-            merr(f"{aid} ({rel_file}): missing H1 starting with {h1_prefix!r}")
+        if not any(h.startswith(f"# {aid}:") for h in headings):
+            merr(f"{aid} ({rel_file}): missing H1 starting with {f'# {aid}:'!r}")
         last_pos = -1
         for heading in REQUIRED_MADR4_HEADINGS:
-            try:
-                pos = headings.index(heading)
-            except ValueError:
+            if heading not in headings:
                 merr(f"{aid} ({rel_file}): missing required MADR 4.0 heading {heading!r}")
-                continue
-            if pos < last_pos:
+            elif (pos := headings.index(heading)) < last_pos:
                 merr(f"{aid} ({rel_file}): MADR 4.0 heading out of order: {heading!r}")
-            last_pos = pos
+            else:
+                last_pos = pos
 
     madr_ok, hash_ok = not madr_errors, not hash_errors and verified_hashes == 12
     m_ok = "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified"
     h_ok = "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
-    return (
-        (
-            "adr_12_bounded_bijection_and_madr4",
-            madr_ok,
-            m_ok if madr_ok else "; ".join(madr_errors),
-        ),
-        ("adr_files_sha256_parity", hash_ok, h_ok if hash_ok else "; ".join(hash_errors)),
+    mmsg, hmsg = (
+        m_ok if madr_ok else "; ".join(madr_errors),
+        h_ok if hash_ok else "; ".join(hash_errors),
     )
+    return (
+        ("adr_12_bounded_bijection_and_madr4", madr_ok, mmsg),
+        ("adr_files_sha256_parity", hash_ok, hmsg),
+    )
+
+
+def _load_json_dict(
+    path: Path, label: str, err: Any, *, non_empty: bool = False, loader: Any = None
+) -> dict[str, Any] | None:
+    if not path.is_file():
+        err(f"missing {label}")
+        return None
+    fn, kind = (loader, "TOML") if loader else (json.loads, "JSON")
+    try:
+        raw = fn(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
+        err(f"{label} invalid {kind}: {exc}")
+        return None
+    if not isinstance(raw, dict) or (non_empty and not raw):
+        err(f"{label} must be a {'non-empty ' if non_empty else ''}{kind} object")
+        return None
+    return raw
 
 
 def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
@@ -1272,16 +1370,7 @@ def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
             )
 
     # 4. .agents/hooks.json parses cleanly as JSON object
-    hooks_json = repo_root / ".agents" / "hooks.json"
-    if not hooks_json.is_file():
-        err(".agents/hooks.json missing")
-    else:
-        try:
-            hooks_obj = json.loads(hooks_json.read_text(encoding="utf-8"))
-            if not isinstance(hooks_obj, dict) or not hooks_obj:
-                err(".agents/hooks.json must be a non-empty JSON object")
-        except json.JSONDecodeError as exc:
-            err(f".agents/hooks.json invalid JSON: {exc}")
+    _load_json_dict(repo_root / ".agents" / "hooks.json", ".agents/hooks.json", err, non_empty=True)
 
     # 5. Zero unexpanded tilde deny rules across explicit non-secret owned .agents JSON allowlist
     for rel_json in OWNED_AGENTS_JSON_FILES:
@@ -1370,12 +1459,8 @@ def check_upstream_registry_and_map_parity(
             if not role.strip():
                 err(f"{pfx}: empty role for {wid!r}")
             upstream_layers_by_id[wid] = layer
-            if wid in manifest_entries_by_id:
-                me = manifest_entries_by_id[wid]
-                mv, mu = (
-                    str(me.get("pinned_version", "")).strip(),
-                    str(me.get("official_url", "")).strip(),
-                )
+            if (me := manifest_entries_by_id.get(wid)) is not None:
+                mv, mu = (str(me.get(k, "")).strip() for k in ("pinned_version", "official_url"))
                 if pv != mv:
                     err(f"{pfx} version drift for {wid!r}: UPSTREAM.md={pv!r} != manifest={mv!r}")
                 if url != mu:
@@ -1402,11 +1487,9 @@ def check_upstream_registry_and_map_parity(
     if not upstream_map_path.is_file():
         err("upstream-map.toml missing at repo root")
     else:
-        try:
-            map_data = tomllib.loads(upstream_map_path.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            err(f"upstream-map.toml invalid TOML: {exc}")
-            map_data = {}
+        map_data = (
+            _load_json_dict(upstream_map_path, "upstream-map.toml", err, loader=tomllib.loads) or {}
+        )
         adapters = map_data.get("adapters")
         if not isinstance(adapters, list) or not adapters:
             err("upstream-map.toml missing non-empty [[adapters]] table array")
@@ -1435,16 +1518,15 @@ def check_upstream_registry_and_map_parity(
                     err(f"upstream-map.toml ({rel_path}): invalid adr {adr!r}")
                 if not isinstance(winners, list) or not winners:
                     err(f"upstream-map.toml ({rel_path}): missing/empty upstream_winners")
-                else:
-                    for wid in winners:
-                        if not isinstance(wid, str) or wid not in manifest_layers_by_id:
-                            err(f"upstream-map.toml ({rel_path}): unknown upstream winner {wid!r}")
+                elif bad_w := [
+                    w for w in winners if not isinstance(w, str) or w not in manifest_layers_by_id
+                ]:
+                    err(f"upstream-map.toml ({rel_path}): unknown upstream winner {bad_w[0]!r}")
                 if not HTTPS_RE.match(contract):
                     err(f"upstream-map.toml ({rel_path}): invalid upstream_contract {contract!r}")
                 if not boundary or not non_dup or not verify_cmd:
                     err(
-                        f"upstream-map.toml ({rel_path}): missing adapter_boundary, "
-                        "non_duplication_proof, or verification_command"
+                        f"upstream-map.toml ({rel_path}): missing adapter_boundary, non_duplication_proof, or verification_command"
                     )
             if unmapped_py := sorted(discovered_py - seen_paths):
                 err(f"runtime .py files missing from upstream-map.toml: {unmapped_py}")
@@ -1650,9 +1732,7 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             current_top = key
             if key in {"scripts", "worktree"}:
                 rest_clean = re.split(r"(?:^|\s+)#", rest.strip(), maxsplit=1)[0].strip()
-                if rest_clean == "{}":
-                    doc.setdefault(key, {})
-                elif rest_clean:
+                if rest_clean and rest_clean != "{}":
                     errors.append(
                         f"orca.yaml:{lineno}: {key} must be a YAML mapping, not {rest_clean!r}"
                     )
@@ -1791,10 +1871,11 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
                 elif not (
                     isinstance(wval, list)
                     and len(wval) <= 100
-                    and all(_is_valid_orca_shared_dir(item) for item in wval)
+                    and all(_is_valid_orca_shared_dir(i) for i in wval)
                 ):
-                    msg = "worktree.sharedDirectories must be a list of <=100 safe relative paths"
-                    err(f"{p}: {msg}")
+                    err(
+                        f"{p}: worktree.sharedDirectories must be a list of <=100 safe relative paths"
+                    )
     return errors
 
 
@@ -1814,58 +1895,43 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
     err = errors.append
 
     for rel_file in REQUIRED_REPO_SCAFFOLDING_FILES:
-        resolved = resolve_safe_repo_path(repo_root, rel_file)
-        if resolved is None or not resolved.is_file():
+        if (rp := resolve_safe_repo_path(repo_root, rel_file)) is None or not rp.is_file():
             err(f"missing required repo scaffolding file {rel_file!r}")
-    if (check_sh := repo_root / "scripts" / "check.sh").is_file() and not os.access(
-        check_sh, os.X_OK
-    ):
+    check_sh = repo_root / "scripts" / "check.sh"
+    if check_sh.is_file() and not os.access(check_sh, os.X_OK):
         err("scripts/check.sh is not executable (+x required)")
     if (gitleaks_toml := repo_root / ".gitleaks.toml").is_file():
-        try:
-            tomllib.loads(gitleaks_toml.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            err(f".gitleaks.toml invalid TOML: {exc}")
+        _load_json_dict(gitleaks_toml, ".gitleaks.toml", err, loader=tomllib.loads)
     if (orca_yaml := repo_root / "orca.yaml").is_file():
         errors.extend(_validate_orca_yaml(orca_yaml.read_text(encoding="utf-8")))
 
     nav_targets: list[str] = []
     if (zensical_toml := repo_root / "zensical.toml").is_file():
-        try:
-            zdata = tomllib.loads(zensical_toml.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            err(f"zensical.toml invalid TOML: {exc}")
-            zdata = {}
+        zdata = _load_json_dict(zensical_toml, "zensical.toml", err, loader=tomllib.loads) or {}
         project = zdata.get("project", {})
         if not isinstance(project, dict):
             err("zensical.toml missing [project] table")
+        elif not isinstance(nav := project.get("nav"), list) or not nav:
+            err("zensical.toml missing non-empty project.nav list")
         else:
-            docs_dir, nav = str(project.get("docs_dir", "docs")).strip(), project.get("nav")
-            if not isinstance(nav, list) or not nav:
-                err("zensical.toml missing non-empty project.nav list")
-            else:
-                if not (nav_targets := _collect_nav_targets(nav)):
-                    err("zensical.toml project.nav resolved 0 document paths")
-                for target in nav_targets:
-                    doc_rel = f"{docs_dir}/{target}"
-                    if (
-                        dp := resolve_safe_repo_path(repo_root, doc_rel)
-                    ) is None or not dp.is_file():
-                        err(f"zensical.toml nav target missing on disk: {doc_rel!r}")
+            docs_dir = str(project.get("docs_dir", "docs")).strip()
+            if not (nav_targets := _collect_nav_targets(nav)):
+                err("zensical.toml project.nav resolved 0 document paths")
+            for target in nav_targets:
+                doc_rel = f"{docs_dir}/{target}"
+                dp = resolve_safe_repo_path(repo_root, doc_rel)
+                if dp is None or not dp.is_file():
+                    err(f"zensical.toml nav target missing on disk: {doc_rel!r}")
 
     workflows_dir = repo_root / ".github" / "workflows"
-    workflow_files = (
-        sorted(p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"})
-        if workflows_dir.is_dir()
-        else []
-    )
+    wfs = [p for p in workflows_dir.glob("*.y*ml") if p.is_file() and p.suffix in {".yml", ".yaml"}]
+    workflow_files = sorted(wfs) if workflows_dir.is_dir() else []
     if not workflow_files:
         err("no .github/workflows/*.yml files found")
     for wf_path in workflow_files:
         wf_rel, has_harden_runner = wf_path.relative_to(repo_root).as_posix(), False
-        for lineno, raw_line in enumerate(
-            wf_path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
+        wf_lines = wf_path.read_text(encoding="utf-8").splitlines()
+        for lineno, raw_line in enumerate(wf_lines, start=1):
             if not (s := raw_line.strip()) or s.startswith("#"):
                 continue
             if not (match := WORKFLOW_USES_RE.match(raw_line.split("#", 1)[0])):
@@ -1884,72 +1950,46 @@ def check_repo_scaffolding_and_portal_integrity(repo_root: Path) -> tuple[str, b
             err(f"{wf_rel}: missing active 40-char SHA-pinned step-security/harden-runner")
 
     ok = not errors
-    return (
-        "repo_scaffolding_and_portal_integrity",
-        ok,
-        f"{len(REQUIRED_REPO_SCAFFOLDING_FILES)}/{len(REQUIRED_REPO_SCAFFOLDING_FILES)} "
-        "repo scaffolding & GitHub governance files present, scripts/check.sh executable, "
-        ".gitleaks.toml valid, orca.yaml clean (no defaultTabs), "
-        f"{len(workflow_files)}/{len(workflow_files)} workflows 40-char SHA-pinned + harden-runner, "
-        f"zensical.toml {len(nav_targets)}/{len(nav_targets)} nav docs verified"
-        if ok
-        else "; ".join(errors),
-    )
+    ok_scaf = f"{len(REQUIRED_REPO_SCAFFOLDING_FILES)}/{len(REQUIRED_REPO_SCAFFOLDING_FILES)} repo scaffolding & GitHub governance files present, scripts/check.sh executable, .gitleaks.toml valid, orca.yaml clean (no defaultTabs), {len(workflow_files)}/{len(workflow_files)} workflows 40-char SHA-pinned + harden-runner, zensical.toml {len(nav_targets)}/{len(nav_targets)} nav docs verified"
+    return ("repo_scaffolding_and_portal_integrity", ok, ok_scaf if ok else "; ".join(errors))
 
 
-def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tuple[str, bool, str]:
+def check_agy_practice_plugin_and_zero_wrapper_contract(
+    repo_root: Path, manifest: dict[str, Any] | None = None
+) -> tuple[str, bool, str]:
     """Gate [18] agy_practice_plugin_and_zero_wrapper_contract."""
     errors: list[str] = []
     err, p = errors.append, PLUGIN_ROOT_REL
     plugin_root = repo_root / p
 
     # 18.1 Plugin manifest schema & metadata contract
-    plugin_json_path, plugin_meta, pj = plugin_root / "plugin.json", {}, f"{p}/plugin.json"
-    if not plugin_json_path.is_file():
-        err(f"missing {pj}")
-    else:
-        try:
-            raw_meta = json.loads(plugin_json_path.read_text(encoding="utf-8"))
-            if isinstance(raw_meta, dict):
-                plugin_meta = raw_meta
-            else:
-                err(f"{pj} must be a JSON object")
-        except json.JSONDecodeError as exc:
-            err(f"{pj} invalid JSON: {exc}")
+    pj = f"{p}/plugin.json"
+    plugin_meta = _load_json_dict(plugin_root / "plugin.json", pj, err) or {}
 
     if plugin_meta:
         if unknown_keys := sorted(set(plugin_meta) - PLUGIN_ALLOWED_KEYS):
             err(f"{pj} has unknown keys: {unknown_keys}")
-        schema_url = "https://antigravity.google/schemas/v1/plugin.json"
-        if plugin_meta.get("$schema") != schema_url:
-            err(f"{pj} $schema must be {schema_url!r}")
-        pname = str(plugin_meta.get("name", ""))
+        if plugin_meta.get("$schema") != "https://antigravity.google/schemas/v1/plugin.json":
+            err(f"{pj} $schema must be 'https://antigravity.google/schemas/v1/plugin.json'")
+        pname, dname = str(plugin_meta.get("name", "")), str(plugin_meta.get("displayName", ""))
         if not PLUGIN_NAME_RE.match(pname):
             err(f"{pj} invalid kebab-case name {pname!r}")
-        if any(pname.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-            err(f"{pj} name {pname!r} uses forbidden prefix")
-        dname = str(plugin_meta.get("displayName", ""))
+        for label, txt in (("name", pname), ("displayName", dname)):
+            if any(txt.lower().startswith(pf) for pf in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
+                err(f"{pj} {label} {txt!r} uses forbidden prefix")
         if not dname:
             err(f"{pj} missing displayName")
-        else:
-            dlow = dname.lower()
-            if any(dlow.startswith(prefix) for prefix in PLUGIN_FORBIDDEN_BRAND_PREFIXES):
-                err(f"{pj} displayName {dname!r} uses forbidden prefix")
-            if dlow.endswith(("plugin", "mcp")):
-                err(f"{pj} displayName {dname!r} uses forbidden suffix")
-        repo_url = plugin_meta.get("repository")
+        elif dname.lower().endswith(("plugin", "mcp")):
+            err(f"{pj} displayName {dname!r} uses forbidden suffix")
+        repo_url, logo_rel = plugin_meta.get("repository"), str(plugin_meta.get("logo", ""))
         if not isinstance(repo_url, str) or not HTTPS_RE.match(repo_url):
             err(f"{pj} repository must be a plain HTTPS string")
-        logo_rel = str(plugin_meta.get("logo", ""))
         logo_path = resolve_safe_repo_path(plugin_root, logo_rel)
         if not logo_rel or logo_path is None or not logo_path.is_file():
             err(f"{pj} missing bundled logo {logo_rel!r}")
         prompts = plugin_meta.get("suggestedPrompts")
-        if not (
-            isinstance(prompts, list)
-            and 1 <= len(prompts) <= 3
-            and all(isinstance(x, str) and x.strip() for x in prompts)
-        ):
+        ok_pr = isinstance(prompts, list) and 1 <= len(prompts) <= 3
+        if not ok_pr or not all(isinstance(x, str) and x.strip() for x in prompts):
             err(f"{pj} suggestedPrompts must have 1..3 non-empty strings")
 
     if not (plugin_root / "README.md").is_file():
@@ -1961,49 +2001,45 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
             err(f"{p}/{forbidden_rel} is forbidden in native AGY plugin")
 
     # 18.3 Opt-in root hooks.json contract & executable ./scripts/*.py
-    hooks_path, hook_group_count = plugin_root / "hooks.json", 0
-    if not hooks_path.is_file():
-        err(f"missing root {p}/hooks.json")
-    else:
-        try:
-            hooks_data = json.loads(hooks_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            err(f"{p}/hooks.json invalid JSON: {exc}")
-            hooks_data = {}
-        if not isinstance(hooks_data, dict) or not hooks_data:
-            err(f"{p}/hooks.json must be a non-empty JSON object")
-        else:
-            hook_group_count = len(hooks_data)
-            for gname, gbody in hooks_data.items():
-                if not isinstance(gbody, dict):
-                    err(f"{p}/hooks.json group {gname!r} must be an object")
-                elif gbody.get("enabled") is not False:
-                    err(f'{p}/hooks.json group {gname!r} must ship opt-in ("enabled": false)')
-            for _path, text in _walk_strings(hooks_data, "hooks"):
-                for sm in re.finditer(r"\./(scripts/[A-Za-z0-9_.-]+\.py)\b", text):
-                    script_rel = sm.group(1)
-                    sp = resolve_safe_repo_path(plugin_root, script_rel)
-                    if sp is None or not sp.is_file():
-                        err(f"{p}/hooks.json references missing {script_rel!r}")
-                    elif not os.access(sp, os.X_OK):
-                        err(f"{p}/{script_rel} must be executable (chmod 0755)")
+    hooks_data = _load_json_dict(plugin_root / "hooks.json", f"{p}/hooks.json", err, non_empty=True)
+    hook_group_count = len(hooks_data) if hooks_data else 0
+    if hooks_data:
+        for gname, gbody in hooks_data.items():
+            if not isinstance(gbody, dict):
+                err(f"{p}/hooks.json group {gname!r} must be an object")
+            elif gbody.get("enabled") is not False:
+                err(f'{p}/hooks.json group {gname!r} must ship opt-in ("enabled": false)')
+        for _path, text in _walk_strings(hooks_data, "hooks"):
+            for sm in re.finditer(r"\./(scripts/[A-Za-z0-9_.-]+\.py)\b", text):
+                sp = resolve_safe_repo_path(plugin_root, script_rel := sm.group(1))
+                if sp is None or not sp.is_file():
+                    err(f"{p}/hooks.json references missing {script_rel!r}")
+                elif not os.access(sp, os.X_OK):
+                    err(f"{p}/{script_rel} must be executable (chmod 0755)")
 
     # 18.4 Progressive rules, Grade-A skills & least-privilege role-bound subagents
     rdir, sdir, adir = plugin_root / "rules", plugin_root / "skills", plugin_root / "agents"
     plugin_rules = sorted(rdir.glob("*.md")) if rdir.is_dir() else []
     if not plugin_rules:
         err(f"no progressive rules found under {p}/rules/*.md")
-    for rf in plugin_rules:
-        rel, rtext = rf.relative_to(repo_root), rf.read_bytes().decode("utf-8")
-        if rf.stat().st_size > RULE_FILE_MAX_BYTES:
-            err(f"{rel}: exceeds {RULE_FILE_MAX_BYTES}B")
-        if HTML_COMMENT_RE.search(rtext):
+
+    def _parse_plugin_md(path: Path, *, strict_lt: bool = False) -> dict[str, Any] | None:
+        rel, txt = path.relative_to(repo_root), path.read_bytes().decode("utf-8")
+        sz = path.stat().st_size
+        cap = "24,000B body cap" if strict_lt else f"{RULE_FILE_MAX_BYTES}B"
+        if (sz >= RULE_FILE_MAX_BYTES) if strict_lt else (sz > RULE_FILE_MAX_BYTES):
+            err(f"{rel}: exceeds {cap}")
+        if HTML_COMMENT_RE.search(txt):
             err(f"{rel}: contains HTML comment")
-        fm, fm_err = parse_yaml_frontmatter(rtext)
+        fm, fm_err = parse_yaml_frontmatter(txt)
         if fm is None:
             err(f"{rel}: {fm_err}")
+        return fm
+
+    for rf in plugin_rules:
+        if (fm := _parse_plugin_md(rf)) is None:
             continue
-        trig = fm.get("trigger")
+        rel, trig = rf.relative_to(repo_root), fm.get("trigger")
         if not isinstance(trig, str) or trig not in PLUGIN_ALLOWED_RULE_TRIGGERS:
             err(f"{rel}: invalid progressive trigger={trig!r}")
         if trig == "glob" and not (isinstance(g := fm.get("globs"), str) and g.strip()):
@@ -2014,15 +2050,9 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         err(f"no skills found under {p}/skills/*/SKILL.md")
     plugin_skill_evals: list[Path] = []
     for sf in plugin_skills:
-        rel, stext = sf.relative_to(repo_root), sf.read_bytes().decode("utf-8")
-        if sf.stat().st_size >= RULE_FILE_MAX_BYTES:
-            err(f"{rel}: exceeds 24,000B body cap")
-        if HTML_COMMENT_RE.search(stext):
-            err(f"{rel}: contains HTML comment")
-        fm, fm_err = parse_yaml_frontmatter(stext)
-        if fm is None:
-            err(f"{rel}: {fm_err}")
+        if (fm := _parse_plugin_md(sf, strict_lt=True)) is None:
             continue
+        rel = sf.relative_to(repo_root)
         if fm.get("name") != sf.parent.name:
             err(f"{rel}: name != folder {sf.parent.name!r}")
         desc = fm.get("description")
@@ -2031,20 +2061,17 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         if (evals_json := sf.parent / "evals" / "evals.json").is_file():
             plugin_skill_evals.append(evals_json)
             erel = evals_json.relative_to(repo_root).as_posix()
-            try:
-                edata = json.loads(evals_json.read_text(encoding="utf-8"))
-                cases = edata.get("evals") if isinstance(edata, dict) else None
-                if not isinstance(edata, dict) or edata.get("skill_name") != sf.parent.name:
-                    err(f"{erel}: skill_name != {sf.parent.name!r}")
-                elif not isinstance(cases, list) or len(cases) < 10:
-                    err(f"{erel}: requires >=10 canonical eval cases")
-                elif (neg_count := sum(1 for c in cases if _is_negative_skill_eval_case(c))) < 1:
-                    err(
-                        f"{erel} (skill {sf.parent.name!r}): "
-                        f"requires >=1 negative trigger case (found {neg_count})"
-                    )
-            except json.JSONDecodeError as exc:
-                err(f"{erel}: invalid JSON ({exc})")
+            if (edata := _load_json_dict(evals_json, erel, err)) is None:
+                continue
+            cases = edata.get("evals")
+            if edata.get("skill_name") != sf.parent.name:
+                err(f"{erel}: skill_name != {sf.parent.name!r}")
+            elif not isinstance(cases, list) or len(cases) < 10:
+                err(f"{erel}: requires >=10 canonical eval cases")
+            elif (neg_count := sum(1 for c in cases if _is_negative_skill_eval_case(c))) < 1:
+                err(
+                    f"{erel} ({sf.parent.name}): requires >=1 negative trigger case (found {neg_count})"
+                )
 
     plugin_agents = sorted(adir.glob("*.md")) if adir.is_dir() else []
     if not plugin_agents:
@@ -2066,10 +2093,7 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         for flag, want in (("subagent", "true"), ("mainAgent", "false"), ("inheritMcp", "false")):
             val, kind = fm.get(flag), kinds.get(flag)
             if kind != "bool" or val != want:
-                err(
-                    f"{rel}: must set {flag}: {want} "
-                    f"(unquoted lowercase boolean, got {kind or 'missing'} {val!r})"
-                )
+                err(f"{rel}: {flag} must be unquoted {want} (got {kind or 'missing'} {val!r})")
         cep = fm.get("commandExecutionPolicy")
         if not isinstance(cep, str) or cep not in {"off", "sandbox"}:
             err(f"{rel}: commandExecutionPolicy={cep!r} must be off|sandbox")
@@ -2099,10 +2123,8 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
     # 18.5 Zero-duplication byte-for-byte SHA-256 parity across all 8 synced pairs
     parity_ok_count = 0
     for src_rel, dst_rel in PLUGIN_SYNC_PAIRS:
-        src_p, dst_p = (
-            resolve_safe_repo_path(repo_root, src_rel),
-            resolve_safe_repo_path(repo_root, dst_rel),
-        )
+        src_p = resolve_safe_repo_path(repo_root, src_rel)
+        dst_p = resolve_safe_repo_path(repo_root, dst_rel)
         if src_p is None or not src_p.is_file():
             err(f"missing canonical source for plugin sync: {src_rel!r}")
         elif dst_p is None or not dst_p.is_file():
@@ -2123,16 +2145,46 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         if wp is None or not wp.is_file() or _is_secret_path(wp):
             continue
         wtext, rel_w = wp.read_text(encoding="utf-8", errors="ignore"), wp.relative_to(repo_root)
-        if wmatch := BANNED_WRAPPER_RE.search(wtext):
-            err(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
-        if eref := _find_excluded_harness_ref(wtext, is_mise=wp.name == "mise.toml"):
-            err(
-                f"{rel_w}: excluded standalone peer harness reference {eref!r} (see runtime_convergence_rationale)"
+        scan_blobs = [wtext]
+        try:
+            doc = (
+                _load_orca_yaml_stdlib(wtext)[0]
+                if wp.suffix in {".yaml", ".yml"}
+                else tomllib.loads(wtext)
+                if wp.suffix == ".toml"
+                else json.loads(wtext)
+                if wp.suffix == ".json"
+                else None
             )
+            if doc is not None:
+                scan_blobs.extend(s for _, s in _walk_strings(doc, "$"))
+        except (tomllib.TOMLDecodeError, json.JSONDecodeError, ValueError):
+            pass
+        if wmatch := BANNED_WRAPPER_RE.search("\n".join(scan_blobs)):
+            err(f"{rel_w}: banned meta-harness wrapper reference {wmatch.group(0)!r}")
+        em = EXCLUDED_HARNESS_RE.search("\n".join(scan_blobs[1:]))
+        if eref := _find_excluded_harness_ref(wtext, is_mise=wp.name == "mise.toml") or (
+            em and em.group(0)
+        ):
+            err(f"{rel_w}: excluded standalone peer harness reference {eref!r}")
 
-    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py".split()
-    resources = "references/dispatch.md scripts/dispatch_route.py scripts/seal_checkpoint.py"
-    extra_plugin_rels.extend(f"skills/cross-session-handoff/{rel}" for rel in resources.split())
+    m_path = resolve_safe_repo_path(repo_root, "manifest/compounding_manifest.v2.json")
+    if manifest is None and m_path and m_path.is_file():
+        manifest = _load_json_dict(m_path, "manifest/compounding_manifest.v2.json", lambda _: None)
+    reg = manifest.get("clean_install_registry", {}) if isinstance(manifest, dict) else {}
+    for re_entry in reg.get("entries", []) if isinstance(reg, dict) else []:
+        if not isinstance(re_entry, dict):
+            err("clean_install_registry: non-object entry")
+            continue
+        eid = str(re_entry.get("id", ""))
+        rt = " ".join(
+            str(re_entry.get(k, ""))
+            for k in "id upstream_name install_command verify_command adapter_boundary".split()
+        )
+        if wm := BANNED_WRAPPER_RE.search(rt):
+            err(f"clean_install_registry ({eid}): banned wrapper reference {wm.group(0)!r}")
+
+    extra_plugin_rels = "README.md assets/logo.svg scripts/pre_tool_fail_closed.py scripts/cross_session_hooks.py workflows/sota_convergence_audit.py skills/cross-session-handoff/references/dispatch.md skills/cross-session-handoff/scripts/dispatch_route.py skills/cross-session-handoff/scripts/seal_checkpoint.py".split()
     owned_plugin_files = [*plugin_rules, *plugin_skills, *plugin_skill_evals, *plugin_agents]
     for rel in (*plugin_cfg_rels, *extra_plugin_rels):
         path = resolve_safe_repo_path(plugin_root, rel)
@@ -2156,17 +2208,9 @@ def check_agy_practice_plugin_and_zero_wrapper_contract(repo_root: Path) -> tupl
         except tomllib.TOMLDecodeError:
             pass  # Reported by Gate [17]
 
-    ok = len(errors) == 0
-    return (
-        "agy_practice_plugin_and_zero_wrapper_contract",
-        ok,
-        f"plugins/agy-sota-practice valid ({len(plugin_rules)} rules, {len(plugin_skills)} skills, "
-        f"{len(plugin_agents)} least-privilege agents, {hook_group_count} opt-in disabled hook groups, "
-        f"{parity_ok_count}/{len(PLUGIN_SYNC_PAIRS)} byte-parity synced files, 0 shadow files, "
-        "0 banned wrappers, full-landscape guide wired in zensical.toml)"
-        if ok
-        else "; ".join(errors),
-    )
+    ok = not errors
+    ok_18 = f"plugins/agy-sota-practice valid ({len(plugin_rules)} rules, {len(plugin_skills)} skills, {len(plugin_agents)} least-privilege agents, {hook_group_count} opt-in disabled hook groups, {parity_ok_count}/{len(PLUGIN_SYNC_PAIRS)} byte-parity synced files, 0 shadow files, 0 banned wrappers, full-landscape guide wired in zensical.toml)"
+    return ("agy_practice_plugin_and_zero_wrapper_contract", ok, ok_18 if ok else "; ".join(errors))
 
 
 MISE_SPECS = "tasks:bkt:run,run_windows,skip_if,shell,file task_templates:bkt:run,run_windows,skip_if,shell,file hooks:b:run,run_windows,shell,script,scripts shell_alias:bk: wrappers:bk:command tools:k:postinstall,preinstall watch_files::run,shell doctor.checks::run,run_windows,shell daemons::run,init,ready_cmd:command bootstrap.hooks:b:run,run_windows bootstrap.services::command bootstrap.remote.hosts::bootstrap_command bootstrap.compose:::command,engine_command bootstrap.users::shell bootstrap.macos.launchd.agents::program deps::run prepare::run history.reload:b: task_config:s:shell settings:s::unix_default_inline_shell_args,windows_default_inline_shell_args,unix_default_file_shell_args,windows_default_file_shell_args settings.node:s:make".split()
@@ -2365,9 +2409,9 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
             errors.append(f"decisions[{idx}]: invalid or duplicate id {raw_id!r}")
         else:
             seen_ids.add(rid)
-        if rid == "oh_my_pi" and (
-            item.get("taxonomy") != "peer_standalone_harness"
-            or item.get("decision") != "defer_exclude"
+        if rid == "oh_my_pi" and (item.get("taxonomy"), item.get("decision")) != (
+            "peer_standalone_harness",
+            "defer_exclude",
         ):
             errors.append(
                 "oh_my_pi must use taxonomy='peer_standalone_harness' and decision='defer_exclude'"
@@ -2379,9 +2423,10 @@ def _validate_runtime_convergence_rationale(manifest: dict[str, Any]) -> list[st
             errors.append(f"{rid or idx}: upstream_url must be a valid HTTPS URL with hostname")
         for ak in lkeys:
             arr = item.get(ak)
-            if not (
+            ok_arr = (
                 isinstance(arr, list) and arr and all(isinstance(x, str) and x.strip() for x in arr)
-            ):
+            )
+            if not ok_arr:
                 errors.append(f"{rid or idx}: {ak} must be a non-empty list of non-blank strings")
             elif ak == "primary_evidence_urls" and not all(_is_valid_https_url(x) for x in arr):
                 errors.append(f"{rid or idx}: primary_evidence_urls require valid HTTPS hostnames")
@@ -2420,24 +2465,24 @@ def check_semantic_and_saturation_invariants(
     lmsg = ok_l if layers_ok else f"ids={layer_ids}, overlaps={overlaps}"
     checks.append(("disjoint_L0_L10_layers", layers_ok, lmsg))
 
+    def _walk_re(obj: Any, pfx: str, rx: re.Pattern[str]) -> list[str]:
+        return [
+            f"{p} matched {m.group(0)!r}" for p, t in _walk_strings(obj, pfx) if (m := rx.search(t))
+        ]
+
     # [4] Zero retiring Nov 30, 2026 models in active slots (all roots except deprecations_and_sunsets)
     retiring_hits = [
-        f"{p} matched {m.group(0)!r}"
+        h
         for rk, sec in manifest.items()
         if rk != "deprecations_and_sunsets"
-        for p, txt in _walk_strings(sec, f"$.{rk}")
-        if (m := RETIRING_NOV30_RE.search(txt))
+        for h in _walk_re(sec, f"$.{rk}", RETIRING_NOV30_RE)
     ]
     ok_r = "0 retiring Nov 30, 2026 models in active slots (dot/hyphen/underscore normalized)"
     rmsg = "; ".join(retiring_hits) if retiring_hits else ok_r
     checks.append(("zero_retiring_nov30_models_active", not retiring_hits, rmsg))
 
     # [5] Zero unpinned placeholders (TBD/TODO/FIXME/XXX/PLACEHOLDER/latest) anywhere
-    placeholder_hits = [
-        f"{p} matched {m.group(0)!r}"
-        for p, txt in _walk_strings(manifest, "$")
-        if (m := PLACEHOLDER_RE.search(txt))
-    ]
+    placeholder_hits = _walk_re(manifest, "$", PLACEHOLDER_RE)
     ok_p = "0 TBD/TODO/FIXME/XXX/PLACEHOLDER/latest tokens across entire manifest"
     pmsg = "; ".join(placeholder_hits) if placeholder_hits else ok_p
     checks.append(("zero_unpinned_placeholders", not placeholder_hits, pmsg))
@@ -2468,19 +2513,17 @@ def check_semantic_and_saturation_invariants(
         and mcp_eager <= 3
         and ratchets.get("delete_to_add_policy") is True
         and ratchets.get("temporal_invalidation_required") is True
-        and promo.get("skillevaluator_tier1_min_score", 0) >= 70
         and promo.get("skillevaluator_tier1_max_high_or_critical") == 0
+        and promo.get("skillevaluator_tier1_min_score", 0) >= 70
         and promo.get("skillevaluator_tier3_min_per_dimension", 0) >= 0.50
         and promo.get("skillevaluator_tier3_min_skill_lift", 0) >= 0.05
-        and len(cadence_errors) == 0
+        and not cadence_errors
     )
     cadence_obj = flywheel.get("multi_hour_cadence")
     cadence_cycles = cadence_obj.get("cycles") if isinstance(cadence_obj, dict) else None
-    cn = (
-        f", multi_hour_cadence ({len(cadence_cycles)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
-        if isinstance(cadence_cycles, list)
-        else ""
-    )
+    cn = ""
+    if isinstance(cadence_cycles, list):
+        cn = f", multi_hour_cadence ({len(cadence_cycles)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
     ok_f = f"7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add){cn}"
     f_err = f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}"
     fmsg = ok_f if flywheel_ok else f_err
@@ -2492,19 +2535,16 @@ def check_semantic_and_saturation_invariants(
     l0_local = " ".join(layers[0].get("canonical_upstream_local", [])) if layers else ""
     deny_rules = sec.get("standing_deny_rules_baseline", [])
     deny_paths_resolved = bool(deny_rules) and all("(~/" not in str(rule) for rule in deny_rules)
+    csr_inv = manifest.get("cross_session_routing", {}).get(
+        "security_and_idempotency_invariants", {}
+    )
+    _sec_true = "os_sandbox_required hooks_fail_closed_wrapper_mandatory host_verified_facts_mandatory zero_committed_secrets"
     sec_ok = (
-        sec.get("os_sandbox_required") is True
+        all(sec.get(k) is True for k in _sec_true.split())
         and sec.get("permission_precedence") == "Deny > Ask > Allow"
-        and sec.get("hooks_fail_closed_wrapper_mandatory") is True
-        and sec.get("host_verified_facts_mandatory") is True
-        and sec.get("zero_committed_secrets") is True
         and deny_paths_resolved
-        and manifest.get("cross_session_routing", {})
-        .get("security_and_idempotency_invariants", {})
-        .get("messages_are_input_never_authority")
-        is True
-        and "bubblewrap" not in linux_prim.lower()
-        and "bubblewrap" not in l0_local.lower()
+        and csr_inv.get("messages_are_input_never_authority") is True
+        and "bubblewrap" not in (linux_prim + "\n" + l0_local).lower()
     )
     ok_s = "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
     smsg = ok_s if sec_ok else "One or more mandatory security invariants failed"
@@ -2570,11 +2610,9 @@ def check_semantic_and_saturation_invariants(
     rcr_errors = _validate_runtime_convergence_rationale(manifest)
     rcr_block = manifest.get("runtime_convergence_rationale")
     rcr_decs = rcr_block.get("decisions") if isinstance(rcr_block, dict) else None
-    rcr_note = (
-        f", runtime_convergence_rationale ({len(rcr_decs)} symmetric upstream decisions)"
-        if isinstance(rcr_decs, list)
-        else ""
-    )
+    rcr_note = ""
+    if isinstance(rcr_decs, list):
+        rcr_note = f", runtime_convergence_rationale ({len(rcr_decs)} symmetric upstream decisions)"
     sat_ok = (
         sat.get("saturation_status") == "saturated"
         and sat.get("zero_self_invention_verified") is True
@@ -2586,18 +2624,18 @@ def check_semantic_and_saturation_invariants(
         and not rcr_errors
     )
     ok_st = f"saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
-    st_err = f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
-    checks.append(("saturation_proof_invariants", sat_ok, ok_st if sat_ok else st_err))
+    stmsg = (
+        ok_st
+        if sat_ok
+        else f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
+    )
+    checks.append(("saturation_proof_invariants", sat_ok, stmsg))
 
     # [15]–[18] Hygiene, upstream provenance, portal integrity & zero-wrapper plugin contract
-    checks.extend(
-        [
-            check_repo_hygiene_ratchet(repo_root),
-            check_upstream_registry_and_map_parity(manifest, repo_root),
-            check_repo_scaffolding_and_portal_integrity(repo_root),
-            check_agy_practice_plugin_and_zero_wrapper_contract(repo_root),
-        ]
-    )
+    checks.append(check_repo_hygiene_ratchet(repo_root))
+    checks.append(check_upstream_registry_and_map_parity(manifest, repo_root))
+    checks.append(check_repo_scaffolding_and_portal_integrity(repo_root))
+    checks.append(check_agy_practice_plugin_and_zero_wrapper_contract(repo_root, manifest))
     return checks
 
 
@@ -2636,36 +2674,37 @@ def _verify_manifest_data(
         *semantic_checks[7:],
     ]
 
-    print(f"Manifest  : {manifest_path}")
-    print(f"Schema    : {schema_path}")
-    print(f"Repo Root : {effective_root}")
-    passed_count = 0
+    print(f"Manifest  : {manifest_path}\nSchema    : {schema_path}\nRepo Root : {effective_root}")
+    passed_count = sum(ok for _, ok, _ in ordered_results)
     for idx, (name, ok, detail) in enumerate(ordered_results, start=1):
-        if ok:
-            passed_count += 1
         print(f"[{idx:02d}][{'PASS' if ok else 'FAIL'}] {name}: {detail}")
-        if name == "schema_validation" and schema_errors:
+        if name == "schema_validation":
             for err in schema_errors:
                 print(f"  - SCHEMA ERROR: {err}")
 
-    total_checks = len(ordered_results)
-    passed = passed_count == total_checks
-    print(f"CHECKS    : {passed_count}/{total_checks} passed")
+    passed = passed_count == len(ordered_results)
+    print(f"CHECKS    : {passed_count}/{len(ordered_results)} passed")
     print(f"RESULT    : {'VERIFIED PASS' if passed else 'VERIFICATION FAILED'}")
     return 0 if passed else 1
 
 
+def _load_verify_inputs(
+    manifest_path: Path, schema_path: Path, repo_root: Path | None
+) -> tuple[Path, dict[str, Any], dict[str, Any]]:
+    return (
+        infer_repo_root(manifest_path, repo_root),
+        json.loads(schema_path.read_text(encoding="utf-8")),
+        json.loads(manifest_path.read_text(encoding="utf-8")),
+    )
+
+
 def run_verify(manifest_path: Path, schema_path: Path, repo_root: Path | None = None) -> int:
-    effective_root = infer_repo_root(manifest_path, repo_root)
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    effective_root, schema, manifest = _load_verify_inputs(manifest_path, schema_path, repo_root)
     return _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path)
 
 
 def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = None) -> int:
-    effective_root = infer_repo_root(manifest_path, repo_root)
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    effective_root, schema, manifest = _load_verify_inputs(manifest_path, schema_path, repo_root)
 
     adr_gov = manifest.get("adr_governance")
     if not isinstance(adr_gov, dict) or not isinstance(adr_gov.get("adrs"), list):
@@ -2705,7 +2744,7 @@ def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = No
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seal and verify SOTA Manifest (18 gates).")
+    parser = argparse.ArgumentParser(description="Seal & verify manifest (18).", allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--seal", action="store_true", help="Embed 12 ADR SHA-256s, seal & verify.")
     mode.add_argument("--verify", action="store_true", help="Verify all 18 governance gates.")
@@ -2713,8 +2752,7 @@ def main() -> int:
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA, help="Schema path.")
     parser.add_argument("--repo-root", type=Path, default=None, help="Repository root directory.")
     args = parser.parse_args()
-    fn = run_seal if args.seal else run_verify
-    return fn(args.manifest, args.schema, args.repo_root)
+    return (run_seal if args.seal else run_verify)(args.manifest, args.schema, args.repo_root)
 
 
 if __name__ == "__main__":

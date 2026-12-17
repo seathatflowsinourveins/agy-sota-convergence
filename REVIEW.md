@@ -1,6 +1,6 @@
 # Code Review Contract (`seathatflowsinourveins/agy-sota-convergence`)
 
-Canonical fail-closed review standard for automated and opposite-family PR reviews (Claude Code `/code-review` & `/eval-builder`, Codex `codex review` / `codex exec`, and Gemini PR review). Every finding must cite an exact file path, line range, and reproducible verification command or counterexample.
+Canonical fail-closed review standard for automated and opposite-family PR reviews (Claude Code `2.1.348` `/code-review` & `/eval-builder`, Codex `0.177.3` `codex review` / `codex exec -m gpt-6.3-astra -c model_reasoning_effort="xhigh"`, AGY `1.5.30` `/swarm` `@verifier`, and Gemini PR review). Every finding must cite an exact file path, line range, and reproducible verification command or counterexample.
 
 ## Severity & Merge Policy
 
@@ -29,13 +29,13 @@ Canonical fail-closed review standard for automated and opposite-family PR revie
 - Never read, print, or commit raw secrets (`.env*`, `age.txt`, tokens, credentials, `config.json`); reject tilde (`~/`) paths in sandbox deny rules and fail-open non-zero `PreToolUse` hook exits.
 
 ### 5. Lane-1 OAuth vs. Lane-2 `banked_api` Airgap & `MAC_BROKER_PORTS=0`
-- **Lane-1 Interactive Consumer OAuth** stays 100% first-party native across all CLIs; consumer-OAuth/stealth proxying is hard-banned (`dispatch_route.py gateway` filters `interactive-oauth` and mixed-pool candidates per route, returning `exit=0` only when another eligible `api-key`/`local-model` route remains and holding fail-closed `exit=3` when no eligible route remains, `binding` is invalid, or a route is unresolved; under `binding == "omniroute-direct"`, `auto/*` and `combo/*` routes are held fail-closed `exit=3`).
+- **Lane-1 Interactive Consumer OAuth** stays 100% first-party native across all CLIs; consumer-OAuth/stealth proxying is hard-banned (`dispatch_route.py gateway` excludes routes paired with non-`api-key`/`local-model` kinds and falls through to surviving eligible `api-key`/`local-model` routes at `exit=0`; it holds fail-closed `exit=3` strictly when zero eligible routes remain, `binding` is invalid, or a surviving eligible route is malformed/unresolved or under `binding == "omniroute-direct"` uses `auto/*` or `combo/*`, while broad cross-route mixed pools stay policy-prohibited).
 - **Lane-2 `banked_api`** (`fnox exec --profile banked_api --no-defaults`) admits seamless `direct <-> omniroute-direct` (`http://127.0.0.1:20128`, `OMNIROUTE_EMERGENCY_FALLBACK=false`, zero combo routing; `dispatch_route.py` admits `api-key` and `local-model` non-OAuth routing).
 - Enforce `MAC_BROKER_PORTS=0` and `127.0.0.1` loopback-only bindings; reject `0.0.0.0` listeners.
 
 ### 6. Owner Rule #4 Dual-Workhorse Routing & Zero Banned Wrappers
-- `L1` `multi_model_workhorse_routing`: **`Gemini 4 Neon`** (`agy 1.5.30`) + **`GPT-6.3-Astra`** (`codex 0.177.3`, Standard service `service_tier="default"`, `fast_mode=false`) are primary dual workhorses; Claude Code (`2.1.347`, `claude-fable-5-2`/`claude-opus-5-5`) is strictly capped at **`<= 50%`** of Fable/Max weekly budget. Use opposite-family verification (`Gemini <-> GPT <-> Claude`).
-- Reject all retiring Nov-30 model slugs in active slots, all banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`), and any excluded standalone peer pins (`oh-my-pi`/`omp`) inside Layer-A repo configs (`pyproject.toml`, `orca.yaml`, `mise.toml`).
+- `L1` `multi_model_workhorse_routing`: **`Gemini 4 Neon`** (`agy 1.5.30`) + **`GPT-6.3-Astra`** (`codex 0.177.3`, Standard service `service_tier="default"`, `fast_mode=false`, `xhigh` / `persistent` frontier reasoning) are primary dual workhorses; under Claude Code (`2.1.348`), the **`<= 50%`** weekly cap applies strictly to **`claude-fable-5-2` alone** (per Owner ruling `Mac 519/e21282`, Fable weekly budget only; **`claude-opus-5-5`** is NOT subject to the Fable `<= 50%` cap and remains unthrottled under its own plan windows across the operational 2-account default, expandable to 8 per owner directives). Use opposite-family verification (`Gemini <-> GPT <-> Claude`).
+- Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`), and any excluded standalone peer pins (`oh-my-pi`/`omp`) inside Layer-A repo configs (`pyproject.toml`, `orca.yaml`, `mise.toml`; enforced programmatically by Gate `[18]` `BANNED_WRAPPER_RE` / `EXCLUDED_HARNESS_RE` config/manifest scans and `ADR-0004`/`ADR-0005`/`ADR-0011` Delete-to-Add policy).
 
 ## Required Verification Gates Before Approval
 
