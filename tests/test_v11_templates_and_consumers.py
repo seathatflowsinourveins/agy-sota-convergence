@@ -111,8 +111,40 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "Git",
             "gitleaks dir --redact .",
             "zizmor --strict-collection --offline .github/workflows/",
+            "SOTA Substance Over Name-Only",
         ):
             self.assertIn(tok, text, msg=f"AGENTS.md missing required V1.1 pointer token {tok!r}")
+
+    def test_adr0002_substance_rule_and_zero_layer_b_bleed_in_layer_a(self) -> None:
+        """ADR-0002 firewall: Real SOTA Substance rule stays 100% domain-neutral in Layer-A."""
+        guardrails = (
+            REPO_ROOT / "plugins/agy-sota-practice/rules/sota-harness-guardrails.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "Real SOTA Substance Over Name-Only Compliance",
+            "read_file",
+            "REQUEST_CHANGES",
+            "Layer-B",
+            "ADR-0002",
+        ):
+            self.assertIn(tok, guardrails, msg=f"sota-harness-guardrails.md missing {tok!r}")
+
+        bleed_re = re.compile(
+            r"i_show_card|i_plot_vwap|volume\s+delta|rel\s+vol|institutional\s+2-pane|"
+            r"tradingview|pinescript|pine\s+script|alpaca|ibkr|nautilus-engine|\bsvp\b",
+            re.IGNORECASE,
+        )
+        targets = [REPO_ROOT / "AGENTS.md"] + sorted(
+            p for p in (REPO_ROOT / "plugins/agy-sota-practice").rglob("*") if p.is_file()
+        )
+        self.assertGreaterEqual(len(targets), 26)
+        for path in targets:
+            content = path.read_text(encoding="utf-8")
+            match = bleed_re.search(content)
+            if match is not None:
+                self.fail(
+                    f"ADR-0002 Layer-B bleed {match.group(0)!r} found in {path.relative_to(REPO_ROOT)}"
+                )
 
     def test_canonical_soul_and_agents_templates_single_non_duplicative_copy(self) -> None:
         soul_path = TEMPLATES_DIR / "SOUL.template.md"
