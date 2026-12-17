@@ -495,10 +495,18 @@ def available(
         reading["provider"] != provider
         or reading["status"] != "ok"
         or reading["error"] is not None
+        or not isinstance(meta, dict)
         or any(
             meta.get(k)
-            for k in ("failureKind", "authFailureAccount", "unverifiableOwner", "ownerNotSetUp")
+            for k in (
+                "failureKind",
+                "authFailureAccount",
+                "unverifiableOwner",
+                "ownerNotSetUp",
+            )
         )
+        or ("apiKeyBilling" in meta and meta["apiKeyBilling"] is not False)
+        or "chatBilledMethod" in meta
         or not fresh(reading["updatedAt"], now, age)
         or not percentage(profile["allocationRemainingPercent"])
     ):
@@ -787,6 +795,20 @@ def listed_route(args: argparse.Namespace, catalog: dict, expected_model: str) -
     )
 
 
+def persistent_authorized(args: argparse.Namespace, grant: dict) -> bool:
+    """Admit effort='persistent' only for bounded Codex coordinator bot grants."""
+    budget = grant.get("persistentBudget")
+    return (
+        args.provider == "codex"
+        and args.launch == "bot"
+        and grant.get("complexity") == "complex"
+        and grant.get("persistentCoordinatorAuthorized") is True
+        and isinstance(budget, dict)
+        and _is_non_bool_int(budget.get("maxGoalTokenBudget"))
+        and budget["maxGoalTokenBudget"] > 0
+    )
+
+
 def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool) -> dict:
     """Use a grant supplied by the execution owner, independently of the request on argv."""
     scope = {key: getattr(args, key) for key in CALLER_SCOPE + ROUTE_SCOPE}
@@ -798,9 +820,10 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
         or not percentage(grant["requiredPercent"])
         or grant["launchSelectionFenced"] is not True
         or grant["complexity"] not in ("routine", "complex")
+        or (args.effort == "persistent" and not persistent_authorized(args, grant))
         or (
             grant["complexity"] == "complex"
-            and args.effort not in ("high", "xhigh", "max", "ultra")
+            and args.effort not in ("high", "xhigh", "max", "ultra", "persistent")
         )
         or (args.provider in ("claude", "antigravity") and grant["runningSessions"] != "keep")
         or (args.provider == "antigravity" and grant["sharedLoginSafe"] is not True)

@@ -133,6 +133,8 @@ class TestPreToolFailClosedHook(unittest.TestCase):
         cases = [
             ("dotenv", "view_file", {"AbsolutePath": "/tmp/ws/.env"}),
             ("dotenv_local", "read_file", {"Path": "/tmp/ws/.env.local"}),
+            ("envrc", "read_file", {"Path": "/tmp/ws/.envrc"}),
+            ("workspace_config_json", "read_file", {"Path": "/tmp/ws/config.json"}),
             ("auth_json", "view_file", {"AbsolutePath": "/tmp/ws/auth.json"}),
             (
                 "file_uri_config_json",
@@ -948,6 +950,228 @@ class TestCrossSessionHooks(unittest.TestCase):
             c_st, o_st = _run_hook(CROSS_SESSION_SCRIPT, st_ev, "stop")
             self.assertEqual(c_st, 0)
             self.assertEqual(o_st["decision"], "allow")
+
+    def test_wave_b_compaction_epoch_rehydrates_and_rejects_symlink_epoch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            art = Path(tmp) / "art"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            art.mkdir(parents=True)
+            (scratch / "handoff_packet.json").write_text(
+                json.dumps(_build_handoff_packet(goal="Survive compaction cleanly")),
+                encoding="utf-8",
+            )
+            base_ev = {"workspacePaths": [str(ws)], "artifactDirectoryPath": str(art)}
+
+            c1, o1 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_ev), "session-start")
+            self.assertEqual(c1, 0)
+            s1 = o1["injectSteps"]
+            assert isinstance(s1, list)
+            self.assertEqual(len(s1), 1)
+            self.assertIn("epoch=0", json.dumps(o1))
+
+            # Same epoch + identical packet deduplicates
+            c2, o2 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_ev), "pre-invocation")
+            self.assertEqual(c2, 0)
+            self.assertEqual(o2["injectSteps"], [])
+
+            # Advancing compactionEpoch via hook payload forces re-hydration of unchanged packet
+            ev_ep1 = {**base_ev, "compactionEpoch": 1}
+            c3, o3 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(ev_ep1), "pre-invocation")
+            self.assertEqual(c3, 0)
+            s3 = o3["injectSteps"]
+            assert isinstance(s3, list)
+            self.assertEqual(len(s3), 1)
+            self.assertIn("epoch=1", json.dumps(o3))
+
+            # Repeated call in same epoch=1 deduplicates again
+            c4, o4 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(ev_ep1), "pre-invocation")
+            self.assertEqual(c4, 0)
+            self.assertEqual(o4["injectSteps"], [])
+
+            # Advancing via workspace .agents/scratch/.compaction_epoch regular file re-hydrates
+            ep_file = scratch / ".compaction_epoch"
+            ep_file.write_text("epoch-2\n", encoding="utf-8")
+            c5, o5 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_ev), "pre-invocation")
+            self.assertEqual(c5, 0)
+            s5 = o5["injectSteps"]
+            assert isinstance(s5, list)
+            self.assertEqual(len(s5), 1)
+            self.assertIn("epoch=epoch-2", json.dumps(o5))
+
+            # Distinct 65-char epochs sharing first 61 chars must NOT collide (no truncation collision)
+            long_ep_a = "e" * 61 + "aaaa"
+            long_ep_b = "e" * 61 + "bbbb"
+            c_la, o_la = _run_hook(
+                CROSS_SESSION_SCRIPT,
+                json.dumps({**base_ev, "compactionEpoch": long_ep_a}),
+                "pre-invocation",
+            )
+            self.assertEqual(c_la, 0)
+            s_la = o_la["injectSteps"]
+            assert isinstance(s_la, list)
+            self.assertEqual(len(s_la), 1)
+            c_lb, o_lb = _run_hook(
+                CROSS_SESSION_SCRIPT,
+                json.dumps({**base_ev, "compactionEpoch": long_ep_b}),
+                "pre-invocation",
+            )
+            self.assertEqual(c_lb, 0)
+            s_lb = o_lb["injectSteps"]
+            assert isinstance(s_lb, list)
+            self.assertEqual(len(s_lb), 1)
+
+            # Symlinked .compaction_epoch outside workspace is ignored safely (falls back to "0")
+            outside_ep = Path(tmp) / "outside_epoch.txt"
+            outside_ep.write_text("LEAKED_EPOCH", encoding="utf-8")
+            ep_file.unlink()
+            try:
+                ep_file.symlink_to(outside_ep)
+                c6, o6 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_ev), "pre-invocation")
+                self.assertEqual(c6, 0)
+                self.assertNotIn("LEAKED_EPOCH", json.dumps(o6))
+                self.assertIn("epoch=0", json.dumps(o6))
+            except OSError:
+                pass
+
+    def test_wave_b_repeat_abort_and_cumulative_outer_retry_cap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            art = Path(tmp) / "art"
+            scratch = ws / ".agents" / "scratch"
+            scratch.mkdir(parents=True)
+            art.mkdir(parents=True)
+            (scratch / ".require_handoff_before_stop").write_text("1", encoding="utf-8")
+
+            base_stop = {
+                "workspacePaths": [str(ws)],
+                "artifactDirectoryPath": str(art),
+                "continuationActive": False,
+                "executionNum": 1,
+                "fullyIdle": True,
+                "terminationReason": "NO_TOOL_CALL",
+            }
+
+            # 1) Stateless 5-action window with 3 canonical-equivalent calls triggers repeat-abort
+            rep_ev = {
+                **base_stop,
+                "recentActions": [
+                    {"name": "run_command", "args": {"a": 1, "b": 2}},
+                    {"name": "read_file", "args": {"path": "x.py"}},
+                    {"name": "run_command", "args": {"b": 2, "a": 1}},
+                    {"name": "grep_search", "args": {"q": "foo"}},
+                    {"name": "run_command", "args": {"a": 1, "b": 2}},
+                ],
+            }
+            c_rep, o_rep = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(rep_ev), "stop")
+            self.assertEqual(c_rep, 0)
+            self.assertEqual(o_rep["decision"], "allow")
+            self.assertIn("repeat-abort", str(o_rep.get("reason", "")))
+
+            # 1a) Overlapping recentActions snapshots [A], [A,A] must NOT double-count to 3 repeats
+            act_a = {"name": "run_command", "args": {"cmd": "pytest"}}
+            c_s1, o_s1 = _run_hook(
+                CROSS_SESSION_SCRIPT, json.dumps({**base_stop, "recentActions": [act_a]}), "stop"
+            )
+            self.assertEqual(c_s1, 0)
+            self.assertEqual(o_s1["decision"], "continue")
+            c_s2, o_s2 = _run_hook(
+                CROSS_SESSION_SCRIPT,
+                json.dumps({**base_stop, "recentActions": [act_a, act_a]}),
+                "stop",
+            )
+            self.assertEqual(c_s2, 0)
+            self.assertEqual(o_s2["decision"], "continue")
+            c_s3, o_s3 = _run_hook(
+                CROSS_SESSION_SCRIPT,
+                json.dumps({**base_stop, "recentActions": [act_a, act_a, act_a]}),
+                "stop",
+            )
+            self.assertEqual(c_s3, 0)
+            self.assertEqual(o_s3["decision"], "allow")
+            self.assertIn("repeat-abort", str(o_s3.get("reason", "")))
+
+            # Clear state via valid packet before incremental test
+            (scratch / "handoff_packet.json").write_text(
+                json.dumps(_build_handoff_packet()), encoding="utf-8"
+            )
+            _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            (scratch / "handoff_packet.json").unlink()
+
+            # 1b) Incremental stateful lastAction calls: 2 repeats continue, 3rd repeat aborts
+            inc_ev = {**base_stop, "lastAction": {"name": "edit_file", "args": {"p": "a.py"}}}
+            for idx in range(2):
+                ci, oi = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(inc_ev), "stop")
+                self.assertEqual(ci, 0)
+                self.assertEqual(oi["decision"], "continue", msg=f"inc={idx}: {oi}")
+            c_inc3, o_inc3 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(inc_ev), "stop")
+            self.assertEqual(c_inc3, 0)
+            self.assertEqual(o_inc3["decision"], "allow")
+            self.assertIn("repeat-abort", str(o_inc3.get("reason", "")))
+
+            # Clear state via valid packet
+            (scratch / "handoff_packet.json").write_text(
+                json.dumps(_build_handoff_packet()), encoding="utf-8"
+            )
+            c_clr, o_clr = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            self.assertEqual(c_clr, 0)
+            self.assertEqual(o_clr["decision"], "allow")
+            (scratch / "handoff_packet.json").unlink()
+
+            # 2) Cumulative outer-loop retry budget: 4 retries continue even with executionNum=1,
+            #    5th yields allow with outer-loop cumulative cap; invalid override is ignored
+            for attempt in range(4):
+                ev = {**base_stop, "maxCumulativeRetries": 9999 if attempt == 0 else True}
+                c_i, o_i = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(ev), "stop")
+                self.assertEqual(c_i, 0)
+                self.assertEqual(o_i["decision"], "continue", msg=f"attempt={attempt}: {o_i}")
+
+            c_cap, o_cap = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            self.assertEqual(c_cap, 0)
+            self.assertEqual(o_cap["decision"], "allow")
+            self.assertIn("cumulative", str(o_cap.get("reason", "")))
+
+            # Valid packet resets cumulative state cleanly
+            (scratch / "handoff_packet.json").write_text(
+                json.dumps(_build_handoff_packet()), encoding="utf-8"
+            )
+            c_ok, o_ok = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            self.assertEqual(c_ok, 0)
+            self.assertEqual(o_ok["decision"], "allow")
+            (scratch / "handoff_packet.json").unlink()
+            c_fresh, o_fresh = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            self.assertEqual(c_fresh, 0)
+            self.assertEqual(o_fresh["decision"], "continue")
+
+            # 3) Absent artifactDirectoryPath still bounds repeated executionNum=1 via workspace fallback
+            ws2 = Path(tmp) / "ws_no_art"
+            (ws2 / ".agents" / "scratch").mkdir(parents=True)
+            (ws2 / ".agents" / "scratch" / ".require_handoff_before_stop").write_text(
+                "1", encoding="utf-8"
+            )
+            no_art_stop = {
+                "workspacePaths": [str(ws2)],
+                "continuationActive": False,
+                "executionNum": 1,
+                "fullyIdle": True,
+                "terminationReason": "NO_TOOL_CALL",
+            }
+            for attempt in range(4):
+                c_na, o_na = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(no_art_stop), "stop")
+                self.assertEqual(c_na, 0)
+                self.assertEqual(o_na["decision"], "continue", msg=f"no_art={attempt}: {o_na}")
+            c_na5, o_na5 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(no_art_stop), "stop")
+            self.assertEqual(c_na5, 0)
+            self.assertEqual(o_na5["decision"], "allow")
+            self.assertIn("cumulative", str(o_na5.get("reason", "")))
+
+            # 4) Corrupt state file fails safe ("allow") instead of resetting to 0 infinitely
+            (art / "scratch" / ".stop_loop_state.json").write_text("{corrupt", encoding="utf-8")
+            c_cor, o_cor = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            self.assertEqual(c_cor, 0)
+            self.assertEqual(o_cor["decision"], "allow")
+            self.assertIn("unavailable", str(o_cor.get("reason", "")))
 
     def test_repeated_checkpoint_publish_uses_independent_regular_files(self) -> None:
         seal = _handoff_recipe("HANDOFF_SEALED")

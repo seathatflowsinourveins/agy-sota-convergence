@@ -14,7 +14,7 @@ Canonical fail-closed review standard for automated and opposite-family PR revie
 - Strictly **`12/12`** ADRs under `docs/adrs/` (`ADR-0001` `META` + `ADR-0002..0012` mapped 1:1 to `L0`–`L10`); **`0` `ADR-0013`** or stray/nested `*.md` files under `docs/adrs/` (excluding `docs/adrs/CATALOG.md`).
 - All Living ADR amendments occur in place in uniform newest-first order with exact `- **Date:** \`YYYY-MM-DD\`` (no trailing prose on the `Date` bullet), `- **Evidence:**`, `- **Consequence:**` explicitly noting `traceable in Git`, and `- **Revisit condition:**`.
 
-### 2. `plugins/agy-sota-practice/` Seal Immutability (`v3.4.0`)
+### 2. `plugins/agy-sota-practice/` Seal Immutability (`v3.5.0`)
 - Docs, ADR, manifest, and governance PRs MUST produce **`0` diff lines** under `plugins/agy-sota-practice/` (preserving signed plugin tree integrity across Mac/WSL installs).
 - Any intentional plugin change MUST run `make sync-plugin` (`8/8` SHA-256 byte parity), preserve opt-in `"enabled": false` hooks and `inheritMcp: false` on `sota-auditor`, pass `agy plugin validate --strict --json` (`0` errors, `0` warnings), and preserve canonical `agentskills.io` `evals/evals.json` negative cases.
 

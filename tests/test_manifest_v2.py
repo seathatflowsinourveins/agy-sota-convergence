@@ -5151,11 +5151,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
-        # Plugin pack bumped to v3.4.0 in Wave 4
+        # Plugin pack bumped to v3.5.0 in Wave B (dedicated plugin-bump wave; distinct from 3.4.6)
         plugin_meta = json.loads(
             (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(plugin_meta["version"], "3.4.0")
+        self.assertEqual(plugin_meta["version"], "3.5.0")
 
     def test_65_wave3_adr0006_0007_orca_mcp_and_ci_claim_accuracy(self) -> None:
         """ADR-0006/0007 record the pinned Orca primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
@@ -15066,8 +15066,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             raise AssertionError(
                 f"Plugin version ({plugin_ver!r}) must remain distinct from manifest_version"
             )
-        if plugin_ver != "3.4.0":
-            raise AssertionError(f"Expected plugin.json version '3.4.0', got {plugin_ver!r}")
+        if plugin_ver != "3.5.0":
+            raise AssertionError(f"Expected plugin.json version '3.5.0', got {plugin_ver!r}")
         if manifest_ver != "3.4.6":
             raise AssertionError(f"Expected manifest_version '3.4.6', got {manifest_ver!r}")
         if schema_ver != "2.3.0":
@@ -15076,6 +15076,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             for token in (
                 "msg_235774af04fa",
                 "3.4.0",
+                "3.5.0",
                 "3.4.6",
                 "d367e1ca",
                 "b3d6dba6",
@@ -15299,7 +15300,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             )
 
         bad_manifest = copy.deepcopy(manifest_data)
-        bad_manifest["metadata"]["manifest_version"] = "3.4.0"
+        bad_manifest["metadata"]["manifest_version"] = "3.5.0"
         with self.assertRaisesRegex(AssertionError, r"must remain distinct from manifest_version"):
             self._assert_distinct_plugin_and_manifest_provenance(
                 plugin_meta, bad_manifest, docs_by_label
@@ -15507,7 +15508,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         # Distinct-but-wrong pin values still reach their dedicated exact-version assertions
         wrong_plugin = copy.deepcopy(plugin_meta)
         wrong_plugin["version"] = "3.4.1"
-        with self.assertRaisesRegex(AssertionError, r"Expected plugin\.json version '3\.4\.0'"):
+        with self.assertRaisesRegex(AssertionError, r"Expected plugin\.json version '3\.5\.0'"):
             self._assert_distinct_plugin_and_manifest_provenance(
                 wrong_plugin, manifest_data, docs_by_label
             )
