@@ -1022,6 +1022,28 @@ class TestCrossSessionHooks(unittest.TestCase):
             assert isinstance(s_lb, list)
             self.assertEqual(len(s_lb), 1)
 
+            # Distinct >4096-char epochs sharing 4100 leading chars must NOT collide (no pre-hash truncation)
+            huge_ep_a = "h" * 4100 + "aaaa"
+            huge_ep_b = "h" * 4100 + "bbbb"
+            c_ha, o_ha = _run_hook(
+                CROSS_SESSION_SCRIPT,
+                json.dumps({**base_ev, "compactionEpoch": huge_ep_a}),
+                "pre-invocation",
+            )
+            self.assertEqual(c_ha, 0)
+            s_ha = o_ha["injectSteps"]
+            assert isinstance(s_ha, list)
+            self.assertEqual(len(s_ha), 1)
+            c_hb, o_hb = _run_hook(
+                CROSS_SESSION_SCRIPT,
+                json.dumps({**base_ev, "compactionEpoch": huge_ep_b}),
+                "pre-invocation",
+            )
+            self.assertEqual(c_hb, 0)
+            s_hb = o_hb["injectSteps"]
+            assert isinstance(s_hb, list)
+            self.assertEqual(len(s_hb), 1)
+
             # Symlinked .compaction_epoch outside workspace is ignored safely (falls back to "0")
             outside_ep = Path(tmp) / "outside_epoch.txt"
             outside_ep.write_text("LEAKED_EPOCH", encoding="utf-8")
@@ -1099,12 +1121,28 @@ class TestCrossSessionHooks(unittest.TestCase):
             _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
             (scratch / "handoff_packet.json").unlink()
 
-            # 1b) Incremental stateful lastAction calls: 2 repeats continue, 3rd repeat aborts
+            # 1b) Incremental stateful lastAction calls: 2 repeats continue, empty recentActions: []
+            #     does NOT fall through to lastAction; 3rd incremental repeat aborts
             inc_ev = {**base_stop, "lastAction": {"name": "edit_file", "args": {"p": "a.py"}}}
             for idx in range(2):
                 ci, oi = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(inc_ev), "stop")
                 self.assertEqual(ci, 0)
                 self.assertEqual(oi["decision"], "continue", msg=f"inc={idx}: {oi}")
+            # Explicit empty recentActions: [] overrides persisted [A, A] and does NOT fall through to lastAction
+            empty_snap_ev = {**inc_ev, "recentActions": []}
+            c_es, o_es = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(empty_snap_ev), "stop")
+            self.assertEqual(c_es, 0)
+            self.assertEqual(o_es["decision"], "continue", msg=f"empty_snap: {o_es}")
+            # Reset state via valid packet and confirm 3 consecutive incremental lastAction calls abort on 3rd
+            (scratch / "handoff_packet.json").write_text(
+                json.dumps(_build_handoff_packet()), encoding="utf-8"
+            )
+            _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+            (scratch / "handoff_packet.json").unlink()
+            for idx in range(2):
+                ci, oi = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(inc_ev), "stop")
+                self.assertEqual(ci, 0)
+                self.assertEqual(oi["decision"], "continue", msg=f"inc2={idx}: {oi}")
             c_inc3, o_inc3 = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(inc_ev), "stop")
             self.assertEqual(c_inc3, 0)
             self.assertEqual(o_inc3["decision"], "allow")
@@ -1166,12 +1204,17 @@ class TestCrossSessionHooks(unittest.TestCase):
             self.assertEqual(o_na5["decision"], "allow")
             self.assertIn("cumulative", str(o_na5.get("reason", "")))
 
-            # 4) Corrupt state file fails safe ("allow") instead of resetting to 0 infinitely
-            (art / "scratch" / ".stop_loop_state.json").write_text("{corrupt", encoding="utf-8")
-            c_cor, o_cor = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
-            self.assertEqual(c_cor, 0)
-            self.assertEqual(o_cor["decision"], "allow")
-            self.assertIn("unavailable", str(o_cor.get("reason", "")))
+            # 4) Corrupt JSON and invalid UTF-8 state files fail safe ("allow") instead of looping
+            for bad_label, bad_bytes in (
+                ("corrupt_json", b"{corrupt"),
+                ("invalid_utf8", b"\xff\xfe\xfd"),
+            ):
+                with self.subTest(bad_state=bad_label):
+                    (art / "scratch" / ".stop_loop_state.json").write_bytes(bad_bytes)
+                    c_cor, o_cor = _run_hook(CROSS_SESSION_SCRIPT, json.dumps(base_stop), "stop")
+                    self.assertEqual(c_cor, 0)
+                    self.assertEqual(o_cor["decision"], "allow", msg=f"{bad_label}: {o_cor}")
+                    self.assertIn("unavailable", str(o_cor.get("reason", "")))
 
     def test_repeated_checkpoint_publish_uses_independent_regular_files(self) -> None:
         seal = _handoff_recipe("HANDOFF_SEALED")
