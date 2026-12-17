@@ -5148,6 +5148,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "https://github.com/stablyai/orca/releases/tag/v1.4.297",
             "https://github.com/stablyai/orca/releases/tag/v1.4.304",
             "https://github.com/stablyai/orca/releases/tag/v1.4.308",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.312",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5166,7 +5167,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.308 (Mac)",
+            "v1.4.312 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -5236,7 +5237,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("23/39 cited Orca source paths are byte-identical to v1.4.297", residuals)
         self.assertIn("newer official v1.4.305", residuals)
         self.assertIn(
-            "native Windows pin v1.4.295 with WSL 1.4.304 & Windows viewer 1.4.308 unqualified",
+            "native Windows pin v1.4.295 with WSL 1.4.304 & Windows viewer 1.4.312 / prior 1.4.308 unqualified",
             residuals,
         )
         self.assertIn("upgraded to official stablyai/orca v1.4.297", residuals)
@@ -15603,6 +15604,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             [
                 "2026-12-16",
                 "2026-12-16",
+                "2026-12-16",
                 "2026-12-14",
                 "2026-12-13",
                 "2026-12-13",
@@ -15614,7 +15616,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 12 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 13 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -19533,6 +19535,91 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         soul_md = (REPO_ROOT / "templates" / "SOUL.template.md").read_text(encoding="utf-8")
         for tok in ("Sentinel Critique", "Post-Compaction Re-Anchor", "oracle write-locks"):
             self.assertIn(tok, soul_md, msg=f"SOUL.template.md missing Wave A token {tok!r}")
+
+    def test_wave36c_orca_14312_qualification_and_gpt62_purge(self) -> None:
+        """Wave 36C/41A: Mac Orca v1.4.312 qualified in ADR-0006/manifest/dispatch with zero gpt-6.2 in plugins/."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
+        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.312 (Mac)")
+        self.assertEqual(
+            entries["l4_orca_cli"]["official_url"],
+            "https://github.com/stablyai/orca/releases/tag/v1.4.312",
+        )
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        self.assertEqual(decisions["orca"]["verified_version"], "v1.4.312 (Mac)")
+        self.assertEqual(decisions["orca"]["verified_date"], "2026-12-16")
+
+        runtime_sha256 = "ccc6594fb8ec04a0f3ef3de2746d1ca5286a25827f386837d301abdfc0109853"
+        truncated_sha256 = "ccc6594fb8ec04a0f3ef3de2746d1ca5286a25827f386837d01abdfc0109853"
+        self.assertEqual(len(runtime_sha256), 64)
+
+        adr6 = (
+            REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "v1.4.312",
+            "9753563a05cb900946dbb97008146cd8aaacb587",
+            "9e391d93703592dabfb638e4a057bd48c2c52d3e",
+            "793324c370ef421af46be2d245315213d9e177bf",
+            runtime_sha256,
+            "1797482036360",
+            "main-pane-verdict.ts",
+            "terminal.verdict",
+            "#68348",
+            "inactiveAntigravityReads",
+            "chatBilledMethod",
+            'CLOCK_EXPIRING_AGENTS = ("codex", "opencode", "pi")',
+            'MAC_ORCA_VERSION` from `"1.4.308"` to `"1.4.312"`',
+        ):
+            self.assertIn(tok, adr6, msg=f"ADR-0006 missing Wave 36C token {tok!r}")
+
+        dispatch_doc = (
+            REPO_ROOT
+            / "plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("1.4.312", dispatch_doc)
+        self.assertIn("gpt-6.3-astra", dispatch_doc)
+        self.assertIn(runtime_sha256, dispatch_doc)
+        self.assertIn("1797482036360", dispatch_doc)
+
+        clean_reg = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        manifest_raw = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        for label, content in (
+            ("ADR-0006", adr6),
+            ("dispatch.md", dispatch_doc),
+            ("docs/clean-install-registry.md", clean_reg),
+            ("manifest/compounding_manifest.v2.json", manifest_raw),
+        ):
+            self.assertIn(runtime_sha256, content, msg=f"{label} missing 64-char runtime SHA-256")
+            self.assertNotIn(
+                truncated_sha256, content, msg=f"{label} still has truncated 63-char SHA-256"
+            )
+
+        dispatch_py = (
+            REPO_ROOT
+            / "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('MAC_ORCA_VERSION = "1.4.312"', dispatch_py)
+        self.assertIn('WINDOWS_HOST_VERSION = "1.4.295"', dispatch_py)
+        self.assertIn('WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"', dispatch_py)
+        self.assertIn('"chatBilledMethod"', dispatch_py)
+        self.assertIn("require_verdict", dispatch_py)
+
+        # Plugin-wide zero gpt-6.2 scan across all files under plugins/agy-sota-practice/.
+        plugin_files = sorted(
+            p for p in (REPO_ROOT / "plugins/agy-sota-practice").rglob("*") if p.is_file()
+        )
+        self.assertGreaterEqual(len(plugin_files), 25)
+        for pf in plugin_files:
+            self.assertNotIn(
+                "gpt-6.2",
+                pf.read_text(encoding="utf-8"),
+                msg=f"Residual gpt-6.2 found in {pf.relative_to(REPO_ROOT)}",
+            )
 
 
 if __name__ == "__main__":

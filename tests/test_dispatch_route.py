@@ -32,7 +32,7 @@ from test_hooks_and_handoff import (
 SKILL = Path(os.environ.get("AGY_DISPATCH_FIXTURE_SKILL", HANDOFF_SKILL)).resolve()
 CHECK = SKILL / "scripts/dispatch_route.py"
 WIN32 = sys.platform == "win32"
-HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.308"
+HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.312"
 
 
 def write_orca(path, source):
@@ -96,7 +96,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
-        self.set_runtime("darwin", "1.4.308")
+        self.set_runtime("darwin", "1.4.312")
         self.caller_env = {}
         self.status_override: dict | None = None
         self.status_exit = 0
@@ -306,30 +306,38 @@ class TestDispatchRoute(unittest.TestCase):
         platform_hold = [*app_hold, "host"]
         admitted = [*platform_hold, "account"]
         for distro, platform, cli, app, expected_reads in (
-            (None, "darwin", "1.4.308", "1.4.308", admitted),
+            (None, "darwin", "1.4.312", "1.4.312", admitted),
             # Prior Mac pins and unpinned newer releases hold fail-closed.
+            (None, "darwin", "1.4.308", "1.4.308", cli_hold),
             (None, "darwin", "1.4.304", "1.4.304", cli_hold),
             (None, "darwin", "1.4.297", "1.4.297", cli_hold),
             (None, "darwin", "1.4.295", "1.4.295", cli_hold),
             (None, "darwin", "1.4.295", "1.4.297", cli_hold),
-            (None, "darwin", "1.4.295", "1.4.308", cli_hold),
-            (None, "darwin", "1.4.297", "1.4.308", cli_hold),
-            (None, "darwin", "1.4.304", "1.4.308", cli_hold),
+            (None, "darwin", "1.4.295", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.297", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.304", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.308", "1.4.312", cli_hold),
             (None, "darwin", "1.4.305", "1.4.305", cli_hold),
             (None, "darwin", "1.4.306", "1.4.306", cli_hold),
             (None, "darwin", "1.4.307", "1.4.307", cli_hold),
             (None, "darwin", "1.4.309", "1.4.309", cli_hold),
-            (None, "darwin", "1.4.306", "1.4.308", cli_hold),
-            (None, "darwin", "1.4.307", "1.4.308", cli_hold),
-            (None, "darwin", "1.4.309", "1.4.308", cli_hold),
-            (None, "darwin", "1.4.308", "1.4.295", app_hold),
-            (None, "darwin", "1.4.308", "1.4.297", app_hold),
-            (None, "darwin", "1.4.308", "1.4.304", app_hold),
-            (None, "darwin", "1.4.308", "1.4.306", app_hold),
-            (None, "darwin", "1.4.308", "1.4.307", app_hold),
-            (None, "darwin", "1.4.308", "1.4.309", app_hold),
-            (None, "win32", "1.4.308", "1.4.308", platform_hold),
-            (None, "linux", "1.4.308", "1.4.308", platform_hold),
+            (None, "darwin", "1.4.310", "1.4.310", cli_hold),
+            (None, "darwin", "1.4.311", "1.4.311", cli_hold),
+            (None, "darwin", "1.4.313", "1.4.313", cli_hold),
+            (None, "darwin", "1.4.306", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.307", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.311", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.313", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.312", "1.4.295", app_hold),
+            (None, "darwin", "1.4.312", "1.4.297", app_hold),
+            (None, "darwin", "1.4.312", "1.4.304", app_hold),
+            (None, "darwin", "1.4.312", "1.4.308", app_hold),
+            (None, "darwin", "1.4.312", "1.4.311", app_hold),
+            (None, "darwin", "1.4.312", "1.4.313", app_hold),
+            (None, "win32", "1.4.312", "1.4.312", platform_hold),
+            (None, "linux", "1.4.312", "1.4.312", platform_hold),
+            (None, "win32", "1.4.308", "1.4.308", cli_hold),
+            (None, "linux", "1.4.308", "1.4.308", cli_hold),
             (None, "win32", "1.4.304", "1.4.304", cli_hold),
             (None, "linux", "1.4.304", "1.4.304", cli_hold),
             (None, "win32", "1.4.297", "1.4.297", cli_hold),
@@ -369,12 +377,17 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "win32", "1.4.308", "1.4.308", cli_hold),
             ("Ubuntu", "linux", "1.4.308", "1.4.308", cli_hold),
             ("Ubuntu", "darwin", "1.4.308", "1.4.308", cli_hold),
+            ("Ubuntu", "win32", "1.4.312", "1.4.312", cli_hold),
+            ("Ubuntu", "linux", "1.4.312", "1.4.312", cli_hold),
+            ("Ubuntu", "darwin", "1.4.312", "1.4.312", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.297", app_hold),
             ("Ubuntu", "win32", "1.4.297", "1.4.285", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.304", app_hold),
             ("Ubuntu", "win32", "1.4.304", "1.4.285", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.308", app_hold),
             ("Ubuntu", "win32", "1.4.308", "1.4.285", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.312", app_hold),
+            ("Ubuntu", "win32", "1.4.312", "1.4.285", cli_hold),
             ("Ubuntu", "linux", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "darwin", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.288", app_hold),
@@ -522,7 +535,7 @@ class TestDispatchRoute(unittest.TestCase):
             ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
         ):
             with self.subTest(key=key, value=value):
-                self.set_runtime("darwin", "1.4.308")
+                self.set_runtime("darwin", "1.4.312")
                 self.caller_env = {}
                 self.assertEqual(self.native(host), "selected")
                 self.caller_env = {key: value}
@@ -959,12 +972,14 @@ class TestDispatchRoute(unittest.TestCase):
             "releaseState": "not_requested",
         }
         projection = {"liveness": {"verdict": "exited", "source": "execution_host"}}
-        # Both shipped versions omit terminal.verdict (ORCA_LAYOUT_OWNER_IS_MAIN is false).
+        # Darwin 1.4.312 always emits terminal.verdict via main-pane-verdict.ts;
+        # split legacy Windows 1.4.295 / 1.4.285 omits terminal.verdict.
         terminal = {
             "handle": "term_fixture",
             "ptyId": "pty_fixture",
             "connected": False,
             "writable": False,
+            "verdict": "exited",
             "exitCause": {"kind": "exited", "exitCode": 1},
         }
         observation = {"status": "exited", "exactWorker": True}
@@ -1030,7 +1045,7 @@ class TestDispatchRoute(unittest.TestCase):
             latest_dispatch,
             task_row,
         ) = self._terminal_retry_fixtures()
-        self.assertNotIn("verdict", terminal)
+        self.assertEqual(terminal.get("verdict"), "exited")
 
         # AGY keeps a ready Task held, even on Mac where Orca could claim it.
         with patch.dict(task_row, {"status": "ready"}):
@@ -1188,20 +1203,56 @@ class TestDispatchRoute(unittest.TestCase):
             latest_dispatch,
             task_row,
         ) = self._terminal_retry_fixtures()
-        self.assertNotIn("verdict", terminal)
+        self.assertEqual(terminal.get("verdict"), "exited")
 
-        # Positive path 1: certified execution-host exit (no terminal.verdict) + blocked/failed Task.
+        # Positive path 1: certified execution-host exit on Darwin 1.4.312 (always-on
+        # terminal.verdict == "exited") + blocked/failed Task.
         self.assertEqual(self.native(changed, "codex", *retry), "selected")
+        # Darwin 1.4.312 MUST hold fail-closed when terminal.verdict is omitted or explicit null.
+        terminal_omitted_verdict = {k: v for k, v in terminal.items() if k != "verdict"}
+        with patch.dict(detail, {"terminal": terminal_omitted_verdict}):
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        with patch.dict(terminal, {"verdict": None}):
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        # Split legacy Windows-managed WSL 1.4.285 retry path admits omitted terminal.verdict
+        # or "exited", but MUST still hold explicit null or non-exited verdicts fail-closed.
+        self.set_runtime("win32", "1.4.285")
+        self.caller_env = {"WSL_DISTRO_NAME": "Ubuntu"}
+        wsl_accounts = self.accounts("codex", "second", distro="Ubuntu")
+        try:
+            with patch.dict(
+                dispatch, {"hostScope": {"kind": "wsl", "hostId": "local", "distro": "Ubuntu"}}
+            ):
+                with patch.dict(detail, {"terminal": terminal_omitted_verdict}):
+                    self.assertEqual(
+                        self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry),
+                        "selected",
+                    )
+                self.assertEqual(
+                    self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry),
+                    "selected",
+                )
+                for bad_win_verdict in (None, "live", "unverifiable", "unknown"):
+                    with patch.dict(terminal, {"verdict": bad_win_verdict}):
+                        self.assertEqual(
+                            self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry),
+                            "hold",
+                        )
+        finally:
+            self.caller_env = {}
+            self.set_runtime("darwin", "1.4.312")
         with patch.dict(task_row, {"status": "failed"}):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
         with (
             patch.dict(dispatch, {"terminationReason": "signaled"}),
-            patch.dict(terminal, {"exitCause": {"kind": "signaled", "signal": 15}}),
+            patch.dict(
+                terminal, {"verdict": "exited", "exitCause": {"kind": "signaled", "signal": 15}}
+            ),
         ):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
         with (
             patch.dict(dispatch, {"terminationReason": "operator_close"}),
-            patch.dict(terminal, {"exitCause": {"kind": "operator_close"}}),
+            patch.dict(terminal, {"verdict": "exited", "exitCause": {"kind": "operator_close"}}),
         ):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
 
@@ -1221,7 +1272,10 @@ class TestDispatchRoute(unittest.TestCase):
             (terminal, "handle", "other-process"),
             (terminal, "connected", True),
             (terminal, "writable", True),
+            (terminal, "verdict", "live"),
             (terminal, "verdict", "unverifiable"),
+            (terminal, "verdict", "stale-unknown"),
+            (terminal, "verdict", 123),
             (observation, "exactWorker", False),
             (resource, "ownerDispatchId", "ctx_other"),
             (dispatch_show["_meta"], "runtimeId", "other-host"),
@@ -1255,7 +1309,27 @@ class TestDispatchRoute(unittest.TestCase):
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.308")
+            self.set_runtime("darwin", "1.4.312")
+
+        # Positive path 3b: Orca 1.4.312 always-on terminal.verdict == "exited" under resource_release
+        # admits while omitted, null, "live", "unverifiable", and "unknown" stay held fail-closed.
+        with (
+            patch.dict(worker, {"state": "failed", "stage": "settled"}),
+            patch.dict(dispatch, {"failureCount": 0, "terminationReason": None}),
+            patch.dict(resource, {"ownershipState": "released", "releaseState": "released"}),
+            patch.dict(
+                projection, {"liveness": {"verdict": "exited", "source": "resource_release"}}
+            ),
+            patch.dict(observation, {"status": "exited", "exactWorker": True}),
+            patch.dict(task_row, {"status": "failed"}),
+        ):
+            with patch.dict(terminal, {"verdict": "exited"}):
+                self.assertEqual(self.native(changed, "codex", *retry), "selected")
+            with patch.dict(detail, {"terminal": terminal_omitted_verdict}):
+                self.assertEqual(self.native(changed, "codex", *retry), "hold")
+            for bad_verdict in (None, "live", "unverifiable", "unknown"):
+                with patch.dict(terminal, {"verdict": bad_verdict}):
+                    self.assertEqual(self.native(changed, "codex", *retry), "hold")
 
         # Positive path 3: failed worker report + confirmed worker-release (released + failed Task).
         with (
@@ -1316,7 +1390,7 @@ class TestLaunchCapacity(unittest.TestCase):
         }
 
     def set_provider(self, provider):
-        models = {"codex": "gpt-6.2-sol", "claude": "fable", "antigravity": "gemini-fixture"}
+        models = {"codex": "gpt-6.3-astra", "claude": "fable", "antigravity": "gemini-fixture"}
         self.scope = {
             "runtime_id": "fixture-runtime",
             "launch": "worker",
@@ -2194,7 +2268,50 @@ class TestLaunchCapacity(unittest.TestCase):
         self.grant["persistentBudget"] = {"maxGoalTokenBudget": 250000}
         self.decision("authorization")
 
-    def test_mac_14308_and_windows_14295_split_pin_compatibility(self):
+    def test_antigravity_14312_issue68348_inactive_null_and_not_read_rows(self):
+        # v1.4.312 (#68348) tags StoredAntigravityUsage.source ('active'|'inactive'), returns
+        # rateLimits=None on inactive/untagged darwin host cache rows, and emits
+        # rateLimits.inactiveAntigravityReads (status='not-read').
+        self.set_provider("antigravity")
+        self.meter["usageMetadata"]["source"] = "active"
+        self.limits["antigravityAccounts"] = [
+            {
+                "accountId": "sample-a",
+                "active": True,
+                "selected": True,
+                "rateLimits": copy.deepcopy(self.meter),
+            },
+            *[
+                {
+                    "accountId": f"sample-inactive-{i}",
+                    "active": False,
+                    "selected": False,
+                    "rateLimits": None,
+                }
+                for i in range(1, 5)
+            ],
+        ]
+        self.limits["inactiveAntigravityReads"] = [
+            {"accountId": f"sample-inactive-{i}", "status": "not-read"} for i in range(1, 5)
+        ]
+        for i in range(1, 5):
+            self.state["accounts"].append(
+                {"id": f"sample-inactive-{i}", "subject": f"subj-inactive-{i}"}
+            )
+            self.grant["profiles"][f"sample-inactive-{i}"] = copy.deepcopy(self.profile)
+        # Healthy active row admits cleanly alongside 4 inactive rateLimits=None / not-read rows.
+        self.decision("admit")
+        # When active headroom falls below 15%, inactive rateLimits=None rows prove no allowance
+        # and hold fail-closed as no-eligible-alternate with 0 claims.
+        self.claims = Path(self.claims.parent) / "claims-low"
+        self.claims.mkdir(mode=0o700)
+        self.grant["claimDirectory"] = str(self.claims)
+        self.meter["buckets"][0]["usedPercent"] = 90
+        self.limits["antigravityAccounts"][0]["rateLimits"]["buckets"][0]["usedPercent"] = 90
+        self.decision("no-eligible-alternate")
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+    def test_mac_14312_and_windows_14295_split_pin_compatibility(self):
         import importlib.util
         from contextlib import contextmanager
 
@@ -2203,19 +2320,26 @@ class TestLaunchCapacity(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         with patch.object(sys, "dont_write_bytecode", True):
             spec.loader.exec_module(mod)
-        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.308")
+        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.312")
         self.assertEqual(mod.WINDOWS_HOST_VERSION, "1.4.295")
         self.assertEqual(mod.WINDOWS_DISTRO_COMPAT_VERSION, "1.4.285")
+        self.assertEqual(mod.CLOCK_EXPIRING_AGENTS, ("codex", "opencode", "pi"))
+        # Behavioral check for upstream v1.4.312 'pi' clock-expiry parity without widening admission:
+        # catalog_attested() applies CLOCK_EXPIRING_AGENTS rules to 'pi', while provider admission stays closed.
+        pi_args = argparse.Namespace(provider="pi")
+        self.assertTrue(mod.catalog_attested(pi_args, {}, {}))
+        self.assertFalse(mod.catalog_attested(pi_args, {"catalogReceipt": "stale"}, {}))
+        self.assertNotIn("pi", ("antigravity", "claude", "codex"))
 
         # Wrong runtimeId holds fail-closed on active host version.
         self.responses["status"]["result"]["runtime"]["runtimeId"] = "wrong-runtime-id"
         self.decision("host")
         self.responses["status"]["result"]["runtime"]["runtimeId"] = self.scope["runtime_id"]
 
-        # Verify darwin/1.4.308 admits while stale darwin/1.4.304, 1.4.297, 1.4.295 hold fail-closed.
+        # Verify darwin/1.4.312 admits while stale darwin/1.4.308, 1.4.304, 1.4.297, 1.4.295 hold fail-closed.
         mac_responses = copy.deepcopy(self.responses)
-        mac_responses["version"] = "1.4.308"
-        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.308"
+        mac_responses["version"] = "1.4.312"
+        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.312"
         mac_responses["host"] = {
             "ok": True,
             "_meta": {"runtimeId": self.scope["runtime_id"]},
@@ -2268,7 +2392,7 @@ class TestLaunchCapacity(unittest.TestCase):
         ):
             for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
                 mod.os.environ.pop(key, None)
-            # Prior Mac pins (including stale 1.4.304), unpinned versions, and CLI/app mismatches hold.
+            # Prior Mac pins (including stale 1.4.308 & 1.4.304), unpinned versions, and CLI/app mismatches hold.
             for cli_version, app_version in (
                 ("1.4.295", "1.4.295"),
                 ("1.4.297", "1.4.297"),
@@ -2276,11 +2400,15 @@ class TestLaunchCapacity(unittest.TestCase):
                 ("1.4.305", "1.4.305"),
                 ("1.4.306", "1.4.306"),
                 ("1.4.307", "1.4.307"),
+                ("1.4.308", "1.4.308"),
                 ("1.4.309", "1.4.309"),
-                ("1.4.308", "1.4.304"),
-                ("1.4.308", "1.4.306"),
-                ("1.4.308", "1.4.307"),
-                ("1.4.304", "1.4.308"),
+                ("1.4.310", "1.4.310"),
+                ("1.4.311", "1.4.311"),
+                ("1.4.313", "1.4.313"),
+                ("1.4.312", "1.4.304"),
+                ("1.4.312", "1.4.308"),
+                ("1.4.312", "1.4.311"),
+                ("1.4.308", "1.4.312"),
             ):
                 mac_responses["version"] = cli_version
                 mac_responses["status"]["result"]["runtime"]["appVersion"] = app_version
@@ -2290,8 +2418,8 @@ class TestLaunchCapacity(unittest.TestCase):
                     msg=(cli_version, app_version),
                 )
             self.assertEqual(list(self.claims.iterdir()), [])
-            mac_responses["version"] = "1.4.308"
-            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.308"
+            mac_responses["version"] = "1.4.312"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.312"
             self.assertEqual(
                 mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
                 {
@@ -2369,9 +2497,9 @@ class TestLaunchCapacity(unittest.TestCase):
         ):
             for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
                 mod.os.environ.pop(key, None)
-            # win32/1.4.308, win32/1.4.304, win32/1.4.302 (unqualified Windows builds) and
+            # win32/1.4.312, win32/1.4.308, win32/1.4.304, win32/1.4.302 (unqualified Windows builds) and
             # win32/1.4.288 must hold fail-closed until a separate Windows qualification.
-            for bad_win_ver in ("1.4.308", "1.4.304", "1.4.302", "1.4.297", "1.4.288"):
+            for bad_win_ver in ("1.4.312", "1.4.308", "1.4.304", "1.4.302", "1.4.297", "1.4.288"):
                 win_responses["version"] = bad_win_ver
                 win_responses["status"]["result"]["runtime"]["appVersion"] = bad_win_ver
                 self.assertEqual(
@@ -2610,7 +2738,7 @@ class TestLaunchCapacity(unittest.TestCase):
 
     def test_cooperating_worker_prelaunch_deduplicates_or_holds_before_launcher(self):
         stale_versions = (
-            ("1.4.287", "1.4.288", "1.4.297", "1.4.304", "1.4.308")
+            ("1.4.287", "1.4.288", "1.4.297", "1.4.304", "1.4.308", "1.4.312")
             if WIN32
             else (
                 "1.4.287",
@@ -2621,7 +2749,11 @@ class TestLaunchCapacity(unittest.TestCase):
                 "1.4.305",
                 "1.4.306",
                 "1.4.307",
+                "1.4.308",
                 "1.4.309",
+                "1.4.310",
+                "1.4.311",
+                "1.4.313",
             )
         )
         mismatch_app = "1.4.288" if WIN32 else "1.4.304"
@@ -2760,7 +2892,7 @@ class TestLaunchCapacity(unittest.TestCase):
         accounts = {"rateLimits": {}}
         for provider, model in [
             ("claude", "claude-opus-5-5"),
-            ("codex", "gpt-6.2-astra"),
+            ("codex", "gpt-6.3-astra"),
             ("antigravity", "gemini-4-neon"),
         ]:
             self.set_provider(provider)
@@ -2794,7 +2926,7 @@ class TestLaunchCapacity(unittest.TestCase):
             for g in grants:
                 g["scope"]["workload"] = self.scope["workload"]
 
-        self.assertEqual(self.choose(packet)["model"], "gpt-6.2-astra")
+        self.assertEqual(self.choose(packet)["model"], "gpt-6.3-astra")
         self.assertEqual(self.choose(packet)["reason"], "already-claimed")
         new_job()
         grants[1]["profiles"]["sample-a"]["entitled"] = False
@@ -2820,7 +2952,7 @@ class TestLaunchCapacity(unittest.TestCase):
             g["scope"]["launch"] = "bot"
         self.assertEqual(self.choose(packet)["decision"], "hold")
         self.assertEqual(
-            self.choose(packet, configured=["codex", "gpt-6.2-astra", "high"])["decision"], "hold"
+            self.choose(packet, configured=["codex", "gpt-6.3-astra", "high"])["decision"], "hold"
         )
         self.assertEqual(
             self.choose(packet, configured=["claude", "claude-opus-5-5", "high"]),
