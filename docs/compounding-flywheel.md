@@ -1,6 +1,6 @@
 # Compounding Flywheel, Self-Improving Harnesses, Anti-Bloat Ratchets & KPIs
 
-**As-of Date:** 2026-12-05
+**As-of Date:** 2026-12-16
 
 High-velocity AI coding without a gated compounding loop accelerates repository entropy rather than team output. This guide codifies the **7-Stage Compounding Flywheel**, **Probabilistic-to-Deterministic Escalation Ladder**, **Prompt-Cache / Effort Pareto Rules**, **Empirical Failure Counter-Measures**, **Quantitative KPIs**, and **Native Multi-Hours Compounding Cadence (`v3.4.6`)** synchronized 1:1 with `manifest/compounding_manifest.v2.json` (`orca.yaml` remains strictly minimal: 3 required upstream-parsed lifecycle keys `setupAgentStartupPolicy`, `scripts.setup`, `scripts.archive` plus optional Orca `1.4.285` `worktree.sharedDirectories`).
 
@@ -58,6 +58,11 @@ flowchart LR
   3. *Skill Trigger Collisions* -> `skillevaluator similarity-check` + mandatory negative trigger case (`"expected_skill": null`).
   4. *Unverified Self-Edits* (`arXiv:2602.12670` `−1.3 pp`) -> Human review of `learning_proposal.md` + Tier 3 `skill_lift >= +0.05`.
   5. *Stale Facts & Reward Hacking* (`rdi.berkeley.edu`) -> Bi-temporal `t_invalid`, doc-gardening, and isolated fresh-sandbox **Inspect AI** / OCI verifiers (standalone `Harbor` retired `2026-12-08` under `ADR-0011`).
+* **Four Dec 2026 SOTA Agentic-Loop Refinements (`Wave A` Codified `2026-12-16`):**
+  1. *R1 — Zero-Mock + Ratchet Back-Pressure + Adopt-on-Trigger Mutation Testing (`ADR-0010`/`ADR-0011`):* Pair zero-mock unit/property tests (e.g., pinned `hypothesis`) with worker-scoped `permissions.deny` test/eval oracle write-locks on autonomous fixers (preserving TDD authoring roles), adopt-on-trigger `cosmic-ray 8.9.0`/`mutmut 3.10.0` in isolated `uv tool` or optional `[dependency-groups].eval` (`dependencies = []`), and Claude Code `/eval-builder` (`.claude/code-review/eval/`, subscription-only `<= 50%` cap) + `/code-review` / `codex exec review` / `openai/codex-action` split-job PR bug-catch loops alongside `Promptfoo`/`Inspect AI`/`DSPy/GEPA`/`SkillEvaluator`.
+  2. *R2 — Cumulative Outer Budgets & Sliding Action-Hash Dedup (`ADR-0003`/`ADR-0004`/`ADR-0006`):* Bind every autonomous loop (`/goal`, `/teamwork`, Codex `effort="persistent"`) to native outer budgets (`[goals] max_goal_token_budget`, `[agents] max_concurrent_threads_per_session`, Claude `--max-turns`/`--max-budget-usd`/`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, SDK `BudgetConfig(scope=LIFETIME)`), with Wave B (`agy-sota-practice` `v3.5.0`) adding cumulative retry tracking + 3–5-action repeat-abort dedup to `cross_session_hooks.py`.
+  3. *R3 — Low-Openness / Low-Agreeableness Sentinel & Decisive->Cautious Cross-Family Ordering (`ADR-0005`/`ADR-0006`):* Pair decisive execution/first-pass critique with cautious opposite-family Sentinel falsification (`Gemini <-> GPT <-> Claude`), requiring exact `file:line` or fresh verbatim command evidence and banning sycophantic softening.
+  4. *R4 — Post-Compaction Disk-Invariant Re-Read & Protocol Watch (`ADR-0004`/`ADR-0007`/`ADR-0009`):* Immediately re-anchor to disk ground truth (`AGENTS.md`, active sealed `handoff_packet.json`, scoped `codebase-memory-mcp`/`v1-*` `xerj`) after any `/compact` or automatic compaction (with Wave B upgrading `PreInvocation` dedup to `(compaction_epoch, payload_sha256)`), recognizing finalized **`SEP-2322`** (Multi Round-Trip Requests / MRTR) as already shipped in the `2026-07-28` SDK baseline while keeping **ACP v2 Preview** (8 RFDs) and unshipped **MCP Tasks (`SEP-2663`)** strictly on adopt-on-trigger watch until GA + 7-day cooldown.
 
 ---
 

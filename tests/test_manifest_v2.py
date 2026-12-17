@@ -15601,6 +15601,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             adr6_dates,
             [
                 "2026-12-16",
+                "2026-12-16",
                 "2026-12-14",
                 "2026-12-13",
                 "2026-12-13",
@@ -15612,7 +15613,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 11 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 12 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -19461,6 +19462,76 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 self.assertIn("2026-12-16T01:14:46Z", txt)
                 self.assertIn("2026-12-18T20:51Z", txt)
         self.assertIsNotNone(stale_cooldown_re.search("`2.80.0`/`2.81.0` in cooldown"))
+
+    def test_wave16_dec2026_sota_agentic_loops_wave_a_contract(self) -> None:
+        """Wave A (2026-12-16): Dec 2026 SOTA agentic-loop refinements R1-R4 in-place parity."""
+        expected_adr_tokens = {
+            "ADR-0003-L1-frontier-models-routing-and-sunsets.md": (
+                "max_goal_token_budget",
+                "max_concurrent_threads_per_session",
+                "reasoning.experimental.persistent.deadline",
+            ),
+            "ADR-0004-L2-multi-surface-agy-harness-and-acp.md": (
+                "subagent_update",
+                "compaction_update",
+                "session/rewind",
+                "/eval-builder",
+                "/code-review",
+                "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP",
+            ),
+            "ADR-0005-L3-intra-session-multi-agent-orchestration.md": (
+                "low-openness, low-agreeableness Sentinel",
+                "Decisive-First -> Cautious-Second",
+                "BudgetConfig(scope=LIFETIME)",
+            ),
+            "ADR-0006-L4-cross-session-and-federated-messaging.md": (
+                "sliding action-hash repeat-abort",
+                "A2A `v1.0.1`",
+                "GoogleCloudLabs/swarm-coordinator v0.6.2",
+            ),
+            "ADR-0007-L5-vertical-mcp-apps-and-code-mode.md": (
+                "SEP-2663",
+                "SEP-2322",
+                "Multi Round-Trip Requests",
+                "v2.5.0",
+            ),
+            "ADR-0009-L7-tri-layer-compounding-memory.md": (
+                "Mandatory Post-Compaction Disk-Invariant Re-Read",
+                "(compaction_epoch, payload_sha256)",
+            ),
+            "ADR-0010-L8-deterministic-security-and-fail-closed-gates.md": (
+                "worker-scoped test/eval oracle write-lock",
+                "Edit(tests/**)",
+                "TDD authoring roles",
+            ),
+            "ADR-0011-L9-adversarial-evals-and-trace-optimization.md": (
+                "cosmic-ray==8.9.0",
+                "mutmut==3.10.0",
+                "/eval-builder",
+                ".claude/code-review/eval/",
+                "inspect-ai==0.3.297",
+                "openai/codex-action",
+            ),
+        }
+        for filename, tokens in expected_adr_tokens.items():
+            text = (REPO_ROOT / "docs" / "adrs" / filename).read_text(encoding="utf-8")
+            self.assertIn(
+                "- **Date:** `2026-12-16`", text, msg=f"{filename} missing 2026-12-16 Date"
+            )
+            for tok in tokens:
+                self.assertIn(tok, text, msg=f"{filename} missing Wave A token {tok!r}")
+
+        review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
+        for tok in (
+            "Low-Openness / Low-Agreeableness Sentinel",
+            "Decisive-First -> Cautious-Second",
+            "Post-Compaction Re-Anchor",
+        ):
+            self.assertIn(tok, review_md, msg=f"REVIEW.md missing Wave A token {tok!r}")
+
+        soul_md = (REPO_ROOT / "templates" / "SOUL.template.md").read_text(encoding="utf-8")
+        for tok in ("Sentinel Critique", "Post-Compaction Re-Anchor", "oracle write-locks"):
+            self.assertIn(tok, soul_md, msg=f"SOUL.template.md missing Wave A token {tok!r}")
 
 
 if __name__ == "__main__":
