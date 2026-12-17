@@ -2127,6 +2127,73 @@ class TestLaunchCapacity(unittest.TestCase):
                 self.decision("evidence")
                 self.assertEqual(list(self.claims.iterdir()), [])
 
+    def test_wave_b_api_key_billing_and_chat_billed_method_defense_in_depth(self):
+        # PR #85 NB-2 + v1.4.312 prep: even if a synthetic reading reports status='ok',
+        # usageMetadata.apiKeyBilling or usageMetadata.chatBilledMethod must hold fail-closed.
+        for provider in ("codex", "claude"):
+            for bad_val in (True, None, ""):
+                with self.subTest(marker="apiKeyBilling", provider=provider, val=bad_val):
+                    self.set_provider(provider)
+                    self.decision("admit")
+                    self.meter["usageMetadata"]["apiKeyBilling"] = bad_val
+                    self.decision("evidence")
+                    self.assertEqual(list(self.claims.iterdir()), [])
+        for method in ("gemini-api-key", "agent-platform", "", None):
+            with self.subTest(marker="chatBilledMethod", method=method):
+                self.set_provider("antigravity")
+                self.decision("admit")
+                self.meter["usageMetadata"]["chatBilledMethod"] = method
+                self.decision("evidence")
+                self.assertEqual(list(self.claims.iterdir()), [])
+
+    def test_wave_b_bounded_codex_persistent_coordinator_admission_and_unbounded_holds(self):
+        self.set_provider("codex")
+        self.catalog["models"][0]["efforts"].append({"value": "persistent", "label": "Persistent"})
+        self.scope["launch"] = self.grant["scope"]["launch"] = "bot"
+        self.scope["effort"] = self.grant["scope"]["effort"] = "persistent"
+        self.grant["complexity"] = "complex"
+
+        # Unbounded persistent requests without explicit coordinator authorization + budget hold.
+        self.decision("authorization")
+        self.assertEqual(list(self.claims.iterdir()), [])
+
+        self.grant["persistentCoordinatorAuthorized"] = True
+        self.decision("authorization")
+
+        for bad_budget in (
+            None,
+            {},
+            {"maxGoalTokenBudget": 0},
+            {"maxGoalTokenBudget": -100},
+            {"maxGoalTokenBudget": True},
+            {"maxGoalTokenBudget": "250000"},
+        ):
+            with self.subTest(bad_budget=bad_budget):
+                self.grant["persistentBudget"] = bad_budget
+                self.decision("authorization")
+                self.assertEqual(list(self.claims.iterdir()), [])
+
+        # Authorized bounded Codex coordinator bot admits cleanly.
+        self.grant["persistentBudget"] = {"maxGoalTokenBudget": 250000}
+        self.decision("admit")
+
+        # Worker launch or routine complexity with persistent effort stays held fail-closed.
+        self.scope["launch"] = self.grant["scope"]["launch"] = "worker"
+        self.decision("authorization")
+        self.scope["launch"] = self.grant["scope"]["launch"] = "bot"
+        self.grant["complexity"] = "routine"
+        self.decision("authorization")
+
+        # Non-Codex provider with persistent effort stays held even with coordinator flag + budget.
+        self.set_provider("claude")
+        self.catalog["models"][0]["efforts"].append({"value": "persistent", "label": "Persistent"})
+        self.scope["launch"] = self.grant["scope"]["launch"] = "bot"
+        self.scope["effort"] = self.grant["scope"]["effort"] = "persistent"
+        self.grant["complexity"] = "complex"
+        self.grant["persistentCoordinatorAuthorized"] = True
+        self.grant["persistentBudget"] = {"maxGoalTokenBudget": 250000}
+        self.decision("authorization")
+
     def test_mac_14308_and_windows_14295_split_pin_compatibility(self):
         import importlib.util
         from contextlib import contextmanager

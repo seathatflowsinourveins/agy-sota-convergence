@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed Antigravity PreToolUse security hook (defense-in-depth).
-
-Contract (https://antigravity.google/docs/hooks.md):
-- Reads camelCase JSON payload on stdin (`toolCall.name`, `toolCall.args`, ...).
-- Writes JSON decision on stdout and ALWAYS exits 0 so errors fail CLOSED
-  (non-zero hook exits in Antigravity fail open).
-"""
+"""Fail-closed Antigravity PreToolUse security hook (always exits 0 to fail closed)."""
 
 from __future__ import annotations
 
@@ -17,21 +11,8 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 READ_WRITE_BASENAMES: frozenset[str] = frozenset(
-    {
-        ".env",
-        "auth.json",
-        ".git-credentials",
-        "_netrc",
-        ".netrc",
-        "mcp_oauth_tokens.json",
-        "mcp_config.json",
-        "admin_settings.json",
-        "age.txt",
-        "live-age.txt",
-        "id_rsa",
-        "id_ed25519",
-        "id_ecdsa",
-    }
+    ".env .envrc config.json auth.json .git-credentials _netrc .netrc mcp_oauth_tokens.json "
+    "mcp_config.json admin_settings.json age.txt live-age.txt id_rsa id_ed25519 id_ecdsa".split()
 )
 WRITE_ONLY_BASENAMES: frozenset[str] = frozenset({"hooks.json"})
 PROTECTED_SUFFIXES: tuple[str, ...] = (
@@ -44,19 +25,19 @@ WRITE_PROTECTED_SUFFIXES: tuple[str, ...] = (
     "/.agents/hooks.json",
     "/plugins/agy-sota-practice/scripts",
 )
+_HOME_PROTECTED = (
+    "~/.ssh",
+    "~/.aws",
+    "~/.docker",
+    "~/.kube",
+    "~/.config",
+    "~/Library/Application Support",
+    "~/.gemini/config/config.json",
+    "~/.gemini/antigravity/mcp_oauth_tokens.json",
+    "~/Documents/upstream",
+)
 PROTECTED_PREFIXES: tuple[str, ...] = tuple(
-    os.path.realpath(os.path.expanduser(p)).casefold()
-    for p in (
-        "~/.ssh",
-        "~/.aws",
-        "~/.docker",
-        "~/.kube",
-        "~/.config",
-        "~/Library/Application Support",
-        "~/.gemini/config/config.json",
-        "~/.gemini/antigravity/mcp_oauth_tokens.json",
-        "~/Documents/upstream",
-    )
+    os.path.realpath(os.path.expanduser(p)).casefold() for p in _HOME_PROTECTED
 )
 CONTENT_BODY_KEYS: frozenset[str] = frozenset(
     "content codecontent target targetcontent replacement replacementcontent "
@@ -66,50 +47,44 @@ WRITE_MARKERS: tuple[str, ...] = tuple(
     "write edit replace delete remove patch create modify".split()
 )
 URL_TOOLS: frozenset[str] = frozenset({"read_url_content", "fetch_url", "web_fetch"})
-DANGEROUS_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "sudo",
-        re.compile(
+DANGEROUS_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (name, re.compile(pat))
+    for name, pat in (
+        (
+            "sudo",
             r"(?im)(?:^\s*|[;&|(`]\s*|\b(?:env(?:\s+(?:-[A-Za-z]+|[A-Za-z_]\w*=\S+))*|"
-            r"command|exec|nohup|nice|timeout|xargs)\s+)sudo(?:\s|$)"
+            r"command|exec|nohup|nice|timeout|xargs)\s+)sudo(?:\s|$)",
         ),
-    ),
-    (
-        "rm_rf",
-        re.compile(
+        (
+            "rm_rf",
             r"(?i)\brm\s+(?:[^;&|]*\s)?(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|"
             r"(?:-[a-z]*r\b|--recursive)\s+[^;&|]*(?:-[a-z]*f\b|--force)|"
-            r"(?:-[a-z]*f\b|--force)\s+[^;&|]*(?:-[a-z]*r\b|--recursive))(?:\s|$)"
+            r"(?:-[a-z]*f\b|--force)\s+[^;&|]*(?:-[a-z]*r\b|--recursive))(?:\s|$)",
         ),
-    ),
-    (
-        "protected_file_ref",
-        re.compile(
-            r"(?i)(?:^|[\s/'\"=<>])(\.env(?:\.[A-Za-z0-9_.-]+)?|auth\.json|\.git-credentials|"
-            r"_?\.netrc|mcp_oauth_tokens\.json|hooks\.json|mcp_config\.json|admin_settings\.json|"
-            r"(?:live-)?age\.txt|id_(?:rsa|ed25519|ecdsa))"
-            r"(?:[\s;|&<>)'\"`]|$)"
+        (
+            "protected_file_ref",
+            r"(?i)(?:^|[\s/'\"=<>])(\.env(?:rc|\.[A-Za-z0-9_.-]+)?|config\.json|auth\.json|"
+            r"\.git-credentials|_?\.netrc|mcp_oauth_tokens\.json|hooks\.json|mcp_config\.json|"
+            r"admin_settings\.json|(?:live-)?age\.txt|id_(?:rsa|ed25519|ecdsa))(?:[\s;|&<>)'\"`]|$)",
         ),
-    ),
-    (
-        "protected_home_path",
-        re.compile(
+        (
+            "protected_home_path",
             r"(?i)(?:~|/Users/[^/\s'\"]+|/home/[^/\s'\"]+|\$HOME|\$\{HOME\})/"
             r"(\.ssh|\.aws|\.docker|\.kube|\.config|Library/Application\s+Support|"
-            r"\.gemini/config/config\.json|Documents/upstream)"
+            r"\.gemini/config/config\.json|Documents/upstream)",
         ),
-    ),
-    (
-        "env_dump",
-        re.compile(r"(?im)(?:^\s*|[;&|(`]\s*)(?:printenv(?:\s|$|[;&|)`])|env(?:\s*(?:[;|&)`]|$)))"),
-    ),
-    ("file_uri", re.compile(r"(?i)\bfile://")),
-    (
-        "scripts_self_tamper",
-        re.compile(r"(?i)(?:>|tee\s|sed\s+-i|mv\s|cp\s|rm\s|chmod\s).*\.agents/scripts/"),
-    ),
-    ("csrf_token_ref", re.compile(r"ANTIGRAVITY_CSRF_TOKEN")),
-    ("orca_mcp_env", re.compile(r"(?i)\borca\s+mcp\s+env\b")),
+        (
+            "env_dump",
+            r"(?im)(?:^\s*|[;&|(`]\s*)(?:printenv(?:\s|$|[;&|)`])|env(?:\s*(?:[;|&)`]|$)))",
+        ),
+        ("file_uri", r"(?i)\bfile://"),
+        (
+            "scripts_self_tamper",
+            r"(?i)(?:>|tee\s|sed\s+-i|mv\s|cp\s|rm\s|chmod\s).*\.agents/scripts/",
+        ),
+        ("csrf_token_ref", r"ANTIGRAVITY_CSRF_TOKEN"),
+        ("orca_mcp_env", r"(?i)\borca\s+mcp\s+env\b"),
+    )
 )
 
 
@@ -161,8 +136,7 @@ def is_protected_path(raw_path: str, workspace_paths: list[str], *, is_write: bo
     if not os.path.isabs(expanded) and workspace_paths:
         expanded = os.path.join(workspace_paths[0], expanded)
     resolved = os.path.realpath(expanded)
-    res_cf = resolved.casefold()
-    posix = res_cf.replace("\\", "/")
+    res_cf, posix = resolved.casefold(), resolved.casefold().replace("\\", "/")
     name = Path(resolved).name
     name_cf = name.casefold()
     if name_cf in READ_WRITE_BASENAMES or name_cf.startswith(".env."):
@@ -206,8 +180,7 @@ def evaluate(event: object) -> tuple[str, str]:
     for kl, val in _iter_strings(raw_args, skip_content=True):
         if (tool_low in URL_TOOLS or "url" in kl) and "file://" in val.casefold():
             return ("deny", "Blocked file:// URI access via URL tool")
-        hit = is_protected_path(val, ws, is_write=is_write)
-        if hit is not None:
+        if (hit := is_protected_path(val, ws, is_write=is_write)) is not None:
             return ("deny", hit)
     return ("allow", "")
 
@@ -218,8 +191,7 @@ def main() -> None:
         if not raw.strip():
             emit("deny", "Fail-closed: empty stdin payload")
             return
-        decision, reason = evaluate(json.loads(raw))
-        emit(decision, reason)
+        emit(*evaluate(json.loads(raw)))
     except BaseException as exc:
         emit("deny", f"Fail-closed internal hook exception: {type(exc).__name__}: {exc}")
 

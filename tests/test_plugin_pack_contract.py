@@ -103,11 +103,17 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.4.0")
+        self.assertEqual(meta["version"], "3.5.0")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
+
+        steward_text = (PLUGIN_ROOT / "agents" / "adr-steward.md").read_text(encoding="utf-8")
+        self.assertIn("Sentinel", steward_text)
+        self.assertIn("decisive-builder -> cautious-reviewer", steward_text)
 
         auditor_text = (PLUGIN_ROOT / "agents" / "sota-auditor.md").read_text(encoding="utf-8")
         self.assertIn("inheritMcp: false", auditor_text)
+        self.assertIn("Sentinel", auditor_text)
+        self.assertIn("decisive-builder -> cautious-reviewer", auditor_text)
         self.assertNotIn("strictly read-only", auditor_text.lower())
 
         hooks = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
