@@ -972,12 +972,14 @@ class TestDispatchRoute(unittest.TestCase):
             "releaseState": "not_requested",
         }
         projection = {"liveness": {"verdict": "exited", "source": "execution_host"}}
-        # Both shipped versions omit terminal.verdict (ORCA_LAYOUT_OWNER_IS_MAIN is false).
+        # Darwin 1.4.312 always emits terminal.verdict via main-pane-verdict.ts;
+        # split legacy Windows 1.4.295 / 1.4.285 omits terminal.verdict.
         terminal = {
             "handle": "term_fixture",
             "ptyId": "pty_fixture",
             "connected": False,
             "writable": False,
+            "verdict": "exited",
             "exitCause": {"kind": "exited", "exitCode": 1},
         }
         observation = {"status": "exited", "exactWorker": True}
@@ -1043,7 +1045,7 @@ class TestDispatchRoute(unittest.TestCase):
             latest_dispatch,
             task_row,
         ) = self._terminal_retry_fixtures()
-        self.assertNotIn("verdict", terminal)
+        self.assertEqual(terminal.get("verdict"), "exited")
 
         # AGY keeps a ready Task held, even on Mac where Orca could claim it.
         with patch.dict(task_row, {"status": "ready"}):
@@ -1201,13 +1203,44 @@ class TestDispatchRoute(unittest.TestCase):
             latest_dispatch,
             task_row,
         ) = self._terminal_retry_fixtures()
-        self.assertNotIn("verdict", terminal)
+        self.assertEqual(terminal.get("verdict"), "exited")
 
-        # Positive path 1: certified execution-host exit (split Windows omitted terminal.verdict
-        # and Orca 1.4.312 always-on terminal.verdict == "exited") + blocked/failed Task.
+        # Positive path 1: certified execution-host exit on Darwin 1.4.312 (always-on
+        # terminal.verdict == "exited") + blocked/failed Task.
         self.assertEqual(self.native(changed, "codex", *retry), "selected")
-        with patch.dict(terminal, {"verdict": "exited"}):
-            self.assertEqual(self.native(changed, "codex", *retry), "selected")
+        # Darwin 1.4.312 MUST hold fail-closed when terminal.verdict is omitted or explicit null.
+        terminal_omitted_verdict = {k: v for k, v in terminal.items() if k != "verdict"}
+        with patch.dict(detail, {"terminal": terminal_omitted_verdict}):
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        with patch.dict(terminal, {"verdict": None}):
+            self.assertEqual(self.native(changed, "codex", *retry), "hold")
+        # Split legacy Windows-managed WSL 1.4.285 retry path admits omitted terminal.verdict
+        # or "exited", but MUST still hold explicit null or non-exited verdicts fail-closed.
+        self.set_runtime("win32", "1.4.285")
+        self.caller_env = {"WSL_DISTRO_NAME": "Ubuntu"}
+        wsl_accounts = self.accounts("codex", "second", distro="Ubuntu")
+        try:
+            with patch.dict(
+                dispatch, {"hostScope": {"kind": "wsl", "hostId": "local", "distro": "Ubuntu"}}
+            ):
+                with patch.dict(detail, {"terminal": terminal_omitted_verdict}):
+                    self.assertEqual(
+                        self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry),
+                        "selected",
+                    )
+                self.assertEqual(
+                    self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry),
+                    "selected",
+                )
+                for bad_win_verdict in (None, "live", "unverifiable", "unknown"):
+                    with patch.dict(terminal, {"verdict": bad_win_verdict}):
+                        self.assertEqual(
+                            self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry),
+                            "hold",
+                        )
+        finally:
+            self.caller_env = {}
+            self.set_runtime("darwin", "1.4.312")
         with patch.dict(task_row, {"status": "failed"}):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
         with (
@@ -1279,7 +1312,7 @@ class TestDispatchRoute(unittest.TestCase):
             self.set_runtime("darwin", "1.4.312")
 
         # Positive path 3b: Orca 1.4.312 always-on terminal.verdict == "exited" under resource_release
-        # admits while "live"/"unverifiable"/"unknown" stay held fail-closed.
+        # admits while omitted, null, "live", "unverifiable", and "unknown" stay held fail-closed.
         with (
             patch.dict(worker, {"state": "failed", "stage": "settled"}),
             patch.dict(dispatch, {"failureCount": 0, "terminationReason": None}),
@@ -1292,7 +1325,9 @@ class TestDispatchRoute(unittest.TestCase):
         ):
             with patch.dict(terminal, {"verdict": "exited"}):
                 self.assertEqual(self.native(changed, "codex", *retry), "selected")
-            for bad_verdict in ("live", "unverifiable", "unknown"):
+            with patch.dict(detail, {"terminal": terminal_omitted_verdict}):
+                self.assertEqual(self.native(changed, "codex", *retry), "hold")
+            for bad_verdict in (None, "live", "unverifiable", "unknown"):
                 with patch.dict(terminal, {"verdict": bad_verdict}):
                     self.assertEqual(self.native(changed, "codex", *retry), "hold")
 

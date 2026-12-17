@@ -19551,6 +19551,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertEqual(decisions["orca"]["verified_version"], "v1.4.312 (Mac)")
         self.assertEqual(decisions["orca"]["verified_date"], "2026-12-16")
 
+        runtime_sha256 = "ccc6594fb8ec04a0f3ef3de2746d1ca5286a25827f386837d301abdfc0109853"
+        truncated_sha256 = "ccc6594fb8ec04a0f3ef3de2746d1ca5286a25827f386837d01abdfc0109853"
+        self.assertEqual(len(runtime_sha256), 64)
+
         adr6 = (
             REPO_ROOT / "docs/adrs/ADR-0006-L4-cross-session-and-federated-messaging.md"
         ).read_text(encoding="utf-8")
@@ -19559,6 +19563,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             "9753563a05cb900946dbb97008146cd8aaacb587",
             "9e391d93703592dabfb638e4a057bd48c2c52d3e",
             "793324c370ef421af46be2d245315213d9e177bf",
+            runtime_sha256,
+            "1797482036360",
             "main-pane-verdict.ts",
             "terminal.verdict",
             "#68348",
@@ -19575,7 +19581,23 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("1.4.312", dispatch_doc)
         self.assertIn("gpt-6.3-astra", dispatch_doc)
-        self.assertNotIn("gpt-6.2", dispatch_doc)
+        self.assertIn(runtime_sha256, dispatch_doc)
+        self.assertIn("1797482036360", dispatch_doc)
+
+        clean_reg = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        manifest_raw = (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(
+            encoding="utf-8"
+        )
+        for label, content in (
+            ("ADR-0006", adr6),
+            ("dispatch.md", dispatch_doc),
+            ("docs/clean-install-registry.md", clean_reg),
+            ("manifest/compounding_manifest.v2.json", manifest_raw),
+        ):
+            self.assertIn(runtime_sha256, content, msg=f"{label} missing 64-char runtime SHA-256")
+            self.assertNotIn(
+                truncated_sha256, content, msg=f"{label} still has truncated 63-char SHA-256"
+            )
 
         dispatch_py = (
             REPO_ROOT
@@ -19585,7 +19607,19 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertIn('WINDOWS_HOST_VERSION = "1.4.295"', dispatch_py)
         self.assertIn('WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"', dispatch_py)
         self.assertIn('"chatBilledMethod"', dispatch_py)
-        self.assertNotIn("gpt-6.2", dispatch_py)
+        self.assertIn("require_verdict", dispatch_py)
+
+        # Plugin-wide zero gpt-6.2 scan across all files under plugins/agy-sota-practice/.
+        plugin_files = sorted(
+            p for p in (REPO_ROOT / "plugins/agy-sota-practice").rglob("*") if p.is_file()
+        )
+        self.assertGreaterEqual(len(plugin_files), 25)
+        for pf in plugin_files:
+            self.assertNotIn(
+                "gpt-6.2",
+                pf.read_text(encoding="utf-8"),
+                msg=f"Residual gpt-6.2 found in {pf.relative_to(REPO_ROOT)}",
+            )
 
 
 if __name__ == "__main__":

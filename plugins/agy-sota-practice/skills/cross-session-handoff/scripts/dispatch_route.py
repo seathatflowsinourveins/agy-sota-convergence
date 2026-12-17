@@ -278,15 +278,24 @@ def _certified_exit_cause(cause: Any, expected_kind: Any) -> bool:
 
 
 def _closed_terminal_ok(
-    terminal: Any, handle: str, *, require_exit_cause: str | None = None
+    terminal: Any,
+    handle: str,
+    *,
+    require_exit_cause: str | None = None,
+    require_verdict: bool = False,
 ) -> bool:
     if not isinstance(terminal, dict):
         return False
+    verdict_ok = (
+        terminal.get("verdict") == "exited"
+        if require_verdict
+        else ("verdict" not in terminal or terminal.get("verdict") == "exited")
+    )
     if (
         terminal.get("handle") != handle
         or terminal.get("connected") is not False
         or terminal.get("writable") is not False
-        or terminal.get("verdict") not in (None, "exited")
+        or not verdict_ok
     ):
         return False
     cause = terminal.get("exitCause")
@@ -307,7 +316,14 @@ def local_result(envelope: Any, runtime_id: str) -> dict:
     return state if isinstance(state, dict) else {}
 
 
-def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_list: dict) -> bool:
+def exited_terminal(
+    args: argparse.Namespace,
+    detail: dict,
+    latest: dict,
+    task_list: dict,
+    *,
+    require_verdict: bool = False,
+) -> bool:
     """Require release-proven PTY exit and native --retry-of Task claim eligibility.
 
     Both builds can report a disconnected pane as exited. AGY requires a failed
@@ -399,7 +415,7 @@ def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_l
         return (
             obs_status == "exited"
             and observation.get("exactWorker") is True
-            and _closed_terminal_ok(terminal, handle)
+            and _closed_terminal_ok(terminal, handle, require_verdict=require_verdict)
         )
 
     reason = dispatch.get("terminationReason")
@@ -411,7 +427,9 @@ def exited_terminal(args: argparse.Namespace, detail: dict, latest: dict, task_l
         and resource.get("ownershipState") in ("owned", "released")
         and obs_status == "exited"
         and observation.get("exactWorker") is True
-        and _closed_terminal_ok(terminal, handle, require_exit_cause=reason)
+        and _closed_terminal_ok(
+            terminal, handle, require_exit_cause=reason, require_verdict=require_verdict
+        )
     )
 
 
@@ -1094,6 +1112,7 @@ def read_selection(
                 detail,
                 local_result(latest, args.runtime_id),
                 local_result(tasks, args.runtime_id),
+                require_verdict=(platform == "darwin"),
             ):
                 return HOLD
         accounts = json.loads(read("account", "list", "--agent", args.provider, "--json"))
