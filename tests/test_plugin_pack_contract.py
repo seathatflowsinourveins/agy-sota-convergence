@@ -25,7 +25,7 @@ EXPECTED_COMPONENTS = {
     "mcpServers": 0,
     "rules": 2,
     "sidecars": 0,
-    "skills": 3,
+    "skills": 4,
 }
 
 SYNC_PAIRS = (
@@ -103,7 +103,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         meta = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(meta["name"], "agy-sota-practice")
-        self.assertEqual(meta["version"], "3.5.0")
+        self.assertEqual(meta["version"], "3.6.0")
         self.assertTrue((PLUGIN_ROOT / meta["logo"]).is_file())
 
         steward_text = (PLUGIN_ROOT / "agents" / "adr-steward.md").read_text(encoding="utf-8")
@@ -180,6 +180,30 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         self.assertEqual(r_env.returncode, 0)
         self.assertEqual(json.loads(r_env.stdout)["decision"], "deny")
 
+    def _assert_components_match(self, observed: dict[str, Any]) -> None:
+        for key, expected_count in EXPECTED_COMPONENTS.items():
+            self.assertEqual(
+                observed.get(key),
+                expected_count,
+                msg=f"Component {key!r}: expected {expected_count}, got {observed.get(key)!r}",
+            )
+        extra_nonzero = {
+            k: v for k, v in observed.items() if k not in EXPECTED_COMPONENTS and v != 0
+        }
+        self.assertEqual(
+            extra_nonzero,
+            {},
+            msg=f"Unexpected non-zero plugin components: {extra_nonzero}",
+        )
+
+    def test_components_matcher_allows_zero_extra_schema_fields_and_rejects_nonzero(self) -> None:
+        # agy 1.6.0+ may emit benign zero-count schema keys such as "themes": 0.
+        self._assert_components_match({**EXPECTED_COMPONENTS, "themes": 0})
+        with self.assertRaises(AssertionError):
+            self._assert_components_match({**EXPECTED_COMPONENTS, "themes": 1})
+        with self.assertRaises(AssertionError):
+            self._assert_components_match({**EXPECTED_COMPONENTS, "skills": 3})
+
     def test_live_agy_plugin_validate_strict_zero_findings(self) -> None:
         agy_bin = shutil.which("agy")
         if agy_bin is not None:
@@ -193,7 +217,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             payload = json.loads(proc.stdout)
             self.assertEqual(payload["name"], "agy-sota-practice")
             self.assertEqual(payload["findings"], [])
-            self.assertEqual(payload["components"], EXPECTED_COMPONENTS)
+            self._assert_components_match(payload["components"])
             return
 
         if not os.environ.get("CI"):
@@ -206,7 +230,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         vm = _load_verifier()
         _name, ok, detail = vm.check_agy_practice_plugin_and_zero_wrapper_contract(REPO_ROOT)
         self.assertTrue(ok, msg=detail)
-        self.assertEqual(_disk_plugin_components(), EXPECTED_COMPONENTS)
+        self._assert_components_match(_disk_plugin_components())
 
     def test_agy_validation_fails_closed_locally_and_zero_skips_in_ci(self) -> None:
         # 1. Local workstation (CI unset) with missing agy binary must fail closed (not skip)
@@ -225,12 +249,13 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         ):
             self.test_live_agy_plugin_validate_strict_zero_findings()
 
-    def test_canonical_agentskills_evals_json_for_all_four_skills(self) -> None:
+    def test_canonical_agentskills_evals_json_for_all_five_skills(self) -> None:
         skill_dirs = (
             REPO_ROOT / ".agents" / "skills" / "sota-convergence-audit",
             PLUGIN_ROOT / "skills" / "adr-madr4-review",
             PLUGIN_ROOT / "skills" / "cross-session-handoff",
             PLUGIN_ROOT / "skills" / "sota-practice-audit",
+            PLUGIN_ROOT / "skills" / "sota-research-convergence",
         )
         for skill_dir in skill_dirs:
             evals_path = skill_dir / "evals" / "evals.json"
@@ -438,6 +463,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             PLUGIN_ROOT / "skills" / "adr-madr4-review" / "SKILL.md",
             PLUGIN_ROOT / "skills" / "cross-session-handoff" / "SKILL.md",
             PLUGIN_ROOT / "skills" / "sota-practice-audit" / "SKILL.md",
+            PLUGIN_ROOT / "skills" / "sota-research-convergence" / "SKILL.md",
         )
         for skill_md in skill_mds:
             lines = skill_md.read_text(encoding="utf-8").splitlines()
@@ -480,6 +506,7 @@ class TestAgyPracticePluginPack(unittest.TestCase):
             PLUGIN_ROOT / "skills" / "adr-madr4-review",
             PLUGIN_ROOT / "skills" / "cross-session-handoff",
             PLUGIN_ROOT / "skills" / "sota-practice-audit",
+            PLUGIN_ROOT / "skills" / "sota-research-convergence",
         )
         bare_zizmor_re = re.compile(r"\bzizmor\s+--offline\b")
         for skill_dir in skill_dirs:
@@ -495,6 +522,36 @@ class TestAgyPracticePluginPack(unittest.TestCase):
                     bare_zizmor_re.search(text),
                     msg=f"{target}: must use 'zizmor --strict-collection --offline .github/workflows/'",
                 )
+
+    def test_sota_research_convergence_skill_fix_f1_and_guardrails_parity(self) -> None:
+        skill_md = PLUGIN_ROOT / "skills" / "sota-research-convergence" / "SKILL.md"
+        raw = skill_md.read_bytes()
+        self.assertNotIn(b"\r", raw, msg="sota-research-convergence/SKILL.md must be LF-only")
+        self.assertLessEqual(len(raw), 24_000, msg="SKILL.md must stay <= 24,000 bytes")
+        text = raw.decode("utf-8")
+        for tok in (
+            "P1 Fix F1",
+            ">= 3",
+            "OSI",
+            "UPSTREAM.md",
+            "upstream-map.toml",
+            "ADR-0013",
+            "locally_verified",
+            "upstream_reported",
+            "unverified/unknown",
+            "Delete-to-Add",
+        ):
+            self.assertIn(tok, text, msg=f"sota-research-convergence/SKILL.md missing {tok!r}")
+
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("/sota-research-convergence", readme)
+        self.assertIn("4 Orthogonal Grade-A Skills", readme)
+
+        guardrails = (PLUGIN_ROOT / "rules" / "sota-harness-guardrails.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("sota-research-convergence", guardrails)
+        self.assertIn("P1 Fix F1", guardrails)
 
 
 if __name__ == "__main__":

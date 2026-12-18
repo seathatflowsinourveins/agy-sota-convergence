@@ -37,7 +37,10 @@ CATALOG_RELIST = "agent-session.model-catalog.relist.v1"
 MAX_DISPATCH_FAILURES = 3
 NON_TERMINAL_HANDLE_PREFIXES = ("structworker_", "orca_session_id:")
 CERTIFIED_EXIT_KINDS = frozenset({"exited", "signaled", "operator_close"})
-DEFAULT_FABLE_MAX_USED_PERCENT = 50.0
+# Owner Ruling 551/e23006 (551/e23072): Anthropic's Fable pool already caps Fable at up to 50% of
+# the shared weekly allowance and Orca reports fableWeekly.usedPercent on that 0-100% pool scale.
+# Omit any automatic extra 50% cap by default (relying on Anthropic's 50% shared pool + 15% reserve
+# floor, usedPercent <= 85%); explicit --fable-max-used-percent <N> is strictly opt-in.
 DEFAULT_NATIVE_MAX_AGE_MS = 3_600_000
 RECOVERABLE_ACTIVE_READ_ERRORS = frozenset(
     {
@@ -754,6 +757,18 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
     except ValueError:
         return reason("authorization")
     provider = args.provider
+    model_arg = getattr(args, "model", None)
+    effective_fable_cap = (
+        None
+        if (
+            provider == "claude"
+            and fable_cap is not None
+            and isinstance(model_arg, str)
+            and model_arg.strip()
+            and "fable" not in model_arg.casefold()
+        )
+        else fable_cap
+    )
     state = data.get(provider)
     raw_limits_present = "rateLimits" in data
     raw_limits = data.get("rateLimits")
@@ -828,7 +843,7 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
                         account_id=selected,
                         slot=slot,
                         distro=args.distro,
-                        fable_cap=fable_cap,
+                        fable_cap=effective_fable_cap,
                     )
                     active_ok = reading_ok
                 elif active_reading is None:
@@ -836,7 +851,7 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
                     active_ok = False
                 else:
                     return reason("evidence")
-        elif provider == "claude" and fable_cap is not None:
+        elif provider == "claude" and effective_fable_cap is not None:
             active_ok = False
     if active_ok and isinstance(selected, str):
         out: dict[str, Any] = {"decision": "selected", "account": selected}
@@ -873,13 +888,12 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
             account_id=candidate,
             slot=slot,
             distro=args.distro,
-            fable_cap=fable_cap,
+            fable_cap=effective_fable_cap,
         )
-        if ok and max_used is not None:
-            healthy_tier = 0 if max_used <= 85.0 else 1
+        if ok and max_used is not None and max_used <= 85.0:
             ranked.append(
                 (
-                    healthy_tier,
+                    0,
                     0 if reset_ms is not None else 1,
                     reset_ms if reset_ms is not None else sys.maxsize,
                     max_used,
@@ -1323,8 +1337,8 @@ def launch_policy() -> dict:
     return json.load(sys.stdin.buffer, object_pairs_hook=unique_object)
 
 
-def catalog_attested(args: argparse.Namespace, grant: dict, catalog: dict) -> bool:
-    """Require independent owner evidence from the latest successful unmerged listing.
+def catalog_attestation_error(args: argparse.Namespace, grant: dict, catalog: dict) -> str | None:
+    """Validate owner catalogReceipt against the 19-field contract; return diagnostic or None.
 
     The owner must verify the source before issuing a grant. Neither the picker
     action nor any number of finished CLI projections supplies this receipt.
@@ -1332,13 +1346,22 @@ def catalog_attested(args: argparse.Namespace, grant: dict, catalog: dict) -> bo
     old effort. Both observation clocks must identify this exact listing.
     """
     if args.provider in CLOCK_EXPIRING_AGENTS:
-        return "catalogReceipt" not in grant
+        if "catalogReceipt" in grant:
+            return f"catalogReceipt forbidden for clock-expiring provider '{args.provider}'"
+        return None
     if args.provider not in ("antigravity", "claude"):
-        return False
+        return f"unsupported catalog attestation provider '{args.provider}'"
     # Only the Antigravity picker requests a forced relist. Claude needs direct
     # observation of a completed listing on the coherent catalog capability.
     relist = args.provider == "antigravity"
     stamp = catalog["fetchedAt"]
+    if stamp > grant["verifiedAt"]:
+        return "catalog.fetchedAt exceeds grant.verifiedAt"
+    receipt = grant.get("catalogReceipt")
+    if receipt is None:
+        return "missing catalogReceipt"
+    if not isinstance(receipt, dict):
+        return "catalogReceipt must be a JSON object"
     expected = {
         "runtimeId": args.runtime_id,
         "hostId": "local",
@@ -1360,10 +1383,22 @@ def catalog_attested(args: argparse.Namespace, grant: dict, catalog: dict) -> bo
         "effortObservedAt": stamp,
         "inherited": False,
     }
+    missing = sorted(set(expected) - set(receipt))
+    if missing:
+        return f"missing catalogReceipt field(s): {', '.join(missing)}"
+    extra = sorted(set(receipt) - set(expected))
+    if extra:
+        return f"unexpected catalogReceipt field(s): {', '.join(extra)}"
     # Compare JSON types as well as values (True == 1 and int == float in Python).
-    return stamp <= grant["verifiedAt"] and canonical(grant.get("catalogReceipt")) == canonical(
-        expected
-    )
+    for key, exp_val in expected.items():
+        if canonical(receipt[key]) != canonical(exp_val):
+            return f"catalogReceipt.{key} mismatch"
+    return None
+
+
+def catalog_attested(args: argparse.Namespace, grant: dict, catalog: dict) -> bool:
+    """Return True iff owner catalogReceipt passes the exact 19-field contract."""
+    return catalog_attestation_error(args, grant, catalog) is None
 
 
 def listed_route(args: argparse.Namespace, catalog: dict, expected_model: str) -> bool:
@@ -1501,8 +1536,8 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
         age = min(age, 15 * 60 * 1000 - 1)
     if not fresh(catalog.get("fetchedAt"), time.time_ns() // 1_000_000, age):
         return reason("stale")
-    if not catalog_attested(args, grant, catalog):
-        return reason("catalog-unknown")
+    if (cat_err := catalog_attestation_error(args, grant, catalog)) is not None:
+        return {"decision": "hold", "reason": "catalog-unknown", "detail": cat_err}
     data = result("account", "list", "--json")
     now = time.time_ns() // 1_000_000
     if not current(now) or not fresh(catalog["fetchedAt"], now, age):
@@ -1656,6 +1691,13 @@ def read_selection(
 ) -> dict:
     checking_capacity = args.mode == "capacity"
     recommend_native = bool(getattr(args, "recommend_standby", False)) and not checking_capacity
+    if getattr(args, "fable_max_used_percent", None) is not None:
+        try:
+            _resolve_fable_cap(args)
+        except ValueError:
+            return reason("authorization")
+        if not checking_capacity and not recommend_native:
+            return reason("authorization")
     if checking_capacity and (
         args.provider not in ("claude", "codex", "antigravity") or args.distro is not None
     ):
@@ -1686,19 +1728,21 @@ def read_selection(
             caller_distros.add(unc[1])
     if caller_distros != ({args.distro} if args.distro is not None else set()):
         return HOLD
+    executable = Path(args.orca)
+    if not executable.is_absolute():
+        return HOLD
     if sys.platform == "win32":
-        executable = Path(args.orca)
-        if (
-            not executable.is_absolute()
-            or executable.suffix.casefold() != ".exe"
-            or (checking_capacity and sys.version_info < (3, 13))
+        if executable.suffix.casefold() != ".exe" or (
+            checking_capacity and sys.version_info < (3, 13)
         ):
             return HOLD
+    elif executable.exists() and (not executable.is_file() or not os.access(executable, os.X_OK)):
+        return HOLD
 
     def read(*argv: str) -> str:
         return subprocess.run(
             [args.orca, *args.orca_arg, *argv],
-            executable=args.orca if sys.platform == "win32" else None,
+            executable=args.orca,
             stdin=subprocess.DEVNULL,
             encoding="utf-8",
             capture_output=True,
@@ -1734,13 +1778,26 @@ def read_selection(
             return HOLD
         if checking_capacity:
             capabilities = runtime.get("capabilities")
-            if (
-                not isinstance(capabilities, list)
-                or not all(isinstance(item, str) for item in capabilities)
-                or COHERENT_CATALOG not in capabilities
-                or (args.provider == "antigravity" and CATALOG_RELIST not in capabilities)
+            if not isinstance(capabilities, list) or not all(
+                isinstance(item, str) for item in capabilities
             ):
-                return reason("catalog-unknown")
+                return {
+                    "decision": "hold",
+                    "reason": "catalog-unknown",
+                    "detail": "runtime.capabilities must be a list of strings",
+                }
+            if COHERENT_CATALOG not in capabilities:
+                return {
+                    "decision": "hold",
+                    "reason": "catalog-unknown",
+                    "detail": f"missing runtime capability {COHERENT_CATALOG}",
+                }
+            if args.provider == "antigravity" and CATALOG_RELIST not in capabilities:
+                return {
+                    "decision": "hold",
+                    "reason": "catalog-unknown",
+                    "detail": f"missing runtime capability {CATALOG_RELIST}",
+                }
             return capacity(
                 args, read, launch_policy() if grant is None else grant, preview=preview
             )
@@ -2221,6 +2278,10 @@ def main() -> int:
     accounts.add_argument("--failed", help="account of the proven failed attempt")
     accounts.add_argument("--task", help="original Task ID for a replacement")
     accounts.add_argument("--retry-of", help="failed terminal Dispatch ID for the same Task")
+    accounts.add_argument(
+        "--model",
+        help="optional target model ID; on Claude --recommend-standby, non-Fable models (e.g. claude-opus-5-5) are exempt from --fable-max-used-percent",
+    )
     preflight = modes.add_parser(
         "capacity", help="claim one eligible new launch using the owner's grant on stdin"
     )
@@ -2251,7 +2312,7 @@ def main() -> int:
             "--fable-max-used-percent",
             type=float,
             default=None,
-            help="optional decoupled Claude Fable weekly usedPercent ceiling (e.g. 50; never throttles Opus)",
+            help="opt-in ceiling against Orca's 0-100%% fableWeekly.usedPercent meter (omitted by default per Owner Ruling 551/e23006: relies on Anthropic's 50%% shared Fable pool + 15%% reserve floor; requires --recommend-standby on native; exempts non-Fable models like claude-opus-5-5 when --model is supplied)",
         )
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)

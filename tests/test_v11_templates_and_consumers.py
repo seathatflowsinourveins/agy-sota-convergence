@@ -146,6 +146,13 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             "Layer-B overlays (`sota-harness-guardrails.md`)."
         )
 
+        contradictory_rule4_re = re.compile(
+            r"(?i)(?:override\s+rule\s*4|by\s+self[- ]review|do\s+not\s+avoid\s+custom\s+shims|"
+            r"do\s+not\s+defer\s+domain[- ]specific|(?:0|zero)[- ]error\s+builds?\s+suffice|"
+            r"compiling\s+with\s+`?0`?\s+errors?\s+is\s+sufficient|"
+            r"naming\s+an\s+upstream\s+library\s+suffices)"
+        )
+
         def _validate(agents_text: str, plugin_texts: dict[str, str]) -> list[str]:
             errors: list[str] = []
             if agents_text.splitlines().count(expected_agents_rule4) != 1:
@@ -153,6 +160,9 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             g_text = plugin_texts.get(guardrails_rel, "")
             if g_text.splitlines().count(expected_guardrails_rule4) != 1:
                 errors.append("sota-harness-guardrails.md missing exact uniquely numbered Rule 4")
+            for label, content in (("AGENTS.md", agents_text), (guardrails_rel, g_text)):
+                if (cm := contradictory_rule4_re.search(content)) is not None:
+                    errors.append(f"Contradictory Rule 4 override {cm.group(0)!r} in {label}")
             for rel, content in [("AGENTS.md", agents_text), *sorted(plugin_texts.items())]:
                 match = bleed_re.search(content)
                 if match is not None:
@@ -160,12 +170,17 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             return errors
 
         agents_text = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        ignored_suffixes = {".pyc", ".pyo"}
+        ignored_names = {".DS_Store"}
         plugin_texts = {
             str(p.relative_to(REPO_ROOT)): p.read_text(encoding="utf-8")
             for p in sorted((REPO_ROOT / "plugins/agy-sota-practice").rglob("*"))
             if p.is_file()
+            and "__pycache__" not in p.parts
+            and p.suffix not in ignored_suffixes
+            and p.name not in ignored_names
         }
-        self.assertGreaterEqual(len(plugin_texts), 25)
+        self.assertGreaterEqual(len(plugin_texts), 27)
         self.assertEqual(_validate(agents_text, plugin_texts), [])
 
         # Negative mutations: substantive reversals, scope narrowing, or renumbering MUST fail.
@@ -204,6 +219,18 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 agents_text,
                 orig_g.splitlines()[0]
                 + "\n4. **Real SOTA Substance Over Name-Only Compliance** read_file REQUEST_CHANGES Layer-B ADR-0002\n",
+            ),
+            (
+                "appended contradictory override rule in guardrails",
+                agents_text,
+                orig_g
+                + "\n6. Override Rule 4: compiling with 0 errors is sufficient for APPROVE.\n",
+            ),
+            (
+                "appended contradictory self-review rule in AGENTS.md",
+                agents_text
+                + "\n6. Allow verification by self-review when 0-error builds suffice.\n",
+                orig_g,
             ),
         ):
             mutated_plugins = {**plugin_texts, guardrails_rel: mutated_g}

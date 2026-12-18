@@ -1705,7 +1705,12 @@ class TestLaunchCapacity(unittest.TestCase):
                     self.assertEqual(json.dumps(self.responses["catalog"]), control)
                     del self.grant["catalogReceipt"]
                     self.assertEqual(
-                        self.preview(), {"decision": "hold", "reason": "catalog-unknown"}
+                        self.preview(),
+                        {
+                            "decision": "hold",
+                            "reason": "catalog-unknown",
+                            "detail": "missing catalogReceipt",
+                        },
                     )
                     # Even a receipt showing a current ID is insufficient when
                     # the last effort observation predates this listing.
@@ -1748,7 +1753,12 @@ class TestLaunchCapacity(unittest.TestCase):
                     "candidates": [self.grant],
                 }
                 self.assertEqual(
-                    self.choose(policy), {"decision": "hold", "reason": "catalog-unknown"}
+                    self.choose(policy),
+                    {
+                        "decision": "hold",
+                        "reason": "catalog-unknown",
+                        "detail": "missing catalogReceipt",
+                    },
                 )
             self.assertNotIn("accounts", (self.home / "reads").read_text())
             self.assertFalse((self.home / "launches").exists())
@@ -1763,7 +1773,12 @@ class TestLaunchCapacity(unittest.TestCase):
                 with self.subTest(provider=provider, missing=field):
                     self.grant["catalogReceipt"] = {k: v for k, v in valid.items() if k != field}
                     self.assertEqual(
-                        self.preview(), {"decision": "hold", "reason": "catalog-unknown"}
+                        self.preview(),
+                        {
+                            "decision": "hold",
+                            "reason": "catalog-unknown",
+                            "detail": f"missing catalogReceipt field(s): {field}",
+                        },
                     )
             for field, value in (
                 ("runtimeId", "foreign"),
@@ -1796,7 +1811,12 @@ class TestLaunchCapacity(unittest.TestCase):
                 with self.subTest(provider=provider, field=field, value=value):
                     self.grant["catalogReceipt"] = {**valid, field: value}
                     self.assertEqual(
-                        self.preview(), {"decision": "hold", "reason": "catalog-unknown"}
+                        self.preview(),
+                        {
+                            "decision": "hold",
+                            "reason": "catalog-unknown",
+                            "detail": f"catalogReceipt.{field} mismatch",
+                        },
                     )
 
     def test_catalog_protected_receipt_and_duplicate_keys(self):
@@ -1992,12 +2012,18 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertFalse(proc.stderr)
         self.assertEqual(proc.returncode, 0 if expected == "admit" else 3)
         data = json.loads(proc.stdout)
-        self.assertEqual(
-            data,
-            {"decision": "admit"}
-            if expected == "admit"
-            else {"decision": "hold", "reason": expected},
-        )
+        if expected == "catalog-unknown":
+            self.assertEqual(data.get("decision"), "hold")
+            self.assertEqual(data.get("reason"), "catalog-unknown")
+            self.assertIsInstance(data.get("detail"), str)
+            self.assertTrue(data["detail"])
+        else:
+            self.assertEqual(
+                data,
+                {"decision": "admit"}
+                if expected == "admit"
+                else {"decision": "hold", "reason": expected},
+            )
         if expected == "admit":
             self.assertEqual(len(list(self.claims.iterdir())), 1)
             for path in self.claims.iterdir():
@@ -4131,6 +4157,337 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(
             (rc_ok_no_acc, out_ok_no_acc), (3, {"decision": "hold", "reason": "evidence"})
         )
+
+    def test_wave_b_opus55_p1_p2_native_fable_cap_model_reserve_catalog_and_posix_orca(self):
+        """Folded Opus 5.5 audit fixes: plain native cap hold, --model Opus exemption, 15% standby floor, catalogReceipt details, POSIX absolute --orca."""
+
+        def run_native_cli(*extra: str, orca_path: str | None = None) -> tuple[int, dict]:
+            (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+            orca_args = ["--orca", orca_path] if orca_path is not None else orca_options(self.orca)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    str(CHECK),
+                    "native",
+                    *orca_args,
+                    "--runtime-id",
+                    self.scope["runtime_id"],
+                    *extra,
+                ],
+                capture_output=True,
+                text=True,
+                env=fixture_env(),
+            )
+            return proc.returncode, json.loads(proc.stdout)
+
+        # 1. P1: Plain `native` (without --recommend-standby) MUST refuse --fable-max-used-percent
+        # fail-closed (authorization) for valid, zero, out-of-range, and NaN values, including --retry-of.
+        self.set_provider("claude")
+        for cap_val in ("50", "0", "999", "nan", "-1"):
+            with self.subTest(case="plain_native_fable_cap", cap=cap_val):
+                rc, out = run_native_cli(
+                    "--provider",
+                    "claude",
+                    "--allowed",
+                    "sample-a",
+                    "--fable-max-used-percent",
+                    cap_val,
+                )
+                self.assertEqual((rc, out), (3, {"decision": "hold", "reason": "authorization"}))
+            with self.subTest(case="plain_native_retry_of_fable_cap", cap=cap_val):
+                rc, out = run_native_cli(
+                    "--provider",
+                    "claude",
+                    "--allowed",
+                    "sample-a",
+                    "--failed",
+                    "sample-x",
+                    "--task",
+                    "task_1",
+                    "--retry-of",
+                    "ctx_1",
+                    "--fable-max-used-percent",
+                    cap_val,
+                )
+                self.assertEqual((rc, out), (3, {"decision": "hold", "reason": "authorization"}))
+        for bad_cap in ("999", "nan", "-1"):
+            with self.subTest(case="recommend_standby_invalid_fable_cap", cap=bad_cap):
+                rc, out = run_native_cli(
+                    "--provider",
+                    "claude",
+                    "--allowed",
+                    "sample-a",
+                    "--recommend-standby",
+                    "--fable-max-used-percent",
+                    bad_cap,
+                )
+                self.assertEqual((rc, out), (3, {"decision": "hold", "reason": "authorization"}))
+            with self.subTest(case="recommend_standby_retry_of_invalid_fable_cap", cap=bad_cap):
+                rc, out = run_native_cli(
+                    "--provider",
+                    "claude",
+                    "--allowed",
+                    "sample-a",
+                    "--failed",
+                    "sample-x",
+                    "--task",
+                    "task_1",
+                    "--retry-of",
+                    "ctx_1",
+                    "--recommend-standby",
+                    "--fable-max-used-percent",
+                    bad_cap,
+                )
+                self.assertEqual((rc, out), (3, {"decision": "hold", "reason": "authorization"}))
+
+        # 2. P2: `native --recommend-standby --model claude-opus-5-5` exempts Opus even when fableWeekly=100%,
+        # while `--model claude-fable-5-2` enforces the cap and fails over to a compliant standby.
+        self.set_provider("claude")
+        self.meter["weekly"] = self.window(90, 10080)  # 10% used (healthy)
+        self.meter["fableWeekly"] = self.window(0, 10080)  # 100% used (exhausted Fable)
+        alt_cl = self.inactive[0]["rateLimits"]
+        alt_cl.update(
+            status="ok",
+            error=None,
+            weekly=self.window(85, 10080),  # 15% used
+            fableWeekly=self.window(60, 10080),  # 40% used <= 50% cap
+        )
+        alt_cl["usageMetadata"].pop("failureKind", None)
+        rc_opus, out_opus = run_native_cli(
+            "--provider",
+            "claude",
+            "--model",
+            "claude-opus-5-5",
+            "--allowed",
+            "sample-a",
+            "--allowed",
+            "sample-b",
+            "--recommend-standby",
+            "--fable-max-used-percent",
+            "50",
+        )
+        self.assertEqual((rc_opus, out_opus), (0, {"decision": "selected", "account": "sample-a"}))
+
+        rc_fable, out_fable = run_native_cli(
+            "--provider",
+            "claude",
+            "--model",
+            "claude-fable-5-2",
+            "--allowed",
+            "sample-a",
+            "--allowed",
+            "sample-b",
+            "--recommend-standby",
+            "--fable-max-used-percent",
+            "50",
+        )
+        self.assertEqual(rc_fable, 3)
+        self.assertEqual(out_fable["reason"], "owner-selection-required")
+        self.assertEqual(out_fable["recommended_account"], "sample-b")
+        self.assertTrue(out_fable["fable_cap_exceeded"])
+
+        # 3. P2: `native --recommend-standby` enforces the strict 15% reserve floor (usedPercent <= 85.0)
+        # on standby candidates, rejecting 99% used (1% left) and 85.01% used while accepting 85.0% used.
+        self.set_provider("codex")
+        self.meter.update(status="error", error="stale")
+        self.meter["usageMetadata"]["failureKind"] = "stale-token"
+        self.inactive[0]["rateLimits"].pop("weekly", None)
+        for used_bad in (99, 85.01):
+            with self.subTest(case="standby_below_15_reserve", used=used_bad):
+                self.inactive[0]["rateLimits"]["session"]["usedPercent"] = used_bad
+                rc_low, out_low = run_native_cli(
+                    "--provider",
+                    "codex",
+                    "--allowed",
+                    "sample-a",
+                    "--allowed",
+                    "sample-b",
+                    "--recommend-standby",
+                )
+                self.assertEqual(rc_low, 3)
+                self.assertEqual(out_low["reason"], "no-eligible-alternate")
+
+        self.inactive[0]["rateLimits"]["session"]["usedPercent"] = 85.0
+        rc_edge, out_edge = run_native_cli(
+            "--provider",
+            "codex",
+            "--allowed",
+            "sample-a",
+            "--allowed",
+            "sample-b",
+            "--recommend-standby",
+        )
+        self.assertEqual(rc_edge, 3)
+        self.assertEqual(out_edge["reason"], "owner-selection-required")
+        self.assertEqual(out_edge["recommended_account"], "sample-b")
+        self.assertEqual(out_edge["recommended_headroom_percent"], 15.0)
+
+        # 4. P2: 19-field catalogReceipt diagnostics report exact failing field/reason (including forbidden
+        # receipt on clock-expiring codex, extra fields, fetchedAt > verifiedAt, and missing capabilities).
+        self.set_provider("codex")
+        self.grant["catalogReceipt"] = {"agent": "codex"}
+        res_cdx_cat = self.preview()
+        self.assertEqual(res_cdx_cat["reason"], "catalog-unknown")
+        self.assertIn("forbidden", res_cdx_cat["detail"])
+        self.assertIn("codex", res_cdx_cat["detail"])
+
+        self.set_provider("claude")
+        self.grant["catalogReceipt"]["extraField"] = "unexpected"
+        res_extra = self.preview()
+        self.assertEqual(res_extra["reason"], "catalog-unknown")
+        self.assertEqual(res_extra["detail"], "unexpected catalogReceipt field(s): extraField")
+
+        self.set_provider("claude")
+        self.grant["verifiedAt"] = self.now - 1000
+        res_clock = self.preview()
+        self.assertEqual(res_clock["reason"], "catalog-unknown")
+        self.assertEqual(res_clock["detail"], "catalog.fetchedAt exceeds grant.verifiedAt")
+
+        self.set_provider("antigravity")
+        self.responses["status"]["result"]["runtime"]["capabilities"] = [
+            "agent-session.coherent-model-catalog.v1"
+        ]
+        res_cap = self.preview()
+        self.assertEqual(res_cap["reason"], "catalog-unknown")
+        self.assertIn("agent-session.model-catalog.relist.v1", res_cap["detail"])
+
+        # 5. P2 (548/e22757): Require an absolute executable path for --orca on POSIX (no PATH lookup).
+        if not WIN32:
+            self.set_provider("codex")
+            for bad_orca in ("orca", "./fixture-orca", "../orca"):
+                with self.subTest(case="posix_relative_orca", orca=bad_orca):
+                    rc_rel, out_rel = run_native_cli(
+                        "--provider",
+                        "codex",
+                        "--allowed",
+                        "sample-a",
+                        orca_path=bad_orca,
+                    )
+                    self.assertEqual((rc_rel, out_rel), (3, {"decision": "hold"}))
+            non_exec = self.home / "not-executable-orca"
+            non_exec.write_text("#!/bin/sh\necho 1.4.312\n", encoding="utf-8")
+            non_exec.chmod(0o600)
+            rc_nx, out_nx = run_native_cli(
+                "--provider",
+                "codex",
+                "--allowed",
+                "sample-a",
+                orca_path=str(non_exec),
+            )
+            self.assertEqual((rc_nx, out_nx), (3, {"decision": "hold"}))
+
+    def test_owner_ruling_551_fable_50_shared_pool_omit_extra_cap_matrix(self):
+        """Owner Ruling 551/e23006 (551/e23072): omit default extra Fable cap; rely on 50% shared pool + 15% floor."""
+        # Unused DEFAULT_FABLE_MAX_USED_PERCENT constant removed so no doc/code contradiction remains.
+        self.assertNotIn("DEFAULT_FABLE_MAX_USED_PERCENT", runpy.run_path(str(CHECK)))
+
+        # (a) Cap omitted + Fable at 60% of Fable pool (30/100 shared) -> admit.
+        self.set_provider("claude")
+        self.grant["requiredPercent"] = 15
+        self.profile["windows"].update(weekly=True, fableWeekly=True)
+        self.meter["weekly"] = self.window(70, 10080)  # 30% used
+        self.meter["fableWeekly"] = self.window(40, 10080)  # 60% used (40% remaining >= 15%)
+        rc_a, out_a = self._run_capacity_raw()
+        self.assertEqual(rc_a, 0, msg=out_a)
+        self.assertEqual(out_a["decision"], "admit")
+
+        # (b) Cap omitted + Fable at 86% used (14% remaining < 15% reserve floor) -> hold.
+        self.set_provider("claude")
+        self.grant["requiredPercent"] = 15
+        self.profile["windows"].update(weekly=True, fableWeekly=True)
+        self.meter["weekly"] = self.window(70, 10080)  # 30% used
+        self.meter["fableWeekly"] = self.window(14, 10080)  # 86% used
+        self.inactive[0]["rateLimits"]["fableWeekly"] = self.window(10, 10080)  # 90% used
+        rc_b, out_b = self._run_capacity_raw()
+        self.assertEqual(rc_b, 3, msg=out_b)
+        self.assertEqual(out_b["decision"], "hold")
+
+        # (c) Shared weekly 100% used + Fable 10% used -> hold.
+        self.set_provider("claude")
+        self.grant["requiredPercent"] = 15
+        self.profile["windows"].update(weekly=True, fableWeekly=True)
+        self.meter["weekly"] = self.window(0, 10080)  # 100% used
+        self.meter["fableWeekly"] = self.window(90, 10080)  # 10% used
+        self.inactive[0]["rateLimits"]["weekly"] = self.window(0, 10080)  # 100% used
+        rc_c, out_c = self._run_capacity_raw()
+        self.assertEqual(rc_c, 3, msg=out_c)
+        self.assertEqual(out_c["decision"], "hold")
+
+        # (d) Opus + Fable 100% used -> admit (completely exempt from Fable pool).
+        self.set_provider("claude")
+        self.grant["requiredPercent"] = 15
+        self.grant["scope"]["model"] = self.scope["model"] = self.catalog["models"][0]["id"] = (
+            "claude-opus-5-5"
+        )
+        self.grant["scope"]["effort"] = self.scope["effort"] = "high"
+        self.profile["windows"].update(weekly=True, fableWeekly=False)
+        self.meter["weekly"] = self.window(70, 10080)  # 30% used
+        self.meter["fableWeekly"] = self.window(0, 10080)  # 100% used
+        self.attest_listing()
+        rc_d, out_d = self._run_capacity_raw()
+        self.assertEqual(rc_d, 0, msg=out_d)
+        self.assertEqual(out_d["decision"], "admit")
+
+        # (e) Explicit opt-in cap 50 + Fable 51% used -> hold.
+        self.set_provider("claude")
+        self.grant["requiredPercent"] = 15
+        self.profile["windows"].update(weekly=True, fableWeekly=True)
+        self.meter["weekly"] = self.window(70, 10080)  # 30% used
+        self.meter["fableWeekly"] = self.window(49, 10080)  # 51% used > 50 opt-in cap
+        self.inactive[0]["rateLimits"]["fableWeekly"] = self.window(45, 10080)  # 55% used
+        rc_e, out_e = self._run_capacity_raw(
+            "--recommend-standby", "--fable-max-used-percent", "50"
+        )
+        self.assertEqual(rc_e, 3, msg=out_e)
+        self.assertEqual(out_e["decision"], "hold")
+        self.assertTrue(out_e.get("fable_cap_exceeded"))
+
+        # (f) Plain `native` and `--retry-of` with explicit cap do NOT silently ignore it.
+        self.set_provider("claude")
+        cmd_parts = orca_command(self.orca)
+        orca_args = ["--orca", cmd_parts[0]]
+        for arg in cmd_parts[1:]:
+            orca_args.extend(["--orca-arg", arg])
+        for extra in (
+            ["--fable-max-used-percent", "50"],
+            [
+                "--failed",
+                "sample-x",
+                "--task",
+                "task_551",
+                "--retry-of",
+                "ctx_551",
+                "--fable-max-used-percent",
+                "50",
+            ],
+        ):
+            with self.subTest(case="native_explicit_cap_fail_closed", extra=extra):
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-IB",
+                        str(CHECK),
+                        "native",
+                        *orca_args,
+                        "--runtime-id",
+                        self.scope["runtime_id"],
+                        "--provider",
+                        "claude",
+                        "--allowed",
+                        "sample-a",
+                        *extra,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env=fixture_env(),
+                )
+                self.assertEqual(proc.returncode, 3, msg=proc.stdout + proc.stderr)
+                self.assertEqual(
+                    json.loads(proc.stdout),
+                    {"decision": "hold", "reason": "authorization"},
+                )
 
 
 class TestFundedAPI(unittest.TestCase):

@@ -3,7 +3,7 @@
     "manifest_id": "agy-sota-compounding-convergence-manifest",
     "manifest_version": "3.4.6",
     "schema_version": "2.3.0",
-    "as_of_date": "2026-12-17",
+    "as_of_date": "2026-12-18",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -244,7 +244,7 @@
         "local_on_device_model_backends"
       ],
       "canonical_upstream_local": [
-        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [Owner 2026-12-13 09:43 EST standing Codex reasoning default gpt-6.3-astra effort='persistent', service_tier='default', features.fast_mode=false, child worker-start remains --effort high per Orca CLI limit, retaining documented alternatives and continuous update/eval/TPS maintenance posture, preserving MAC_BROKER_PORTS=0 and zero local Mac OTel listeners while WSL OmniRoute :20128 stays strictly WSL-side; superseding prior active high baseline + narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact; active gpt-6.2-* cadence slots superseded 2026-12-16], Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero gemini-2.5*/gpt-6.2*/claude-4*/2026-11-30 retiring models in active slots; gemini-embedding-2 768d/3072d benchmark watch)",
+        "Tier-1 quality-priority frontier roster via native subscriptions (Claude Fable 5.2, GPT-6.3 Astra Standard service [Owner 2026-12-13 09:43 EST standing Codex reasoning default gpt-6.3-astra effort='persistent', service_tier='default', features.fast_mode=false, child worker-start remains --effort high per Orca CLI limit, retaining documented alternatives and continuous update/eval/TPS maintenance posture, preserving MAC_BROKER_PORTS=0 and zero local Mac OTel listeners while aligning active Lane-2 banked_api routing with seathatflowsinourveins/mac-sota-ecosystem ADR-0004 [permitting a qualified API-key-only loopback choice alongside direct official provider SDK use while preserving Lane-1 native interactive OAuth login]; superseding prior active high baseline + narrow 2026-12-13 owner-approved coordinator exception (msg_e12d3dabf2c3; evidence: ASTRA 450 e16576–e16577, Home 401 e16570/e16601, stablyai/orca v1.4.304 bot-agent-setup-edit.ts:29-34 & bot-set.ts:17-34): ordinary ASTRA-SOTA-ORCHESTRATOR coordinator launches default to Persistent, surviving model-only updates, while child launches remain High and explicit overrides, other bots, global settings, Standard service, fast_mode=false, capacity, and immediate Stop/Yield stay intact; active gpt-6.2-* cadence slots superseded 2026-12-16], Gemini 4 Neon XHigh, Gemini 4 Carbon High, Claude Opus 5.5, Gemini 4 Hydrogen, AGY Orchestrator; zero gemini-2.5*/gpt-6.2*/claude-4*/2026-11-30 retiring models in active slots; gemini-embedding-2 768d/3072d benchmark watch)",
         "Apple Silicon local GPU dedicated strictly to embeddings (XERJ Candle thenlper/gte-small, Ollama v0.40.19 nemotron-3.5-embed:8b-q8_0, Apple Silicon MLX embeddinggemma-2:740m-mxfp8); litert-lm and LocalOpenAIAgentConfig pruned 2026-12-05 (0 consumers)"
       ],
       "canonical_upstream_cloud": [
@@ -1322,7 +1322,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "ae4416b3302dc277283a91bf1cab54410559d1f04bd7d02acd457a5e993ac7d0"
+        "sha256": "3e7b56edd91413857440445a524aa8a6f87dc2671679efdbe4f2a259f2138970"
       },
       {
         "id": "ADR-0002",
@@ -1342,7 +1342,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "8f41a666f4f954b8c87c9f203d3992dadce8e99f793deda9ed28b27856844ae8"
+        "sha256": "c7aad977fab1211fff97592235877250c86f380b0ef3319a2deec6f4fdc84c5b"
       },
       {
         "id": "ADR-0004",
@@ -1372,7 +1372,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "42516cd228ddad5bb1142432a543e46b0c9b45db273275c9e87e5f512c63c490"
+        "sha256": "c05893f3fb844548a39a8440308fbbb6274bfc4f4e7d16412e04ac10854acda5"
       },
       {
         "id": "ADR-0007",
@@ -1422,7 +1422,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "6d45564ed34964da18b12ddd90221c50a3b1033699eb34608abdedcbb6538dfe"
+        "sha256": "224dfca05a800e0440a1ea90c0501a143588e0bd133d973a5dcae311dbdee9db"
       },
       {
         "id": "ADR-0012",
@@ -1432,7 +1432,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "8161aa028a67447dfbaaf69047719b194869c3d0c2f8cd593c6e27664ef7d2e3"
+        "sha256": "b04644a18c94c01cfe3135b638ceccd8899ebeff0bc873d887ddf358fba185b2"
       }
     ]
   },
@@ -1956,6 +1956,8 @@
       "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py",
       "plugins/agy-sota-practice/skills/sota-practice-audit/SKILL.md",
       "plugins/agy-sota-practice/skills/sota-practice-audit/evals/evals.json",
+      "plugins/agy-sota-practice/skills/sota-research-convergence/SKILL.md",
+      "plugins/agy-sota-practice/skills/sota-research-convergence/evals/evals.json",
       "plugins/agy-sota-practice/templates/handoff_packet.schema.json",
       "plugins/agy-sota-practice/templates/permissions.baseline.json",
       "plugins/agy-sota-practice/templates/sidecar.relay.json",
@@ -2016,7 +2018,7 @@
       "XERJ v1.0.0-rc.105 host feedback opt-out confirmation (user-owned; Decision D3 resolved 2026-12-02): license-based adoption hold removed under owner Decision D3 (upstream tools/repos are evaluated and audited strictly on engineering quality and SOTA-ness of the repo itself, with zero unneeded license friction; prebuilt `xerj v1.0.0-rc.105` release binary adopted directly with purely technical note that format 4/5 release binaries and format 3 source builds are not interchangeable across rebuilds); remaining user-owned privacy/egress check: confirm host `mcp_config.json` (outside agent read boundaries) configures `xerj mcp --disable-feedback` or `XERJ_DISABLE_FEEDBACK=true` to disable default-on PR/POST field reports",
       "MCP Apps SDK release-channel decision (maintainer-owned): `@modelcontextprotocol/ext-apps` stays pinned at exact `2.0.4`, the version the npm default dist-tag resolves to; exact `2.1.0` (npm publish 2026-10-27 from commit `6cc763a`, enables a WebMCP bridge by default, identical `^2.0.0` MCP peer ranges, installs and imports cleanly in a throwaway project) was published onto the npm default dist-tag, which was moved back to `2.0.4` the same day with no reason given upstream; upstream re-created the `v2.1.0` git tag and GitHub release on commit `ea3e9d0`, whose npm publish attempt failed and re-run has not completed; advancing the pin is deferred to maintainer review",
       "Lean 2026-12-06 Layer-A V1 (`v1.0.0-20261206` release candidate) publishing, GitHub-native release contract & V1.1+ research boundary: based directly on signed main `5cbcf62d0651af6a53b34be6ec39a5f5b0142749` (PR #64, tree `f5ed1ca22fe22901cbef044ae548e748a13d05cb`); `MAC-RELEASE-HYGIENE` `70/e8365` (`v1-foundation-consumer-evidence.zip`, `100,434` B, SHA-256 `5001ecd7c272ec4cc02954606fef50f3f83d6a02210e88956992d56e6867f9fe`) confirmed `0` additional removals across `38/38` verified consumer-backed pins (`16` optional Python group pins), isolated post-commit SQLite crash/restart PASS on `dbos==3.7.0` + `pydantic-ai==2.77.0` (`DBOSDurability`), and offline official SDK probes (`0` paid calls). Canonical hosted docs publish via GitHub Actions `SOTA Docs Portal Build` artifact `agy-sota-convergence-docs` (ephemeral 14-day retention per retention-days: 14 in .github/workflows/sota-docs-pages.yml; GitHub Pages disabled HTTP 404; verified `5cbcf62d` baseline run `47631839378`, artifact `15979478705`, `756,780` B, `sha256:ab581aa405550971b8ded87807889dfa2a406df600fd7a08bc7d58e4654f6fe4`). Under the active GitHub-native V1 release contract (`Home 30/e8506`, `253/e8517`), Item `55` publishes the native GitHub Release and dated tag `refs/tags/v1.0.0-20261206` pointing at the exact approved, GitHub-verified landed main commit only after independent opposite-family review (`253`) and event-owned landing on main (`0` premature tags or GitHub Releases exist before landing); the release record must capture the GitHub Release URL, `refs/tags/v1.0.0-20261206` and its actual Git ref type, resolved landed main commit SHA and GitHub signature verification status (recording separate tag-object verification only if an annotated tag object exists), final canonical manifest seal, and strict `SOTA Docs Portal Build` artifact (`agy-sota-convergence-docs`), while prior personal SSH signing-key enrollment and local signed-tag-object preconditions are retired and not live V1 release conditions. Deferred to `V1.1+`: live `dspy.GEPA` reflection trials, `skillevaluator 1.3.1`/`1.4.0` cooldown promotion, live paid paired A/B comparisons (`0` measured paired model lift in V1), isolated `inspect-scout 0.7.0` post-Dec-8 evaluation, `ADR-0008` durability beyond post-commit single-host SQLite restart (uncommitted external-effect crashes, cross-host/production durability, and deferred `langgraph`/`google-adk` persistent-recovery holds), and native pre-discovery MCP schema measurements for `agy` CLI, `codex`, and `claude` (explicitly `unknown` pending owner-authorized fresh sessions; native Antigravity first-request was closed on `2026-12-12` by `Item 79` Option A readback receipt `51decb82` at `0` full eager schemas / `39` deferred names, superseding historical `79/e6226`; official GitHub, Chrome DevTools [installed disabled skills-only], and Playwright MCP registrations remain deferred pending owner consent)",
-      "Dec 2026 SOTA Agentic-Loop Refinements Wave A + Wave B revisit triggers (2026-12-16; Wave B agy-sota-practice v3.5.0 shipped, 12/12 ADRs, 0 ADR-0013): (1) ACP v2 Preview 8-RFD watch (subagent_update, plan_update/plan_removed, compaction_update/compaction_summary_chunk, auth/status, speed, session/rewind, session_cursors, agent_skills) — adopt only after v2.0.0 stable GA + 7-day cooldown + agy acp v2 GA; (2) MCP Tasks Extension (SEP-2663, io.modelcontextprotocol/tasks; python-sdk#2806/#3005 & typescript-sdk#2189/#2782 open) — adopt only after GA merge + stable release + 7-day cooldown across both Python mcp and TypeScript @modelcontextprotocol/* SDKs (note: SEP-2322 Multi Round-Trip Requests / MRTR is already final 2026-05-06 and shipped in mcp==2.3.0 & @modelcontextprotocol/* v2.4.0 pinned / v2.5.0 cooled 2026-12-08); (3) Lockfile promotion queue — inspect-ai==0.3.297 cleared 7-day cooldown on 2026-12-16T21:02Z and passed isolated offline smoke verification (0.3.292 kept pinned through Waves A-B; 0.3.298 held; vulnerable 0.3.295 skipped), ty==1.4.0 clears 2026-12-17T21:26Z, skillevaluator==1.4.0 clears 2026-12-18T07:07Z, and mutation testing (cosmic-ray==8.9.0 / mutmut==3.10.0) remains adopt-on-trigger in isolated uv tool or [dependency-groups].eval (dependencies = []); (4) stablyai/orca v1.4.312 Mac pin completed contract qualification on 2026-12-16 (MAC_ORCA_VERSION='1.4.312', always-on terminal.verdict via _closed_terminal_ok(), Antigravity #68348 fixtures, 'pi' CLOCK_EXPIRING_AGENTS, live Mac 1.4.312 fresh Codex re-list verified; split Windows 1.4.295/1.4.285 and WSL 1.4.304 remain held fail-closed pending separate target-host qualification)."
+      "Dec 2026 SOTA Agentic-Loop Refinements Wave A + Wave B revisit triggers (2026-12-18; Wave B Reconciliation agy-sota-practice v3.6.0 shipped atop v3.5.0, 12/12 ADRs, 0 ADR-0013): (1) ACP v2 Preview 8-RFD watch (subagent_update, plan_update/plan_removed, compaction_update/compaction_summary_chunk, auth/status, speed, session/rewind, session_cursors, agent_skills) — adopt only after v2.0.0 stable GA + 7-day cooldown + agy acp v2 GA; (2) MCP Tasks Extension (SEP-2663, io.modelcontextprotocol/tasks; python-sdk#2806/#3005 & typescript-sdk#2189/#2782 open) — adopt only after GA merge + stable release + 7-day cooldown across both Python mcp and TypeScript @modelcontextprotocol/* SDKs (note: SEP-2322 Multi Round-Trip Requests / MRTR is already final 2026-05-06 and shipped in mcp==2.3.0 & @modelcontextprotocol/* v2.4.0 pinned / v2.5.0 cooled 2026-12-08); (3) Lockfile promotion queue — inspect-ai==0.3.297 cleared 7-day cooldown on 2026-12-16T21:02Z and passed isolated offline smoke verification (0.3.292 kept pinned through Waves A-B; 0.3.298 held; vulnerable 0.3.295 skipped), ty==1.4.0 clears 2026-12-17T21:26Z, skillevaluator==1.4.0 clears 2026-12-18T07:07Z, and mutation testing (cosmic-ray==8.9.0 / mutmut==3.10.0) remains adopt-on-trigger in isolated uv tool or [dependency-groups].eval (dependencies = []); (4) stablyai/orca v1.4.312 Mac pin completed contract qualification on 2026-12-16 and Wave B v3.6.0 router hardening on 2026-12-18 (MAC_ORCA_VERSION='1.4.312', always-on terminal.verdict via _closed_terminal_ok(), Antigravity #68348 fixtures, 'pi' CLOCK_EXPIRING_AGENTS, live Mac 1.4.312 fresh Codex re-list verified, --recommend-standby 15% standby reserve floor + --fable-max-used-percent fail-closed plain-native/retry-of validation & native --model Opus exemption [Item 551/e23006 denominator pending owner ruling], 19-field catalogReceipt detail diagnostics, and POSIX absolute --orca path; split Windows 1.4.295/1.4.285 and WSL 1.4.304 remain held fail-closed pending separate target-host qualification); (5) sota-research-convergence skill (P1 Fix F1 >=3 OSI upstream falsification gate in bounded ADR) bundled in agy-sota-practice v3.6.0 across 5/5 repo skills."
     ]
   },
   "runtime_convergence_rationale": {
@@ -2092,7 +2094,7 @@
         "id": "codex",
         "name": "OpenAI Codex CLI",
         "upstream_url": "https://github.com/openai/codex",
-        "verified_version": "rust-v0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; Mac live upstream-stable 0.177.3 / gpt-6.3-astra Standard service observed 2026-12-16, primary dual workhorse alongside Gemini 4 Neon, on-demand / 0 bots)",
+        "verified_version": "rust-v0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; Mac live upstream-stable 0.177.3 / gpt-6.3-astra Standard service observed 2026-12-16, primary dual workhorse alongside Gemini 4 Neon; Mac inventory includes Codex coordinator bot ASTRA-SOTA-ORCHESTRATOR, superseding historical 2026-12-10 on-demand / 0 bots snapshot)",
         "verified_date": "2026-12-16",
         "license": "Apache-2.0",
         "taxonomy": "peer_standalone_harness",
@@ -2416,6 +2418,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "8c68618762eb3130e04fbd5f9b17ef67354655701c19674daaa8b61561ebba91"
+    "sha256": "bfc233ee0f4b7aa014530162fea71385979a1dfec302912d89c3c5f0fd19cc3c"
   }
 }
