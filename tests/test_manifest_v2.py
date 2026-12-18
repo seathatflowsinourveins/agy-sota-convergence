@@ -1711,8 +1711,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
                             {
                                 "check": "collection_coverage",
                                 "metadata": {
-                                    "selected_count": 4,
-                                    "indexed_count": 4,
+                                    "selected_count": 5,
+                                    "indexed_count": 5,
                                     "skipped_count": 0,
                                 },
                             }
@@ -1725,13 +1725,13 @@ class TestCompoundingManifestV2(unittest.TestCase):
             omit_sev = copy.deepcopy(valid_rep)
             omit_sev.pop("severity_counts")
             low_cov = copy.deepcopy(valid_rep)
-            low_cov["results"][0]["success_details"][0]["metadata"]["selected_count"] = 3
+            low_cov["results"][0]["success_details"][0]["metadata"]["selected_count"] = 4
 
             for label, payload, want_rc in (
                 ("medium_finding_rejected", med_rep, 1),
                 ("missing_severity_counts_rejected", omit_sev, 1),
-                ("coverage_3_of_4_rejected", low_cov, 1),
-                ("valid_4_of_4_passes", valid_rep, 0),
+                ("coverage_4_of_5_rejected", low_cov, 1),
+                ("valid_5_of_5_passes", valid_rep, 0),
             ):
                 with self.subTest(make_skill_eval_case=label):
                     env = dict(os.environ, PATH=base_path, FAKE_SIM_JSON=json.dumps(payload))
@@ -5152,11 +5152,11 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
-        # Plugin pack bumped to v3.5.0 in Wave B (dedicated plugin-bump wave; distinct from 3.4.6)
+        # Plugin pack bumped to v3.6.0 in Wave B reconciliation (distinct from manifest 3.4.6)
         plugin_meta = json.loads(
             (REPO_ROOT / "plugins/agy-sota-practice/plugin.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(plugin_meta["version"], "3.5.0")
+        self.assertEqual(plugin_meta["version"], "3.6.0")
 
     def test_65_wave3_adr0006_0007_orca_mcp_and_ci_claim_accuracy(self) -> None:
         """ADR-0006/0007 record the pinned Orca primitives, terminal-vs-mail split, host MCP plane, and honest CI claims."""
@@ -6030,6 +6030,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "plugins/agy-sota-practice/skills/adr-madr4-review/evals/evals.json",
             "plugins/agy-sota-practice/skills/cross-session-handoff/evals/evals.json",
             "plugins/agy-sota-practice/skills/sota-practice-audit/evals/evals.json",
+            "plugins/agy-sota-practice/skills/sota-research-convergence/SKILL.md",
+            "plugins/agy-sota-practice/skills/sota-research-convergence/evals/evals.json",
         ):
             self.assertIn(required, corpus, msg=f"Missing reconciled corpus file: {required}")
         for rel in corpus:
@@ -6989,6 +6991,7 @@ class TestTier3Gate(unittest.TestCase):
             "plugins/agy-sota-practice/skills/sota-practice-audit",
             "plugins/agy-sota-practice/skills/adr-madr4-review",
             "plugins/agy-sota-practice/skills/cross-session-handoff",
+            "plugins/agy-sota-practice/skills/sota-research-convergence",
         ]
 
     @staticmethod
@@ -7298,7 +7301,7 @@ SKIPPED=2
                     if skips is not None:
                         self.assertIn(f"skips={skips}", proc.stdout.splitlines())
                         self.assertIn(
-                            "skillevaluator tier3 validate --strict: PASS (4/4 skills)",
+                            "skillevaluator tier3 validate --strict: PASS (5/5 skills)",
                             proc.stdout,
                         )
                     else:
@@ -7560,7 +7563,7 @@ SKIPPED=2
                     self.assertNotIn("=== [1/15]", proc.stdout)
                     if exp_rc == 0:
                         self.assertIn(
-                            "skillevaluator tier3 validate --strict: PASS (4/4 skills)",
+                            "skillevaluator tier3 validate --strict: PASS (5/5 skills)",
                             proc.stdout,
                         )
                     if exp_err:
@@ -7908,7 +7911,7 @@ SKIPPED=2
                         self.assertNotIn("=== [12/15]", proc.stdout)
                     else:
                         self.assertIn(
-                            "skillevaluator tier3 validate --strict: PASS (4/4 skills)",
+                            "skillevaluator tier3 validate --strict: PASS (5/5 skills)",
                             proc.stdout,
                         )
 
@@ -14051,7 +14054,7 @@ class TestEvaluateSkills(unittest.TestCase):
             self.assertEqual(extractall_filters, ["data"] * 6)
             # Only 2 distinct (repo, commit) fetches for 6 upstream trees; 3 Orca stubs skipped.
             self.assertEqual(len(fetches), 2)
-            self.assertEqual(len(staged), 10)
+            self.assertEqual(len(staged), 11)
             self.assertEqual(
                 sorted(staged),
                 [
@@ -14062,6 +14065,7 @@ class TestEvaluateSkills(unittest.TestCase):
                     "security-audit",
                     "sota-convergence-audit",
                     "sota-practice-audit",
+                    "sota-research-convergence",
                     "systematic-debugging",
                     "test-driven-development",
                     "verification-before-completion",
@@ -15067,8 +15071,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             raise AssertionError(
                 f"Plugin version ({plugin_ver!r}) must remain distinct from manifest_version"
             )
-        if plugin_ver != "3.5.0":
-            raise AssertionError(f"Expected plugin.json version '3.5.0', got {plugin_ver!r}")
+        if plugin_ver != "3.6.0":
+            raise AssertionError(f"Expected plugin.json version '3.6.0', got {plugin_ver!r}")
         if manifest_ver != "3.4.6":
             raise AssertionError(f"Expected manifest_version '3.4.6', got {manifest_ver!r}")
         if schema_ver != "2.3.0":
@@ -15078,6 +15082,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "msg_235774af04fa",
                 "3.4.0",
                 "3.5.0",
+                "3.6.0",
                 "3.4.6",
                 "d367e1ca",
                 "b3d6dba6",
@@ -15301,7 +15306,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             )
 
         bad_manifest = copy.deepcopy(manifest_data)
-        bad_manifest["metadata"]["manifest_version"] = "3.5.0"
+        bad_manifest["metadata"]["manifest_version"] = "3.6.0"
         with self.assertRaisesRegex(AssertionError, r"must remain distinct from manifest_version"):
             self._assert_distinct_plugin_and_manifest_provenance(
                 plugin_meta, bad_manifest, docs_by_label
@@ -15509,7 +15514,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         # Distinct-but-wrong pin values still reach their dedicated exact-version assertions
         wrong_plugin = copy.deepcopy(plugin_meta)
         wrong_plugin["version"] = "3.4.1"
-        with self.assertRaisesRegex(AssertionError, r"Expected plugin\.json version '3\.5\.0'"):
+        with self.assertRaisesRegex(AssertionError, r"Expected plugin\.json version '3\.6\.0'"):
             self._assert_distinct_plugin_and_manifest_provenance(
                 wrong_plugin, manifest_data, docs_by_label
             )
@@ -15602,6 +15607,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertEqual(
             adr6_dates,
             [
+                "2026-12-18",
                 "2026-12-16",
                 "2026-12-16",
                 "2026-12-16",
@@ -15616,7 +15622,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 13 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 14 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -16775,7 +16781,8 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 / "plugins/agy-sota-practice/skills/cross-session-handoff/references/dispatch.md"
             ).read_text(encoding="utf-8")
             self.assertIn("runtime.{reachable,runtimeId,appVersion}", dispatch_text)
-            self.assertEqual(dispatch_text.count("runtimeId"), 1)
+            self.assertIn("catalogReceipt", dispatch_text)
+            self.assertEqual(dispatch_text.count("runtimeId"), 2)
 
     def test_15_item465_gate18_p2a_unicode_line_separators_and_nbb_flow_lists(self) -> None:
         """Item 465 P2-A & NB-B: Unicode/control line-separator pseudo-delimiters and empty flow-list items."""
@@ -18481,9 +18488,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             with self.subTest(section="helper_predicate", case=case_name):
                 self.assertIs(vm._is_negative_skill_eval_case(payload), expected)
 
-        # 2. Full Gate [18] matrix across all 3 bundled skills in forward + reversed case order
-        skills = ("adr-madr4-review", "cross-session-handoff", "sota-practice-audit")
-        expected_sizes = dict(zip(skills, (10, 13, 10), strict=True))
+        # 2. Full Gate [18] matrix across all 4 bundled skills in forward + reversed case order
+        skills = (
+            "adr-madr4-review",
+            "cross-session-handoff",
+            "sota-practice-audit",
+            "sota-research-convergence",
+        )
+        expected_sizes = dict(zip(skills, (10, 13, 10, 10), strict=True))
         label_matrix: dict[str, tuple[dict[str, Any], bool]] = {
             # 9 all-positive bundle variants (3 skills x 3 variants) -> FAIL
             "both_missing": ({}, False),
@@ -18781,10 +18793,15 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
             ),
         )
+        wave_b_amended_ids = {"ADR-0001", "ADR-0003", "ADR-0006", "ADR-0011", "ADR-0012"}
         w54_amended_ids = {"ADR-0003", "ADR-0010", "ADR-0011"}
         for adr_id, rel in amended_w26:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-            expected_newest = "2026-12-17" if adr_id in w54_amended_ids else "2026-12-16"
+            expected_newest = (
+                "2026-12-18"
+                if adr_id in wave_b_amended_ids
+                else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+            )
             with self.subTest(adr=adr_id, mode="w26_desc_2026_12_16"):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
                     adr_id, text, order="desc", require_date="2026-12-16"
@@ -18801,7 +18818,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-17")
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-18")
 
         # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* / haiku legacy models)
         legacy_pat = re.compile(
@@ -19611,11 +19628,16 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertIn('"chatBilledMethod"', dispatch_py)
         self.assertIn("require_verdict", dispatch_py)
 
-        # Plugin-wide zero gpt-6.2 scan across all files under plugins/agy-sota-practice/.
+        # Plugin-wide zero gpt-6.2 scan across all text files under plugins/agy-sota-practice/.
         plugin_files = sorted(
-            p for p in (REPO_ROOT / "plugins/agy-sota-practice").rglob("*") if p.is_file()
+            p
+            for p in (REPO_ROOT / "plugins/agy-sota-practice").rglob("*")
+            if p.is_file()
+            and "__pycache__" not in p.parts
+            and p.suffix not in {".pyc", ".pyo"}
+            and p.name != ".DS_Store"
         )
-        self.assertGreaterEqual(len(plugin_files), 25)
+        self.assertGreaterEqual(len(plugin_files), 27)
         for pf in plugin_files:
             self.assertNotIn(
                 "gpt-6.2",
@@ -19649,7 +19671,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     "cache_creation_in_prompt=false",
                     "OMNIROUTE_EMERGENCY_FALLBACK=false",
                     "Item 500",
-                    "2027-03-16",
+                    "non-overage",
                 ),
             ),
             (
@@ -19680,11 +19702,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
                     adr_id, text, order="desc", require_date="2026-12-17"
                 )
-                self.assertEqual(dates[0], "2026-12-17")
-            first_block = next(
-                TestItem431SemanticAdrCounterexamples.AMENDMENT_BLOCK_RE.finditer(text)
-            )
-            block_text = first_block.group(0)
+                self.assertIn("2026-12-17", dates)
+            w54_blocks = [
+                m.group(0)
+                for m in TestItem431SemanticAdrCounterexamples.AMENDMENT_BLOCK_RE.finditer(text)
+                if "- **Date:** `2026-12-17`" in m.group(0)
+            ]
+            self.assertEqual(len(w54_blocks), 1, msg=f"{adr_id} missing 2026-12-17 amendment block")
+            block_text = w54_blocks[0]
             checked_surfaces.append((adr_id, block_text))
             for tok in tokens:
                 self.assertIn(tok, block_text, msg=f"{adr_id} 2026-12-17 amendment missing {tok!r}")
@@ -19695,19 +19720,20 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                     self._assert_adr_madr4_and_amendment_chronology(
                         adr_id, mutated, order="desc", require_date="2026-12-17"
                     )
-            with self.subTest(adr=adr_id, mode="w54_negative_unexpected_future_date"):
-                future_text = text.replace(
-                    "- **Date:** `2026-12-17`", "- **Date:** `2026-12-18`", 1
+            with self.subTest(adr=adr_id, mode="w54_negative_unexpected_date"):
+                replacement_date = "2026-12-16" if "2026-12-18" in dates else "2026-12-19"
+                shifted_text = text.replace(
+                    "- **Date:** `2026-12-17`", f"- **Date:** `{replacement_date}`", 1
                 )
-                future_dates = self._assert_adr_madr4_and_amendment_chronology(
-                    adr_id, future_text, order="desc", require_date=None
+                shifted_dates = self._assert_adr_madr4_and_amendment_chronology(
+                    adr_id, shifted_text, order="desc", require_date=None
                 )
-                self.assertNotEqual(future_dates[0], "2026-12-17")
+                self.assertNotIn("2026-12-17", shifted_dates)
 
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-17")
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-18")
 
         catalog_lines = (
             (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8").splitlines()
@@ -19721,10 +19747,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         guide_lines = (
             (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8").splitlines()
         )
-        w54_as_of_lines = [ln for ln in guide_lines if ln.startswith("- **As of:** `2026-12-17`")]
-        self.assertEqual(len(w54_as_of_lines), 1)
-        w54_as_of_prefix = w54_as_of_lines[0].split("building on `2026-12-16`", 1)[0]
-        checked_surfaces.append(("docs/manifest-guide.md:AsOf2026-12-17", w54_as_of_prefix))
+        w_as_of_lines = [ln for ln in guide_lines if ln.startswith("- **As of:** `2026-12-18`")]
+        self.assertEqual(len(w_as_of_lines), 1)
+        w_as_of_prefix = w_as_of_lines[0].split("building on `2026-12-16`", 1)[0]
+        checked_surfaces.append(("docs/manifest-guide.md:AsOf2026-12-18", w_as_of_prefix))
 
         for surface_name, surface_text in checked_surfaces:
             with self.subTest(surface=surface_name, mode="layer_a_domain_neutrality"):
@@ -19770,6 +19796,300 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "ADR-0002 Layer-A neutrality with MAC_BROKER_PORTS=0 and ast_contract_v3"
             )
         )
+
+    def test_wave_b_reconciliation_and_research_convergence_contract(self) -> None:
+        """Wave B (2026-12-18): 473/e23008, 473/e22918, 483/e22959, 483/e22897, REVIEW.md NOT guard & sota-research-convergence."""
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+
+        # 1. 473/e23008 (Item 519): Codex manifest entry reflects ASTRA-SOTA-ORCHESTRATOR & REVIEW.md NOT invariant (536/e22542).
+        codex_ver = decisions["codex"]["verified_version"]
+        self.assertIn("ASTRA-SOTA-ORCHESTRATOR", codex_ver)
+        self.assertIn("superseding historical 2026-12-10 on-demand / 0 bots snapshot", codex_ver)
+
+        review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
+
+        def _extract_operative_review_sections(text: str) -> dict[str, str]:
+            """Strip fenced code blocks, blockquotes, and Superseded/Historical/Example sections."""
+            sections: dict[str, list[str]] = {"preamble": []}
+            cur_section = "preamble"
+            in_fence: str | None = None
+            skip_level: int | None = None
+            heading_re = re.compile(r"^(#{1,6})\s+(.*)$")
+            superseded_re = re.compile(
+                r"(?i)\b(?:superseded|historical|deprecated|example|archive)\b"
+            )
+            for line in text.splitlines():
+                stripped = line.lstrip()
+                if in_fence is not None:
+                    if stripped.startswith(in_fence):
+                        in_fence = None
+                    continue
+                if stripped.startswith("```") or stripped.startswith("~~~"):
+                    in_fence = stripped[:3]
+                    continue
+                hm = heading_re.match(line)
+                if hm:
+                    level = len(hm.group(1))
+                    title = hm.group(2).strip()
+                    if skip_level is not None and level > skip_level:
+                        continue
+                    if superseded_re.search(title):
+                        skip_level = level
+                        continue
+                    skip_level = None
+                    if level == 1:
+                        cur_section = "preamble"
+                    elif level == 3 and re.match(r"^\d+\.\s+", title):
+                        num = title.split(".", 1)[0]
+                        cur_section = f"### {num}"
+                    else:
+                        cur_section = f"{hm.group(1)} {title}"
+                    sections.setdefault(cur_section, [])
+                    continue
+                if skip_level is not None:
+                    continue
+                if stripped.startswith(">"):
+                    continue
+                sections.setdefault(cur_section, []).append(line)
+            return {k: "\n".join(v) for k, v in sections.items()}
+
+        required_clauses: tuple[tuple[str, str, str], ...] = (
+            (
+                "trusted_base_vs_explicit_codex_gemini",
+                "preamble",
+                "loads trusted base/default `REVIEW.md` automatically, whereas Codex, AGY, and Gemini reviewers do not auto-load `REVIEW.md` and require explicit operator/prompt input",
+            ),
+            (
+                "cooldown_vs_security_updates",
+                "### 4",
+                "strictly for routine version updates; security updates / urgent CVE fixes are triaged separately",
+            ),
+            (
+                "caller_filtering_vs_host_auth",
+                "### 5",
+                "`dispatch_route.py gateway` performs caller-side candidate filtering only",
+            ),
+            (
+                "host_auth_not_established_by_filter",
+                "### 5",
+                "does **not** establish verified executing-host gateway authorization",
+            ),
+            (
+                "gateway_exit_status",
+                "### 5",
+                "falls through to surviving eligible `api-key`/`local-model` routes at `exit=0`, holding fail-closed `exit=3` strictly when zero eligible routes remain",
+            ),
+            (
+                "fallback_disabled",
+                "### 5",
+                "`OMNIROUTE_EMERGENCY_FALLBACK=false`, zero combo routing",
+            ),
+            (
+                "fable_opus_not_clause",
+                "### 6",
+                "**`claude-opus-5-5`** is NOT subject to the Fable `<= 50%` cap",
+            ),
+            (
+                "wrapper_rejection",
+                "### 6",
+                "Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`)",
+            ),
+        )
+
+        def _validate_review_md(text: str) -> list[str]:
+            errs: list[str] = []
+            sections = _extract_operative_review_sections(text)
+            for label, sec_key, clause in required_clauses:
+                sec_text = sections.get(sec_key, "")
+                cnt = sec_text.count(clause)
+                if cnt != 1:
+                    errs.append(f"{label} expected count==1 in {sec_key}, got {cnt}")
+            return errs
+
+        self.assertEqual(_validate_review_md(review_md), [])
+
+        def _mutate_single_operative_line(text: str, sec_key: str, old: str, new: str) -> str:
+            lines = text.splitlines(keepends=True)
+            cur = "preamble"
+            heading_re = re.compile(r"^(#{1,6})\s+(.*)$")
+            matches: list[int] = []
+            for idx, ln in enumerate(lines):
+                hm = heading_re.match(ln)
+                if hm:
+                    level = len(hm.group(1))
+                    title = hm.group(2).strip()
+                    if level == 1:
+                        cur = "preamble"
+                    elif level == 3 and re.match(r"^\d+\.\s+", title):
+                        cur = f"### {title.split('.', 1)[0]}"
+                    else:
+                        cur = f"{hm.group(1)} {title}"
+                elif cur == sec_key and old in ln:
+                    matches.append(idx)
+            self.assertEqual(
+                len(matches),
+                1,
+                msg=f"Expected exactly 1 operative line for {old!r} in {sec_key}, found {len(matches)}",
+            )
+            i = matches[0]
+            lines[i] = lines[i].replace(old, new, 1)
+            return "".join(lines)
+
+        # Reversal negative controls (536/e22542, 523/e21437 & 473/e21453):
+        # Mutate ONLY the single operative line under its section, AND verify that quoting the
+        # original clause inside a blockquote / fenced block under `## Superseded` still FAILS.
+        clause_by_label = {lbl: cl for lbl, _, cl in required_clauses}
+        review_reversals = (
+            (
+                "536_e22542_delete_not",
+                "### 6",
+                "fable_opus_not_clause",
+                "is NOT subject to the Fable",
+                "is subject to the Fable",
+            ),
+            (
+                "523_e21437_exit_status_flip",
+                "### 5",
+                "gateway_exit_status",
+                "at `exit=0`, holding fail-closed `exit=3`",
+                "at `exit=3`, holding fail-closed `exit=0`",
+            ),
+            (
+                "523_e21437_fallback_enabled",
+                "### 5",
+                "fallback_disabled",
+                "OMNIROUTE_EMERGENCY_FALLBACK=false",
+                "OMNIROUTE_EMERGENCY_FALLBACK=true",
+            ),
+            (
+                "523_e21437_wrapper_admit_reversal",
+                "### 6",
+                "wrapper_rejection",
+                "Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers",
+                "Admit all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers",
+            ),
+            (
+                "473_e21453_rule_loading_conflation",
+                "preamble",
+                "trusted_base_vs_explicit_codex_gemini",
+                "Codex, AGY, and Gemini reviewers do not auto-load `REVIEW.md`",
+                "Codex, AGY, and Gemini reviewers auto-load `REVIEW.md`",
+            ),
+            (
+                "473_e21453_cooldown_security_conflation",
+                "### 4",
+                "cooldown_vs_security_updates",
+                "security updates / urgent CVE fixes are triaged separately",
+                "security updates wait silently for routine cooldown",
+            ),
+            (
+                "473_e21453_caller_vs_host_auth_conflation",
+                "### 5",
+                "host_auth_not_established_by_filter",
+                "does **not** establish verified executing-host gateway authorization",
+                "establishes verified executing-host gateway authorization",
+            ),
+        )
+        for rev_label, sec_key, clause_lbl, old_txt, new_txt in review_reversals:
+            mutated_review = _mutate_single_operative_line(review_md, sec_key, old_txt, new_txt)
+            with self.subTest(review_reversal=rev_label, mode="operative_only"):
+                self.assertNotEqual(mutated_review, review_md)
+                self.assertTrue(
+                    _validate_review_md(mutated_review),
+                    msg=f"REVIEW.md validator failed to reject reversal: {rev_label}",
+                )
+            decoy_quote = (
+                f"\n## Superseded\n\n> {clause_by_label[clause_lbl]}\n\n"
+                f"```markdown\n{clause_by_label[clause_lbl]}\n```\n"
+            )
+            with self.subTest(review_reversal=rev_label, mode="reversed_plus_superseded_quote"):
+                self.assertTrue(
+                    _validate_review_md(mutated_review + decoy_quote),
+                    msg=f"REVIEW.md validator fooled by Superseded blockquote decoy for: {rev_label}",
+                )
+
+        # 2. 473/e22918 (Item 506): Mac ADR-0004 loopback alignment & ADR-0003 Wave 51 citation-vs-proof boundary.
+        l1 = next(layer for layer in manifest["layers"] if layer["id"] == "L1")
+        l1_text = json.dumps(l1)
+        self.assertNotIn("WSL OmniRoute :20128 stays strictly WSL-side", l1_text)
+        self.assertIn("seathatflowsinourveins/mac-sota-ecosystem ADR-0004", l1_text)
+
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
+        for tok in (
+            "unverified/unknown",
+            "host authorization",
+            "restricted-key refusal",
+            "provider-attempt",
+            "seathatflowsinourveins/mac-sota-ecosystem` `ADR-0004`",
+            "551/e23072",
+            "551/e23006",
+            "non-overage",
+        ):
+            self.assertIn(tok, adr3, msg=f"ADR-0003 missing 473/e22918 or 551/e23072 token {tok!r}")
+
+        # Owner Ruling 2 (551/e23072): Generic public-repo hygiene guard (zero personal literals
+        # embedded in tests) rejecting nonzero personal credit dollar balances or future-year
+        # personal credit/promo expiry dates in public ADR-0003 and CATALOG.md.
+        catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
+        private_dollar_re = re.compile(
+            r"(?i)(?:credit|promo|allowance|balance|welcome)[^\n]{0,80}\$(?!0(?:\.0+)?\b)[0-9][0-9,]*(?:\.[0-9]+)?"
+            r"|\$(?!0(?:\.0+)?\b)[0-9][0-9,]*(?:\.[0-9]+)?[^\n]{0,80}(?:credit|promo|allowance|balance|welcome)"
+        )
+        private_expiry_re = re.compile(
+            r"(?i)(?:credit|promo|expir|cliff|allowance)[^\n]{0,80}\b20(?:2[7-9]|[3-9][0-9])-\d{2}-\d{2}\b"
+            r"|\b20(?:2[7-9]|[3-9][0-9])-\d{2}-\d{2}\b[^\n]{0,80}(?:credit|promo|expir|cliff|allowance)"
+        )
+        for doc_label, doc_body in (("ADR-0003", adr3), ("CATALOG.md", catalog_text)):
+            self.assertIsNone(
+                private_dollar_re.search(doc_body),
+                msg=f"{doc_label} leaked a personal credit dollar balance",
+            )
+            self.assertIsNone(
+                private_expiry_re.search(doc_body),
+                msg=f"{doc_label} leaked a personal credit/promo expiry date",
+            )
+        # Synthetic negative controls verifying both generic patterns fire without storing real literals.
+        self.assertIsNotNone(private_dollar_re.search("Synthetic $9,999 welcome credit balance"))
+        self.assertIsNotNone(private_expiry_re.search("Synthetic promo quota expiry on 2099-12-31"))
+        self.assertIsNone(private_dollar_re.search("Externally reported $0.00 card liability"))
+
+        # 3. 483/e22959 (Item 513): Zero stale Antigravity App 2.40.1 (2026-11-30) dates + Pi 1.9.0 vs 1.7.0 distinction.
+        stale_app_re = re.compile(r"2\.40\.1[^|;\n]*2026-11-30")
+        for doc_rel in ("docs/agy-surfaces-and-changelogs.md", "docs/clean-install-registry.md"):
+            doc_text = (REPO_ROOT / doc_rel).read_text(encoding="utf-8")
+            self.assertIsNone(
+                stale_app_re.search(doc_text),
+                msg=f"{doc_rel} still contains stale 2.40.1 / 2026-11-30 date",
+            )
+            self.assertIn("2026-12-14", doc_text)
+        reg_text = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        self.assertIn("Mac live `1.9.0`", reg_text)
+        self.assertIn("`1.7.0`", reg_text)
+
+        # 4. 483/e22897 (Item 500): ADR-0011 Decision D3 alignment (no SPDX ELv2 firewall on Arize Phoenix).
+        adr11 = (
+            REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("blocked by SPDX `ELv2` firewall", adr11)
+        self.assertIn("Owner Decision D3", adr11)
+
+        # 5. sota-research-convergence skill + pre_tool_fail_closed.py byte parity.
+        src_hook = (REPO_ROOT / ".agents/scripts/pre_tool_fail_closed.py").read_bytes()
+        pkg_hook = (
+            REPO_ROOT / "plugins/agy-sota-practice/scripts/pre_tool_fail_closed.py"
+        ).read_bytes()
+        self.assertEqual(src_hook, pkg_hook)
+        self.assertLessEqual(len(src_hook.splitlines()), 220)
+        rc_skill = (
+            REPO_ROOT / "plugins/agy-sota-practice/skills/sota-research-convergence/SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("P1 Fix F1", rc_skill)
+        self.assertIn(">= 3", rc_skill)
 
 
 if __name__ == "__main__":

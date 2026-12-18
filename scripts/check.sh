@@ -11,6 +11,7 @@ SKILL_DIRS=(
   "plugins/agy-sota-practice/skills/sota-practice-audit"
   "plugins/agy-sota-practice/skills/adr-madr4-review"
   "plugins/agy-sota-practice/skills/cross-session-handoff"
+  "plugins/agy-sota-practice/skills/sota-research-convergence"
 )
 
 REQUIRED_OLLAMA_MODELS=(
@@ -856,15 +857,15 @@ zizmor --strict-collection --offline .github/workflows/
 # prek invokes bare `actionlint` (pass_filenames = false) so both tracked and untracked on-disk workflows are linted
 prek run actionlint --all-files
 
-echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (4/4 skills) ==="
+echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills) ==="
 for skill_dir in "${SKILL_DIRS[@]}"; do
   skillevaluator tier1 "$skill_dir" --no-llm --output-dir "$TMP_DIR/skilleval/$(basename "$skill_dir")"
 done
 
-echo "=== [11/15] SkillEvaluator Tier 3 Strict evals/evals.json Gate (4/4 skills) ==="
+echo "=== [11/15] SkillEvaluator Tier 3 Strict evals/evals.json Gate (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills) ==="
 validate_skill_datasets
 
-echo "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check (4/4 skills) ==="
+echo "=== [12/15] SkillEvaluator Tier 2 Local Ollama Similarity Check (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills) ==="
 if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags -o "$TMP_DIR/ollama_tags.json" 2>/dev/null; then
   verify_ollama_models "$TMP_DIR/ollama_tags.json" "${REQUIRED_OLLAMA_MODELS[@]}"
   SKILL_EVAL_EMBEDDING_PROVIDER="openai-compatible" \

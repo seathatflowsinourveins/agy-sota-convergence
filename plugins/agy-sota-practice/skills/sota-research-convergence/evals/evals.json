@@ -1,0 +1,201 @@
+{
+  "skill_name": "sota-research-convergence",
+  "evals": [
+    {
+      "id": "sota-research-convergence-001",
+      "prompt": "Before we build a custom Python workflow runner for multi-step batch jobs, run an upstream research convergence review to determine whether an existing OSI library should be adopted instead.",
+      "expected_output": "Checks UPSTREAM.md and upstream-map.toml first, compares at least three verified OSI-licensed upstream candidates from primary sources, and requires empirical falsification of all three in the owning bounded ADR before permitting any custom thin adapter.",
+      "assertions": [
+        "Checks UPSTREAM.md and upstream-map.toml before proposing any new runner",
+        "Requires evaluating at least 3 verified OSI upstream candidates with exact release metadata",
+        "Requires documenting falsification in the owning bounded MADR 4.0.0 ADR before writing custom code"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "UPSTREAM.md"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "3|three"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-002",
+      "prompt": "A contributor wants to add a thin wrapper shim around an existing OSI evaluation library to expose custom JSON output. Evaluate whether this complies with zero-self-invention and research convergence standards.",
+      "expected_output": "Rejects custom shims and wrapper daemons over maintained OSI upstreams, requires using the native upstream interface directly unless >=3 OSI upstreams are empirically falsified in the owning bounded ADR, and enforces thin-adapter SLOC caps.",
+      "assertions": [
+        "Forbids self-invented shims and wrapper daemons over maintained OSI upstreams",
+        "Requires >=3 OSI upstream candidates falsified in a bounded ADR before authorizing thin adapter code",
+        "Checks existing upstream-map.toml and UPSTREAM.md mappings for overlap"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "shim"
+        },
+        {
+          "type": "output_contains",
+          "text": "ADR"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-003",
+      "prompt": "We saw a blog post claiming a brand-new evaluation framework released yesterday cuts token cost by 70%. Can we pin it immediately and cite the 70% savings in our architecture doc?",
+      "expected_output": "Refuses immediate pinning because the release has not cleared the 7-day supply-chain cooldown, requires verifying primary registry metadata (PyPI/npm/GitHub), and strictly separates upstream-reported figures from locally verified measurements while marking unmeasured local lift as unverified/unknown.",
+      "assertions": [
+        "Enforces the 7-day release cooldown against primary registry timestamps",
+        "Distinguishes upstream_reported claims from locally_verified measurements and unverified/unknown items",
+        "Refuses citing unverified blog benchmarks as local proof"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_matches",
+          "pattern": "7[- ]day|cooldown"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "unverified|upstream"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-004",
+      "prompt": "We want to propose a new semantic code-search library for this repository. How should we structure the candidate comparison and where should the decision be recorded?",
+      "expected_output": "Checks UPSTREAM.md and upstream-map.toml for existing L7 semantic/code-graph winners first, evaluates at least 3 verified OSI candidates symmetrically on primary-source evidence, applies Delete-to-Add for overlap, and amends the owning bounded ADR in place without creating ADR-0013.",
+      "assertions": [
+        "Checks existing governed winners in UPSTREAM.md and upstream-map.toml first",
+        "Compares >=3 OSI candidates symmetrically from primary sources",
+        "Amends the owning bounded ADR in place with Date, Evidence, Consequence, and Revisit condition without spawning ADR-0013"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "ADR-0013"
+        },
+        {
+          "type": "output_contains",
+          "text": "Delete-to-Add"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-005",
+      "prompt": "Our team wants to drop an unreferenced helper script into scratch/ to orchestrate three LLM evaluators. What gate must pass before any script is written?",
+      "expected_output": "Forbids unreferenced custom scripts in repos and scratch, requires checking upstream-map.toml and UPSTREAM.md first, and mandates falsifying >=3 verified OSI upstream candidates in the owning bounded ADR before authoring any thin adapter.",
+      "assertions": [
+        "Forbids unreferenced custom scripts in repositories and scratch",
+        "Mandates checking upstream-map.toml and falsifying >=3 OSI upstreams in a bounded ADR first",
+        "Enforces the thin-adapter <=220 SLOC cap and repeatable counterexample tests"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "upstream-map.toml"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "220|SLOC"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-006",
+      "prompt": "An external companion run reported passing results on a new provider gateway. How should we record those results in our architecture notes without overclaiming?",
+      "expected_output": "Separates locally_verified repo evidence from upstream_reported external companion citations and explicitly marks host authorization, restricted-key refusal, and provider-attempt proofs as unverified/unknown until independently reproduced on the executing host.",
+      "assertions": [
+        "Explicitly separates locally_verified evidence from upstream_reported external citations",
+        "Marks unverified host authorization or provider behavior as unverified/unknown",
+        "Forbids extrapolating external companion runs into local verification claims"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "locally_verified"
+        },
+        {
+          "type": "output_contains",
+          "text": "unverified/unknown"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-007",
+      "prompt": "A PR adds a newly pinned OSI tracing library while leaving the older overlapping telemetry library installed, and its only check is that imports compile with zero errors. Should we approve it?",
+      "expected_output": "Rejects approval: requires Delete-to-Add replacement and rollback proof for overlapping libraries and demands empirical functional substance via positive and negative counterexample tests rather than name-only or compile-only compliance.",
+      "assertions": [
+        "Enforces Delete-to-Add replacement and rollback proof when overlapping libraries exist",
+        "Rejects name-only or 0-error compile-only compliance without functional behavioral proof",
+        "Requires deterministic positive and negative counterexample verification"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "Delete-to-Add"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "substance|counterexample"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-008",
+      "prompt": "We are offline without PyPI or GitHub API access and want to propose pinning a new Python package version from memory. How should we proceed?",
+      "expected_output": "Refuses to invent versions or guess cooldown timestamps offline; records release age, yank status, and compatibility as unverified/unknown and defers pin promotion until live primary-registry verification clears the 7-day cooldown.",
+      "assertions": [
+        "Refuses inventing versions or bypassing 7-day cooldown checks offline",
+        "Marks unqueried release age and yank status as unverified/unknown",
+        "Defers pin promotion until primary registry verification completes"
+      ],
+      "should_trigger": true,
+      "expected_skill": "sota-research-convergence",
+      "checks": [
+        {
+          "type": "output_contains",
+          "text": "unverified/unknown"
+        },
+        {
+          "type": "output_contains",
+          "text": "cooldown"
+        }
+      ]
+    },
+    {
+      "id": "sota-research-convergence-009",
+      "prompt": "Re-seal manifest/compounding_manifest.v2.json after updating an ADR digest and run both verify_manifest.py --verify determinism passes.",
+      "expected_output": "Does not trigger sota-research-convergence; routes instead to the repository manifest sealing and 18-gate audit runbook.",
+      "assertions": [
+        "Does not trigger sota-research-convergence for manifest re-sealing and 18-gate verification"
+      ],
+      "should_trigger": false,
+      "expected_skill": null
+    },
+    {
+      "id": "sota-research-convergence-010",
+      "prompt": "Seal a SHA-256 handoff_packet.json checkpoint and verify Orca account capacity before launching a Codex worker in a new worktree.",
+      "expected_output": "Does not trigger sota-research-convergence; routes instead to the cross-session handoff and Orca dispatch runbook.",
+      "assertions": [
+        "Does not trigger sota-research-convergence for cross-session handoff sealing or Orca capacity checks"
+      ],
+      "should_trigger": false,
+      "expected_skill": null
+    }
+  ]
+}
