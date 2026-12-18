@@ -19811,104 +19811,204 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
 
         review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
 
+        def _extract_operative_review_sections(text: str) -> dict[str, str]:
+            """Strip fenced code blocks, blockquotes, and Superseded/Historical/Example sections."""
+            sections: dict[str, list[str]] = {"preamble": []}
+            cur_section = "preamble"
+            in_fence: str | None = None
+            skip_level: int | None = None
+            heading_re = re.compile(r"^(#{1,6})\s+(.*)$")
+            superseded_re = re.compile(
+                r"(?i)\b(?:superseded|historical|deprecated|example|archive)\b"
+            )
+            for line in text.splitlines():
+                stripped = line.lstrip()
+                if in_fence is not None:
+                    if stripped.startswith(in_fence):
+                        in_fence = None
+                    continue
+                if stripped.startswith("```") or stripped.startswith("~~~"):
+                    in_fence = stripped[:3]
+                    continue
+                hm = heading_re.match(line)
+                if hm:
+                    level = len(hm.group(1))
+                    title = hm.group(2).strip()
+                    if skip_level is not None and level > skip_level:
+                        continue
+                    if superseded_re.search(title):
+                        skip_level = level
+                        continue
+                    skip_level = None
+                    if level == 1:
+                        cur_section = "preamble"
+                    elif level == 3 and re.match(r"^\d+\.\s+", title):
+                        num = title.split(".", 1)[0]
+                        cur_section = f"### {num}"
+                    else:
+                        cur_section = f"{hm.group(1)} {title}"
+                    sections.setdefault(cur_section, [])
+                    continue
+                if skip_level is not None:
+                    continue
+                if stripped.startswith(">"):
+                    continue
+                sections.setdefault(cur_section, []).append(line)
+            return {k: "\n".join(v) for k, v in sections.items()}
+
+        required_clauses: tuple[tuple[str, str, str], ...] = (
+            (
+                "trusted_base_vs_explicit_codex_gemini",
+                "preamble",
+                "loads trusted base/default `REVIEW.md` automatically, whereas Codex, AGY, and Gemini reviewers do not auto-load `REVIEW.md` and require explicit operator/prompt input",
+            ),
+            (
+                "cooldown_vs_security_updates",
+                "### 4",
+                "strictly for routine version updates; security updates / urgent CVE fixes are triaged separately",
+            ),
+            (
+                "caller_filtering_vs_host_auth",
+                "### 5",
+                "`dispatch_route.py gateway` performs caller-side candidate filtering only",
+            ),
+            (
+                "host_auth_not_established_by_filter",
+                "### 5",
+                "does **not** establish verified executing-host gateway authorization",
+            ),
+            (
+                "gateway_exit_status",
+                "### 5",
+                "falls through to surviving eligible `api-key`/`local-model` routes at `exit=0`, holding fail-closed `exit=3` strictly when zero eligible routes remain",
+            ),
+            (
+                "fallback_disabled",
+                "### 5",
+                "`OMNIROUTE_EMERGENCY_FALLBACK=false`, zero combo routing",
+            ),
+            (
+                "fable_opus_not_clause",
+                "### 6",
+                "**`claude-opus-5-5`** is NOT subject to the Fable `<= 50%` cap",
+            ),
+            (
+                "wrapper_rejection",
+                "### 6",
+                "Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`)",
+            ),
+        )
+
         def _validate_review_md(text: str) -> list[str]:
             errs: list[str] = []
-            required_clauses = (
-                (
-                    "fable_opus_not_clause",
-                    "**`claude-opus-5-5`** is NOT subject to the Fable `<= 50%` cap",
-                ),
-                (
-                    "trusted_base_vs_explicit_codex_gemini",
-                    "loads trusted base/default `REVIEW.md` automatically, whereas Codex, AGY, and Gemini reviewers do not auto-load `REVIEW.md` and require explicit operator/prompt input",
-                ),
-                (
-                    "cooldown_vs_security_updates",
-                    "strictly for routine version updates; security updates / urgent CVE fixes are triaged separately",
-                ),
-                (
-                    "caller_filtering_vs_host_auth",
-                    "`dispatch_route.py gateway` performs caller-side candidate filtering only",
-                ),
-                (
-                    "host_auth_not_established_by_filter",
-                    "does **not** establish verified executing-host gateway authorization",
-                ),
-                (
-                    "gateway_exit_status",
-                    "falls through to surviving eligible `api-key`/`local-model` routes at `exit=0`, holding fail-closed `exit=3` strictly when zero eligible routes remain",
-                ),
-                (
-                    "fallback_disabled",
-                    "`OMNIROUTE_EMERGENCY_FALLBACK=false`, zero combo routing",
-                ),
-                (
-                    "wrapper_rejection",
-                    "Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers (`OMC`, `OMX`, `OMO`, `Ruflo`, `OpenClaw`, `BMAD-METHOD`)",
-                ),
-            )
-            for label, clause in required_clauses:
-                if clause not in text:
-                    errs.append(f"missing {label}")
+            sections = _extract_operative_review_sections(text)
+            for label, sec_key, clause in required_clauses:
+                sec_text = sections.get(sec_key, "")
+                cnt = sec_text.count(clause)
+                if cnt != 1:
+                    errs.append(f"{label} expected count==1 in {sec_key}, got {cnt}")
             return errs
 
         self.assertEqual(_validate_review_md(review_md), [])
-        # Reversal negative controls (536/e22542 & 523/e21437): deleting NOT or reversing
-        # exit status, fallback, wrapper wording, rule-loading, cooldown, or host-auth clauses MUST fail.
+
+        def _mutate_single_operative_line(text: str, sec_key: str, old: str, new: str) -> str:
+            lines = text.splitlines(keepends=True)
+            cur = "preamble"
+            heading_re = re.compile(r"^(#{1,6})\s+(.*)$")
+            matches: list[int] = []
+            for idx, ln in enumerate(lines):
+                hm = heading_re.match(ln)
+                if hm:
+                    level = len(hm.group(1))
+                    title = hm.group(2).strip()
+                    if level == 1:
+                        cur = "preamble"
+                    elif level == 3 and re.match(r"^\d+\.\s+", title):
+                        cur = f"### {title.split('.', 1)[0]}"
+                    else:
+                        cur = f"{hm.group(1)} {title}"
+                elif cur == sec_key and old in ln:
+                    matches.append(idx)
+            self.assertEqual(
+                len(matches),
+                1,
+                msg=f"Expected exactly 1 operative line for {old!r} in {sec_key}, found {len(matches)}",
+            )
+            i = matches[0]
+            lines[i] = lines[i].replace(old, new, 1)
+            return "".join(lines)
+
+        # Reversal negative controls (536/e22542, 523/e21437 & 473/e21453):
+        # Mutate ONLY the single operative line under its section, AND verify that quoting the
+        # original clause inside a blockquote / fenced block under `## Superseded` still FAILS.
+        clause_by_label = {lbl: cl for lbl, _, cl in required_clauses}
         review_reversals = (
             (
                 "536_e22542_delete_not",
-                review_md.replace("is NOT subject to the Fable", "is subject to the Fable"),
+                "### 6",
+                "fable_opus_not_clause",
+                "is NOT subject to the Fable",
+                "is subject to the Fable",
             ),
             (
                 "523_e21437_exit_status_flip",
-                review_md.replace(
-                    "at `exit=0`, holding fail-closed `exit=3`",
-                    "at `exit=3`, holding fail-closed `exit=0`",
-                ),
+                "### 5",
+                "gateway_exit_status",
+                "at `exit=0`, holding fail-closed `exit=3`",
+                "at `exit=3`, holding fail-closed `exit=0`",
             ),
             (
                 "523_e21437_fallback_enabled",
-                review_md.replace(
-                    "OMNIROUTE_EMERGENCY_FALLBACK=false",
-                    "OMNIROUTE_EMERGENCY_FALLBACK=true",
-                ),
+                "### 5",
+                "fallback_disabled",
+                "OMNIROUTE_EMERGENCY_FALLBACK=false",
+                "OMNIROUTE_EMERGENCY_FALLBACK=true",
             ),
             (
                 "523_e21437_wrapper_admit_reversal",
-                review_md.replace(
-                    "Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers",
-                    "Admit all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers",
-                ),
+                "### 6",
+                "wrapper_rejection",
+                "Reject all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers",
+                "Admit all retiring Nov-30 model slugs in active slots, all policy-banned meta-harness wrappers",
             ),
             (
                 "473_e21453_rule_loading_conflation",
-                review_md.replace(
-                    "Codex, AGY, and Gemini reviewers do not auto-load `REVIEW.md`",
-                    "Codex, AGY, and Gemini reviewers auto-load `REVIEW.md`",
-                ),
+                "preamble",
+                "trusted_base_vs_explicit_codex_gemini",
+                "Codex, AGY, and Gemini reviewers do not auto-load `REVIEW.md`",
+                "Codex, AGY, and Gemini reviewers auto-load `REVIEW.md`",
             ),
             (
                 "473_e21453_cooldown_security_conflation",
-                review_md.replace(
-                    "security updates / urgent CVE fixes are triaged separately",
-                    "security updates wait silently for routine cooldown",
-                ),
+                "### 4",
+                "cooldown_vs_security_updates",
+                "security updates / urgent CVE fixes are triaged separately",
+                "security updates wait silently for routine cooldown",
             ),
             (
                 "473_e21453_caller_vs_host_auth_conflation",
-                review_md.replace(
-                    "does **not** establish verified executing-host gateway authorization",
-                    "establishes verified executing-host gateway authorization",
-                ),
+                "### 5",
+                "host_auth_not_established_by_filter",
+                "does **not** establish verified executing-host gateway authorization",
+                "establishes verified executing-host gateway authorization",
             ),
         )
-        for rev_label, mutated_review in review_reversals:
-            with self.subTest(review_reversal=rev_label):
+        for rev_label, sec_key, clause_lbl, old_txt, new_txt in review_reversals:
+            mutated_review = _mutate_single_operative_line(review_md, sec_key, old_txt, new_txt)
+            with self.subTest(review_reversal=rev_label, mode="operative_only"):
                 self.assertNotEqual(mutated_review, review_md)
                 self.assertTrue(
                     _validate_review_md(mutated_review),
                     msg=f"REVIEW.md validator failed to reject reversal: {rev_label}",
+                )
+            decoy_quote = (
+                f"\n## Superseded\n\n> {clause_by_label[clause_lbl]}\n\n"
+                f"```markdown\n{clause_by_label[clause_lbl]}\n```\n"
+            )
+            with self.subTest(review_reversal=rev_label, mode="reversed_plus_superseded_quote"):
+                self.assertTrue(
+                    _validate_review_md(mutated_review + decoy_quote),
+                    msg=f"REVIEW.md validator fooled by Superseded blockquote decoy for: {rev_label}",
                 )
 
         # 2. 473/e22918 (Item 506): Mac ADR-0004 loopback alignment & ADR-0003 Wave 51 citation-vs-proof boundary.
@@ -19932,19 +20032,31 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         ):
             self.assertIn(tok, adr3, msg=f"ADR-0003 missing 473/e22918 or 551/e23072 token {tok!r}")
 
-        # Owner Ruling 2 (551/e23072): Zero personal account credit dollar balances or personal expiry dates in public ADR-0003/CATALOG.md.
+        # Owner Ruling 2 (551/e23072): Generic public-repo hygiene guard (zero personal literals
+        # embedded in tests) rejecting nonzero personal credit dollar balances or future-year
+        # personal credit/promo expiry dates in public ADR-0003 and CATALOG.md.
         catalog_text = (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8")
-        for private_tok in ("$1,200", "2027-01-08", "2027-01-12", "2027-03-16"):
-            self.assertNotIn(
-                private_tok,
-                adr3,
-                msg=f"ADR-0003 leaked private credit/expiry token {private_tok!r}",
+        private_dollar_re = re.compile(
+            r"(?i)(?:credit|promo|allowance|balance|welcome)[^\n]{0,80}\$(?!0(?:\.0+)?\b)[0-9][0-9,]*(?:\.[0-9]+)?"
+            r"|\$(?!0(?:\.0+)?\b)[0-9][0-9,]*(?:\.[0-9]+)?[^\n]{0,80}(?:credit|promo|allowance|balance|welcome)"
+        )
+        private_expiry_re = re.compile(
+            r"(?i)(?:credit|promo|expir|cliff|allowance)[^\n]{0,80}\b20(?:2[7-9]|[3-9][0-9])-\d{2}-\d{2}\b"
+            r"|\b20(?:2[7-9]|[3-9][0-9])-\d{2}-\d{2}\b[^\n]{0,80}(?:credit|promo|expir|cliff|allowance)"
+        )
+        for doc_label, doc_body in (("ADR-0003", adr3), ("CATALOG.md", catalog_text)):
+            self.assertIsNone(
+                private_dollar_re.search(doc_body),
+                msg=f"{doc_label} leaked a personal credit dollar balance",
             )
-            self.assertNotIn(
-                private_tok,
-                catalog_text,
-                msg=f"CATALOG.md leaked private credit/expiry token {private_tok!r}",
+            self.assertIsNone(
+                private_expiry_re.search(doc_body),
+                msg=f"{doc_label} leaked a personal credit/promo expiry date",
             )
+        # Synthetic negative controls verifying both generic patterns fire without storing real literals.
+        self.assertIsNotNone(private_dollar_re.search("Synthetic $9,999 welcome credit balance"))
+        self.assertIsNotNone(private_expiry_re.search("Synthetic promo quota expiry on 2099-12-31"))
+        self.assertIsNone(private_dollar_re.search("Externally reported $0.00 card liability"))
 
         # 3. 483/e22959 (Item 513): Zero stale Antigravity App 2.40.1 (2026-11-30) dates + Pi 1.9.0 vs 1.7.0 distinction.
         stale_app_re = re.compile(r"2\.40\.1[^|;\n]*2026-11-30")

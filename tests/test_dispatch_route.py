@@ -7,6 +7,7 @@ import json
 import os
 import re
 import runpy
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -3597,7 +3598,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(rec["recommended_account"], "sample-b")
         self.assertEqual(
             rec["switch_command"],
-            ["orca", "account", "select", "--agent", "claude", "--account", "sample-b", "--json"],
+            [
+                *orca_command(self.orca),
+                "account",
+                "select",
+                "--agent",
+                "claude",
+                "--account",
+                "sample-b",
+                "--json",
+            ],
         )
         self.assertEqual(rec["active_read_error"], "active-read-error")
         self.assertEqual(list(self.claims.iterdir()), [])
@@ -3690,7 +3700,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(rec["recommended_headroom_percent"], 70.0)
         self.assertEqual(
             rec["switch_command"],
-            ["orca", "account", "select", "--agent", "codex", "--account", "sample-c", "--json"],
+            [
+                *orca_command(self.orca),
+                "account",
+                "select",
+                "--agent",
+                "codex",
+                "--account",
+                "sample-c",
+                "--json",
+            ],
         )
 
         # Equal reset tie-break -> higher headroom wins (sample-b 90% > sample-c 70%).
@@ -3714,7 +3733,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(chosen["recommended_account"], "sample-b")
         self.assertEqual(
             chosen["switch_command"],
-            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+            [
+                *orca_command(self.orca),
+                "account",
+                "select",
+                "--agent",
+                "codex",
+                "--account",
+                "sample-b",
+                "--json",
+            ],
         )
 
     def test_wave43_decoupled_fable_50_cap_and_opus_55_independence(self):
@@ -3747,7 +3775,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertTrue(rec["fable_cap_exceeded"])
         self.assertEqual(
             rec["switch_command"],
-            ["orca", "account", "select", "--agent", "claude", "--account", "sample-b", "--json"],
+            [
+                *orca_command(self.orca),
+                "account",
+                "select",
+                "--agent",
+                "claude",
+                "--account",
+                "sample-b",
+                "--json",
+            ],
         )
 
         # 3. Standby ALSO over 50% Fable cap (55% used -> 45% left) -> rejected, no-eligible-alternate.
@@ -3890,7 +3927,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(cdx_out["recommended_account"], "sample-b")
         self.assertEqual(
             cdx_out["switch_command"],
-            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+            [
+                *orca_command(self.orca),
+                "account",
+                "select",
+                "--agent",
+                "codex",
+                "--account",
+                "sample-b",
+                "--json",
+            ],
         )
 
         # Claude native --recommend-standby --fable-max-used-percent 50:
@@ -4104,7 +4150,16 @@ class TestLaunchCapacity(unittest.TestCase):
         self.assertEqual(out_cdx["recommended_account"], "sample-b")
         self.assertEqual(
             out_cdx["switch_command"],
-            ["orca", "account", "select", "--agent", "codex", "--account", "sample-b", "--json"],
+            [
+                *orca_command(self.orca),
+                "account",
+                "select",
+                "--agent",
+                "codex",
+                "--account",
+                "sample-b",
+                "--json",
+            ],
         )
 
         # P1b: Antigravity null active meter in native --recommend-standby surfaces standby-unread.
@@ -4488,6 +4543,135 @@ class TestLaunchCapacity(unittest.TestCase):
                     json.loads(proc.stdout),
                     {"decision": "hold", "reason": "authorization"},
                 )
+
+    def test_r1_p1_2_p2_4_nb2_native_fable_default_floor_fail_closed_model_and_abs_switch_cmd(self):
+        """R1 P1-2, P2-4 & NB-2: default no-cap Fable 15% floor, fail-closed --model allowlist, absolute switch_command."""
+
+        def run_native_cli(*extra: str, orca_bin: Path | None = None) -> tuple[int, dict]:
+            (self.home / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    str(CHECK),
+                    "native",
+                    *orca_options(orca_bin or self.orca),
+                    "--runtime-id",
+                    self.scope["runtime_id"],
+                    "--provider",
+                    "claude",
+                    "--allowed",
+                    "sample-a",
+                    "--allowed",
+                    "sample-b",
+                    "--recommend-standby",
+                    *extra,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=fixture_env(),
+            )
+            return proc.returncode, json.loads(proc.stdout)
+
+        # P1-2 (Active seat, no explicit cap): 85% Fable used -> selected; 86/99/100% -> held/failover!
+        self.set_provider("claude")
+        self.meter["weekly"] = self.window(80, 10080)  # 20% weekly used
+        alt = self.inactive[0]["rateLimits"]
+        alt.update(status="ok", error=None, weekly=self.window(80, 10080))
+        alt["usageMetadata"].pop("failureKind", None)
+
+        self.meter["fableWeekly"] = self.window(15, 10080)  # 85% used -> meets 15% reserve floor
+        rc_85, out_85 = run_native_cli("--model", "claude-fable-5-2")
+        self.assertEqual((rc_85, out_85), (0, {"decision": "selected", "account": "sample-a"}))
+
+        alt["fableWeekly"] = self.window(40, 10080)  # standby 60% Fable used (40% left)
+        for used_over in (86, 99, 100):
+            with self.subTest(case="active_no_cap_fable_over_85", used=used_over):
+                self.meter["fableWeekly"] = self.window(100 - used_over, 10080)
+                rc_over, out_over = run_native_cli("--model", "claude-fable-5-2")
+                self.assertEqual(rc_over, 3, msg=out_over)
+                self.assertEqual(out_over["reason"], "owner-selection-required")
+                self.assertEqual(out_over["recommended_account"], "sample-b")
+                self.assertEqual(out_over["recommended_headroom_percent"], 40.0)
+
+        # P1-2 (Standby seat, no explicit cap): standby at 85% Fable used -> recommended (15.0% headroom);
+        # standby at 86%, 99%, or 100% Fable used (even with weekly 20% used) -> rejected fail-closed!
+        self.meter["fableWeekly"] = self.window(0, 10080)  # active 100% Fable used
+        alt["fableWeekly"] = self.window(15, 10080)  # standby 85% used -> exactly 15.0% headroom
+        rc_sb85, out_sb85 = run_native_cli("--model", "claude-fable-5-2")
+        self.assertEqual(rc_sb85, 3, msg=out_sb85)
+        self.assertEqual(out_sb85["reason"], "owner-selection-required")
+        self.assertEqual(out_sb85["recommended_account"], "sample-b")
+        self.assertEqual(out_sb85["recommended_headroom_percent"], 15.0)
+
+        for sb_over in (86, 99, 100):
+            with self.subTest(case="standby_no_cap_fable_over_85", used=sb_over):
+                alt["fableWeekly"] = self.window(100 - sb_over, 10080)
+                rc_sb, out_sb = run_native_cli("--model", "claude-fable-5-2")
+                self.assertEqual(rc_sb, 3, msg=out_sb)
+                self.assertEqual(out_sb["reason"], "no-eligible-alternate")
+
+        # P2-4 (Fail-closed --model allowlist): unrecognized/generic aliases & omitted --model MUST
+        # NOT bypass Fable gating when active Fable is 100% used, whereas recognized non-Fable models
+        # (claude-opus-5-5, opus, claude-sonnet-5-5, sonnet, haiku) stay exempt!
+        self.meter["weekly"] = self.window(80, 10080)  # 20% weekly used
+        self.meter["fableWeekly"] = self.window(0, 10080)  # 100% Fable used
+        alt["fableWeekly"] = self.window(0, 10080)  # standby also 100% Fable used
+        for gated_args in (
+            (),
+            ("--model", "best"),
+            ("--model", "default"),
+            ("--model", "opusplan"),
+            ("--model", "mythos"),
+            ("--model", "fable"),
+            ("--model", "claude-fable-5-2"),
+        ):
+            with self.subTest(case="fail_closed_model_not_exempt", extra=gated_args):
+                rc_g, out_g = run_native_cli(*gated_args)
+                self.assertEqual(rc_g, 3, msg=out_g)
+                self.assertEqual(out_g["reason"], "no-eligible-alternate")
+
+        for exempt_model in ("claude-opus-5-5", "opus", "claude-sonnet-5-5", "sonnet", "haiku"):
+            with self.subTest(case="recognized_non_fable_exempt", model=exempt_model):
+                rc_ex, out_ex = run_native_cli("--model", exempt_model)
+                self.assertEqual(
+                    (rc_ex, out_ex), (0, {"decision": "selected", "account": "sample-a"})
+                )
+                rc_ex_cap, out_ex_cap = run_native_cli(
+                    "--model", exempt_model, "--fable-max-used-percent", "50"
+                )
+                self.assertEqual(
+                    (rc_ex_cap, out_ex_cap), (0, {"decision": "selected", "account": "sample-a"})
+                )
+
+        # NB-2: switch_command carries the validated absolute --orca path (even with spaces on POSIX)
+        # and formats cleanly with shlex.join instead of emitting bare "orca".
+        if not WIN32:
+            spaced_dir = self.home / "Orca App Dir"
+            spaced_dir.mkdir(exist_ok=True)
+            spaced_orca = spaced_dir / "orca-bin"
+            shutil.copy2(self.orca, spaced_orca)
+            spaced_orca.chmod(0o700)
+            alt["fableWeekly"] = self.window(50, 10080)
+            (spaced_dir / "responses").write_text(json.dumps(self.responses), encoding="utf-8")
+            rc_sp, out_sp = run_native_cli("--model", "claude-fable-5-2", orca_bin=spaced_orca)
+            self.assertEqual(rc_sp, 3, msg=out_sp)
+            self.assertEqual(
+                out_sp["switch_command"],
+                [
+                    str(spaced_orca),
+                    "account",
+                    "select",
+                    "--agent",
+                    "claude",
+                    "--account",
+                    "sample-b",
+                    "--json",
+                ],
+            )
+            self.assertTrue(Path(out_sp["switch_command"][0]).is_absolute())
+            self.assertIn(f"'{spaced_orca}'", shlex.join(out_sp["switch_command"]))
 
 
 class TestFundedAPI(unittest.TestCase):

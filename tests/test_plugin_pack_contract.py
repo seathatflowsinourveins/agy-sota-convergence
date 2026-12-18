@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from typing import Any
@@ -552,6 +553,29 @@ class TestAgyPracticePluginPack(unittest.TestCase):
         )
         self.assertIn("sota-research-convergence", guardrails)
         self.assertIn("P1 Fix F1", guardrails)
+
+        # P1-1: Extract the fenced bash snippet verbatim from SKILL.md and execute it via bash.
+        bash_blocks = re.findall(r"```bash\n(.*?)\n\s*```", text, flags=re.DOTALL)
+        self.assertGreaterEqual(len(bash_blocks), 1, msg="SKILL.md missing executable bash block")
+        snippet = textwrap.dedent(bash_blocks[0])
+        self.assertIn("upstream-map.toml", snippet)
+        env = dict(os.environ)
+        env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+        proc = subprocess.run(
+            ["bash", "-c", snippet],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            msg=f"sota-research-convergence/SKILL.md bash block failed:\n{proc.stdout}\n{proc.stderr}",
+        )
+        self.assertIn("GOVERNED_ADAPTERS: 9", proc.stdout)
+        self.assertIn("scripts/verify_manifest.py", proc.stdout)
 
 
 if __name__ == "__main__":

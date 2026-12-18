@@ -27,9 +27,10 @@ Prevent custom framework reinvention, bespoke shims, and unverified tool adoptio
    import tomllib
    from pathlib import Path
    data = tomllib.loads(Path("upstream-map.toml").read_text(encoding="utf-8"))
-   print(f"GOVERNED_ADAPTERS: {len(data.get(\"adapters\", []))}")
-   for row in data.get("adapters", []):
-       print(f" - {row[\"layer\"]} {row[\"adr\"]}: {row[\"path\"]} -> {row[\"upstream_winners\"]}")
+   adapters = data.get("adapters", [])
+   print("GOVERNED_ADAPTERS:", len(adapters))
+   for row in adapters:
+       print(" -", row["layer"], row["adr"], row["path"], "->", row["upstream_winners"])
    '
    ```
    If an existing pinned upstream or native primitive already solves the job, adopt it directly and stop—do not add a parallel dependency or wrapper shim.

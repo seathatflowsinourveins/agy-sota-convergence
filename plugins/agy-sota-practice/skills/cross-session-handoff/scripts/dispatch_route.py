@@ -463,12 +463,46 @@ def _valid_saved_account_id(provider: str, account: Any) -> bool:
     )
 
 
-def _switch_command(provider: str, account: str) -> list[str]:
-    if provider not in ("claude", "codex", "antigravity") or not _valid_saved_account_id(
-        provider, account
+EXEMPT_NON_FABLE_CLAUDE_ALIASES = frozenset({"opus", "sonnet", "haiku"})
+EXEMPT_NON_FABLE_CLAUDE_PREFIXES = ("claude-opus-", "claude-sonnet-", "claude-haiku-")
+
+
+def _is_exempt_non_fable_claude_model(model: object) -> bool:
+    if not isinstance(model, str):
+        return False
+    norm = model.strip().casefold()
+    if not norm:
+        return False
+    return norm in EXEMPT_NON_FABLE_CLAUDE_ALIASES or norm.startswith(
+        EXEMPT_NON_FABLE_CLAUDE_PREFIXES
+    )
+
+
+def _switch_command(
+    provider: str,
+    account: str,
+    orca: str,
+    orca_args: list[str] | tuple[str, ...] = (),
+) -> list[str]:
+    if (
+        provider not in ("claude", "codex", "antigravity")
+        or not _valid_saved_account_id(provider, account)
+        or not isinstance(orca, str)
+        or not orca
+        or not Path(orca).is_absolute()
     ):
         raise ValueError("account")
-    return ["orca", "account", "select", "--agent", provider, "--account", account, "--json"]
+    return [
+        orca,
+        *orca_args,
+        "account",
+        "select",
+        "--agent",
+        provider,
+        "--account",
+        account,
+        "--json",
+    ]
 
 
 def _resolve_fable_cap(args: argparse.Namespace, grant: dict | None = None) -> float | None:
@@ -665,6 +699,7 @@ def _reading_summary_for_native(
     slot: str,
     distro: str | None,
     fable_cap: float | None = None,
+    enforce_fable: bool = False,
     max_age_ms: int = DEFAULT_NATIVE_MAX_AGE_MS,
 ) -> tuple[bool, float | None, int | None, bool]:
     """Check whether a native account-list rateLimits row is attributed, fresh, valid, and healthy."""
@@ -734,12 +769,12 @@ def _reading_summary_for_native(
             used_values.append(w_used)
             if w_reset is not None:
                 resets.append(w_reset)
-        if provider == "claude" and fable_cap is not None:
+        if provider == "claude" and (enforce_fable or fable_cap is not None):
             fable_win = reading.get("fableWeekly")
             f_state, f_used, f_reset = _validate_native_window(fable_win, now)
             if f_state != "ok" or f_used is None:
                 return (False, None, None, False)
-            if f_used > fable_cap:
+            if fable_cap is not None and f_used > fable_cap:
                 return (False, f_used, None, True)
             used_values.append(f_used)
             if f_reset is not None:
@@ -747,7 +782,8 @@ def _reading_summary_for_native(
     if not used_values:
         return (False, None, None, False)
     max_used = max(used_values)
-    return (max_used < 100.0, max_used, min(resets) if resets else None, False)
+    ok = (max_used <= 85.0) if enforce_fable else (max_used < 100.0)
+    return (ok, max_used, min(resets) if resets else None, False)
 
 
 def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
@@ -758,17 +794,9 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
         return reason("authorization")
     provider = args.provider
     model_arg = getattr(args, "model", None)
-    effective_fable_cap = (
-        None
-        if (
-            provider == "claude"
-            and fable_cap is not None
-            and isinstance(model_arg, str)
-            and model_arg.strip()
-            and "fable" not in model_arg.casefold()
-        )
-        else fable_cap
-    )
+    fable_exempt = provider == "claude" and _is_exempt_non_fable_claude_model(model_arg)
+    enforce_fable = provider == "claude" and not fable_exempt
+    effective_fable_cap = None if fable_exempt else fable_cap
     state = data.get(provider)
     raw_limits_present = "rateLimits" in data
     raw_limits = data.get("rateLimits")
@@ -844,6 +872,7 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
                         slot=slot,
                         distro=args.distro,
                         fable_cap=effective_fable_cap,
+                        enforce_fable=enforce_fable,
                     )
                     active_ok = reading_ok
                 elif active_reading is None:
@@ -851,7 +880,7 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
                     active_ok = False
                 else:
                     return reason("evidence")
-        elif provider == "claude" and effective_fable_cap is not None:
+        elif enforce_fable:
             active_ok = False
     if active_ok and isinstance(selected, str):
         out: dict[str, Any] = {"decision": "selected", "account": selected}
@@ -889,6 +918,7 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
             slot=slot,
             distro=args.distro,
             fable_cap=effective_fable_cap,
+            enforce_fable=enforce_fable,
         )
         if ok and max_used is not None and max_used <= 85.0:
             ranked.append(
@@ -908,7 +938,7 @@ def native_with_recommendations(args: argparse.Namespace, data: dict) -> dict:
             "reason": "owner-selection-required",
             "recommended_account": best_id,
             "recommended_headroom_percent": round(100.0 - best_used, 2),
-            "switch_command": _switch_command(provider, best_id),
+            "switch_command": _switch_command(provider, best_id, args.orca, args.orca_arg),
             "standby_unread": unread,
         }
         if active_fable_over_cap:
@@ -1622,7 +1652,9 @@ def capacity(args: argparse.Namespace, read: Any, grant: dict, *, preview: bool)
                 "reason": "owner-selection-required",
                 "recommended_account": best_account,
                 "recommended_headroom_percent": round(-neg_headroom, 2),
-                "switch_command": _switch_command(args.provider, best_account),
+                "switch_command": _switch_command(
+                    args.provider, best_account, args.orca, args.orca_arg
+                ),
                 "standby_unread": unread,
             }
             if active_error is not None:
@@ -2280,7 +2312,7 @@ def main() -> int:
     accounts.add_argument("--retry-of", help="failed terminal Dispatch ID for the same Task")
     accounts.add_argument(
         "--model",
-        help="optional target model ID; on Claude --recommend-standby, non-Fable models (e.g. claude-opus-5-5) are exempt from --fable-max-used-percent",
+        help="optional target model ID; on Claude --recommend-standby, only recognized non-Fable models/aliases (claude-opus-*, claude-sonnet-*, claude-haiku-*, opus, sonnet, haiku) are exempt from fableWeekly gating",
     )
     preflight = modes.add_parser(
         "capacity", help="claim one eligible new launch using the owner's grant on stdin"

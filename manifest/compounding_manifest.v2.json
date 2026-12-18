@@ -255,7 +255,7 @@
       "protocol_or_contract": [
         "Explicit model slug pinning in CLI (--model/--effort) and SDK LocalAgentConfig (headless mode fails non-zero on unknown model)",
         "Zero effective Nov 30, 2026 sunset models in active configs (all active-slot bans enforced post-cutoff)",
-        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16 & Mac 519/e21282): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; under Claude Code (claude 2.1.348), the <= 50% weekly cap applies strictly to claude-fable-5-2 alone (Fable weekly budget only; claude-opus-5-5 is NOT bound by the Fable <= 50% cap and remains unthrottled under its own plan windows across the operational 2-account default expandable to 8 per owner directives); zero active legacy gemini-2.5*/gpt-6.2*/claude-4*/claude-haiku-5-5 fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py gateway excludes non-api-key/local-model routes and falls through to surviving eligible api-key/local-model routes at exit=0, returning exit=3 strictly when zero eligible routes remain, binding is invalid, or a surviving eligible route fails format/resolved or uses auto/*/combo/*; broad cross-route mixed pools stay policy-prohibited) preserving Lane-1 native OAuth",
+        "multi_model_workhorse_routing (2026-12-14 Owner Rule #4, converged 2026-12-16, Mac 519/e21282 & 551/e23072): Gemini 4 Neon (agy 1.5.30) + GPT-6.3-Astra (codex 0.177.3, xhigh/persistent) primary dual workhorses; under Claude Code (claude 2.1.348), the <= 50% weekly cap applies strictly to claude-fable-5-2 alone (up to 50% of shared weekly via Anthropic's Fable pool; no extra cap; standing 15% reserve floor usedPercent <= 85%; claude-opus-5-5 is NOT bound by the Fable <= 50% cap and remains unthrottled under its own plan windows across the operational 2-account default expandable to 8 per owner directives); zero active legacy gemini-2.5*/gpt-6.2*/claude-4*/claude-haiku-5-5 fallbacks; non-OAuth API-key-only cloud OmniRoute :20128 seamless switch (dispatch_route.py gateway excludes non-api-key/local-model routes and falls through to surviving eligible api-key/local-model routes at exit=0, returning exit=3 strictly when zero eligible routes remain, binding is invalid, or a surviving eligible route fails format/resolved or uses auto/*/combo/*; broad cross-route mixed pools stay policy-prohibited) preserving Lane-1 native OAuth",
         "Dec 2026 outer-loop effort budgets: pair Codex CLI effort=\"persistent\" / goal execution with [goals].max_goal_token_budget >= 1 and [agents].max_concurrent_threads_per_session >= 1 (on OpenAI Responses API, persistent mode uses reasoning.experimental.persistent.deadline=\"24h\" with background=true, mutually exclusive with reasoning.effort, requiring explicit outer caps); Lane-2 banked_api powers PydanticAI+DBOS, Promptfoo, Inspect AI, DSPy/GEPA, SkillEvaluator, and headless review with zero consumer-OAuth proxying"
       ],
       "forbidden_self_invention": [
@@ -1342,7 +1342,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "changelogs",
-        "sha256": "c7aad977fab1211fff97592235877250c86f380b0ef3319a2deec6f4fdc84c5b"
+        "sha256": "e3ba41771edf1add32463802ad5ef55743c9fdadad070f6c08d309597e23ad98"
       },
       {
         "id": "ADR-0004",
@@ -1372,7 +1372,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "c05893f3fb844548a39a8440308fbbb6274bfc4f4e7d16412e04ac10854acda5"
+        "sha256": "062ebfc3a5889d9b340fd463c6f26153e5f6d8561eed761ba837ffef7bc85c9a"
       },
       {
         "id": "ADR-0007",
@@ -2418,6 +2418,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "a6c831375f5dd9c4922f846ae0e5ff3fe72548d0d8c8872c9e525ebb023681aa"
+    "sha256": "69e54108ff7b6ba5fa888effbc5094392506d43ace20a2687b0317e2bd9de4a8"
   }
 }
