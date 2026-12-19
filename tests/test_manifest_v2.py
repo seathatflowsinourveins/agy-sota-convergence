@@ -5149,6 +5149,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "https://github.com/stablyai/orca/releases/tag/v1.4.304",
             "https://github.com/stablyai/orca/releases/tag/v1.4.308",
             "https://github.com/stablyai/orca/releases/tag/v1.4.312",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.314",
         ):
             self.assertIn(citation, manifest_text, msg=f"Missing citation {citation}")
 
@@ -5167,7 +5168,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         self.assertEqual(
             entries["l4_orca_cli"]["pinned_version"],
-            "v1.4.312 (Mac)",
+            "v1.4.314 (Mac)",
         )
 
         # Zero stale "WSL upgrades to 1.4.285 post-close" literals across pin/doc files
@@ -15609,6 +15610,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             adr6_dates,
             [
                 "2026-12-18",
+                "2026-12-18",
                 "2026-12-16",
                 "2026-12-16",
                 "2026-12-16",
@@ -15623,7 +15625,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 14 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 15 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -19576,14 +19578,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
-        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.312 (Mac)")
+        self.assertEqual(entries["l4_orca_cli"]["pinned_version"], "v1.4.314 (Mac)")
         self.assertEqual(
             entries["l4_orca_cli"]["official_url"],
-            "https://github.com/stablyai/orca/releases/tag/v1.4.312",
+            "https://github.com/stablyai/orca/releases/tag/v1.4.314",
         )
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
-        self.assertEqual(decisions["orca"]["verified_version"], "v1.4.312 (Mac)")
-        self.assertEqual(decisions["orca"]["verified_date"], "2026-12-16")
+        self.assertEqual(decisions["orca"]["verified_version"], "v1.4.314 (Mac)")
+        self.assertEqual(decisions["orca"]["verified_date"], "2026-12-18")
 
         runtime_sha256 = "ccc6594fb8ec04a0f3ef3de2746d1ca5286a25827f386837d301abdfc0109853"
         truncated_sha256 = "ccc6594fb8ec04a0f3ef3de2746d1ca5286a25827f386837d01abdfc0109853"
@@ -19637,11 +19639,29 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             REPO_ROOT
             / "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py"
         ).read_text(encoding="utf-8")
-        self.assertIn('MAC_ORCA_VERSION = "1.4.312"', dispatch_py)
+        self.assertIn('MAC_ORCA_VERSION = "1.4.314"', dispatch_py)
         self.assertIn('WINDOWS_HOST_VERSION = "1.4.295"', dispatch_py)
         self.assertIn('WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"', dispatch_py)
         self.assertIn('"chatBilledMethod"', dispatch_py)
         self.assertIn("require_verdict", dispatch_py)
+
+        # Wave 7 (2026-12-18): Mac Orca v1.4.314 & cooled pydantic-ai 2.81.0 provenance parity.
+        for tok in (
+            "v1.4.314",
+            "ca5076453d11a7df9af8d48d7b3052e163e5a107",
+            "822f479c1040e6e534018c9a62a35640fd69a00a",
+            "5c33ef1a70ec6ffcea90fce181b939226ef0134f",
+            "87b6867459066fc23a533bbfcf03b415412352d95eef2ce16191084fe07f686b",
+            "1797629283226",
+            "1797629129287",
+            'MAC_ORCA_VERSION` from `"1.4.312"` to `"1.4.314"`',
+        ):
+            self.assertIn(tok, adr6, msg=f"ADR-0006 missing Wave 7 v1.4.314 token {tok!r}")
+        self.assertEqual(entries["l6_pydantic_ai"]["pinned_version"], "2.81.0")
+        self.assertEqual(
+            entries["l6_pydantic_ai"]["official_url"],
+            "https://pypi.org/project/pydantic-ai/2.81.0/",
+        )
 
         # Plugin-wide zero gpt-6.2 scan across all text files under plugins/agy-sota-practice/.
         plugin_files = sorted(

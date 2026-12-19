@@ -365,7 +365,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
                 "skillevaluator==1.4.0",
                 "marimo==0.26.1",
                 "duckdb==2.0.1",
-                "MLflow `3.18.0` OTLP",
+                "MLflow `3.18.1` OTLP",
                 "Prometheus/Grafana",
                 "Inspect View",
                 "edgartools==6.5.0[ai]",
