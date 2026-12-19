@@ -58,10 +58,7 @@ rule:
                                 regex: '^"enabled"$'
                             - has:
                                 field: value
-                                any:
-                                  - kind: "true"
-                                  - kind: string
-                                    regex: '(?i)^"true"$'
+                                kind: "true"
                       - has:
                           kind: pair
                           all:
@@ -71,10 +68,7 @@ rule:
                                 regex: '^"failIfUnavailable"$'
                             - has:
                                 field: value
-                                any:
-                                  - kind: "true"
-                                  - kind: string
-                                    regex: '(?i)^"true"$'
+                                kind: "true"
                       - has:
                           kind: pair
                           all:
@@ -84,10 +78,19 @@ rule:
                                 regex: '^"allowUnsandboxedCommands"$'
                             - has:
                                 field: value
+                                kind: "false"
+                      - has:
+                          kind: pair
+                          all:
+                            - has:
+                                field: key
+                                kind: string
+                                regex: '^"autoAllowBashIfSandboxed"$'
+                            - has:
+                                field: value
                                 any:
+                                  - kind: "true"
                                   - kind: "false"
-                                  - kind: string
-                                    regex: '(?i)^"false"$'
         - not:
             has:
               kind: pair
@@ -111,6 +114,7 @@ rule:
                             kind: array
                             has:
                               kind: string
+                              regex: '^".*\S.*"$'
 ---
 id: no-sandbox-fail-open-json
 language: json
@@ -231,4 +235,4 @@ ignores:
   - .ruff_cache/**
 rule:
   kind: string
-  regex: '(?i)\b(oh-my-claudecode|oh-my-codex|claude-flow)\b'
+  regex: '(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|oh-my-antigravity|claude-flow|ruflo|bmad-method|openclaw|omc|omx|omo)\b'

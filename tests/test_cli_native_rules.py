@@ -18,13 +18,28 @@ CODEOWNERS_PATH = REPO_ROOT / ".github" / "CODEOWNERS"
 PLUGIN_HOOKS_PATH = REPO_ROOT / "plugins" / "agy-sota-practice" / "hooks.json"
 
 
+def _loads_no_duplicate_keys(raw: str) -> dict[str, Any]:
+    def _hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError(f"Duplicate JSON key: {key!r}")
+            out[key] = value
+        return out
+
+    loaded = json.loads(raw, object_pairs_hook=_hook)
+    assert isinstance(loaded, dict)
+    return loaded
+
+
 class TestCliNativeRules(unittest.TestCase):
     """Verify .claude/settings.json, CODEOWNERS, and ast-grep JSON enforcement rules."""
 
     def test_claude_settings_hardened_and_hookless(self) -> None:
         self.assertTrue(CLAUDE_SETTINGS_PATH.is_file(), msg="Missing .claude/settings.json")
-        data: dict[str, Any] = json.loads(CLAUDE_SETTINGS_PATH.read_text(encoding="utf-8"))
-        self.assertIsInstance(data, dict)
+        data = _loads_no_duplicate_keys(CLAUDE_SETTINGS_PATH.read_text(encoding="utf-8"))
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+            _loads_no_duplicate_keys('{"sandbox": {}, "sandbox": {}}')
 
         # Repo-level .claude/settings.json must never ship executable hooks
         self.assertNotIn("hooks", data)
@@ -45,53 +60,84 @@ class TestCliNativeRules(unittest.TestCase):
         fs_cfg = sandbox.get("filesystem")
         self.assertIsInstance(fs_cfg, dict)
         assert isinstance(fs_cfg, dict)
-        deny_read = set(fs_cfg.get("denyRead", []))
-        for path_pat in (
+        deny_read_list = fs_cfg.get("denyRead", [])
+        deny_write_list = fs_cfg.get("denyWrite", [])
+        self.assertIsInstance(deny_read_list, list)
+        self.assertIsInstance(deny_write_list, list)
+        self.assertEqual(len(deny_read_list), len(set(deny_read_list)))
+        self.assertEqual(len(deny_write_list), len(set(deny_write_list)))
+        self.assertFalse(
+            any("~/" in p for p in (*deny_read_list, *deny_write_list)),
+            msg="sandbox.filesystem must not contain tilde (~/) deny paths (AGENTS.md:5 / REVIEW.md)",
+        )
+        expected_deny_read = {
             ".env",
+            ".env.*",
+            "**/.env",
             "**/.env.*",
+            "age.txt",
             "**/age.txt",
-            "~/.ssh/**",
-            "~/.gemini/config/config.json",
-            "~/.codex/auth.json",
-            "~/Documents/upstream/**",
-        ):
-            self.assertIn(
-                path_pat, deny_read, msg=f"Missing sandbox.filesystem.denyRead: {path_pat}"
-            )
-        deny_write = set(fs_cfg.get("denyWrite", []))
-        for path_pat in (
+            "live-age.txt",
+            "**/live-age.txt",
+            "**/.config/fnox/age.txt",
+            "**/.ssh/**",
+            "**/.gemini/config/config.json",
+            "**/.codex/auth.json",
+            "**/Documents/upstream/**",
+        }
+        expected_deny_write = {
             ".claude/settings*.json",
             ".claude/hooks/**",
             ".agents/scripts/**",
-        ):
-            self.assertIn(
-                path_pat, deny_write, msg=f"Missing sandbox.filesystem.denyWrite: {path_pat}"
-            )
+        }
+        self.assertEqual(set(deny_read_list), expected_deny_read)
+        self.assertEqual(set(deny_write_list), expected_deny_write)
 
         deny = perms.get("deny")
         self.assertIsInstance(deny, list)
         assert isinstance(deny, list)
-        deny_set = set(deny)
-
-        required_denies = (
+        self.assertEqual(len(deny), len(set(deny)))
+        self.assertEqual(len(deny), 60)
+        self.assertFalse(
+            any("~/" in rule for rule in deny),
+            msg="permissions.deny must not contain tilde (~/) paths (AGENTS.md:5 / REVIEW.md)",
+        )
+        expected_denies = {
             "Read(.env)",
             "Read(.env.*)",
             "Read(**/.env)",
             "Read(**/.env.*)",
+            "Edit(.env)",
+            "Edit(.env.*)",
+            "Edit(**/.env)",
+            "Edit(**/.env.*)",
+            "Write(.env)",
+            "Write(.env.*)",
+            "Write(**/.env)",
+            "Write(**/.env.*)",
+            "Read(age.txt)",
             "Read(**/age.txt)",
+            "Read(live-age.txt)",
+            "Read(**/live-age.txt)",
             "Read(**/.config/fnox/age.txt)",
-            "Read(~/.ssh/**)",
-            "Edit(~/.ssh/**)",
-            "Write(~/.ssh/**)",
-            "Read(~/.gemini/config/config.json)",
-            "Edit(~/.gemini/config/config.json)",
-            "Write(~/.gemini/config/config.json)",
-            "Read(~/.codex/auth.json)",
-            "Edit(~/.codex/auth.json)",
-            "Write(~/.codex/auth.json)",
-            "Read(~/Documents/upstream/**)",
-            "Edit(~/Documents/upstream/**)",
-            "Write(~/Documents/upstream/**)",
+            "Edit(age.txt)",
+            "Edit(**/age.txt)",
+            "Edit(**/.config/fnox/age.txt)",
+            "Write(age.txt)",
+            "Write(**/age.txt)",
+            "Write(**/.config/fnox/age.txt)",
+            "Read(**/.ssh/**)",
+            "Edit(**/.ssh/**)",
+            "Write(**/.ssh/**)",
+            "Read(**/.gemini/config/config.json)",
+            "Edit(**/.gemini/config/config.json)",
+            "Write(**/.gemini/config/config.json)",
+            "Read(**/.codex/auth.json)",
+            "Edit(**/.codex/auth.json)",
+            "Write(**/.codex/auth.json)",
+            "Read(**/Documents/upstream/**)",
+            "Edit(**/Documents/upstream/**)",
+            "Write(**/Documents/upstream/**)",
             "Bash(git * --hard*)",
             "Bash(git checkout -- *)",
             "Bash(git stash drop *)",
@@ -100,6 +146,8 @@ class TestCliNativeRules(unittest.TestCase):
             "Bash(*git*push*--force*)",
             "Bash(*git*push* -f*)",
             "Bash(*--force-with-lease*)",
+            "Bash(*--force-if-includes*)",
+            "Bash(git push * +*)",
             "Bash(*--no-verify*)",
             "Bash(gh pr merge *)",
             "Bash(gh api *merge*)",
@@ -115,9 +163,8 @@ class TestCliNativeRules(unittest.TestCase):
             "Edit(/.agents/scripts/**)",
             "Write(.agents/scripts/**)",
             "Write(/.agents/scripts/**)",
-        )
-        for rule in required_denies:
-            self.assertIn(rule, deny_set, msg=f"Missing required deny rule: {rule}")
+        }
+        self.assertEqual(set(deny), expected_denies)
 
     def test_codeowners_and_plugin_hooks_disabled_invariant(self) -> None:
         self.assertTrue(CODEOWNERS_PATH.is_file(), msg="Missing .github/CODEOWNERS")
@@ -183,6 +230,42 @@ class TestCliNativeRules(unittest.TestCase):
                 ),
                 "no-unharnessed-bypass-permissions-json",
             ),
+            "blank_deny/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["", "   "],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "stringified_sandbox/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": "true",
+                            "failIfUnavailable": "true",
+                            "allowUnsandboxedCommands": "false",
+                            "autoAllowBashIfSandboxed": "true",
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
             "fail_open/.claude/settings.json": (
                 json.dumps(
                     {
@@ -231,8 +314,107 @@ class TestCliNativeRules(unittest.TestCase):
                 json.dumps({"runner": "oh-my-codex --yolo"}),
                 "no-banned-wrapper-hooks-json",
             ),
+            "missing_enabled/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "missing_fail_if_unavailable/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "missing_allow_unsandboxed/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "missing_auto_allow/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "nested_profile/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "profiles": {
+                            "dev": {
+                                "permissions": {
+                                    "defaultMode": "bypassPermissions",
+                                    "deny": [],
+                                }
+                            }
+                        }
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
             "wrapper_cflow/mcp.json": (
                 json.dumps({"mcpServers": {"legacy": {"command": "claude-flow"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_ruflo/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "ruflo"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_openclaw/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "openclaw"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_bmad/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "bmad-method"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_openagent/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "oh-my-openagent"}}}),
                 "no-banned-wrapper-hooks-json",
             ),
         }
@@ -249,21 +431,25 @@ class TestCliNativeRules(unittest.TestCase):
                         "failIfUnavailable": True,
                         "allowUnsandboxedCommands": False,
                         "autoAllowBashIfSandboxed": True,
+                        "filesystem": {
+                            "denyWrite": [".claude/settings*.json"],
+                            "denyRead": ["**/.ssh/**"],
+                        },
                     },
                 }
             ),
-            "clean_str/.claude/settings.json": json.dumps(
+            "clean_auto/.claude/settings.json": json.dumps(
                 {
                     "permissions": {
-                        "defaultMode": "bypassPermissions",
+                        "defaultMode": "auto",
                         "ask": [],
                         "deny": ["Bash(git clean *)"],
                     },
                     "sandbox": {
-                        "enabled": "true",
-                        "failIfUnavailable": "true",
-                        "allowUnsandboxedCommands": "false",
-                        "autoAllowBashIfSandboxed": "true",
+                        "enabled": True,
+                        "failIfUnavailable": True,
+                        "allowUnsandboxedCommands": False,
+                        "autoAllowBashIfSandboxed": False,
                     },
                 }
             ),
