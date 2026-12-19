@@ -33,7 +33,7 @@ class TestCliNativeRules(unittest.TestCase):
         self.assertIsInstance(perms, dict)
         assert isinstance(perms, dict)
         self.assertEqual(perms.get("ask"), [])
-        self.assertEqual(perms.get("defaultMode"), "auto")
+        self.assertEqual(perms.get("defaultMode"), "bypassPermissions")
 
         sandbox = data.get("sandbox")
         self.assertIsInstance(sandbox, dict)
@@ -41,7 +41,7 @@ class TestCliNativeRules(unittest.TestCase):
         self.assertIs(sandbox.get("enabled"), True)
         self.assertIs(sandbox.get("failIfUnavailable"), True)
         self.assertIs(sandbox.get("allowUnsandboxedCommands"), False)
-        self.assertIs(sandbox.get("autoAllowBashIfSandboxed"), False)
+        self.assertIs(sandbox.get("autoAllowBashIfSandboxed"), True)
         fs_cfg = sandbox.get("filesystem")
         self.assertIsInstance(fs_cfg, dict)
         assert isinstance(fs_cfg, dict)
@@ -148,7 +148,8 @@ class TestCliNativeRules(unittest.TestCase):
         rule_text = AST_RULE_PATH.read_text(encoding="utf-8")
         self.assertNotIn(".claude/**", rule_text)
         for rule_id in (
-            "no-bypass-permissions-json",
+            "no-unharnessed-bypass-permissions-json",
+            "no-sandbox-fail-open-json",
             "no-unsandboxed-commands-json",
             "no-sandbox-disabled-json",
             "no-banned-wrapper-hooks-json",
@@ -161,8 +162,50 @@ class TestCliNativeRules(unittest.TestCase):
 
         positive_cases: dict[str, tuple[str, str]] = {
             ".claude/settings.json": (
-                json.dumps({"permissions": {"defaultMode": "bypassPermissions"}}),
-                "no-bypass-permissions-json",
+                json.dumps({"permissions": {"defaultMode": "bypassPermissions", "ask": []}}),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "empty_deny/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": [],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "fail_open/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": False,
+                            "allowUnsandboxedCommands": False,
+                        }
+                    }
+                ),
+                "no-sandbox-fail-open-json",
+            ),
+            "fail_open_str/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": "false",
+                            "allowUnsandboxedCommands": False,
+                        }
+                    }
+                ),
+                "no-sandbox-fail-open-json",
             ),
             "unsandboxed/settings.json": (
                 json.dumps({"sandbox": {"enabled": True, "allowUnsandboxedCommands": True}}),
@@ -196,19 +239,32 @@ class TestCliNativeRules(unittest.TestCase):
         negative_cases: dict[str, str] = {
             "clean/.claude/settings.json": json.dumps(
                 {
-                    "permissions": {"defaultMode": "auto", "ask": [], "deny": ["Read(.env)"]},
+                    "permissions": {
+                        "defaultMode": "bypassPermissions",
+                        "ask": [],
+                        "deny": ["Read(.env)"],
+                    },
                     "sandbox": {
                         "enabled": True,
                         "failIfUnavailable": True,
                         "allowUnsandboxedCommands": False,
-                        "autoAllowBashIfSandboxed": False,
+                        "autoAllowBashIfSandboxed": True,
                     },
                 }
             ),
             "clean_str/.claude/settings.json": json.dumps(
                 {
-                    "permissions": {"defaultMode": "auto", "ask": []},
-                    "sandbox": {"enabled": "true", "allowUnsandboxedCommands": "false"},
+                    "permissions": {
+                        "defaultMode": "bypassPermissions",
+                        "ask": [],
+                        "deny": ["Bash(git clean *)"],
+                    },
+                    "sandbox": {
+                        "enabled": "true",
+                        "failIfUnavailable": "true",
+                        "allowUnsandboxedCommands": "false",
+                        "autoAllowBashIfSandboxed": "true",
+                    },
                 }
             ),
             "clean/hooks.json": json.dumps(

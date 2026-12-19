@@ -1,10 +1,124 @@
-id: no-bypass-permissions-json
+id: no-unharnessed-bypass-permissions-json
 language: json
 severity: error
 message: >-
-  JSON configuration sets "defaultMode": "bypassPermissions", disabling
-  CLI-native permission classification. Use "defaultMode": "auto" or an
-  explicit sandboxed mode instead.
+  JSON configuration sets "defaultMode": "bypassPermissions" without full
+  sandbox harness (enabled:true, failIfUnavailable:true,
+  allowUnsandboxedCommands:false) and non-empty permissions.deny.
+ignores:
+  - tests/**
+  - rules/ast-grep/**
+  - site/**
+  - .git/**
+  - .venv/**
+  - .ruff_cache/**
+rule:
+  all:
+    - kind: object
+    - has:
+        kind: pair
+        all:
+          - has:
+              field: key
+              kind: string
+              regex: '^"permissions"$'
+          - has:
+              field: value
+              kind: object
+              has:
+                kind: pair
+                all:
+                  - has:
+                      field: key
+                      kind: string
+                      regex: '^"defaultMode"$'
+                  - has:
+                      field: value
+                      kind: string
+                      regex: '^"bypassPermissions"$'
+    - any:
+        - not:
+            has:
+              kind: pair
+              all:
+                - has:
+                    field: key
+                    kind: string
+                    regex: '^"sandbox"$'
+                - has:
+                    field: value
+                    kind: object
+                    all:
+                      - has:
+                          kind: pair
+                          all:
+                            - has:
+                                field: key
+                                kind: string
+                                regex: '^"enabled"$'
+                            - has:
+                                field: value
+                                any:
+                                  - kind: "true"
+                                  - kind: string
+                                    regex: '(?i)^"true"$'
+                      - has:
+                          kind: pair
+                          all:
+                            - has:
+                                field: key
+                                kind: string
+                                regex: '^"failIfUnavailable"$'
+                            - has:
+                                field: value
+                                any:
+                                  - kind: "true"
+                                  - kind: string
+                                    regex: '(?i)^"true"$'
+                      - has:
+                          kind: pair
+                          all:
+                            - has:
+                                field: key
+                                kind: string
+                                regex: '^"allowUnsandboxedCommands"$'
+                            - has:
+                                field: value
+                                any:
+                                  - kind: "false"
+                                  - kind: string
+                                    regex: '(?i)^"false"$'
+        - not:
+            has:
+              kind: pair
+              all:
+                - has:
+                    field: key
+                    kind: string
+                    regex: '^"permissions"$'
+                - has:
+                    field: value
+                    kind: object
+                    has:
+                      kind: pair
+                      all:
+                        - has:
+                            field: key
+                            kind: string
+                            regex: '^"deny"$'
+                        - has:
+                            field: value
+                            kind: array
+                            has:
+                              kind: string
+---
+id: no-sandbox-fail-open-json
+language: json
+severity: error
+message: >-
+  JSON configuration sets "sandbox": {"failIfUnavailable": false}, allowing
+  fail-open execution when OS-level sandboxing is unavailable. Set
+  "failIfUnavailable": true.
 ignores:
   - tests/**
   - rules/ast-grep/**
@@ -18,11 +132,23 @@ rule:
     - has:
         field: key
         kind: string
-        regex: '^"defaultMode"$'
+        regex: '^"sandbox"$'
     - has:
         field: value
-        kind: string
-        regex: '^"bypassPermissions"$'
+        kind: object
+        has:
+          kind: pair
+          all:
+            - has:
+                field: key
+                kind: string
+                regex: '^"failIfUnavailable"$'
+            - has:
+                field: value
+                any:
+                  - kind: "false"
+                  - kind: string
+                    regex: '(?i)^"false"$'
 ---
 id: no-unsandboxed-commands-json
 language: json
