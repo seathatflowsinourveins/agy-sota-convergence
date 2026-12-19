@@ -973,7 +973,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             # A. UPSTREAM.md version drift fails Gate [16]
             upstream_md = troot / "UPSTREAM.md"
             orig_up = upstream_md.read_text(encoding="utf-8")
-            upstream_md.write_text(orig_up.replace("`0.17.6`", "`0.17.5`", 1), encoding="utf-8")
+            upstream_md.write_text(orig_up.replace("`0.17.7`", "`0.17.5`", 1), encoding="utf-8")
             rc1, out1 = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
             self.assertEqual(rc1, 1, msg=out1)
             self.assertIn("[16][FAIL] upstream_registry_and_map_parity", out1)
@@ -5981,8 +5981,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         se = entries["l9_skillevaluator"]
-        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", se["install_command"])
-        self.assertNotIn("skillevaluator[all]==1.3.1", se["install_command"])
+        self.assertIn("skillevaluator[tier2,tier3]==1.4.0", se["install_command"])
+        self.assertNotIn("skillevaluator[all]==1.4.0", se["install_command"])
         self.assertIn("harbor[gke]==0.27.0", se["adapter_boundary"])
         self.assertIn("mcp<3,>=2.3.0", se["adapter_boundary"])
 
@@ -6005,8 +6005,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         adr11 = (
             REPO_ROOT / "docs/adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md"
         ).read_text(encoding="utf-8")
-        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", adr11)
-        self.assertNotIn("skillevaluator[all]==1.3.1", adr11)
+        self.assertIn("skillevaluator[tier2,tier3]==1.4.0", adr11)
+        self.assertNotIn("skillevaluator[all]==1.4.0", adr11)
         self.assertIn("harbor[gke]==0.27.0", adr11)
         self.assertIn("CI enforces 70", adr11)
         self.assertIn("pinned, not executed by CI or check.sh", adr11)
@@ -6014,8 +6014,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn(">= MIN_UNITTESTS", adr11)
 
         registry = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
-        self.assertNotIn("skillevaluator[all]==1.3.1", registry)
-        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", registry)
+        self.assertNotIn("skillevaluator[all]==1.4.0", registry)
+        self.assertIn("skillevaluator[tier2,tier3]==1.4.0", registry)
 
     def test_74_wave5_research_corpus_files_reconciled_with_git_tracked(self) -> None:
         """Wave 5 reconciles saturation_proof.research_corpus_files cleanly with all tracked files."""
@@ -6397,7 +6397,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
-        self.assertEqual(len(entries), 37)
+        self.assertEqual(len(entries), 36)
 
         # Hard keeps & single-owner deduplication
         self.assertEqual(entries["l6_dbos"]["pinned_version"], "3.7.0")
@@ -6408,7 +6408,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("l4_bifrost_gateway", entries)
         self.assertEqual(entries["l4_bifrost_gateway"]["layer"], "L4")
         self.assertNotIn("l5_bifrost_gateway", entries)
-        self.assertEqual(entries["l9_marimo"]["layer"], "L9")
+        self.assertNotIn("l9_marimo", entries)
         self.assertEqual(entries["l8_actionlint"]["pinned_version"], "1.7.12")
 
         # Pruned zero-consumer pins absent from registry, mise.toml, and parsed pyproject.toml
@@ -6448,7 +6448,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         opt_deps = pyproject.get("project", {}).get("optional-dependencies", {})
         self.assertNotIn("local-ml", dep_groups)
         self.assertIn("dbos==3.7.0", dep_groups.get("cloud", []))
-        self.assertIn("pydantic-ai==2.79.0", dep_groups.get("cloud", []))
+        self.assertIn("pydantic-ai==2.81.0", dep_groups.get("cloud", []))
         self.assertIn("dspy==3.5.0", dep_groups.get("eval", []))
         all_py_specs = [
             str(s).strip() for s in pyproject.get("project", {}).get("dependencies", [])
@@ -6527,7 +6527,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 layer_sections[cur_layer] += ln + "\n"
         self.assertIn("maximhq/bifrost", layer_sections["L4"])
         self.assertNotIn("maximhq/bifrost", layer_sections["L5"])
-        self.assertIn("`marimo`", layer_sections["L9"])
+        self.assertNotIn("`marimo`", layer_sections["L9"])
         self.assertNotIn("`marimo`", layer_sections["L2"])
         self.assertNotIn("`marimo`", layer_sections["L6"])
         self.assertIn("`dbos`", layer_sections["L6"])
@@ -7016,7 +7016,7 @@ class TestTier3Gate(unittest.TestCase):
             },
             "other": other,
             # Rows observed from the pinned CLI with the Tier 3 extra and no provider.
-            "package": {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.3.1"},
+            "package": {"check": "CLI package", "status": "pass", "detail": "skillevaluator 1.4.0"},
             "provider": {
                 "check": "Public LLM provider",
                 "status": "fail",
@@ -7076,6 +7076,7 @@ class TestTier3Gate(unittest.TestCase):
             (
                 "#!/bin/sh\n"
                 'case "$1" in\n'
+                '  --version) echo "skillevaluator, version 1.4.0" ;;\n'
                 f"{tier1_arm}"
                 "  health-check)\n"
                 f'    echo "$*" >> "{calls_log}"\n'
@@ -7216,7 +7217,7 @@ SKIPPED=2
             report("pass", package, {"check": "provider model", "status": "warn", "detail": "x"}),
             report("pass", {"status": "pass", "detail": "no check name"}),
             report("pass", {"check": "CLI package", "status": "pass"}),
-            healthy.replace('"detail": "skillevaluator 1.3.1"', '"detail": null'),
+            healthy.replace('"detail": "skillevaluator 1.4.0"', '"detail": null'),
             report("pass", package | {"check": ""}),
             report("pass", package | {"status": canary + "-status"}),
             report("pass", package | {canary + "-key": ""}),
@@ -7224,7 +7225,7 @@ SKIPPED=2
         )
         cases = (
             # CI, report, probe exit, stderr, strict exit, gate exit, calls, final skips, diagnostic
-            ("1", absent, 1, "", 7, 1, probe, None, "install skillevaluator[tier3]==1.3.1"),
+            ("1", absent, 1, "", 7, 1, probe, None, "install skillevaluator[tier3]==1.4.0"),
             ("1", healthy, 0, "", 0, 0, probe + strict, 2, ""),
             ("1", healthy, 0, "", 7, 7, probe + strict[:1], None, ""),
             ("1", warning, 0, canary, 0, 0, probe + strict, 2, ""),
@@ -7485,7 +7486,7 @@ SKIPPED=2
                     0,
                     1,
                     probe_call,
-                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.3.1",
+                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.4.0",
                 ),
                 (
                     "ci_keyless_duplicate_row",
@@ -7832,7 +7833,7 @@ SKIPPED=2
                     1,
                     probe_call,
                     "",
-                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.3.1",
+                    "[ERROR] Tier 3 health-check (exit 1): install skillevaluator[tier3]==1.4.0",
                 ),
                 (
                     "ci_strict_validation_failure_aborts_at_gate11",
@@ -9965,9 +9966,9 @@ class TestUpstreamLifecycle(unittest.TestCase):
             tools,
             [
                 "ast-grep-cli==0.51.3:",
-                "ruff==0.17.6:",
-                "skillevaluator==1.3.1:",
-                "ty==1.1.0:",
+                "ruff==0.17.7:",
+                "skillevaluator==1.4.0:",
+                "ty==1.4.0:",
                 "zensical==0.1.5:",
                 "zizmor==1.33.1:",
             ],
@@ -11692,7 +11693,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         uvx_ev = [e for e in events if e["cmd"] == "uvx"]
         self.assertEqual(
             [e["args"] for e in uvx_ev],
-            [["--python", "3.13", "skillevaluator==1.3.1", "--version"]],
+            [["--python", "3.13", "skillevaluator==1.4.0", "--version"]],
         )
         uv_venv = [e for e in events if e["cmd"] == "uv" and e["args"][:1] == ["venv"]]
         self.assertEqual(len(uv_venv), 1)
@@ -11704,7 +11705,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         self.assertTrue(
             install_args[install_args.index("--python") + 1].endswith("/venv/bin/python")
         )
-        self.assertIn("skillevaluator[tier2,tier3]==1.3.1", install_args)
+        self.assertIn("skillevaluator[tier2,tier3]==1.4.0", install_args)
         self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, install_args)
 
         check_events = [e for e in events if e["cmd"] == "check.sh"]
@@ -13093,7 +13094,7 @@ class TestEvaluateSkills(unittest.TestCase):
         eval_stderr: str = "",
         scan_stderr: str = "",
         write_report: bool = True,
-        version: str = "1.3.1",
+        version: str = "1.4.0",
         scanner_version: str = "2.13.7",
         high: int = 0,
         critical: int = 0,
@@ -18793,14 +18794,28 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
             ),
         )
+        grand_reset_2026_12_19_ids = {
+            "ADR-0001",
+            "ADR-0004",
+            "ADR-0005",
+            "ADR-0007",
+            "ADR-0008",
+            "ADR-0010",
+            "ADR-0011",
+            "ADR-0012",
+        }
         wave_b_amended_ids = {"ADR-0001", "ADR-0003", "ADR-0006", "ADR-0011", "ADR-0012"}
         w54_amended_ids = {"ADR-0003", "ADR-0010", "ADR-0011"}
         for adr_id, rel in amended_w26:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             expected_newest = (
-                "2026-12-18"
-                if adr_id in wave_b_amended_ids
-                else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+                "2026-12-19"
+                if adr_id in grand_reset_2026_12_19_ids
+                else (
+                    "2026-12-18"
+                    if adr_id in wave_b_amended_ids
+                    else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+                )
             )
             with self.subTest(adr=adr_id, mode="w26_desc_2026_12_16"):
                 dates = self._assert_adr_madr4_and_amendment_chronology(
@@ -18818,7 +18833,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-18")
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-19")
 
         # Frontier-only multi_hour_cadence (zero active gpt-6.2* / gemini-2.5* / claude-4* / haiku legacy models)
         legacy_pat = re.compile(
@@ -19733,7 +19748,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         manifest = json.loads(
             (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-18")
+        self.assertEqual(manifest["metadata"]["as_of_date"], "2026-12-19")
 
         catalog_lines = (
             (REPO_ROOT / "docs/adrs/CATALOG.md").read_text(encoding="utf-8").splitlines()
@@ -19747,10 +19762,10 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         guide_lines = (
             (REPO_ROOT / "docs/manifest-guide.md").read_text(encoding="utf-8").splitlines()
         )
-        w_as_of_lines = [ln for ln in guide_lines if ln.startswith("- **As of:** `2026-12-18`")]
+        w_as_of_lines = [ln for ln in guide_lines if ln.startswith("- **As of:** `2026-12-19`")]
         self.assertEqual(len(w_as_of_lines), 1)
         w_as_of_prefix = w_as_of_lines[0].split("building on `2026-12-16`", 1)[0]
-        checked_surfaces.append(("docs/manifest-guide.md:AsOf2026-12-18", w_as_of_prefix))
+        checked_surfaces.append(("docs/manifest-guide.md:AsOf2026-12-19", w_as_of_prefix))
 
         for surface_name, surface_text in checked_surfaces:
             with self.subTest(surface=surface_name, mode="layer_a_domain_neutrality"):

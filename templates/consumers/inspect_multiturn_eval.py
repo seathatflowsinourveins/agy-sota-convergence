@@ -1,7 +1,7 @@
 """Drop-in V1.1 consumer for Inspect AI multi-turn evaluation + Inspect View (ADR-0011).
 
 Pins:
-- inspect-ai==0.3.292 (cooldown preserved; GHSA-842h-2m37-r4xw affects < 0.3.297 incl. 0.3.292 and skipped 0.3.295 — trusted/offline datasets in isolated containers only until 0.3.297 clears 2026-12-16T21:02Z)
+- inspect-ai==0.3.297 (promoted 2026-12-19, 9.25d >= 7d, 0 yanks, MIT; fixes GHSA-842h-2m37-r4xw; 0.3.298 held 2.47d)
 - Standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 (Delete-to-Add; Inspect AI covers multi-turn evaluation).
 
 Role: Multi-turn behavioral evaluation with native Inspect View log inspection.
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 PINNED_VERSIONS: dict[str, str] = {
-    "inspect-ai": "0.3.292",
+    "inspect-ai": "0.3.297",
 }
 
 
@@ -77,7 +77,7 @@ def build_multiturn_task(
     if sample_cls is None:
         raise RuntimeError(
             "inspect_ai.dataset.Sample missing; "
-            "pin inspect-ai==0.3.292 in [dependency-groups].eval."
+            "pin inspect-ai==0.3.297 in [dependency-groups].eval."
         )
 
     sample_objects: list[Any] = []

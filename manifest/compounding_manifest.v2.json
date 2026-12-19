@@ -3,7 +3,7 @@
     "manifest_id": "agy-sota-compounding-convergence-manifest",
     "manifest_version": "3.4.6",
     "schema_version": "2.3.0",
-    "as_of_date": "2026-12-18",
+    "as_of_date": "2026-12-19",
     "architecture_doctrine": "upstream_only_zero_self_invention",
     "governance_mode": "strict_ratchet_fail_closed",
     "canonical_sources": [
@@ -277,7 +277,7 @@
       ],
       "canonical_upstream_local": [
         "Google Antigravity App 2.0 (2.40.1, native ~/.agents/skills discovery, expanded Auto, MCP OAuth offline refresh), Go CLI agy (1.5.30 Mac & WSL2 live upstream-stable per ADR-0004/ADR-0006; 1.5.22 retained repo baseline in mise prune.exclude, agentMode: auto, agy acp protocol note), and Python SDK (google-antigravity==0.1.24); 5 zero-consumer IDE-surface registry rows pruned 2026-12-05 (covering standalone IDE + 7 IDE integrations; 4 ACP editors shared 1 row)",
-        "Balanced tri-runtime orchestration across 3-family upstream-stable peer CLIs (Antigravity, Claude Code 2.1.348 [/code-review, /eval-builder, claude agents], and Codex 0.177.3 / GPT-6.3 Astra [codex review, multi_agent_v2, goals, memories]; zero-bot-home-code-monolith rule restricts bot homes to SOUL.md, MEMORY.md, Markdown notes, and skills/<name>/SKILL.md): claude 2.1.337 (per-machine upstream-stable interactive harness; 2.1.348 Mac live 2026-12-16), codex 0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; 0.177.3 Mac live 2026-12-16 / gpt-6.3-astra Standard service; codex app-server), gemini-cli 0.72.0 (per-machine upstream-stable interactive harness; API/Enterprise), conditional secondary peer pi 1.7.0 harness (not a model family; stays on 7-day cooldown for trusted repos/containers); opencode (2.4.5 Mac observed; 2.5.1 in 7-runtime Orca fleet) moved to defer_exclude (separate runtime adoption decision); marimo 0.26.1 deduplicated exclusively to L9"
+        "Balanced tri-runtime orchestration across 3-family upstream-stable peer CLIs (Antigravity, Claude Code 2.1.348 [/code-review, /eval-builder, claude agents], and Codex 0.177.3 / GPT-6.3 Astra [codex review, multi_agent_v2, goals, memories]; zero-bot-home-code-monolith rule restricts bot homes to SOUL.md, MEMORY.md, Markdown notes, and skills/<name>/SKILL.md): claude 2.1.337 (per-machine upstream-stable interactive harness; 2.1.348 Mac live 2026-12-16), codex 0.175.0 (per-machine upstream-stable interactive harness per ADR-0004/ADR-0006, not a 7-day lockfile promotion; 0.177.3 Mac live 2026-12-16 / gpt-6.3-astra Standard service; codex app-server), gemini-cli 0.72.0 (per-machine upstream-stable interactive harness; API/Enterprise), conditional secondary peer pi 1.7.0 harness (not a model family; stays on 7-day cooldown for trusted repos/containers); opencode (2.4.5 Mac observed; 2.5.1 in 7-runtime Orca fleet) moved to defer_exclude (separate runtime adoption decision); marimo retired/demoted from Layer-A L9 eval core 2026-12-19 (ADR-0011)"
       ],
       "canonical_upstream_cloud": [
         "Antigravity Remote Agents (`antigravity.google.com`, `agy --remote-agent`)",
@@ -387,7 +387,7 @@
       "protocol_or_contract": [
         "MCP `2026-07-28` stateless core; zero new adoption of `SEP-2596` deprecated legacy HTTP+SSE (removal-eligible since `2026-09-03`) or `SEP-2577` / `PR #2858` deprecated Sampling, Roots, Logging, and DCR (`2027-07-28` window); WATCH (deferred): MCP Skills Extension (`SEP-2640`) & `@modelcontextprotocol/ext-apps@2.1.0` (WebMCP bridge on by default)",
         "MCP Apps single-file `ui://` HTML (`<=10 MiB`), persisted `CallToolResult <= 1 MiB`, `<=4` concurrent calls, default-deny CSP, plain-text `content` fallback for CLI/IDE",
-        "MCP 2026-07-28 baseline already ships finalized SEP-2322 (Multi Round-Trip Requests / MRTR, final 2026-05-06) in Python mcp==2.3.0 and TypeScript @modelcontextprotocol/* (v2.4.0 pinned; v2.5.0 cooled 2026-12-08); WATCH (unshipped, zero pre-GA shims): MCP Tasks Extension (SEP-2663, io.modelcontextprotocol/tasks, python-sdk#2806/#3005 & typescript-sdk#2189/#2782 open) — adopt only after GA spec merge, stable release in both Python mcp and TypeScript @modelcontextprotocol/* SDKs, and 7-day supply-chain cooldown"
+        "MCP 2026-07-28 baseline already ships finalized SEP-2322 (Multi Round-Trip Requests / MRTR, final 2026-05-06) in Python mcp==2.3.0 and TypeScript @modelcontextprotocol/* (v2.5.0 pinned 2026-12-19; v2.6.0 held 1.34d); WATCH (unshipped, zero pre-GA shims): MCP Tasks Extension (SEP-2663, io.modelcontextprotocol/tasks, python-sdk#2806/#3005 & typescript-sdk#2189/#2782 open) — adopt only after GA spec merge, stable release in both Python mcp and TypeScript @modelcontextprotocol/* SDKs, and 7-day supply-chain cooldown"
       ],
       "forbidden_self_invention": [
         "Hand-written `postMessage` JSON-RPC iframe bridges instead of `@modelcontextprotocol/ext-apps`",
@@ -406,16 +406,16 @@
         "backend_typed_agent_application_frameworks"
       ],
       "canonical_upstream_local": [
-        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.79.0 / pydantic-ai-slim==2.79.0, DBOSDurability; promoted in Wave 5A 2026-12-14 after clearing its 7-day cooldown; as of 2026-12-16, 2.80.0 [PyPI 2026-12-09T01:14:39Z / slim 01:14:45Z] cleared 7-day cooldown 2026-12-16T01:14:46Z [unpromoted pending a dedicated lockfile wave] while 2.81.0 [2026-12-11T20:50:52Z] remains in cooldown on PyPI until 2026-12-18T20:51Z); marimo deduplicated exclusively to L9",
+        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.81.0 / pydantic-ai-slim==2.81.0, DBOSDurability; cleared 7-day cooldown 2026-12-18T20:51Z, promoted 2026-12-19 superseding Wave 5A 2.79.0; 2.82.0 held 2.17d); Marimo retired from Layer-A L9 eval core 2026-12-19",
         "AGY App v2.35.1+ restart auto-resume and google-antigravity SDK LocalAgentConfig(save_dir, conversation_id >= 32 chars [A-Za-z0-9-])"
       ],
       "canonical_upstream_cloud": [
-        "DBOS (3.7.0) hosting PydanticAI v2 (2.79.0) plus conditional vendor-native SDKs (openai-agents 0.26.2, claude-agent-sdk 0.2.189) for banked-API lanes; temporalio, restate-sdk, google-adk (Wave 4 ref 2.16.0), langgraph (Wave 4 ref 1.2.25), agent-framework, strands-agents, and mastra pruned 2026-12-05 (0 consumers)"
+        "DBOS (3.7.0) hosting PydanticAI v2 (2.81.0) plus conditional vendor-native SDKs (openai-agents 0.26.2, claude-agent-sdk 0.2.189) for banked-API lanes; temporalio, restate-sdk, google-adk (Wave 4 ref 2.16.0), langgraph (Wave 4 ref 1.2.25), agent-framework, strands-agents, and mastra pruned 2026-12-05 (0 consumers)"
       ],
       "protocol_or_contract": [
         "Deterministic workflow state separated from non-deterministic LLM/tool Activities with idempotency keys",
         "Explicit `conversation_id` / thread persistence contracts without implicit in-memory assumptions",
-        "Non-co-installation isolation (`Item 499` hold): `[dependency-groups].cloud` (`pydantic-ai==2.79.0` -> `pydantic-ai-slim[logfire]==2.79.0` -> `logfire>=4.39.0` -> `logfire-sdk==6.2.0` enforcing `opentelemetry-api<1.46.0` & `opentelemetry-semantic-conventions<0.67b0`, plus `<1.45.0` on earlier `logfire-sdk` betas) and `[dependency-groups].sdk` (`opentelemetry-sdk==1.46.1` / `0.67b1`) MUST install strictly in separate isolated environments (`UV_PROJECT_ENVIRONMENT=.venv-sdk uv sync --only-group sdk` vs `UV_PROJECT_ENVIRONMENT=.venv-cloud uv sync --only-group cloud`; enforced natively via `[tool.uv] conflicts = [[{ group = 'sdk' }, { group = 'cloud' }]]` after `uv pip compile --group sdk --group cloud` exited unsatisfiable); root `dependencies = []` stays empty and offline consumer tests verify `durable_pydantic_dbos.py` & `otel_genai_routing.py` via isolated stdlib test doubles",
+        "Non-co-installation isolation (`Item 499` hold): `[dependency-groups].cloud` (`pydantic-ai==2.81.0` -> `pydantic-ai-slim[logfire]==2.81.0` -> `logfire>=4.39.0` -> `logfire-sdk==6.2.0` enforcing `opentelemetry-api<1.46.0` & `opentelemetry-semantic-conventions<0.67b0`, plus `<1.45.0` on earlier `logfire-sdk` betas) and `[dependency-groups].sdk` (`opentelemetry-sdk==1.46.1` / `0.67b1`) MUST install strictly in separate isolated environments (`UV_PROJECT_ENVIRONMENT=.venv-sdk uv sync --only-group sdk` vs `UV_PROJECT_ENVIRONMENT=.venv-cloud uv sync --only-group cloud`; enforced natively via `[tool.uv] conflicts = [[{ group = 'sdk' }, { group = 'cloud' }]]` after `uv pip compile --group sdk --group cloud` exited unsatisfiable); root `dependencies = []` stays empty and offline consumer tests verify `durable_pydantic_dbos.py` & `otel_genai_routing.py` via isolated stdlib test doubles",
         "Layer-A/Layer-B domain boundary (`ADR-0002`): downstream Layer-B frameworks (e.g., `NautilusTrader`, `FINOS OpenBB`) remain external reference-only consumer planes in their own lockfiles outside Layer-A `pyproject.toml`"
       ],
       "forbidden_self_invention": [
@@ -423,7 +423,7 @@
         "New deployments built on archived AutoGen or maintenance-mode Semantic Kernel instead of typed L6 stacks (`pydantic-ai` + `dbos`, or deferred .NET alternative Microsoft Agent Framework 1.0 GA)",
         "Running multi-day production workflows inside volatile interactive desktop chat loops"
       ],
-      "verification_gate": "Verify idempotent Activity boundaries, `importlib.metadata.version` package checks (`dbos==3.7.0` / `pydantic-ai==2.79.0`), crash-restart replay tests without duplicate side effects, and zero archived AutoGen, maintenance-mode Semantic Kernel, or pruned L6 framework pins (`temporalio`/`restate-sdk`/`langgraph`/`google-adk`/`agent-framework`/`strands-agents`/`mastra`)."
+      "verification_gate": "Verify idempotent Activity boundaries, `importlib.metadata.version` package checks (`dbos==3.7.0` / `pydantic-ai==2.81.0`), crash-restart replay tests without duplicate side effects, and zero archived AutoGen, maintenance-mode Semantic Kernel, or pruned L6 framework pins (`temporalio`/`restate-sdk`/`langgraph`/`google-adk`/`agent-framework`/`strands-agents`/`mastra`)."
     },
     {
       "id": "L7",
@@ -500,8 +500,8 @@
       ],
       "canonical_upstream_local": [
         "AGY `agy plugin validate --strict --json`",
-        "SkillEvaluator CLI `skillevaluator[tier2,tier3]==1.3.1` + tandem `skillspector==2.13.7` Tiers 1–3 (`tier1` keyless CI across ten governed skills with file coverage and two explicit upstream gaps; local across four repository skills, `tier2` hosted pinned BGE similarity across ten governed descriptions; local `make skill-eval` runs Ollama similarity checks across the four repository skills at `nemotron-3.5-embed:8b-q8_0@0.75` and `embeddinggemma-2:740m-mxfp8@0.88`, `tier3 validate --strict` hosted and local keyless `4/4` canonical `evals/evals.json` [13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill] + Harbor A/B Skill Lift; `1.3.1` `tier3` aligns on `harbor[gke]==0.27.0` and `mcp<3,>=2.3.0`; GitHub `v1.4.0` tracked separately until a PyPI release qualifies)",
-        "Verification-Before-Completion Iron Law (fresh command output + exit 0), opposite-family `Gemini <-> Claude <-> GPT` review (`agy /swarm @verifier`, `claude 2.1.348 /code-review` + `/eval-builder` historical-PR regression loops, `codex 0.177.3 codex review` / `codex exec -m gpt-6.3-astra`), and single-owner `L9` reactive `marimo==0.26.1` eval trace notebooks"
+        "SkillEvaluator CLI `skillevaluator[tier2,tier3]==1.4.0` + tandem `skillspector==2.13.7` Tiers 1–3 (`tier1` keyless CI across eleven governed skills with file coverage and two explicit upstream gaps; local across five repository skills, `tier2` hosted pinned BGE similarity across eleven governed descriptions; local `make skill-eval` runs Ollama similarity checks across the five repository skills at `nemotron-3.5-embed:8b-q8_0@0.75` and `embeddinggemma-2:740m-mxfp8@0.88`, `tier3 validate --strict` hosted and local keyless `5/5` canonical `evals/evals.json` [13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill] + Harbor A/B Skill Lift; `1.4.0` `tier3` aligns on `harbor[gke]==0.27.0` and `mcp<3,>=2.3.0`)",
+        "Verification-Before-Completion Iron Law (fresh command output + exit 0), opposite-family `Gemini <-> Claude <-> GPT` review (`agy /swarm @verifier`, `claude 2.1.348 /code-review` + `/eval-builder` historical-PR regression loops, `codex 0.177.3 codex review` / `codex exec -m gpt-6.3-astra`) (Marimo retired/demoted from Layer-A L9 eval core 2026-12-19 under Delete-to-Add)"
       ],
       "canonical_upstream_cloud": [
         "Inspect AI (UK AISI) isolated verifier containers and Inspect View (pinned, not executed by CI or check.sh; standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 under Delete-to-Add)",
@@ -512,15 +512,15 @@
       "protocol_or_contract": [
         "Skill promotion requires Tier 1 >= 70 & 0 HIGH/CRIT + Tier 3 all 5 dims >= 0.50 & `skill_lift >= 0.05` & `publication_status == 'pass'` + negative case (`expected_skill: null`)",
         "Adversarial verifier container isolation preventing agent access to grading harness or git history",
-        "Downstream Layer-B analytics notebooks (e.g., `FINOS OpenBB`, `NautilusTrader`) build externally atop Layer-A `marimo==0.26.1` + `duckdb==2.0.1` without adding trading/financial packages to Layer-A `pyproject.toml`",
-        "Zero-mock + property-based back-pressure ratchet (dependencies = []); adopt-on-trigger mutation testing (cosmic-ray==8.9.0 MIT / mutmut==3.10.0 BSD-3-Clause in isolated uv tool or [dependency-groups].eval); Claude /eval-builder (.claude/code-review/eval/, subscription-only <=50%) + /code-review / codex exec review / openai/codex-action paired with Option-A evals; inspect-ai==0.3.297 cleared 7-day cooldown (2026-12-16T21:02Z) and passed isolated offline smoke verification (0.3.292 kept pinned through Waves A-B; skillevaluator==1.4.0 held until 2026-12-18T07:07Z)"
+        "Downstream Layer-B analytics notebooks (e.g., `FINOS OpenBB`, `NautilusTrader`) build externally atop Layer-A `Promptfoo 0.127.0 + Inspect AI 0.3.297 + DSPy 3.5.0/GEPA + SkillEvaluator 1.4.0` + `duckdb==2.0.1` without adding trading/financial packages to Layer-A `pyproject.toml`",
+        "Zero-mock + property-based back-pressure ratchet (dependencies = []); adopt-on-trigger mutation testing (cosmic-ray==8.9.0 MIT / mutmut==3.10.0 BSD-3-Clause in isolated uv tool or [dependency-groups].eval); Claude /eval-builder (.claude/code-review/eval/, subscription-only <=50%) + /code-review / codex exec review / openai/codex-action paired with Option-A evals; inspect-ai==0.3.297 (prior Waves A-B pin: 0.3.292) and skillevaluator==1.4.0 (prior pin: 1.3.1) promoted 2026-12-19 after clearing 7-day cooldown"
       ],
       "forbidden_self_invention": [
         "Custom ad-hoc LLM-as-judge eval scripts duplicating Inspect AI, Promptfoo (wired in Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), or SkillEvaluator",
         "Evaluating or reporting results against retired/contaminated SWE-bench Verified",
         "Using `--max-cases 1` smoke runs or static Grade A scores alone as publication evidence"
       ],
-      "verification_gate": "CI runs pinned SkillEvaluator 1.3.1 Tier 1 and Tier 2 across ten governed skills, with two documented Tier 1 inspection gaps and zero high or critical findings (CI enforces 70), and strict Tier 3 dataset validation across four repository skills, double 18-gate `scripts/verify_manifest.py --verify`, stdlib unittests (>= MIN_UNITTESTS, 0 skipped), and static/security gates (`ast-grep`, `ruff`, `ty`, `shellcheck`, `gitleaks`, `syft`->`osv-scanner`, `zizmor`, `actionlint` via `prek`, `zensical`). Local-only (`scripts/check.sh`) additionally runs `agy plugin validate --strict --json` and both calibrated local Ollama Tier-2 similarity checks. Each JSON report must cover 4 selected, 4 indexed, 0 skipped, no incomplete scans and 0 medium/high/critical findings. Promptfoo (wired in signed Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), Inspect AI, and DSPy (`dspy==3.5.0`, providing verified `dspy.GEPA` via transitive wheel requirement `gepa>=0.1.4,<0.2` on Python <3.15; standalone `gepa` pin pruned 2026-12-05; standalone `harbor==0.27.0` and `inspect-harbor==1.0.0` retired 2026-12-08) are pinned reference-only (not wired in CI or check.sh)."
+      "verification_gate": "CI runs pinned SkillEvaluator 1.4.0 Tier 1 and Tier 2 across eleven governed skills, with two documented Tier 1 inspection gaps and zero high or critical findings (CI enforces 70), and strict Tier 3 dataset validation across five repository skills, double 18-gate `scripts/verify_manifest.py --verify`, stdlib unittests (>= MIN_UNITTESTS, 0 skipped), and static/security gates (`ast-grep`, `ruff`, `ty`, `shellcheck`, `gitleaks`, `syft`->`osv-scanner`, `zizmor`, `actionlint` via `prek`, `zensical`). Local-only (`scripts/check.sh`) additionally runs `agy plugin validate --strict --json` and both calibrated local Ollama Tier-2 similarity checks. Each JSON report must cover 5 selected, 5 indexed, 0 skipped, no incomplete scans and 0 medium/high/critical findings. Promptfoo (wired in signed Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), Inspect AI, and DSPy (`dspy==3.5.0`, providing verified `dspy.GEPA` via transitive wheel requirement `gepa>=0.1.4,<0.2` on Python <3.15; standalone `gepa` pin pruned 2026-12-05; standalone `harbor==0.27.0` and `inspect-harbor==1.0.0` retired 2026-12-08) are pinned reference-only (not wired in CI or check.sh)."
     },
     {
       "id": "L10",
@@ -549,7 +549,7 @@
         "Unsealed, unversioned architecture docs drifting silently from installed pins and model sunsets",
         "Raising token/LOC/rule caps to accommodate bloat instead of pruning or consolidating"
       ],
-      "verification_gate": "Run `bash scripts/check.sh` (15/15 local checks PASS, including `python3 scripts/verify_manifest.py --verify` 18/18 PASS, `python3 -m unittest discover -s tests -v` >= MIN_UNITTESTS tests run [all passed, 0 skipped], `skillevaluator tier3 validate --strict` 4/4 PASS, local Ollama `skillevaluator similarity-check` dual-model fail-closed PASS [`nemotron-3.5-embed:8b-q8_0@0.75` + `embeddinggemma-2:740m-mxfp8@0.88`, both required locally with `selected_count == 4` / `indexed_count == 4`, all 4 `severity_counts` keys required, and 0 medium/high/critical findings], Syft CycloneDX + Syft-JSON SBOM + sealed `SEALED_ACTION_PINS` + 14/14 `pyproject.toml` Python pins OSV-Scanner PASS, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` PASS, and `agy plugin validate --strict --json plugins/agy-sota-practice`). In CI mode, Gate 11 fails closed (exit 1, stages 1-10 passed, no success banner) on SkillEvaluator 1.3.1's sole missing-extra diagnostic (`install skillevaluator[tier3]==1.3.1`). With the full Tier 3 extra installed, both healthy and recognized keyless live-readiness reports run strict static validation on the four skills and propagate the first validator failure. The keyless report identifies an unconfigured provider with Docker ready, absent, or stopped. Unrelated, mixed-error or malformed probe reports fail even when validation succeeds. Only Gates 12 (local Ollama absent) and 15 (`agy` CLI absent) can skip in CI mode; when both skip and all other gates pass, the complete shell harness reports 13/15 executed, 2/15 skipped (CI). The hosted workflow runs explicit steps, including the stdlib fixture tests for Gate 11 and the hosted 10-skill inventory gate. Verify OTel GenAI span emission on SDK/backend runs, and clear all active deprecation alerts."
+      "verification_gate": "Run `bash scripts/check.sh` (15/15 local checks PASS, including `python3 scripts/verify_manifest.py --verify` 18/18 PASS, `python3 -m unittest discover -s tests -v` >= MIN_UNITTESTS tests run [all passed, 0 skipped], `skillevaluator tier3 validate --strict` 5/5 PASS, local Ollama `skillevaluator similarity-check` dual-model fail-closed PASS [`nemotron-3.5-embed:8b-q8_0@0.75` + `embeddinggemma-2:740m-mxfp8@0.88`, both required locally with `selected_count == 5` / `indexed_count == 5`, all 4 `severity_counts` keys required, and 0 medium/high/critical findings], Syft CycloneDX + Syft-JSON SBOM + sealed `SEALED_ACTION_PINS` + 14/14 `pyproject.toml` Python pins OSV-Scanner PASS, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` PASS, and `agy plugin validate --strict --json plugins/agy-sota-practice`). In CI mode, Gate 11 fails closed (exit 1, stages 1-10 passed, no success banner) on SkillEvaluator 1.4.0's sole missing-extra diagnostic (`install skillevaluator[tier3]==1.4.0`). With the full Tier 3 extra installed, both healthy and recognized keyless live-readiness reports run strict static validation on the five skills and propagate the first validator failure. The keyless report identifies an unconfigured provider with Docker ready, absent, or stopped. Unrelated, mixed-error or malformed probe reports fail even when validation succeeds. Only Gates 12 (local Ollama absent) and 15 (`agy` CLI absent) can skip in CI mode; when both skip and all other gates pass, the complete shell harness reports 13/15 executed, 2/15 skipped (CI). The hosted workflow runs explicit steps, including the stdlib fixture tests for Gate 11 and the hosted 11-skill inventory gate. Verify OTel GenAI span emission on SDK/backend runs, and clear all active deprecation alerts."
     }
   ],
   "cross_session_routing": {
@@ -1170,9 +1170,9 @@
         "category": "framework",
         "effective_date": "2026-04-02",
         "status": "maintenance_mode",
-        "replacement": "Accepted L6 pins PydanticAI v2 (`pydantic-ai==2.79.0`) + DBOS (`dbos==3.7.0`) plus conditional vendor SDKs (`openai-agents`, `claude-agent-sdk`); upstream Microsoft Agent Framework (MAF) 1.0 GA (.NET/Azure) and Google ADK remain historical/deferred unpinned alternatives (pruned 2026-12-05)",
+        "replacement": "Accepted L6 pins PydanticAI v2 (`pydantic-ai==2.81.0`) + DBOS (`dbos==3.7.0`) plus conditional vendor SDKs (`openai-agents`, `claude-agent-sdk`); upstream Microsoft Agent Framework (MAF) 1.0 GA (.NET/Azure) and Google ADK remain historical/deferred unpinned alternatives (pruned 2026-12-05)",
         "detection_pattern": "(?i)\\b(autogen(?:_(?:agentchat|core|ext|studio)|studio)?|pyautogen|semantic[-_]kernel)\\b",
-        "migration_action": "Migrate Python multi-agent workloads to accepted L6 pins PydanticAI v2 (`pydantic-ai==2.79.0`) + DBOS (`dbos==3.7.0`) or conditional `openai-agents`/`claude-agent-sdk`; Microsoft Agent Framework 1.0 GA (.NET) and Google ADK remain historical/deferred unpinned alternatives (pruned 2026-12-05, excluded by L6 gate).",
+        "migration_action": "Migrate Python multi-agent workloads to accepted L6 pins PydanticAI v2 (`pydantic-ai==2.81.0`) + DBOS (`dbos==3.7.0`) or conditional `openai-agents`/`claude-agent-sdk`; Microsoft Agent Framework 1.0 GA (.NET) and Google ADK remain historical/deferred unpinned alternatives (pruned 2026-12-05, excluded by L6 gate).",
         "source_url": "https://devblogs.microsoft.com/agent-framework/microsoft-agent-framework-at-build-2026-announce/"
       },
       {
@@ -1322,7 +1322,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "3e7b56edd91413857440445a524aa8a6f87dc2671679efdbe4f2a259f2138970"
+        "sha256": "2fd26e6b107f2eb3006d2692970d170bde3eb2219b0198b2018380e8247711ba"
       },
       {
         "id": "ADR-0002",
@@ -1332,7 +1332,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "b3105fd4c75f4e939d1c5b6d63edf7e56433ec5f3d9a70bcdc2f5856eed3e5c4"
+        "sha256": "45a8d3517832741716f28e29d1b9c947fd9ac074e2e161093d83a19790a288e3"
       },
       {
         "id": "ADR-0003",
@@ -1352,7 +1352,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "879b1df3c39d52f119fc978bc7b48fbc0b3c9503e998e56a4c728fe0aeee2b0b"
+        "sha256": "5c6a9a22d5349d9408f6a7049873ae571d357208446ce569b1350470d190afd8"
       },
       {
         "id": "ADR-0005",
@@ -1362,7 +1362,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "98d749a9a6150b7fb4d714acb032d90aad758ae1e19ce612bc5381c614c9fc5a"
+        "sha256": "e96e40f03225c5ebcaa8a8c98df70c6842e9585e3a53ac3cf41cf61865d32bdb"
       },
       {
         "id": "ADR-0006",
@@ -1382,7 +1382,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "cross-session",
-        "sha256": "c1f52df43cafbd38a3eaff4084e5ba4d8637febf5fa64a1e040ef01a20691577"
+        "sha256": "2f403ffe14d2bdfe449296656c1271f502a36ad9e8adfc183d0ba251ee430f95"
       },
       {
         "id": "ADR-0008",
@@ -1392,7 +1392,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "90731479c7c3a46c8b5e69e70005541b9e8800087d52504dc9d494880ce358b9"
+        "sha256": "f29b93fb7025a27e1c52eab04885df852688de168a2240b825ac53e59c4f718a"
       },
       {
         "id": "ADR-0009",
@@ -1412,7 +1412,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "d7572cfe9133bc169aa4802325a37ed3248a3309e5fd82b5c3630deb54ba9bb9"
+        "sha256": "b821d8ca03c3841a5491f490dc2e0cadf66ab63a5ca71ddf1b7fed522ae1e504"
       },
       {
         "id": "ADR-0011",
@@ -1422,7 +1422,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "224dfca05a800e0440a1ea90c0501a143588e0bd133d973a5dcae311dbdee9db"
+        "sha256": "52293bb9af293b8a83a99c2ea1dcab028bda3fbb95967f5ef0a62809c009540b"
       },
       {
         "id": "ADR-0012",
@@ -1432,7 +1432,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "b04644a18c94c01cfe3135b638ceccd8899ebeff0bc873d887ddf358fba185b2"
+        "sha256": "90c7e51d9e4c52a5dc40f176f77ca3c7e952d7addfe14c3f39c3b2b7c979fba1"
       }
     ]
   },
@@ -1440,9 +1440,9 @@
     "registry_doc": "docs/clean-install-registry.md",
     "verified_date": "2026-12-12",
     "isolation_standards": [
-      "Zero global pip install & 7-day uv cooldown: manage Python packages via uv (0.13.12, strictly paired with setup-uv v10.4.2 because setup-uv@v10.4.2 known-checksums.json has 0 entries for 0.13.13 and covers up to 0.13.12 only) using locked project environments (uv add <pkg>==<ver>, plus committed uv.lock on projects with third-party runtime deps) or isolated tools (uv tool install <pkg>==<ver>); [tool.uv] exclude-newer = \"7 days\" in pyproject.toml enforces the 7-day release cooldown for project dependency-group resolution (uv lock, uv run, uv pip compile; urgent-fix exceptions belong in [tool.uv.exclude-newer-package] when explicitly authorized), whereas isolated uv tool / uvx invocations ignore project [tool.uv] unless passed --exclude-newer explicitly (CI pins exact versions alongside the 7d cooldown in this registry/manifest)",
+      "Zero global pip install & 7-day uv cooldown: manage Python packages via uv (0.13.14, paired with setup-uv v10.4.2 via explicit per-OS SHA-256 checksums: linux 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595) using locked project environments (uv add <pkg>==<ver>, plus committed uv.lock on projects with third-party runtime deps) or isolated tools (uv tool install <pkg>==<ver>); [tool.uv] exclude-newer = \"7 days\" in pyproject.toml enforces the 7-day release cooldown for project dependency-group resolution (uv lock, uv run, uv pip compile; urgent-fix exceptions belong in [tool.uv.exclude-newer-package] when explicitly authorized), whereas isolated uv tool / uvx invocations ignore project [tool.uv] unless passed --exclude-newer explicitly (CI pins exact versions alongside the 7d cooldown in this registry/manifest)",
       "Exact pinning & lockfiles: Node/TS packages pinned with --save-exact and restored via npm ci; CLI/security binaries pinned via mise (2026.12.4) in repo-scoped mise.toml",
-      "Binary-coupled wheel integrity: install google-antigravity==0.1.24, codebase-memory-mcp==0.12.1, ruff==0.17.6, ty==1.1.0, ast-grep-cli==0.51.3, and zizmor==1.33.1 strictly from official platform wheels/releases",
+      "Binary-coupled wheel integrity: install google-antigravity==0.1.24, codebase-memory-mcp==0.12.1, ruff==0.17.7, ty==1.4.0, ast-grep-cli==0.51.3, and zizmor==1.33.1 strictly from official platform wheels/releases",
       "Segregated sdk, cloud, eval, and dev dependency groups (14 exact pins in pyproject.toml): isolate cloud (pydantic-ai, dbos) and eval (inspect-ai, dspy [providing transitive dspy.GEPA], skillevaluator) from production runtime lockfiles (direct gepa and local-ml/litert-lm pins pruned 2026-12-05; standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 under Delete-to-Add)",
       "Host secret isolation: keep API keys and OAuth tokens in OS keyrings or CI secret stores, never in mise.toml, pyproject.toml, package.json, mcp_config.json, or eval configs"
     ],
@@ -1562,8 +1562,8 @@
         "layer": "L5",
         "upstream_name": "@modelcontextprotocol/server + @modelcontextprotocol/client",
         "registry_or_channel": "npm",
-        "pinned_version": "2.4.0",
-        "install_command": "npm install --save-exact @modelcontextprotocol/server@2.4.0 @modelcontextprotocol/client@2.4.0",
+        "pinned_version": "2.5.0",
+        "install_command": "npm install --save-exact @modelcontextprotocol/server@2.5.0 @modelcontextprotocol/client@2.5.0",
         "verify_command": "node -e \"console.log(require.resolve('@modelcontextprotocol/server'), require.resolve('@modelcontextprotocol/client'))\"",
         "adapter_boundary": "Official AAIF MCP 2026-07-28 split TypeScript server/client SDKs (Apache-2.0) supporting Streamable HTTP, CIMD/RFC 9207, and @modelcontextprotocol/ext-apps@2.0.4 ^2.0.0 peerDependencies",
         "official_url": "https://github.com/modelcontextprotocol/typescript-sdk"
@@ -1595,11 +1595,11 @@
         "layer": "L6",
         "upstream_name": "pydantic-ai",
         "registry_or_channel": "pypi",
-        "pinned_version": "2.79.0",
-        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv add --group cloud pydantic-ai==2.79.0",
-        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv run --group cloud python -c \"import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.79.0')\"",
+        "pinned_version": "2.81.0",
+        "install_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv add --group cloud pydantic-ai==2.81.0",
+        "verify_command": "UV_PROJECT_ENVIRONMENT=.venv-cloud uv run --group cloud python -c \"import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.81.0')\"",
         "adapter_boundary": "Strictly typed, provider-neutral, OTel-native Python agent framework paired with dbos==3.7.0 (DBOSDurability; Wave 5A 2026-12-14 cooled promotion [PyPI 2026-12-04T21:58:51Z, 0 yanks] superseding Dependabot #94; 2.80.0 [2026-12-09T01:14:39Z / slim 01:14:45Z] cleared 7d cooldown 2026-12-16T01:14:46Z [unpromoted]; 2.81.0 [2026-12-11T20:50:52Z] in cooldown until 2026-12-18T20:51Z)",
-        "official_url": "https://pypi.org/project/pydantic-ai/2.79.0/"
+        "official_url": "https://pypi.org/project/pydantic-ai/2.81.0/"
       },
       {
         "id": "l6_openai_agents",
@@ -1661,8 +1661,8 @@
         "layer": "L8",
         "upstream_name": "ruff",
         "registry_or_channel": "pypi",
-        "pinned_version": "0.17.6",
-        "install_command": "uv tool install ruff==0.17.6",
+        "pinned_version": "0.17.7",
+        "install_command": "uv tool install ruff==0.17.7",
         "verify_command": "ruff --version",
         "adapter_boundary": "Sub-second Rust Python linter/formatter for PostToolUse and CI",
         "official_url": "https://docs.astral.sh/ruff/"
@@ -1672,11 +1672,11 @@
         "layer": "L8",
         "upstream_name": "ty",
         "registry_or_channel": "pypi",
-        "pinned_version": "1.1.0",
-        "install_command": "uv tool install ty==1.1.0",
+        "pinned_version": "1.4.0",
+        "install_command": "uv tool install ty==1.4.0",
         "verify_command": "ty --version",
-        "adapter_boundary": "Fast Rust Python static type verification gate (1.1.0 published 2026-12-03T11:09:36Z, cleared 7-day cooldown in Wave 4 2026-12-11, 0 CVEs, 0 yanks, pinned across PyPI, pyproject.toml, scripts/check.sh Gate 6, and CI); sole Tier-0 Python type checker (zero pyright-lsp overlap)",
-        "official_url": "https://pypi.org/project/ty/1.1.0/"
+        "adapter_boundary": "Fast Rust Python static type verification gate (1.4.0 published 2026-12-10T21:25:31Z, 8.23d >= 7d, 0 CVEs, 0 yanks, MIT; 1.5.0 held 1.69d; pinned across PyPI, pyproject.toml, scripts/check.sh Gate 6, and CI); sole Tier-0 Python type checker (zero pyright-lsp overlap)",
+        "official_url": "https://pypi.org/project/ty/1.4.0/"
       },
       {
         "id": "l8_ast_grep_cli",
@@ -1760,10 +1760,10 @@
         "layer": "L9",
         "upstream_name": "inspect-ai",
         "registry_or_channel": "pypi",
-        "pinned_version": "0.3.292",
-        "install_command": "uv add --group eval inspect-ai==0.3.292",
+        "pinned_version": "0.3.297",
+        "install_command": "uv add --group eval inspect-ai==0.3.297",
         "verify_command": "uv run --group eval inspect --version",
-        "adapter_boundary": "Isolated Docker/K8s frontier and multi-turn eval framework + Inspect View by UK AISI (standalone harbor==0.27.0 and inspect-harbor==1.0.0 retired 2026-12-08 under Delete-to-Add); never grade inside agent-editable containers; pinned, not executed by CI or check.sh",
+        "adapter_boundary": "Isolated Docker/K8s frontier & multi-turn eval framework + Inspect View by UK AISI (pinned, not executed by CI or check.sh; promoted 2026-12-19 at 9.25d cooldown fixing GHSA-842h-2m37-r4xw; 0.3.298 held 2.47d; standalone harbor==0.27.0 & inspect-harbor==1.0.0 retired 2026-12-08)",
         "official_url": "https://inspect.aisi.org.uk/"
       },
       {
@@ -1793,22 +1793,11 @@
         "layer": "L9",
         "upstream_name": "skillevaluator",
         "registry_or_channel": "pypi",
-        "pinned_version": "1.3.1",
-        "install_command": "uv tool install --python 3.13 \"skillevaluator[tier2,tier3]==1.3.1\"",
+        "pinned_version": "1.4.0",
+        "install_command": "uv tool install --python 3.13 \"skillevaluator[tier2,tier3]==1.4.0\"",
         "verify_command": "skillevaluator --version",
-        "adapter_boundary": "Multi-tier (Tier 1-3) static, security/PII, dedup, and live A/B skill_lift gating for SKILL.md and plugins (CI runs Tier 1 and Tier 2 across the governed inventory with tandem skillspector==2.13.7 and strict Tier 3 on repository datasets; 1.3.1 tier3 aligns on harbor[gke]==0.27.0 and mcp<3,>=2.3.0; GitHub v1.4.0 tracked separately until a PyPI release qualifies)",
-        "official_url": "https://github.com/NVIDIA/SkillEvaluator/releases/tag/v1.3.1"
-      },
-      {
-        "id": "l9_marimo",
-        "layer": "L9",
-        "upstream_name": "marimo",
-        "registry_or_channel": "pypi",
-        "pinned_version": "0.26.1",
-        "install_command": "uv tool install marimo==0.26.1",
-        "verify_command": "marimo --version",
-        "adapter_boundary": "Single owning layer L9 (deduplicated out of L2 and L6 on 2026-12-05; Wave 4 cleared 0.26.1): pure-Python reactive notebooks for reproducible eval telemetry, trace analysis, and research workflows",
-        "official_url": "https://pypi.org/project/marimo/0.26.1/"
+        "adapter_boundary": "Multi-tier (Tier 1-3) static, security/PII, dedup, and live A/B skill_lift gating for SKILL.md and plugins (CI runs Tier 1 and Tier 2 across the governed inventory with tandem skillspector==2.13.7 and strict Tier 3 on repository datasets; 1.4.0 tier3 aligns on harbor[gke]==0.27.0 and mcp<3,>=2.3.0)",
+        "official_url": "https://github.com/NVIDIA/SkillEvaluator/releases/tag/v1.4.0"
       },
       {
         "id": "l10_opentelemetry_sdk_otlp",
@@ -1858,7 +1847,7 @@
   },
   "saturation_proof": {
     "saturation_status": "saturated",
-    "verified_as_of_date": "2026-12-06",
+    "verified_as_of_date": "2026-12-19",
     "zero_self_invention_verified": true,
     "unresolved_contradictions": 0,
     "unverified_claims": 0,
@@ -1998,12 +1987,12 @@
       "zensical.toml"
     ],
     "exit_gate_criteria": [
-      "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 37 active consumer-backed package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/GitHub registries",
-      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 112 tracked files, 12 MADR 4.0.0 ADRs (governed by the Living ADR Amendment Rule), reusable V1.1 templates/ (SOUL.template.md, AGENTS.template.md, 7 drop-in consumers; harbor_ondemand.yaml retired 2026-12-08), zero-wrapper plugins/agy-sota-practice/ (v3.5.0, 25 files incl. 3 skill evals.json), 4/4 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its 14-day artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
+      "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 36 active consumer-backed package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/GitHub registries",
+      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 112 tracked files, 12 MADR 4.0.0 ADRs (governed by the Living ADR Amendment Rule), reusable V1.1 templates/ (SOUL.template.md, AGENTS.template.md, 7 drop-in consumers; harbor_ondemand.yaml retired 2026-12-08), zero-wrapper plugins/agy-sota-practice/ (v3.6.0, 27 files incl. 4 plugin skill evals.json + 1 repo skill evals.json), 5/5 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its 14-day artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
       "C3 Zero Unverified Claims or Unpinned Tokens: unverified_claims == 0 and zero unpinned stub or floating-tag version strings across active manifest, UPSTREAM.md, GitHub Actions workflows, plugin pack, registry, and ADRs",
       "C4 Strictly Disjoint Layer Bijection: exact 11 layers (L0-L10) with 0 domain overlaps and 1:1 bijection to 12 bounded ADRs (ADR-0001 META + ADR-0002..0012 under docs/adrs/, enforced by Gate [11] disk-set equality)",
       "C5 Exhaustive Option Elimination: >=3 concrete options per ADR with falsification evidence and 5-question Zero-Self-Invention proof",
-      "C6 Adversarial Verification & 15-Step Unified Harness Proof: bash scripts/check.sh 15/15 local PASS covering live 18/18 --verify (double determinism run, incl. semantic multi_hour_cadence Gate [07], disk-set Gate [11], programmatic SLOC Gate [15], UPSTREAM.md 37/37 version/SPDX/install_command hygiene + upstream-map.toml 9/9 bijection Gate [16], two tracked GitHub workflows with SHA-pinned harden-runner v2.24.0: sota-convergence-gates.yml runs explicit checks and calls SHA-pinned native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml, while sota-docs-pages.yml builds the zensical==0.1.5 portal + structural PyYAML/stdlib sibling-indentation-enforced 3/3 required lifecycle-key/type, Orca 1.4.285 worktree.sharedDirectories block/inline list allowlist & duplicate-key-checked orca.yaml Gate [17], zero-wrapper plugins/agy-sota-practice/ v3.5.0 8/8 byte parity + evals.json + zero-wrapper ban Gate [18]) + stdlib unit suite (MIN_UNITTESTS=109 in Gate [2] and CI, 0 skipped, covering Gate 11 fail-closed missing-extra rejection, keyless strict validation and unexpected health-check failures, hosted skill inventory contracts in TestEvaluateSkills, agy 1.5.22 early-adoption pin/smoke parity & Gate [13] .venv/uv.lock exclude hardening, AGY CLI pin parity, canonical reusable workflow delegation, retired global shim & LaunchAgent detection, fail-closed os.walk(..., onerror=...) rules/skills enumeration preserving *.md dir rejection & scanning modular rules for retiring/legacy patterns, fail-closed mcp_cache unreadable schema/instructions/dir tracking via _record_unreadable, zero-secret ~/.codex/config.toml broad-parent-trust check, bare retiring-model alias parity across verify_manifest.py, audit_ecosystem_hygiene.py, rules/ast-grep/no-retiring-nov30-models.yml & sunset ledger, in-memory _is_forbidden_path/_safe_read_text/_safe_sha256_prefix .env* boundary guards without disk writes or file opens, Gate [13] SEALED_ACTION_PINS failing closed on stale release comments & unsealed SHAs incl. subpath reusable workflow PURLs alongside exact PEP 503 normalized (name,version) multiset Python pins + full Syft-JSON/CycloneDX/OSV/workflow GitHub Actions PURL & pinned 40-char SHA 1:1 bijection reconciliation) + live agy plugin validate --strict --json (0 findings) + live skillevaluator[tier2,tier3]==1.3.1 Tier-1 Grade A across 4/4 sharpened orthogonal skills + keyless Tier-3 strict evals/evals.json validation across 4/4 skills (13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill, 0 errors, 0 warnings, sufficient=True) + live local Ollama fail-closed dual-model Tier-2 similarity-check PASS (both nemotron-3.5-embed:8b-q8_0 @0.75 and anisotropic-calibrated embeddinggemma-2:740m-mxfp8 @0.88 required locally with explicit selected_count == 4, indexed_count == 4, skipped_count == 0, incomplete_scans == [], all 4 severity_counts keys required as non-negative ints, and 0 medium/high/critical findings via verify_ollama_models + verify_sim_json shared by scripts/check.sh and Makefile skill-eval) + live syft CycloneDX + Syft-JSON SBOM (GitHub Actions + Python pins) & osv-scanner --no-resolve (14/14 exact normalized (name,version) pyproject.toml Python pins + 7/7 exact GitHub Actions PURLs & 7/7 exact pinned 40-char workflow SHAs verified against SEALED_ACTION_PINS across workflows, Syft & OSV via verify_sbom_osv, 0 CVEs) + live non-mutating temp-staged zensical 0.1.5 strict build (read-only sandbox safe) + live ast-grep scan + shellcheck 0 findings + zero-secret AGY customization audit PASS (0 HIGH; 1 benign MEDIUM NESTED_SKILL_SKIPPED for built-in .system skills on macOS hosts, incomplete_coverage=false, native_sandbox_assumed=true) + ruff/ty/gitleaks(dir+git)/zizmor(--strict-collection --offline .github/workflows/) + prek run actionlint --all-files 0 errors",
+      "C6 Adversarial Verification & 15-Step Unified Harness Proof: bash scripts/check.sh 15/15 local PASS covering live 18/18 --verify (double determinism run, incl. semantic multi_hour_cadence Gate [07], disk-set Gate [11], programmatic SLOC Gate [15], UPSTREAM.md 36/36 version/SPDX/install_command hygiene + upstream-map.toml 9/9 bijection Gate [16], two tracked GitHub workflows with SHA-pinned harden-runner v2.24.0: sota-convergence-gates.yml runs explicit checks and calls SHA-pinned native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml, while sota-docs-pages.yml builds the zensical==0.1.5 portal + structural PyYAML/stdlib sibling-indentation-enforced 3/3 required lifecycle-key/type, Orca 1.4.285 worktree.sharedDirectories block/inline list allowlist & duplicate-key-checked orca.yaml Gate [17], zero-wrapper plugins/agy-sota-practice/ v3.6.0 8/8 byte parity + evals.json + zero-wrapper ban Gate [18]) + stdlib unit suite (MIN_UNITTESTS=109 in Gate [2] and CI, 0 skipped, covering Gate 11 fail-closed missing-extra rejection, keyless strict validation and unexpected health-check failures, hosted skill inventory contracts in TestEvaluateSkills, agy 1.5.22 early-adoption pin/smoke parity & Gate [13] .venv/uv.lock exclude hardening, AGY CLI pin parity, canonical reusable workflow delegation, retired global shim & LaunchAgent detection, fail-closed os.walk(..., onerror=...) rules/skills enumeration preserving *.md dir rejection & scanning modular rules for retiring/legacy patterns, fail-closed mcp_cache unreadable schema/instructions/dir tracking via _record_unreadable, zero-secret ~/.codex/config.toml broad-parent-trust check, bare retiring-model alias parity across verify_manifest.py, audit_ecosystem_hygiene.py, rules/ast-grep/no-retiring-nov30-models.yml & sunset ledger, in-memory _is_forbidden_path/_safe_read_text/_safe_sha256_prefix .env* boundary guards without disk writes or file opens, Gate [13] SEALED_ACTION_PINS failing closed on stale release comments & unsealed SHAs incl. subpath reusable workflow PURLs alongside exact PEP 503 normalized (name,version) multiset Python pins + full Syft-JSON/CycloneDX/OSV/workflow GitHub Actions PURL & pinned 40-char SHA 1:1 bijection reconciliation) + live agy plugin validate --strict --json (0 findings) + live skillevaluator[tier2,tier3]==1.4.0 Tier-1 Grade A across 5/5 sharpened orthogonal skills + keyless Tier-3 strict evals/evals.json validation across 5/5 skills (13 cases for cross-session-handoff, 10 for each other skill, 2 negatives per skill, 0 errors, 0 warnings, sufficient=True) + live local Ollama fail-closed dual-model Tier-2 similarity-check PASS (both nemotron-3.5-embed:8b-q8_0 @0.75 and anisotropic-calibrated embeddinggemma-2:740m-mxfp8 @0.88 required locally with explicit selected_count == 5, indexed_count == 5, skipped_count == 0, incomplete_scans == [], all 4 severity_counts keys required as non-negative ints, and 0 medium/high/critical findings via verify_ollama_models + verify_sim_json shared by scripts/check.sh and Makefile skill-eval) + live syft CycloneDX + Syft-JSON SBOM (GitHub Actions + Python pins) & osv-scanner --no-resolve (14/14 exact normalized (name,version) pyproject.toml Python pins + 7/7 exact GitHub Actions PURLs & 7/7 exact pinned 40-char workflow SHAs verified against SEALED_ACTION_PINS across workflows, Syft & OSV via verify_sbom_osv, 0 CVEs) + live non-mutating temp-staged zensical 0.1.5 strict build (read-only sandbox safe) + live ast-grep scan + shellcheck 0 findings + zero-secret AGY customization audit PASS (0 HIGH; 1 benign MEDIUM NESTED_SKILL_SKIPPED for built-in .system skills on macOS hosts, incomplete_coverage=false, native_sandbox_assumed=true) + ruff/ty/gitleaks(dir+git)/zizmor(--strict-collection --offline .github/workflows/) + prek run actionlint --all-files 0 errors",
       "C7 Tamper-Evident Drift Reproducibility & ADR Hash Parity: two consecutive --verify runs exit 0, independent canonical root SHA-256 matches byte-for-byte, and 12/12 docs/adrs/ADR-*.md SHA-256 digests match disk byte-for-byte (authenticity backed by signed Git commits/tags at human merge)"
     ],
     "residual_user_delegated_checks": [
@@ -2418,6 +2407,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "69e54108ff7b6ba5fa888effbc5094392506d43ace20a2687b0317e2bd9de4a8"
+    "sha256": "a57482f700290cc3f31e53f098d7c84d131d15d20c6a7385d34e96a72cf06326"
   }
 }

@@ -3,7 +3,7 @@
 Routes telemetry cleanly across non-overlapping existing planes:
 - OTel ``gen_ai.*`` metrics -> existing Prometheus / Grafana infrastructure plane
 - OTel ``gen_ai.*`` traces  -> existing MLflow 3.18.0 OTLP endpoint (``127.0.0.1:5000`` on WSL)
-- Evaluation sample logs    -> Inspect View (``inspect-ai==0.3.292``)
+- Evaluation sample logs    -> Inspect View (``inspect-ai==0.3.297``)
 
 Enforces Mac outbound-only hygiene (``MAC_BROKER_PORTS=0``, zero local Mac listeners) and
 pre-export allowlist redaction so prompts, raw secrets, and PII never leak into OTLP spans.
@@ -26,7 +26,7 @@ PINNED_VERSIONS: dict[str, str] = {
     "opentelemetry-semantic-conventions": "0.67b1",
     "semantic-conventions-genai": "v0.1.0",
     "mlflow": "3.18.0",
-    "inspect-ai": "0.3.292",
+    "inspect-ai": "0.3.297",
 }
 
 ALLOWED_GENAI_SPAN_ATTRS: frozenset[str] = frozenset(

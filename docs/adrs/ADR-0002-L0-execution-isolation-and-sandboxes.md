@@ -32,6 +32,12 @@ Autonomous coding and research agents execute untrusted shell commands, generate
 
 Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers; standalone `Harbor` subsequently retired `2026-12-08` and replaced by `Inspect AI` / OCI sandboxes per `ADR-0011`).
 
+**2026-12-19 L0 Living ADR Amendment (Dec 2026 Starred-Repos Watch — `apple/container`):**
+- **Date:** `2026-12-19`
+- **Evidence:** Primary-source GitHub API verification (`2026-12-19T04:45Z`): `apple/container` (`Apache-2.0`, `52,440` stars, release `1.8.0` published `2026-12-15`, `< 7d` cooldown — held; zero lockfile bloat).
+- **Consequence:** Records `apple/container` strictly as an earned-trigger macOS OCI microVM watch alongside native OS Seatbelt/namespaces/AppContainer isolation without adding uncooled dependencies or changing Layer-A `dependencies = []`. Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when `apple/container` `1.8.0+` clears 7-day cooldown and an isolated workload justifies microVM isolation over native Seatbelt.
+
 **2026-12-11 L0 Living ADR Amendment (Mode A Technical Path-Deny & `srt` Mitigation):**
 - **Date:** `2026-12-11`
 - **Evidence:** Cross-plane isolation hardening audit verifying Mode A host-level technical path-deny boundaries paired with sandbox runtime (`srt`) containment for local command execution without weakening OS-native sandboxing or introducing custom shell wrappers.
