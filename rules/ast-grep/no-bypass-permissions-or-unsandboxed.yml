@@ -3,8 +3,9 @@ language: json
 severity: error
 message: >-
   JSON configuration sets "defaultMode": "bypassPermissions" without full
-  sandbox harness (enabled:true, failIfUnavailable:true,
-  allowUnsandboxedCommands:false) and non-empty permissions.deny.
+  4-flag strict boolean sandbox harness (enabled:true, failIfUnavailable:true,
+  allowUnsandboxedCommands:false, autoAllowBashIfSandboxed:true) and a non-empty
+  permissions.deny list containing only non-blank strings.
 ignores:
   - tests/**
   - rules/ast-grep/**
@@ -88,9 +89,7 @@ rule:
                                 regex: '^"autoAllowBashIfSandboxed"$'
                             - has:
                                 field: value
-                                any:
-                                  - kind: "true"
-                                  - kind: "false"
+                                kind: "true"
         - not:
             has:
               kind: pair
@@ -114,7 +113,36 @@ rule:
                             kind: array
                             has:
                               kind: string
-                              regex: '^".*\S.*"$'
+        - has:
+            kind: pair
+            all:
+              - has:
+                  field: key
+                  kind: string
+                  regex: '^"permissions"$'
+              - has:
+                  field: value
+                  kind: object
+                  has:
+                    kind: pair
+                    all:
+                      - has:
+                          field: key
+                          kind: string
+                          regex: '^"deny"$'
+                      - has:
+                          field: value
+                          kind: array
+                          has:
+                            any:
+                              - kind: string
+                                regex: '^"(?:\s|\\[tnrf]|\\u00(?:0[9aAbBcCdD]|20|85|[aA]0)|\\u(?:1680|200[0-9aAbB]|202[89fF]|205[fF]|3000|[fF][eE][fF][fF]))*"$'
+                              - kind: number
+                              - kind: "null"
+                              - kind: "true"
+                              - kind: "false"
+                              - kind: object
+                              - kind: array
 ---
 id: no-sandbox-fail-open-json
 language: json
@@ -222,9 +250,10 @@ id: no-banned-wrapper-hooks-json
 language: json
 severity: error
 message: >-
-  Banned meta-harness wrapper reference (oh-my-claudecode, oh-my-codex, or
-  claude-flow) detected in JSON configuration. Use native AGY/Claude/Codex
-  CLI primitives per ADR-0001.
+  Banned meta-harness wrapper reference (oh-my-claudecode, oh-my-codex,
+  oh-my-opencode, oh-my-openagent, oh-my-antigravity, claude-flow, ruflo,
+  bmad-method, openclaw, omc, omx, or omo) detected in JSON configuration.
+  Use native AGY/Claude/Codex CLI primitives per ADR-0001.
 ignores:
   - manifest/**
   - tests/**

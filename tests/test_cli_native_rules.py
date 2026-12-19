@@ -40,6 +40,8 @@ class TestCliNativeRules(unittest.TestCase):
         data = _loads_no_duplicate_keys(CLAUDE_SETTINGS_PATH.read_text(encoding="utf-8"))
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
             _loads_no_duplicate_keys('{"sandbox": {}, "sandbox": {}}')
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+            _loads_no_duplicate_keys('{"sandbox": {"enabled": true, "enabled": false}}')
 
         # Repo-level .claude/settings.json must never ship executable hooks
         self.assertNotIn("hooks", data)
@@ -79,11 +81,11 @@ class TestCliNativeRules(unittest.TestCase):
             "**/age.txt",
             "live-age.txt",
             "**/live-age.txt",
-            "**/.config/fnox/age.txt",
-            "**/.ssh/**",
-            "**/.gemini/config/config.json",
-            "**/.codex/auth.json",
-            "**/Documents/upstream/**",
+            "//**/.config/fnox/age.txt",
+            "//**/.ssh/**",
+            "//**/.gemini/config/config.json",
+            "//**/.codex/auth.json",
+            "//**/Documents/upstream/**",
         }
         expected_deny_write = {
             ".claude/settings*.json",
@@ -91,6 +93,7 @@ class TestCliNativeRules(unittest.TestCase):
             ".agents/scripts/**",
         }
         self.assertEqual(set(deny_read_list), expected_deny_read)
+        self.assertEqual(sum(1 for p in deny_read_list if p.startswith("//**/")), 5)
         self.assertEqual(set(deny_write_list), expected_deny_write)
 
         deny = perms.get("deny")
@@ -98,6 +101,7 @@ class TestCliNativeRules(unittest.TestCase):
         assert isinstance(deny, list)
         self.assertEqual(len(deny), len(set(deny)))
         self.assertEqual(len(deny), 60)
+        self.assertEqual(sum(1 for rule in deny if "(//**/" in rule), 15)
         self.assertFalse(
             any("~/" in rule for rule in deny),
             msg="permissions.deny must not contain tilde (~/) paths (AGENTS.md:5 / REVIEW.md)",
@@ -119,25 +123,25 @@ class TestCliNativeRules(unittest.TestCase):
             "Read(**/age.txt)",
             "Read(live-age.txt)",
             "Read(**/live-age.txt)",
-            "Read(**/.config/fnox/age.txt)",
+            "Read(//**/.config/fnox/age.txt)",
             "Edit(age.txt)",
             "Edit(**/age.txt)",
-            "Edit(**/.config/fnox/age.txt)",
+            "Edit(//**/.config/fnox/age.txt)",
             "Write(age.txt)",
             "Write(**/age.txt)",
-            "Write(**/.config/fnox/age.txt)",
-            "Read(**/.ssh/**)",
-            "Edit(**/.ssh/**)",
-            "Write(**/.ssh/**)",
-            "Read(**/.gemini/config/config.json)",
-            "Edit(**/.gemini/config/config.json)",
-            "Write(**/.gemini/config/config.json)",
-            "Read(**/.codex/auth.json)",
-            "Edit(**/.codex/auth.json)",
-            "Write(**/.codex/auth.json)",
-            "Read(**/Documents/upstream/**)",
-            "Edit(**/Documents/upstream/**)",
-            "Write(**/Documents/upstream/**)",
+            "Write(//**/.config/fnox/age.txt)",
+            "Read(//**/.ssh/**)",
+            "Edit(//**/.ssh/**)",
+            "Write(//**/.ssh/**)",
+            "Read(//**/.gemini/config/config.json)",
+            "Edit(//**/.gemini/config/config.json)",
+            "Write(//**/.gemini/config/config.json)",
+            "Read(//**/.codex/auth.json)",
+            "Edit(//**/.codex/auth.json)",
+            "Write(//**/.codex/auth.json)",
+            "Read(//**/Documents/upstream/**)",
+            "Edit(//**/Documents/upstream/**)",
+            "Write(//**/Documents/upstream/**)",
             "Bash(git * --hard*)",
             "Bash(git checkout -- *)",
             "Bash(git stash drop *)",
@@ -413,8 +417,150 @@ class TestCliNativeRules(unittest.TestCase):
                 json.dumps({"mcpServers": {"legacy": {"command": "bmad-method"}}}),
                 "no-banned-wrapper-hooks-json",
             ),
+            "auto_allow_false/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": False,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "escaped_tab_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\\t"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "escaped_u0020_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\\u0020"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "escaped_u00a0_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\\u00a0"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "mixed_blank_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions",'
+                '"deny":["Bash(git clean *)","","\\t"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "mixed_non_string_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions",'
+                '"deny":["Bash(git clean *)",null],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "str_only_enabled/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": "true",
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "str_only_fail_if_unavailable/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": "true",
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "str_only_allow_unsandboxed/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": "false",
+                            "autoAllowBashIfSandboxed": True,
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "str_only_auto_allow/.claude/settings.json": (
+                json.dumps(
+                    {
+                        "permissions": {
+                            "defaultMode": "bypassPermissions",
+                            "deny": ["Bash(git clean *)"],
+                            "ask": [],
+                        },
+                        "sandbox": {
+                            "enabled": True,
+                            "failIfUnavailable": True,
+                            "allowUnsandboxedCommands": False,
+                            "autoAllowBashIfSandboxed": "true",
+                        },
+                    }
+                ),
+                "no-unharnessed-bypass-permissions-json",
+            ),
             "wrapper_openagent/mcp.json": (
                 json.dumps({"mcpServers": {"legacy": {"command": "oh-my-openagent"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_opencode/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "oh-my-opencode"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_antigravity/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "oh-my-antigravity"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_omc/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "omc"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_omx/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "omx"}}}),
+                "no-banned-wrapper-hooks-json",
+            ),
+            "wrapper_omo/mcp.json": (
+                json.dumps({"mcpServers": {"legacy": {"command": "omo"}}}),
                 "no-banned-wrapper-hooks-json",
             ),
         }
@@ -433,7 +579,7 @@ class TestCliNativeRules(unittest.TestCase):
                         "autoAllowBashIfSandboxed": True,
                         "filesystem": {
                             "denyWrite": [".claude/settings*.json"],
-                            "denyRead": ["**/.ssh/**"],
+                            "denyRead": ["//**/.ssh/**"],
                         },
                     },
                 }
