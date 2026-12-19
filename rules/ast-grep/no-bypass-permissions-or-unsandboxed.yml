@@ -1,0 +1,68 @@
+id: no-bypass-permissions-json
+language: json
+severity: error
+message: >-
+  JSON configuration sets "defaultMode": "bypassPermissions", disabling
+  CLI-native permission classification. Use "defaultMode": "auto" or an
+  explicit sandboxed mode instead.
+ignores:
+  - tests/**
+  - rules/ast-grep/**
+  - site/**
+  - .git/**
+  - .venv/**
+  - .ruff_cache/**
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        kind: string
+        regex: '^"defaultMode"$'
+    - has:
+        field: value
+        kind: string
+        regex: '^"bypassPermissions"$'
+---
+id: no-unsandboxed-commands-json
+language: json
+severity: error
+message: >-
+  JSON configuration sets "allowUnsandboxedCommands": true, weakening
+  OS-level sandbox containment. Set "allowUnsandboxedCommands": false.
+ignores:
+  - tests/**
+  - rules/ast-grep/**
+  - site/**
+  - .git/**
+  - .venv/**
+  - .ruff_cache/**
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        kind: string
+        regex: '^"allowUnsandboxedCommands"$'
+    - has:
+        field: value
+        kind: "true"
+---
+id: no-banned-wrapper-hooks-json
+language: json
+severity: error
+message: >-
+  Banned meta-harness wrapper reference (oh-my-claudecode, oh-my-codex, or
+  claude-flow) detected in JSON configuration. Use native AGY/Claude/Codex
+  CLI primitives per ADR-0001.
+ignores:
+  - manifest/**
+  - tests/**
+  - rules/ast-grep/**
+  - site/**
+  - .git/**
+  - .venv/**
+  - .ruff_cache/**
+rule:
+  kind: string
+  regex: '(?i)\b(oh-my-claudecode|oh-my-codex|claude-flow)\b'
