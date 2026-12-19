@@ -46,7 +46,10 @@ rule:
         regex: '^"allowUnsandboxedCommands"$'
     - has:
         field: value
-        kind: "true"
+        any:
+          - kind: "true"
+          - kind: string
+            regex: '(?i)^"true"$'
 ---
 id: no-sandbox-disabled-json
 language: json
@@ -80,7 +83,10 @@ rule:
                 regex: '^"enabled"$'
             - has:
                 field: value
-                kind: "false"
+                any:
+                  - kind: "false"
+                  - kind: string
+                    regex: '(?i)^"false"$'
 ---
 id: no-banned-wrapper-hooks-json
 language: json

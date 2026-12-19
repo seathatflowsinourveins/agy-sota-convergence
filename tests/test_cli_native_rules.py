@@ -166,8 +166,16 @@ class TestCliNativeRules(unittest.TestCase):
                 json.dumps({"sandbox": {"enabled": True, "allowUnsandboxedCommands": True}}),
                 "no-unsandboxed-commands-json",
             ),
+            "unsandboxed_str/.claude/settings.json": (
+                json.dumps({"sandbox": {"enabled": True, "allowUnsandboxedCommands": "true"}}),
+                "no-unsandboxed-commands-json",
+            ),
             "sandbox_off/.claude/settings.json": (
                 json.dumps({"sandbox": {"enabled": False}}),
+                "no-sandbox-disabled-json",
+            ),
+            "sandbox_off_str/.claude/settings.json": (
+                json.dumps({"sandbox": {"enabled": "false"}}),
                 "no-sandbox-disabled-json",
             ),
             "wrapper_omc/.claude/hooks.json": (
@@ -188,6 +196,12 @@ class TestCliNativeRules(unittest.TestCase):
                 {
                     "permissions": {"defaultMode": "auto", "ask": [], "deny": ["Read(.env)"]},
                     "sandbox": {"enabled": True, "allowUnsandboxedCommands": False},
+                }
+            ),
+            "clean_str/.claude/settings.json": json.dumps(
+                {
+                    "permissions": {"defaultMode": "auto", "ask": []},
+                    "sandbox": {"enabled": "true", "allowUnsandboxedCommands": "false"},
                 }
             ),
             "clean/hooks.json": json.dumps(
