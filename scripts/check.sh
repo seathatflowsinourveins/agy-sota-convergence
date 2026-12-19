@@ -858,6 +858,18 @@ zizmor --strict-collection --offline .github/workflows/
 prek run actionlint --all-files
 
 echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills) ==="
+SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>&1 || true)"
+if [[ "$SKILLEVAL_ACTUAL_VER" != *"1.4.0"* ]]; then
+  if command -v uvx >/dev/null 2>&1; then
+    echo "[WARN] host skillevaluator (${SKILLEVAL_ACTUAL_VER:-missing}) != 1.4.0; using pinned uvx skillevaluator[tier2,tier3]==1.4.0" >&2
+    skillevaluator() { uvx --from 'skillevaluator[tier2,tier3]==1.4.0' skillevaluator "$@"; }
+    SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>&1 || true)"
+  fi
+fi
+if [[ "$SKILLEVAL_ACTUAL_VER" != *"1.4.0"* ]]; then
+  echo "[ERROR] skillevaluator==1.4.0 required (got: '${SKILLEVAL_ACTUAL_VER:-missing}')" >&2
+  exit 1
+fi
 for skill_dir in "${SKILL_DIRS[@]}"; do
   skillevaluator tier1 "$skill_dir" --no-llm --output-dir "$TMP_DIR/skilleval/$(basename "$skill_dir")"
 done

@@ -32,6 +32,12 @@ Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-m
 
 Chosen option: **Option 1 — Single Durable Engine (`DBOS 3.7.0`) Hosting Typed `PydanticAI v2` + Conditional Vendor SDKs**, eliminating redundant durable-engine and unconsumed framework pin sprawl (`2026-12-05` Layer-A registry prune):
 
+**2026-12-19 L6 Living ADR Amendment (Dec 2026 Starred-Repos Falsification — `hatchet`, `dapr-agents`, `google/adk-python`):**
+- **Date:** `2026-12-19`
+- **Evidence:** Primary-source GitHub API / PyPI verification (`2026-12-19T04:45Z`): `hatchet-dev/hatchet` (`MIT`, `8,479` stars, `1.46.1` `7.1d` cooled / `2.1.1` held; overlaps `DBOS` + external durable orchestrators), `dapr/dapr-agents` (`Apache-2.0`, `784` stars, `1.2.0` `14.2d` cooled / `1.3.0` held; overlaps `PydanticAI v2` + `DBOS`), and `google/adk-python` (`Apache-2.0`, `22,719` stars, `2.16.1` `8.3d` cooled / `2.17.1` held).
+- **Consequence:** Falsifies `hatchet-dev/hatchet` and `dapr/dapr-agents` under the 5-Question Zero-Self-Invention Gate (`ADR-0001`), retains `google/adk-python` strictly as an unpinned deferred reference, and preserves `PydanticAI 2.81.0 + DBOS 3.7.0` as the sole Layer-A durable engine (`0` lockfile bloat, `dependencies = []`). Prior states remain traceable in Git.
+- **Revisit condition:** Re-evaluate only if a concrete multi-tenant distributed queue or sidecar workload falsifies single-node `DBOS 3.7.0`.
+
 - **Sole Durable Workflow Engine:**
   - **`DBOS`** (`dbos==3.7.0`, installed in `pyproject.toml` `cloud` group) — zero-cluster Postgres/SQLite crashproof checkpointing paired natively with `pydantic-ai` (`DBOSDurability`). Give side-effecting function tools explicit durable steps or idempotency before relying on replay. (`temporalio` and `restate-sdk` pruned `2026-12-05`: three durable engines for zero production workflows adds redundancy without value.)
   - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.40.1`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).

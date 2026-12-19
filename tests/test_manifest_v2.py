@@ -7076,6 +7076,7 @@ class TestTier3Gate(unittest.TestCase):
             (
                 "#!/bin/sh\n"
                 'case "$1" in\n'
+                '  --version) echo "skillevaluator, version 1.4.0" ;;\n'
                 f"{tier1_arm}"
                 "  health-check)\n"
                 f'    echo "$*" >> "{calls_log}"\n'
@@ -18793,7 +18794,14 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
             ),
         )
-        grand_reset_2026_12_19_ids = {"ADR-0001", "ADR-0007", "ADR-0008", "ADR-0010", "ADR-0011"}
+        grand_reset_2026_12_19_ids = {
+            "ADR-0001",
+            "ADR-0007",
+            "ADR-0008",
+            "ADR-0010",
+            "ADR-0011",
+            "ADR-0012",
+        }
         wave_b_amended_ids = {"ADR-0001", "ADR-0003", "ADR-0006", "ADR-0011", "ADR-0012"}
         w54_amended_ids = {"ADR-0003", "ADR-0010", "ADR-0011"}
         for adr_id, rel in amended_w26:
