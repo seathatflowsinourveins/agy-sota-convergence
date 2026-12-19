@@ -1882,6 +1882,7 @@
       ".agents/templates/sidecar.relay.json",
       ".agents/templates/sidecar.scheduled.json",
       ".agents/templates/skillspector.global-baseline.yaml",
+      ".claude/settings.json",
       ".github/CODEOWNERS",
       ".github/dependabot.yml",
       ".github/pull_request_template.md",
@@ -1955,6 +1956,7 @@
       "plugins/agy-sota-practice/workflows/workflow.json",
       "prek.toml",
       "pyproject.toml",
+      "rules/ast-grep/no-bypass-permissions-or-unsandboxed.yml",
       "rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml",
       "rules/ast-grep/no-fail-open-hook-exit.yml",
       "rules/ast-grep/no-live-broker-ports.yml",
@@ -1976,6 +1978,7 @@
       "templates/consumers/otel_genai_routing.py",
       "templates/consumers/promptfoo.ci.yaml",
       "templates/consumers/skillevaluator.gate.yaml",
+      "tests/test_cli_native_rules.py",
       "tests/test_dispatch_route.py",
       "tests/test_hooks_and_handoff.py",
       "tests/test_manifest_v2.py",
@@ -2408,6 +2411,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "8adac2f6bac27a04eb293a6ec2a1ac7eea34b047bdf3773e505374c794729dfa"
+    "sha256": "088211d411334652c143b67e420d162a3e4752c9612a126aa08706151a55db02"
   }
 }
