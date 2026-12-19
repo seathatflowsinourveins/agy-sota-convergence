@@ -1,2 +1,7 @@
 # Default repository owner for all bounded ADRs, sealed manifest, harness & workflows
 * @seathatflowsinourveins
+
+# Explicit protection for CLI-native policy, CI/governance workflows, and AGY practice pack
+/.claude/ @seathatflowsinourveins
+/.github/ @seathatflowsinourveins
+/plugins/agy-sota-practice/ @seathatflowsinourveins
