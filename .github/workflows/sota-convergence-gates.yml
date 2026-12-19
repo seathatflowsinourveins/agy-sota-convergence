@@ -102,6 +102,21 @@ jobs:
       - name: Run ty static type checker
         run: uvx ty==1.4.0 check
 
+      - name: Verify uv lockfile parity and pyproject.toml resolution (fail-closed)
+        run: |
+          set -euo pipefail
+          if [[ -e uv.lock || -L uv.lock ]]; then
+            uv lock --check
+            echo "uv lock --check: PASS (existing uv.lock matches pyproject.toml under exclude-newer)"
+          else
+            uv lock --dry-run --quiet
+            if [[ -e uv.lock || -L uv.lock ]]; then
+              echo "[ERROR] uv lock --dry-run unexpectedly created uv.lock" >&2
+              exit 1
+            fi
+            echo "uv lock --dry-run: PASS (pyproject.toml resolves cleanly under exclude-newer; uv.lock stays gitignored)"
+          fi
+
       - name: Run ShellCheck on repository shell scripts
         run: shellcheck scripts/*.sh
 
