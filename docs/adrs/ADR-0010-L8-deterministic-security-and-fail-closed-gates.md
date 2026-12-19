@@ -159,8 +159,8 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 | Component | Channel | Verified Pin (`2026-11-28`) | Clean Pinned Install Command | Post-Install Verify Command |
 | :--- | :--- | :--- | :--- | :--- |
 | AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.40.1` / CLI `1.5.22` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
-| `ruff` | PyPI (`uv tool`) | `0.17.6` | `uv tool install ruff==0.17.6` | `ruff --version` |
-| `ty` | PyPI (`uv tool`) | `1.1.0` | `uv tool install ty==1.1.0` | `ty --version` |
+| `ruff` | PyPI (`uv tool`) | `0.17.7` | `uv tool install ruff==0.17.7` | `ruff --version` |
+| `ty` | PyPI (`uv tool`) | `1.4.0` | `uv tool install ty==1.4.0` | `ty --version` |
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
 | `zizmor` | PyPI (`uv tool`) | `1.33.1` | `uv tool install zizmor==1.33.1` | `zizmor --version` |
 | `gitleaks` | GitHub Release (`mise`) | `v8.30.1` | `mise use gitleaks@8.30.1` | `gitleaks version` |
