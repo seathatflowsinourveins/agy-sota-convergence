@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import posixpath
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +18,15 @@ AST_RULE_PATH = REPO_ROOT / "rules" / "ast-grep" / "no-bypass-permissions-or-uns
 CLAUDE_SETTINGS_PATH = REPO_ROOT / ".claude" / "settings.json"
 CODEOWNERS_PATH = REPO_ROOT / ".github" / "CODEOWNERS"
 PLUGIN_HOOKS_PATH = REPO_ROOT / "plugins" / "agy-sota-practice" / "hooks.json"
+_GLOB_META_CHARS = frozenset("*?[]")
+_REQUIRED_CODEOWNER = "@seathatflowsinourveins"
+_PROTECTED_CODEOWNER_PATHS = (
+    "/.claude/settings.json",
+    "/.claude/hooks/x",
+    "/.github/CODEOWNERS",
+    "/plugins/agy-sota-practice/plugin.json",
+    "README.md",
+)
 
 
 def _loads_no_duplicate_keys(raw: str) -> dict[str, Any]:
@@ -30,6 +41,160 @@ def _loads_no_duplicate_keys(raw: str) -> dict[str, Any]:
     loaded = json.loads(raw, object_pairs_hook=_hook)
     assert isinstance(loaded, dict)
     return loaded
+
+
+def _glob_to_regex(pattern: str) -> str:
+    """Translate a POSIX path glob (*, **, ?) into an anchored regex body."""
+    out: list[str] = []
+    idx, n = 0, len(pattern)
+    while idx < n:
+        ch = pattern[idx]
+        if ch == "*":
+            if idx + 1 < n and pattern[idx + 1] == "*":
+                if idx + 2 < n and pattern[idx + 2] == "/":
+                    out.append("(?:.*/)?")
+                    idx += 3
+                else:
+                    out.append(".*")
+                    idx += 2
+            else:
+                out.append("[^/]*")
+                idx += 1
+        elif ch == "?":
+            out.append("[^/]")
+            idx += 1
+        else:
+            out.append(re.escape(ch))
+            idx += 1
+    return "".join(out)
+
+
+def _resolve_sandbox_path(entry: str, project_root: str) -> str:
+    """Resolve a Claude Code sandbox.filesystem path against project_root."""
+    if entry.startswith("//"):
+        return "/" + entry.lstrip("/")
+    if entry.startswith("/"):
+        return entry
+    rel = entry[2:] if entry.startswith("./") else entry
+    return posixpath.normpath(f"{project_root.rstrip('/')}/{rel}")
+
+
+def _validate_linux_wsl2_sandbox_path(entry: str, *, mode: str, project_root: str) -> str | None:
+    """Return error reason if entry violates Linux/WSL2 sandbox.filesystem or repo rules."""
+    if not entry or entry.strip() != entry:
+        return f"blank or padded sandbox path: {entry!r}"
+    if "~/" in entry or entry == "~":
+        return f"tilde (~/) deny path forbidden by AGENTS.md:5 / REVIEW.md:29: {entry!r}"
+    if entry.startswith("//**/"):
+        return f"first-component absolute wildcard unsupported on Linux/WSL2: {entry!r}"
+
+    resolved = _resolve_sandbox_path(entry, project_root)
+    if not resolved.startswith("/"):
+        return f"failed to resolve to absolute POSIX path: {entry!r} -> {resolved!r}"
+
+    stripped = resolved[:-3] if resolved.endswith("/**") else resolved
+    if mode == "denyWrite":
+        if any(ch in _GLOB_META_CHARS for ch in stripped):
+            return (
+                f"denyWrite wildcard other than trailing /** unsupported on Linux/WSL2: {entry!r}"
+            )
+        return None
+
+    if mode == "denyRead":
+        parts = [seg for seg in stripped.split("/") if seg]
+        if not parts:
+            return f"denyRead resolves to filesystem root: {entry!r}"
+        if any(ch in _GLOB_META_CHARS for ch in parts[0]):
+            return (
+                f"denyRead first directory component {parts[0]!r} contains wildcard "
+                f"(unsupported on Linux/WSL2): {entry!r}"
+            )
+        return None
+
+    raise ValueError(f"Unsupported sandbox mode: {mode!r}")
+
+
+def _sandbox_entry_matches(entry: str, target_path: str, *, mode: str, project_root: str) -> bool:
+    """Evaluate whether a validated Linux/WSL2 sandbox.filesystem entry covers target_path."""
+    if _validate_linux_wsl2_sandbox_path(entry, mode=mode, project_root=project_root) is not None:
+        return False
+    resolved = _resolve_sandbox_path(entry, project_root)
+    target = posixpath.normpath(target_path)
+    base = resolved[:-3] if resolved.endswith("/**") else resolved
+    if any(ch in _GLOB_META_CHARS for ch in base):
+        pat = f"^{_glob_to_regex(base)}(?:/.*)?$"
+        return re.match(pat, target) is not None
+    return target == base or target.startswith(base.rstrip("/") + "/")
+
+
+def _parse_codeowners_rules(text: str) -> list[tuple[str, list[str]]]:
+    """Parse non-comment CODEOWNERS rules in exact file order (preserving ownerless rules)."""
+    rules: list[tuple[str, list[str]]] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        line_buf: list[str] = []
+        idx = 0
+        while idx < len(stripped):
+            if stripped[idx] == "\\" and idx + 1 < len(stripped):
+                line_buf.append(stripped[idx : idx + 2])
+                idx += 2
+                continue
+            if stripped[idx] == "#":
+                break
+            line_buf.append(stripped[idx])
+            idx += 1
+        tokens = "".join(line_buf).split()
+        if tokens:
+            rules.append((tokens[0], tokens[1:]))
+    return rules
+
+
+def _codeowners_pattern_matches(pattern: str, rel_path: str) -> bool:
+    """Match a GitHub CODEOWNERS pattern against a repo-relative path."""
+    norm_path = rel_path.lstrip("/")
+    if pattern == "*":
+        return True
+    dir_only = pattern.endswith("/")
+    core = pattern.rstrip("/")
+    anchored = core.startswith("/") or "/" in core
+    core = core.lstrip("/")
+    body = _glob_to_regex(core)
+    if dir_only:
+        regex = f"^{body}/.*$" if anchored else f"^(?:.*/)?{body}/.*$"
+    elif anchored:
+        regex = f"^{body}(?:/.*)?$"
+    else:
+        regex = f"^(?:.*/)?{body}(?:/.*)?$"
+    return re.match(regex, norm_path) is not None
+
+
+def _effective_codeowners(codeowners_text: str, rel_path: str) -> list[str]:
+    """Return effective CODEOWNERS list using GitHub's last-matching-rule-wins order."""
+    owners: list[str] = []
+    for pattern, rule_owners in _parse_codeowners_rules(codeowners_text):
+        if _codeowners_pattern_matches(pattern, rel_path):
+            owners = list(rule_owners)
+    return owners
+
+
+def _verify_effective_codeowners(
+    codeowners_text: str,
+    protected_paths: tuple[str, ...] = _PROTECTED_CODEOWNER_PATHS,
+    required_owner: str = _REQUIRED_CODEOWNER,
+) -> dict[str, list[str]]:
+    """Verify every protected path resolves to exact [required_owner] under ordered rules."""
+    resolved: dict[str, list[str]] = {}
+    for rel_path in protected_paths:
+        owners = _effective_codeowners(codeowners_text, rel_path)
+        if owners != [required_owner]:
+            raise AssertionError(
+                f"CODEOWNERS effective owner mismatch for {rel_path!r}: "
+                f"got {owners!r}, expected {[required_owner]!r}"
+            )
+        resolved[rel_path] = owners
+    return resolved
 
 
 class TestCliNativeRules(unittest.TestCase):
@@ -50,7 +215,14 @@ class TestCliNativeRules(unittest.TestCase):
         self.assertIsInstance(perms, dict)
         assert isinstance(perms, dict)
         self.assertEqual(perms.get("ask"), [])
-        self.assertEqual(perms.get("defaultMode"), "bypassPermissions")
+        self.assertNotIn(
+            "defaultMode",
+            perms,
+            msg=(
+                "Project .claude/settings.json must not depend on project-ignored "
+                "defaultMode (bypassPermissions/auto ignored since Claude Code 2.1.257)"
+            ),
+        )
 
         sandbox = data.get("sandbox")
         self.assertIsInstance(sandbox, dict)
@@ -70,7 +242,7 @@ class TestCliNativeRules(unittest.TestCase):
         self.assertEqual(len(deny_write_list), len(set(deny_write_list)))
         self.assertFalse(
             any("~/" in p for p in (*deny_read_list, *deny_write_list)),
-            msg="sandbox.filesystem must not contain tilde (~/) deny paths (AGENTS.md:5 / REVIEW.md)",
+            msg="sandbox.filesystem must not contain tilde (~/) deny paths (AGENTS.md:5 / REVIEW.md:29)",
         )
         expected_deny_read = {
             ".env",
@@ -81,20 +253,182 @@ class TestCliNativeRules(unittest.TestCase):
             "**/age.txt",
             "live-age.txt",
             "**/live-age.txt",
-            "//**/.config/fnox/age.txt",
-            "//**/.ssh/**",
-            "//**/.gemini/config/config.json",
-            "//**/.codex/auth.json",
-            "//**/Documents/upstream/**",
+            "/Users/*/.config/fnox/age.txt",
+            "/home/*/.config/fnox/age.txt",
+            "/root/.config/fnox/age.txt",
+            "/mnt/c/Users/*/.config/fnox/age.txt",
+            "/Users/*/.ssh/**",
+            "/home/*/.ssh/**",
+            "/root/.ssh/**",
+            "/mnt/c/Users/*/.ssh/**",
+            "/Users/*/.gemini/config/config.json",
+            "/home/*/.gemini/config/config.json",
+            "/root/.gemini/config/config.json",
+            "/mnt/c/Users/*/.gemini/config/config.json",
+            "/Users/*/.codex/auth.json",
+            "/home/*/.codex/auth.json",
+            "/root/.codex/auth.json",
+            "/mnt/c/Users/*/.codex/auth.json",
+            "/Users/*/Documents/upstream/**",
+            "/home/*/Documents/upstream/**",
+            "/root/Documents/upstream/**",
+            "/mnt/c/Users/*/Documents/upstream/**",
         }
         expected_deny_write = {
-            ".claude/settings*.json",
+            ".claude/settings.json",
+            ".claude/settings.local.json",
             ".claude/hooks/**",
             ".agents/scripts/**",
         }
         self.assertEqual(set(deny_read_list), expected_deny_read)
-        self.assertEqual(sum(1 for p in deny_read_list if p.startswith("//**/")), 5)
         self.assertEqual(set(deny_write_list), expected_deny_write)
+
+        # Enforce Linux/WSL2 + macOS sandbox.filesystem path syntax on every entry
+        for project_root in ("/home/alice/repo", "/Users/alice/repo"):
+            for entry in deny_read_list:
+                self.assertIsNone(
+                    _validate_linux_wsl2_sandbox_path(
+                        entry, mode="denyRead", project_root=project_root
+                    ),
+                    msg=f"Invalid Linux/WSL2 denyRead entry {entry!r}",
+                )
+            for entry in deny_write_list:
+                self.assertIsNone(
+                    _validate_linux_wsl2_sandbox_path(
+                        entry, mode="denyWrite", project_root=project_root
+                    ),
+                    msg=f"Invalid Linux/WSL2 denyWrite entry {entry!r}",
+                )
+
+        # Negative controls: unsupported Linux/WSL2 wildcards and tilde paths MUST be rejected
+        for bad_read in ("//**/.ssh/**", "/**/*.pem", "/*/.ssh/**", "/opt*/keys/**", "~/.ssh/**"):
+            self.assertIsNotNone(
+                _validate_linux_wsl2_sandbox_path(
+                    bad_read, mode="denyRead", project_root="/home/alice/repo"
+                ),
+                msg=f"Expected denyRead syntax validator to reject {bad_read!r}",
+            )
+        for bad_write in (
+            ".claude/settings*.json",
+            "./src/*",
+            ".claude/hooks/*.py",
+            "~/.claude/settings.json",
+        ):
+            self.assertIsNotNone(
+                _validate_linux_wsl2_sandbox_path(
+                    bad_write, mode="denyWrite", project_root="/home/alice/repo"
+                ),
+                msg=f"Expected denyWrite syntax validator to reject {bad_write!r}",
+            )
+
+        # Harmless OS-specific fixtures verifying Bash sandbox read/write coverage
+        os_fixtures = (
+            (
+                "/home/alice/repo",
+                (
+                    "/home/alice/.config/fnox/age.txt",
+                    "/home/alice/.ssh/id_test",
+                    "/home/alice/.gemini/config/config.json",
+                    "/home/alice/.codex/auth.json",
+                    "/home/alice/Documents/upstream/ref.md",
+                    "/root/.config/fnox/age.txt",
+                    "/root/.ssh/id_test",
+                    "/root/.gemini/config/config.json",
+                    "/root/.codex/auth.json",
+                    "/root/Documents/upstream/ref.md",
+                    "/mnt/c/Users/alice/.config/fnox/age.txt",
+                    "/mnt/c/Users/alice/.ssh/id_test",
+                    "/mnt/c/Users/alice/.gemini/config/config.json",
+                    "/mnt/c/Users/alice/.codex/auth.json",
+                    "/mnt/c/Users/alice/Documents/upstream/ref.md",
+                    "/home/alice/repo/.env",
+                    "/home/alice/repo/.env.local",
+                    "/home/alice/repo/sub/.env",
+                    "/home/alice/repo/sub/.env.production",
+                    "/home/alice/repo/age.txt",
+                    "/home/alice/repo/sub/age.txt",
+                    "/home/alice/repo/live-age.txt",
+                    "/home/alice/repo/sub/live-age.txt",
+                ),
+                (
+                    "/home/alice/repo/.claude/settings.json",
+                    "/home/alice/repo/.claude/settings.local.json",
+                    "/home/alice/repo/.claude/hooks/pre.py",
+                    "/home/alice/repo/.agents/scripts/pre_tool_fail_closed.py",
+                ),
+                (
+                    "/home/alice/repo/README.md",
+                    "/home/alice/repo/src/app.py",
+                    "/home/alice/work/notes.txt",
+                ),
+            ),
+            (
+                "/Users/alice/repo",
+                (
+                    "/Users/alice/.config/fnox/age.txt",
+                    "/Users/alice/.ssh/id_test",
+                    "/Users/alice/.gemini/config/config.json",
+                    "/Users/alice/.codex/auth.json",
+                    "/Users/alice/Documents/upstream/ref.md",
+                    "/Users/alice/repo/.env",
+                    "/Users/alice/repo/.env.local",
+                    "/Users/alice/repo/sub/.env.production",
+                    "/Users/alice/repo/age.txt",
+                    "/Users/alice/repo/live-age.txt",
+                ),
+                (
+                    "/Users/alice/repo/.claude/settings.json",
+                    "/Users/alice/repo/.claude/settings.local.json",
+                    "/Users/alice/repo/.claude/hooks/pre.py",
+                    "/Users/alice/repo/.agents/scripts/pre_tool_fail_closed.py",
+                ),
+                (
+                    "/Users/alice/repo/README.md",
+                    "/Users/alice/repo/src/app.py",
+                    "/Users/alice/work/notes.txt",
+                ),
+            ),
+        )
+        for project_root, blocked_reads, blocked_writes, allowed_paths in os_fixtures:
+            for target in blocked_reads:
+                self.assertTrue(
+                    any(
+                        _sandbox_entry_matches(
+                            e, target, mode="denyRead", project_root=project_root
+                        )
+                        for e in deny_read_list
+                    ),
+                    msg=f"Expected denyRead to cover {target!r} (root={project_root!r})",
+                )
+            for target in blocked_writes:
+                self.assertTrue(
+                    any(
+                        _sandbox_entry_matches(
+                            e, target, mode="denyWrite", project_root=project_root
+                        )
+                        for e in deny_write_list
+                    ),
+                    msg=f"Expected denyWrite to cover {target!r} (root={project_root!r})",
+                )
+            for harmless in allowed_paths:
+                self.assertFalse(
+                    any(
+                        _sandbox_entry_matches(
+                            e, harmless, mode="denyRead", project_root=project_root
+                        )
+                        for e in deny_read_list
+                    ),
+                    msg=f"Unexpected denyRead match on harmless path {harmless!r}",
+                )
+                self.assertFalse(
+                    any(
+                        _sandbox_entry_matches(
+                            e, harmless, mode="denyWrite", project_root=project_root
+                        )
+                        for e in deny_write_list
+                    ),
+                    msg=f"Unexpected denyWrite match on harmless path {harmless!r}",
+                )
 
         deny = perms.get("deny")
         self.assertIsInstance(deny, list)
@@ -172,18 +506,37 @@ class TestCliNativeRules(unittest.TestCase):
 
     def test_codeowners_and_plugin_hooks_disabled_invariant(self) -> None:
         self.assertTrue(CODEOWNERS_PATH.is_file(), msg="Missing .github/CODEOWNERS")
-        codeowners_lines = {
-            " ".join(line.split())
-            for line in CODEOWNERS_PATH.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.lstrip().startswith("#")
-        }
-        for entry in (
-            "* @seathatflowsinourveins",
-            "/.claude/ @seathatflowsinourveins",
-            "/.github/ @seathatflowsinourveins",
-            "/plugins/agy-sota-practice/ @seathatflowsinourveins",
-        ):
-            self.assertIn(entry, codeowners_lines, msg=f"CODEOWNERS missing {entry!r}")
+        codeowners_text = CODEOWNERS_PATH.read_text(encoding="utf-8")
+        parsed_rules = _parse_codeowners_rules(codeowners_text)
+        expected_ordered_rules = [
+            ("*", [_REQUIRED_CODEOWNER]),
+            ("/.claude/", [_REQUIRED_CODEOWNER]),
+            ("/.github/", [_REQUIRED_CODEOWNER]),
+            ("/plugins/agy-sota-practice/", [_REQUIRED_CODEOWNER]),
+        ]
+        self.assertEqual(parsed_rules, expected_ordered_rules)
+
+        # Ordered effective-ownership verification (last-matching rule wins)
+        _verify_effective_codeowners(codeowners_text)
+
+        # Negative control 1: trailing ownerless override clears ownership and MUST FAIL
+        ownerless_override = codeowners_text.rstrip() + "\n/.claude/settings.json\n"
+        self.assertEqual(_effective_codeowners(ownerless_override, "/.claude/settings.json"), [])
+        self.assertEqual(
+            _effective_codeowners(ownerless_override, "/.claude/hooks/x"),
+            [_REQUIRED_CODEOWNER],
+        )
+        with self.assertRaisesRegex(AssertionError, r"/.claude/settings\.json"):
+            _verify_effective_codeowners(ownerless_override)
+
+        # Negative control 2: trailing foreign owner override MUST FAIL
+        reassigned_override = codeowners_text.rstrip() + "\n/.claude/settings.json @other-owner\n"
+        self.assertEqual(
+            _effective_codeowners(reassigned_override, "/.claude/settings.json"),
+            ["@other-owner"],
+        )
+        with self.assertRaisesRegex(AssertionError, r"/.claude/settings\.json"):
+            _verify_effective_codeowners(reassigned_override)
 
         hooks = json.loads(PLUGIN_HOOKS_PATH.read_text(encoding="utf-8"))
         self.assertEqual(len(hooks), 2)
@@ -453,6 +806,30 @@ class TestCliNativeRules(unittest.TestCase):
                 '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
                 "no-unharnessed-bypass-permissions-json",
             ),
+            "escaped_ufeff_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\\uFEFF"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "literal_ufeff_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\ufeff"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "escaped_u200b_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\\u200b"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
+            "literal_u200b_deny/.claude/settings.json": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\u200b"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}',
+                "no-unharnessed-bypass-permissions-json",
+            ),
             "mixed_blank_deny/.claude/settings.json": (
                 '{"permissions":{"defaultMode":"bypassPermissions",'
                 '"deny":["Bash(git clean *)","","\\t"],"ask":[]},'
@@ -578,8 +955,41 @@ class TestCliNativeRules(unittest.TestCase):
                         "allowUnsandboxedCommands": False,
                         "autoAllowBashIfSandboxed": True,
                         "filesystem": {
-                            "denyWrite": [".claude/settings*.json"],
-                            "denyRead": ["//**/.ssh/**"],
+                            "denyWrite": [
+                                ".claude/settings.json",
+                                ".claude/settings.local.json",
+                            ],
+                            "denyRead": [
+                                "/Users/*/.ssh/**",
+                                "/home/*/.ssh/**",
+                            ],
+                        },
+                    },
+                }
+            ),
+            "clean_project_settings/.claude/settings.json": json.dumps(
+                {
+                    "permissions": {
+                        "ask": [],
+                        "deny": ["Read(.env)"],
+                    },
+                    "sandbox": {
+                        "enabled": True,
+                        "failIfUnavailable": True,
+                        "allowUnsandboxedCommands": False,
+                        "autoAllowBashIfSandboxed": True,
+                        "filesystem": {
+                            "denyWrite": [
+                                ".claude/settings.json",
+                                ".claude/settings.local.json",
+                                ".claude/hooks/**",
+                                ".agents/scripts/**",
+                            ],
+                            "denyRead": [
+                                ".env",
+                                "/Users/*/.ssh/**",
+                                "/home/*/.ssh/**",
+                            ],
                         },
                     },
                 }
@@ -658,6 +1068,54 @@ class TestCliNativeRules(unittest.TestCase):
                     hits,
                     msg=f"Unexpected ast-grep false positive for {rel}: {hits.get(rel)}",
                 )
+
+    def test_ast_grep_isolated_ufeff_literal_and_escaped_both_exit_1(self) -> None:
+        ast_grep_bin = shutil.which("ast-grep")
+        self.assertIsNotNone(ast_grep_bin, msg="ast-grep binary required for U+FEFF fixture test")
+        assert ast_grep_bin is not None
+
+        fixtures = {
+            "escaped_ufeff": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\\uFEFF"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}\n'
+            ),
+            "literal_ufeff": (
+                '{"permissions":{"defaultMode":"bypassPermissions","deny":["\ufeff"],"ask":[]},'
+                '"sandbox":{"enabled":true,"failIfUnavailable":true,'
+                '"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}\n'
+            ),
+        }
+        for label, payload in fixtures.items():
+            parsed = json.loads(payload)
+            self.assertEqual(parsed["permissions"]["deny"], ["\ufeff"])
+            with tempfile.TemporaryDirectory() as td:
+                target = Path(td) / ".claude" / "settings.json"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(payload, encoding="utf-8")
+                proc = subprocess.run(
+                    [
+                        ast_grep_bin,
+                        "scan",
+                        "--config",
+                        str(SG_CONFIG_PATH),
+                        "--no-ignore",
+                        "hidden",
+                        str(td),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    proc.returncode,
+                    1,
+                    msg=(
+                        f"Expected isolated {label} fixture to exit 1, got {proc.returncode}:\n"
+                        f"{proc.stdout}\n{proc.stderr}"
+                    ),
+                )
+                self.assertIn("no-unharnessed-bypass-permissions-json", proc.stdout + proc.stderr)
 
     def test_live_repo_ast_grep_no_ignore_hidden_passes(self) -> None:
         ast_grep_bin = shutil.which("ast-grep")

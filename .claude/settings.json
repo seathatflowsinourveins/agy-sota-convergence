@@ -1,6 +1,5 @@
 {
   "permissions": {
-    "defaultMode": "bypassPermissions",
     "deny": [
       "Read(.env)",
       "Read(.env.*)",
@@ -72,7 +71,8 @@
     "autoAllowBashIfSandboxed": true,
     "filesystem": {
       "denyWrite": [
-        ".claude/settings*.json",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
         ".claude/hooks/**",
         ".agents/scripts/**"
       ],
@@ -85,11 +85,26 @@
         "**/age.txt",
         "live-age.txt",
         "**/live-age.txt",
-        "//**/.config/fnox/age.txt",
-        "//**/.ssh/**",
-        "//**/.gemini/config/config.json",
-        "//**/.codex/auth.json",
-        "//**/Documents/upstream/**"
+        "/Users/*/.config/fnox/age.txt",
+        "/home/*/.config/fnox/age.txt",
+        "/root/.config/fnox/age.txt",
+        "/mnt/c/Users/*/.config/fnox/age.txt",
+        "/Users/*/.ssh/**",
+        "/home/*/.ssh/**",
+        "/root/.ssh/**",
+        "/mnt/c/Users/*/.ssh/**",
+        "/Users/*/.gemini/config/config.json",
+        "/home/*/.gemini/config/config.json",
+        "/root/.gemini/config/config.json",
+        "/mnt/c/Users/*/.gemini/config/config.json",
+        "/Users/*/.codex/auth.json",
+        "/home/*/.codex/auth.json",
+        "/root/.codex/auth.json",
+        "/mnt/c/Users/*/.codex/auth.json",
+        "/Users/*/Documents/upstream/**",
+        "/home/*/Documents/upstream/**",
+        "/root/Documents/upstream/**",
+        "/mnt/c/Users/*/Documents/upstream/**"
       ]
     }
   }
