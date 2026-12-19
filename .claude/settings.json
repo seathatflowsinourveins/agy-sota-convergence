@@ -44,6 +44,9 @@
       "Bash(git restore *)",
       "Bash(*git*push*--force*)",
       "Bash(*git*push* -f*)",
+      "Bash(*--force-with-lease*)",
+      "Bash(*--force-if-includes*)",
+      "Bash(git push * +*)",
       "Bash(*--no-verify*)",
       "Bash(gh pr merge *)",
       "Bash(gh api *merge*)",
@@ -64,6 +67,23 @@
   },
   "sandbox": {
     "enabled": true,
-    "allowUnsandboxedCommands": false
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "denyRead": [
+        ".env",
+        ".env.*",
+        "**/.env",
+        "**/.env.*",
+        "age.txt",
+        "**/age.txt",
+        "live-age.txt",
+        "**/live-age.txt",
+        "**/.config/fnox/age.txt",
+        "~/.ssh/**",
+        "~/.gemini/config/config.json",
+        "~/.codex/auth.json",
+        "~/Documents/upstream/**"
+      ]
+    }
   }
 }

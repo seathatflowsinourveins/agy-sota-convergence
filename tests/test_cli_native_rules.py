@@ -40,6 +40,22 @@ class TestCliNativeRules(unittest.TestCase):
         assert isinstance(sandbox, dict)
         self.assertIs(sandbox.get("enabled"), True)
         self.assertIs(sandbox.get("allowUnsandboxedCommands"), False)
+        fs_cfg = sandbox.get("filesystem")
+        self.assertIsInstance(fs_cfg, dict)
+        assert isinstance(fs_cfg, dict)
+        deny_read = set(fs_cfg.get("denyRead", []))
+        for path_pat in (
+            ".env",
+            "**/.env.*",
+            "**/age.txt",
+            "~/.ssh/**",
+            "~/.gemini/config/config.json",
+            "~/.codex/auth.json",
+            "~/Documents/upstream/**",
+        ):
+            self.assertIn(
+                path_pat, deny_read, msg=f"Missing sandbox.filesystem.denyRead: {path_pat}"
+            )
 
         deny = perms.get("deny")
         self.assertIsInstance(deny, list)
@@ -72,6 +88,7 @@ class TestCliNativeRules(unittest.TestCase):
             "Bash(git restore *)",
             "Bash(*git*push*--force*)",
             "Bash(*git*push* -f*)",
+            "Bash(*--force-with-lease*)",
             "Bash(*--no-verify*)",
             "Bash(gh pr merge *)",
             "Bash(gh api *merge*)",
