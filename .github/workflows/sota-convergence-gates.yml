@@ -41,7 +41,8 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.12"
+          version: "0.13.14"
+          checksum: "7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"
 
       - name: Set up mise pinned CLI tools
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
@@ -95,11 +96,11 @@ jobs:
       - name: Run Ruff lint and format checks
         run: |
           set -euo pipefail
-          uvx ruff==0.17.6 check .
-          uvx ruff==0.17.6 format --check .
+          uvx ruff==0.17.7 check .
+          uvx ruff==0.17.7 format --check .
 
       - name: Run ty static type checker
-        run: uvx ty==1.1.0 check
+        run: uvx ty==1.4.0 check
 
       - name: Run ShellCheck on repository shell scripts
         run: shellcheck scripts/*.sh
@@ -188,9 +189,9 @@ jobs:
           }
           trap cleanup EXIT
           # Keep the evaluator release in the existing upstream lifecycle gate.
-          uvx --python 3.13 skillevaluator==1.3.1 --version
+          uvx --python 3.13 skillevaluator==1.4.0 --version
           uv venv --python 3.13 "$tmp_dir/venv"
-          uv pip install --python "$tmp_dir/venv/bin/python" 'skillevaluator[tier2,tier3]==1.3.1' \
+          uv pip install --python "$tmp_dir/venv/bin/python" 'skillevaluator[tier2,tier3]==1.4.0' \
             'https://github.com/NVIDIA/SkillSpector/releases/download/v2.13.7/skillspector-2.13.7-py3-none-any.whl#sha256=e2356aa11f0d484f789543f25da6208fe2408641c8b16e7b59bc6600c5c39ffb'
           export PATH="$tmp_dir/venv/bin:$PATH"
           bash scripts/check.sh --validate-skill-datasets

@@ -49,6 +49,12 @@ Specifically, Layer `L8` mandates:
 
 **Evidence required.** Use synthetic fixtures with expected allow and hold outcomes, no real secrets or destructive effects. Record missed denials, false holds on ordinary edit/test work, latency and observed outbound connections. Require all prohibited fixtures to stop before effects, zero outbound connections and a recorded benign baseline. Separate deterministic checks from any later model-scoring experiment. Local weights and newer package versions require their own provenance, cooldown and measurements. The npm 2.18.2 release is eligible for cooldown review on December 4. No pilot measurements are available here. [Package release history](https://registry.npmjs.org/pi-warden)
 
+**2026-12-19 L8 Living ADR Amendment (Grand Reset Cooled Static-Gate Promotions — `ruff==0.17.7`, `ty==1.4.0`, `uv==0.13.14`):**
+- **Date:** `2026-12-19`
+- **Evidence:** Live PyPI JSON API verification (`2026-12-19T02:58Z`, `yanked=false`, OSI SPDX): `ruff==0.17.7` (`2026-12-10T16:21:38.636058Z`, `8.44d`, `MIT`; `0.17.8` held `1.41d`), `ty==1.4.0` (`2026-12-10T21:25:31.604846Z`, `8.23d`, `MIT`; `1.5.0` held `1.69d`), and `uv==0.13.14` (`2026-12-10T14:47:38.142725Z`, `8.51d`, `MIT OR Apache-2.0`; `0.14.0` held `1.17d`). Verified `astral-sh/setup-uv` `v10.4.2` accepts explicit `checksum:` and cross-verified `x86_64-unknown-linux-gnu-0.13.14` SHA-256 `7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595` identically against both the Astral `.sha256` release asset and `setup-uv` `main`'s `known-checksums.json`.
+- **Consequence:** Promotes `ruff` (`0.17.6 -> 0.17.7`), `ty` (`1.1.0 -> 1.4.0`), and `uv` (`0.13.12 -> 0.13.14` with explicit CI checksum pinning on `setup-uv v10.4.2`) across `pyproject.toml`, `mise.toml`, `.github/workflows/*.yml`, `scripts/check.sh`, `.agents/skills/sota-convergence-audit/SKILL.md`, `UPSTREAM.md`, `docs/clean-install-registry.md`, and `manifest/compounding_manifest.v2.json`, preserving `0` custom global AGY hooks, `MAC_BROKER_PORTS=0`, and `0` `trivy` drift in `agy-sota-convergence` (prior states remain traceable in Git).
+- **Revisit condition:** Amend in place when `ruff==0.17.8`, `ty==1.5.0`, or `uv==0.14.0` clear 7-day cooldown with zero yanks and verified gate parity.
+
 **2026-12-17 L8 Living ADR Amendment (Wave 47–52 Zero-Legacy `0/0/0/0` Ratchet, `149/149` SHA-Pinned Actions, Zero-TOCTOU Eval-Transport Guards & `python -O` Invariant Parity):**
 - **Date:** `2026-12-17`
 - **Evidence:** External companion Wave 51 cross-repo static & security audit (recorded outside this checkout): `4/4` ecosystem repositories verified `dirty=0`, **`0/0/0/0`** active legacy-model violations, **`149/149`** external GitHub Actions 40-char SHA-pinned (`10` in `agy-sota-convergence`, `15` in `mac-sota-ecosystem`, `18` in `native-agent-stack/.github`, `106` in downstream consumer; excluding repo-local `./` actions), `0` credential leaks on `gitleaks` across all four `main` branches, pure-stdlib declarative lane-wiring verification preventing cross-lane credential/workload contamination (`6` lanes / `65` upstreams / `346` files), zero-TOCTOU closure-pinned callable `ToolSource` / strict `extra_body` allowlist / recursive fail-closed cache-TTL rank lattice in off-hot-path eval harnesses, and verified identical fail-closed behavior under both normal `python` and `python -O` (`0` bare `assert` runtime security guards).
@@ -153,8 +159,8 @@ All versions below are verified live against PyPI JSON API and GitHub Releases A
 | Component | Channel | Verified Pin (`2026-11-28`) | Clean Pinned Install Command | Post-Install Verify Command |
 | :--- | :--- | :--- | :--- | :--- |
 | AGY Permissions, Hooks & Built-In Isolated Browser | Bundled in AGY App / CLI | App `2.40.1` / CLI `1.5.22` | Bundled natively (zero extra install; zero custom global hooks required under OS Seatbelt + `agentMode: "auto"`) | `agy --version` |
-| `ruff` | PyPI (`uv tool`) | `0.17.6` | `uv tool install ruff==0.17.6` | `ruff --version` |
-| `ty` | PyPI (`uv tool`) | `1.1.0` | `uv tool install ty==1.1.0` | `ty --version` |
+| `ruff` | PyPI (`uv tool`) | `0.17.7` | `uv tool install ruff==0.17.7` | `ruff --version` |
+| `ty` | PyPI (`uv tool`) | `1.4.0` | `uv tool install ty==1.4.0` | `ty --version` |
 | `ast-grep-cli` | PyPI (`uv tool`) | `0.51.3` | `uv tool install ast-grep-cli==0.51.3` | `ast-grep --version` |
 | `zizmor` | PyPI (`uv tool`) | `1.33.1` | `uv tool install zizmor==1.33.1` | `zizmor --version` |
 | `gitleaks` | GitHub Release (`mise`) | `v8.30.1` | `mise use gitleaks@8.30.1` | `gitleaks version` |

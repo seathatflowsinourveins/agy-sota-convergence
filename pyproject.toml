@@ -16,17 +16,17 @@ sdk = [
   "opentelemetry-semantic-conventions==0.67b1",
 ]
 cloud = [
-  "pydantic-ai==2.79.0",
+  "pydantic-ai==2.81.0",
   "dbos==3.7.0",
 ]
 eval = [
-  "inspect-ai==0.3.292",  # held until 0.3.297 clears 2026-12-16T21:02Z (GHSA-842h-2m37-r4xw affects <0.3.297; not run by CI/check.sh, trusted datasets only)
+  "inspect-ai==0.3.297",
   "dspy==3.5.0",
-  "skillevaluator==1.3.1",
+  "skillevaluator==1.4.0",
 ]
 dev = [
-  "ruff==0.17.6",
-  "ty==1.1.0",
+  "ruff==0.17.7",
+  "ty==1.4.0",
   "zizmor==1.33.1",
   "zensical==0.1.5",
 ]
@@ -35,7 +35,7 @@ dev = [
 # 7-day supply-chain cooldown enforced on uv resolution (documented urgent-fix
 # exceptions belong in [tool.uv.exclude-newer-package] when explicitly authorized).
 exclude-newer = "7 days"
-# sdk (OTel 1.46.1 / semconv 0.67b1) and cloud (pydantic-ai 2.79.0 -> logfire-sdk 6.2.0 <1.46.0/<0.67b0)
+# sdk (OTel 1.46.1 / semconv 0.67b1) and cloud (pydantic-ai 2.81.0 -> logfire-sdk 6.2.0 <1.46.0/<0.67b0)
 # are non-co-installable (Item 499 hold); enforce separate group envs natively in uv.
 conflicts = [[{ group = "sdk" }, { group = "cloud" }]]
 

@@ -356,16 +356,16 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             ("AGENTS.template.md", agents_tpl),
         ):
             for tok in (
-                "pydantic-ai==2.79.0",
+                "pydantic-ai==2.81.0",
                 "dbos==3.7.0",
                 "promptfoo@0.127.0",
-                "inspect-ai==0.3.292",
+                "inspect-ai==0.3.297",
                 "dspy==3.5.0",
                 "dspy.GEPA",
-                "skillevaluator==1.3.1",
+                "skillevaluator==1.4.0",
                 "marimo==0.26.1",
                 "duckdb==2.0.1",
-                "MLflow `3.18.0` OTLP",
+                "MLflow `3.18.1` OTLP",
                 "Prometheus/Grafana",
                 "Inspect View",
                 "edgartools==6.5.0[ai]",
@@ -545,13 +545,13 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             msg="Main install must keep optional packages out (dependencies = [])",
         )
         groups = pyproject["dependency-groups"]
-        self.assertIn("pydantic-ai==2.79.0", groups["cloud"])
+        self.assertIn("pydantic-ai==2.81.0", groups["cloud"])
         self.assertIn("dbos==3.7.0", groups["cloud"])
-        self.assertIn("inspect-ai==0.3.292", groups["eval"])
+        self.assertIn("inspect-ai==0.3.297", groups["eval"])
         self.assertNotIn("inspect-harbor==1.0.0", groups["eval"])
         self.assertNotIn("harbor==0.27.0", groups["eval"])
         self.assertIn("dspy==3.5.0", groups["eval"])
-        self.assertIn("skillevaluator==1.3.1", groups["eval"])
+        self.assertIn("skillevaluator==1.4.0", groups["eval"])
         self.assertIn("mcp==2.3.0", groups["sdk"])
         self.assertIn("opentelemetry-sdk==1.46.1", groups["sdk"])
         self.assertIn("opentelemetry-exporter-otlp==1.46.1", groups["sdk"])
@@ -564,8 +564,8 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
 
     def test_dropin_durable_pydantic_dbos_consumer_offline(self) -> None:
         mod = _load_consumer_module("durable_pydantic_dbos.py")
-        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai"], "2.79.0")
-        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai-slim"], "2.79.0")
+        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai"], "2.81.0")
+        self.assertEqual(mod.PINNED_VERSIONS["pydantic-ai-slim"], "2.81.0")
         self.assertEqual(
             mod.select_execution_lane(interactive=True, needs_durability=False, batch_api=False),
             "interactive",
@@ -724,7 +724,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             dbos_mod=fake_dbos_runtime,
         )
         self.assertEqual(bound["lane"], "typed_durable")
-        self.assertEqual(bound["pins"]["pydantic-ai"], "2.79.0")
+        self.assertEqual(bound["pins"]["pydantic-ai"], "2.81.0")
         self.assertEqual(bound["pins"]["dbos"], "3.7.0")
         self.assertEqual(bound["durability"], {"kind": "DBOSDurability", "name": "c5-durable-demo"})
         self.assertEqual(bound["agent"].capabilities, [bound["durability"]])
@@ -986,7 +986,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             inspect_mod=fake_inspect,
             inspect_dataset_mod=fake_inspect_dataset,
         )
-        self.assertEqual(built["pins"], {"inspect-ai": "0.3.292"})
+        self.assertEqual(built["pins"], {"inspect-ai": "0.3.297"})
         self.assertNotIn("inspect-harbor", built["pins"])
         self.assertIn("127.0.0.1", built["view_command"])
         self.assertEqual(built["task"]["model"], "mockllm/model")
@@ -1081,7 +1081,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertIn('PROMPTFOO_DISABLE_TELEMETRY: "1"', pf)
         self.assertIn("offline-echo-replay", pf)
         se = (CONSUMERS_DIR / "skillevaluator.gate.yaml").read_text(encoding="utf-8")
-        self.assertIn('pinned_version: "1.3.1"', se)
+        self.assertIn('pinned_version: "1.4.0"', se)
         self.assertIn("harbor[gke]==0.27.0", se)
         self.assertFalse(
             (CONSUMERS_DIR / "harbor_ondemand.yaml").exists(),

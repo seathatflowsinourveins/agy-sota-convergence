@@ -33,7 +33,7 @@ from test_hooks_and_handoff import (
 SKILL = Path(os.environ.get("AGY_DISPATCH_FIXTURE_SKILL", HANDOFF_SKILL)).resolve()
 CHECK = SKILL / "scripts/dispatch_route.py"
 WIN32 = sys.platform == "win32"
-HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.312"
+HOST_ORCA_VERSION = "1.4.295" if WIN32 else "1.4.314"
 
 
 def write_orca(path, source):
@@ -97,7 +97,7 @@ class TestDispatchRoute(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.orca = Path(tmp.name) / "fixture orca"
         self.reads = Path(tmp.name) / "fixture-reads"
-        self.set_runtime("darwin", "1.4.312")
+        self.set_runtime("darwin", "1.4.314")
         self.caller_env = {}
         self.status_override: dict | None = None
         self.status_exit = 0
@@ -307,17 +307,19 @@ class TestDispatchRoute(unittest.TestCase):
         platform_hold = [*app_hold, "host"]
         admitted = [*platform_hold, "account"]
         for distro, platform, cli, app, expected_reads in (
-            (None, "darwin", "1.4.312", "1.4.312", admitted),
+            (None, "darwin", "1.4.314", "1.4.314", admitted),
             # Prior Mac pins and unpinned newer releases hold fail-closed.
+            (None, "darwin", "1.4.312", "1.4.312", cli_hold),
             (None, "darwin", "1.4.308", "1.4.308", cli_hold),
             (None, "darwin", "1.4.304", "1.4.304", cli_hold),
             (None, "darwin", "1.4.297", "1.4.297", cli_hold),
             (None, "darwin", "1.4.295", "1.4.295", cli_hold),
             (None, "darwin", "1.4.295", "1.4.297", cli_hold),
-            (None, "darwin", "1.4.295", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.297", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.304", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.308", "1.4.312", cli_hold),
+            (None, "darwin", "1.4.295", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.297", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.304", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.308", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.312", "1.4.314", cli_hold),
             (None, "darwin", "1.4.305", "1.4.305", cli_hold),
             (None, "darwin", "1.4.306", "1.4.306", cli_hold),
             (None, "darwin", "1.4.307", "1.4.307", cli_hold),
@@ -325,18 +327,24 @@ class TestDispatchRoute(unittest.TestCase):
             (None, "darwin", "1.4.310", "1.4.310", cli_hold),
             (None, "darwin", "1.4.311", "1.4.311", cli_hold),
             (None, "darwin", "1.4.313", "1.4.313", cli_hold),
-            (None, "darwin", "1.4.306", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.307", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.311", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.313", "1.4.312", cli_hold),
-            (None, "darwin", "1.4.312", "1.4.295", app_hold),
-            (None, "darwin", "1.4.312", "1.4.297", app_hold),
-            (None, "darwin", "1.4.312", "1.4.304", app_hold),
-            (None, "darwin", "1.4.312", "1.4.308", app_hold),
-            (None, "darwin", "1.4.312", "1.4.311", app_hold),
-            (None, "darwin", "1.4.312", "1.4.313", app_hold),
-            (None, "win32", "1.4.312", "1.4.312", platform_hold),
-            (None, "linux", "1.4.312", "1.4.312", platform_hold),
+            (None, "darwin", "1.4.315", "1.4.315", cli_hold),
+            (None, "darwin", "1.4.306", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.307", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.311", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.313", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.315", "1.4.314", cli_hold),
+            (None, "darwin", "1.4.314", "1.4.295", app_hold),
+            (None, "darwin", "1.4.314", "1.4.297", app_hold),
+            (None, "darwin", "1.4.314", "1.4.304", app_hold),
+            (None, "darwin", "1.4.314", "1.4.308", app_hold),
+            (None, "darwin", "1.4.314", "1.4.311", app_hold),
+            (None, "darwin", "1.4.314", "1.4.312", app_hold),
+            (None, "darwin", "1.4.314", "1.4.313", app_hold),
+            (None, "darwin", "1.4.314", "1.4.315", app_hold),
+            (None, "win32", "1.4.314", "1.4.314", platform_hold),
+            (None, "linux", "1.4.314", "1.4.314", platform_hold),
+            (None, "win32", "1.4.312", "1.4.312", cli_hold),
+            (None, "linux", "1.4.312", "1.4.312", cli_hold),
             (None, "win32", "1.4.308", "1.4.308", cli_hold),
             (None, "linux", "1.4.308", "1.4.308", cli_hold),
             (None, "win32", "1.4.304", "1.4.304", cli_hold),
@@ -381,6 +389,9 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "win32", "1.4.312", "1.4.312", cli_hold),
             ("Ubuntu", "linux", "1.4.312", "1.4.312", cli_hold),
             ("Ubuntu", "darwin", "1.4.312", "1.4.312", cli_hold),
+            ("Ubuntu", "win32", "1.4.314", "1.4.314", cli_hold),
+            ("Ubuntu", "linux", "1.4.314", "1.4.314", cli_hold),
+            ("Ubuntu", "darwin", "1.4.314", "1.4.314", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.297", app_hold),
             ("Ubuntu", "win32", "1.4.297", "1.4.285", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.304", app_hold),
@@ -389,6 +400,8 @@ class TestDispatchRoute(unittest.TestCase):
             ("Ubuntu", "win32", "1.4.308", "1.4.285", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.312", app_hold),
             ("Ubuntu", "win32", "1.4.312", "1.4.285", cli_hold),
+            ("Ubuntu", "win32", "1.4.285", "1.4.314", app_hold),
+            ("Ubuntu", "win32", "1.4.314", "1.4.285", cli_hold),
             ("Ubuntu", "linux", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "darwin", "1.4.288", "1.4.288", cli_hold),
             ("Ubuntu", "win32", "1.4.285", "1.4.288", app_hold),
@@ -536,7 +549,7 @@ class TestDispatchRoute(unittest.TestCase):
             ("ORCA_CLI_CWD", "//WSL$/Ubuntu/work"),
         ):
             with self.subTest(key=key, value=value):
-                self.set_runtime("darwin", "1.4.312")
+                self.set_runtime("darwin", "1.4.314")
                 self.caller_env = {}
                 self.assertEqual(self.native(host), "selected")
                 self.caller_env = {key: value}
@@ -1241,7 +1254,7 @@ class TestDispatchRoute(unittest.TestCase):
                         )
         finally:
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.312")
+            self.set_runtime("darwin", "1.4.314")
         with patch.dict(task_row, {"status": "failed"}):
             self.assertEqual(self.native(changed, "codex", *retry), "selected")
         with (
@@ -1310,9 +1323,9 @@ class TestDispatchRoute(unittest.TestCase):
                     self.native(wsl_accounts, "codex", "--distro", "Ubuntu", *retry), "selected"
                 )
             self.caller_env = {}
-            self.set_runtime("darwin", "1.4.312")
+            self.set_runtime("darwin", "1.4.314")
 
-        # Positive path 3b: Orca 1.4.312 always-on terminal.verdict == "exited" under resource_release
+        # Positive path 3b: Orca 1.4.312+ always-on terminal.verdict == "exited" under resource_release
         # admits while omitted, null, "live", "unverifiable", and "unknown" stay held fail-closed.
         with (
             patch.dict(worker, {"state": "failed", "stage": "settled"}),
@@ -2347,11 +2360,11 @@ class TestLaunchCapacity(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         with patch.object(sys, "dont_write_bytecode", True):
             spec.loader.exec_module(mod)
-        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.312")
+        self.assertEqual(mod.MAC_ORCA_VERSION, "1.4.314")
         self.assertEqual(mod.WINDOWS_HOST_VERSION, "1.4.295")
         self.assertEqual(mod.WINDOWS_DISTRO_COMPAT_VERSION, "1.4.285")
         self.assertEqual(mod.CLOCK_EXPIRING_AGENTS, ("codex", "opencode", "pi"))
-        # Behavioral check for upstream v1.4.312 'pi' clock-expiry parity without widening admission:
+        # Behavioral check for upstream v1.4.312+ 'pi' clock-expiry parity without widening admission:
         # catalog_attested() applies CLOCK_EXPIRING_AGENTS rules to 'pi', while provider admission stays closed.
         pi_args = argparse.Namespace(provider="pi")
         self.assertTrue(mod.catalog_attested(pi_args, {}, {}))
@@ -2363,10 +2376,10 @@ class TestLaunchCapacity(unittest.TestCase):
         self.decision("host")
         self.responses["status"]["result"]["runtime"]["runtimeId"] = self.scope["runtime_id"]
 
-        # Verify darwin/1.4.312 admits while stale darwin/1.4.308, 1.4.304, 1.4.297, 1.4.295 hold fail-closed.
+        # Verify darwin/1.4.314 admits while stale darwin/1.4.312, 1.4.308, 1.4.304, 1.4.297, 1.4.295 hold fail-closed.
         mac_responses = copy.deepcopy(self.responses)
-        mac_responses["version"] = "1.4.312"
-        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.312"
+        mac_responses["version"] = "1.4.314"
+        mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.314"
         mac_responses["host"] = {
             "ok": True,
             "_meta": {"runtimeId": self.scope["runtime_id"]},
@@ -2431,11 +2444,16 @@ class TestLaunchCapacity(unittest.TestCase):
                 ("1.4.309", "1.4.309"),
                 ("1.4.310", "1.4.310"),
                 ("1.4.311", "1.4.311"),
+                ("1.4.312", "1.4.312"),
                 ("1.4.313", "1.4.313"),
-                ("1.4.312", "1.4.304"),
-                ("1.4.312", "1.4.308"),
-                ("1.4.312", "1.4.311"),
-                ("1.4.308", "1.4.312"),
+                ("1.4.315", "1.4.315"),
+                ("1.4.314", "1.4.304"),
+                ("1.4.314", "1.4.308"),
+                ("1.4.314", "1.4.311"),
+                ("1.4.314", "1.4.312"),
+                ("1.4.314", "1.4.313"),
+                ("1.4.312", "1.4.314"),
+                ("1.4.308", "1.4.314"),
             ):
                 mac_responses["version"] = cli_version
                 mac_responses["status"]["result"]["runtime"]["appVersion"] = app_version
@@ -2445,8 +2463,8 @@ class TestLaunchCapacity(unittest.TestCase):
                     msg=(cli_version, app_version),
                 )
             self.assertEqual(list(self.claims.iterdir()), [])
-            mac_responses["version"] = "1.4.312"
-            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.312"
+            mac_responses["version"] = "1.4.314"
+            mac_responses["status"]["result"]["runtime"]["appVersion"] = "1.4.314"
             self.assertEqual(
                 mod.choose(mac_choose_args, copy.deepcopy(mac_policy)),
                 {
@@ -2524,9 +2542,17 @@ class TestLaunchCapacity(unittest.TestCase):
         ):
             for key in ("WSL_DISTRO_NAME", "ORCA_CLI_WSL_DISTRO", "ORCA_CLI_CWD"):
                 mod.os.environ.pop(key, None)
-            # win32/1.4.312, win32/1.4.308, win32/1.4.304, win32/1.4.302 (unqualified Windows builds) and
+            # win32/1.4.314, win32/1.4.312, win32/1.4.308, win32/1.4.304, win32/1.4.302 (unqualified Windows builds) and
             # win32/1.4.288 must hold fail-closed until a separate Windows qualification.
-            for bad_win_ver in ("1.4.312", "1.4.308", "1.4.304", "1.4.302", "1.4.297", "1.4.288"):
+            for bad_win_ver in (
+                "1.4.314",
+                "1.4.312",
+                "1.4.308",
+                "1.4.304",
+                "1.4.302",
+                "1.4.297",
+                "1.4.288",
+            ):
                 win_responses["version"] = bad_win_ver
                 win_responses["status"]["result"]["runtime"]["appVersion"] = bad_win_ver
                 self.assertEqual(
@@ -2765,7 +2791,7 @@ class TestLaunchCapacity(unittest.TestCase):
 
     def test_cooperating_worker_prelaunch_deduplicates_or_holds_before_launcher(self):
         stale_versions = (
-            ("1.4.287", "1.4.288", "1.4.297", "1.4.304", "1.4.308", "1.4.312")
+            ("1.4.287", "1.4.288", "1.4.297", "1.4.304", "1.4.308", "1.4.312", "1.4.314")
             if WIN32
             else (
                 "1.4.287",
@@ -2780,7 +2806,9 @@ class TestLaunchCapacity(unittest.TestCase):
                 "1.4.309",
                 "1.4.310",
                 "1.4.311",
+                "1.4.312",
                 "1.4.313",
+                "1.4.315",
             )
         )
         mismatch_app = "1.4.288" if WIN32 else "1.4.304"
@@ -4421,7 +4449,7 @@ class TestLaunchCapacity(unittest.TestCase):
                     )
                     self.assertEqual((rc_rel, out_rel), (3, {"decision": "hold"}))
             non_exec = self.home / "not-executable-orca"
-            non_exec.write_text("#!/bin/sh\necho 1.4.312\n", encoding="utf-8")
+            non_exec.write_text("#!/bin/sh\necho 1.4.314\n", encoding="utf-8")
             non_exec.chmod(0o600)
             rc_nx, out_nx = run_native_cli(
                 "--provider",

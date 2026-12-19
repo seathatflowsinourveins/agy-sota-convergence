@@ -2061,7 +2061,7 @@ class TestCrossSessionHooks(unittest.TestCase):
             (report_dir / "skillevaluator-tier1.json").write_text(
                 json.dumps(
                     {
-                        "version": "1.3.1",
+                        "version": "1.4.0",
                         "overall_status": "failed",
                         "overall_passed": False,
                         "total_errors": 4,

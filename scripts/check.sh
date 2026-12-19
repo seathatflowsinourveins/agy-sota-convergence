@@ -651,12 +651,12 @@ def unique_fields(pairs):
     return result
 
 def keyless_readiness(checks):
-    # SkillEvaluator 1.3.1 emits these four rows when no LLM provider is configured.
+    # SkillEvaluator 1.4.0 emits these four rows when no LLM provider is configured.
     # Match the complete diagnostics: the same labels also report configuration and import errors.
     rows = {row["check"]: (row["status"], row["detail"]) for row in checks}
     docker = rows.pop("docker prerequisite", None)
     return len(checks) == 4 and rows == {
-        "CLI package": ("pass", "skillevaluator 1.3.1"),
+        "CLI package": ("pass", "skillevaluator 1.4.0"),
         "Public LLM provider": ("fail", """No provider is configured.
 
 For NVIDIA Build, set:
@@ -728,7 +728,7 @@ PY
   )"
   fi
   if [[ "$tier3_probe" == missing ]]; then
-    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.3.1" >&2
+    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.4.0" >&2
     return "$tier3_rc"
   else
     if [[ "$tier3_probe" == keyless ]]; then
@@ -836,10 +836,10 @@ ruff check .
 ruff format --check .
 
 echo "=== [6/15] ty Static Type Check ==="
-if command -v uvx >/dev/null 2>&1 && uvx ty==1.1.0 --version >/dev/null 2>&1; then
-  uvx ty==1.1.0 check
+if command -v uvx >/dev/null 2>&1 && uvx ty==1.4.0 --version >/dev/null 2>&1; then
+  uvx ty==1.4.0 check
 else
-  echo "[WARN] uvx ty==1.1.0 unavailable (offline/uncached); falling back to host ty check" >&2
+  echo "[WARN] uvx ty==1.4.0 unavailable (offline/uncached); falling back to host ty check" >&2
   ty check
 fi
 
@@ -858,6 +858,21 @@ zizmor --strict-collection --offline .github/workflows/
 prek run actionlint --all-files
 
 echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills) ==="
+SKILLEVAL_ACTUAL_VER=""
+SKILLEVAL_VER_RC=0
+SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>"$TMP_DIR/skilleval_ver.err")" || SKILLEVAL_VER_RC=$?
+if [[ "$SKILLEVAL_VER_RC" -ne 0 || ! "$SKILLEVAL_ACTUAL_VER" =~ ^skillevaluator,[[:space:]]+version[[:space:]]+1\.4\.0$ ]]; then
+  if command -v uvx >/dev/null 2>&1; then
+    echo "[WARN] host skillevaluator (rc=${SKILLEVAL_VER_RC}, out='${SKILLEVAL_ACTUAL_VER:-missing}') != exact 1.4.0; using pinned uvx skillevaluator[tier2,tier3]==1.4.0" >&2
+    skillevaluator() { uvx --quiet --from 'skillevaluator[tier2,tier3]==1.4.0' skillevaluator "$@"; }
+    SKILLEVAL_VER_RC=0
+    SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>"$TMP_DIR/skilleval_ver.err")" || SKILLEVAL_VER_RC=$?
+  fi
+fi
+if [[ "$SKILLEVAL_VER_RC" -ne 0 || ! "$SKILLEVAL_ACTUAL_VER" =~ ^skillevaluator,[[:space:]]+version[[:space:]]+1\.4\.0$ ]]; then
+  echo "[ERROR] exact skillevaluator==1.4.0 required (rc=${SKILLEVAL_VER_RC}, out='${SKILLEVAL_ACTUAL_VER:-missing}', err='$(cat "$TMP_DIR/skilleval_ver.err" 2>/dev/null || true)')" >&2
+  exit 1
+fi
 for skill_dir in "${SKILL_DIRS[@]}"; do
   skillevaluator tier1 "$skill_dir" --no-llm --output-dir "$TMP_DIR/skilleval/$(basename "$skill_dir")"
 done
