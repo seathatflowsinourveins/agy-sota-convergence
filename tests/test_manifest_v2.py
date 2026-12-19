@@ -18796,6 +18796,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         grand_reset_2026_12_19_ids = {
             "ADR-0001",
+            "ADR-0005",
             "ADR-0007",
             "ADR-0008",
             "ADR-0010",

@@ -24,7 +24,7 @@ In 2025–2026, two empirical crises invalidated informal "vibe-checked" agent e
 
 ## Considered Options
 
-* **Option 1 (Chosen): Four-Pillar Isolated Eval & Trace-Optimization Stack — `skillevaluator` (Tiers 1–3) + `agy plugin validate --strict`, `inspect-ai` (isolated container verifiers + Inspect View; standalone `harbor==0.27.0` & `inspect-harbor==1.0.0` retired `2026-12-08`), `promptfoo` (`0.127.0`, promoted from `0.126.0` after `noesis#265` / `8bb7ad60` wired Noesis CI, pinned reference in Layer-A), `dspy` (providing verified `dspy.GEPA` offline reflection), and `marimo` (`0.26.1`, sole owner `L9`).**
+* **Option 1 (Chosen): Four-Pillar Isolated Eval & Trace-Optimization Stack — `skillevaluator` (Tiers 1–3) + `agy plugin validate --strict`, `inspect-ai` (isolated container verifiers + Inspect View; standalone `harbor==0.27.0` & `inspect-harbor==1.0.0` retired `2026-12-08`), `promptfoo` (`0.127.0`, promoted from `0.126.0` after `noesis#265` / `8bb7ad60` wired Noesis CI, pinned reference in Layer-A), and `dspy` (providing verified `dspy.GEPA` offline reflection) (`marimo` retired/demoted from Layer-A `L9` eval core `2026-12-19` under Delete-to-Add).**
 * **Option 2: Public Leaderboard Reliance (Legacy SWE-bench Verified) + Manual "Vibe-Check" Spot Testing.**
 * **Option 3: Unconstrained Autonomous Self-Editing Loops (Agents Directly Rewriting `SKILL.md` / `AGENTS.md` Using In-Container Self-Grading).**
 * **Option 4: Custom In-House Python Evaluation Harness & LLM-Judge Script.**
@@ -167,10 +167,10 @@ uv run --no-project --python 3.13 --with dspy==3.5.0 python -c 'import dspy; fro
 
 ## Pros and Cons of the Options
 
-### Option 1: Four-Pillar Isolated Eval & Trace-Optimization Stack (`skillevaluator` + `inspect-ai` + `promptfoo` + `dspy` [`dspy.GEPA`] + `marimo`)
+### Option 1: Four-Pillar Isolated Eval & Trace-Optimization Stack (`skillevaluator` + `inspect-ai` + `promptfoo` + `dspy` [`dspy.GEPA`]; `marimo` retired from Layer-A `L9` `2026-12-19`)
 
-* Good, because each upstream owns a cleanly disjoint evaluation responsibility (skill A/B lift & dedup, frontier containerized benchmarks, CI eval gating via offline echo-replay fixtures with live model red-teaming scoped to `V1.1+`, offline trace reflection, reactive eval notebooks) with zero functional overlap.
-* Good, because it passes all 5 questions of the **Zero-Self-Invention Gate** (`ADR-0001`): adopts pinned `skillevaluator==1.3.1`, `inspect-ai==0.3.292`, `promptfoo@0.127.0` (promoted from `0.126.0` wired in Noesis CI via `noesis#265` / `8bb7ad60`, pinned reference in Layer-A), `dspy==3.5.0` (transitively requiring `gepa>=0.1.4,<0.2` on Python `<3.15` for verified `dspy.GEPA`), and `marimo==0.26.1` via declarative `evals.json` / `promptfooconfig.yaml` / Inspect AI task specs (standalone `harbor==0.27.0` and `inspect-harbor==1.0.0` retired `2026-12-08` under Delete-to-Add).
+* Good, because each upstream owns a cleanly disjoint evaluation responsibility (skill A/B lift & dedup, frontier containerized benchmarks, CI eval gating via offline echo-replay fixtures with live model red-teaming scoped to `V1.1+`, offline trace reflection) with zero functional overlap.
+* Good, because it passes all 5 questions of the **Zero-Self-Invention Gate** (`ADR-0001`): adopts pinned `skillevaluator==1.4.0`, `inspect-ai==0.3.297`, `promptfoo@0.127.0` (promoted from `0.126.0` wired in Noesis CI via `noesis#265` / `8bb7ad60`, pinned reference in Layer-A), and `dspy==3.5.0` (transitively requiring `gepa>=0.1.4,<0.2` on Python `<3.15` for verified `dspy.GEPA`) via declarative `evals.json` / `promptfooconfig.yaml` / Inspect AI task specs (standalone `harbor==0.27.0` and `inspect-harbor==1.0.0` retired `2026-12-08`; `marimo` retired/demoted from Layer-A `L9` eval core `2026-12-19` under Delete-to-Add).
 * Bad, because Tier 3 and Harbor cloud suites require explicit provider keys in the host CI environment (never inside `evals/config.yml` `runtime_env`).
 
 ### Option 2: Legacy SWE-bench Verified + Manual Vibe-Checks

@@ -406,7 +406,7 @@
         "backend_typed_agent_application_frameworks"
       ],
       "canonical_upstream_local": [
-        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.81.0 / pydantic-ai-slim==2.81.0, DBOSDurability; promoted in Wave 5A 2026-12-14 after clearing its 7-day cooldown; as of 2026-12-16, 2.80.0 [PyPI 2026-12-09T01:14:39Z / slim 01:14:45Z] cleared 7-day cooldown 2026-12-16T01:14:46Z [unpromoted pending a dedicated lockfile wave] while 2.81.0 [2026-12-11T20:50:52Z] remains in cooldown on PyPI until 2026-12-18T20:51Z); Marimo retired from Layer-A L9 eval core 2026-12-19",
+        "DBOS Transact (dbos==3.7.0, sole canonical durable workflow engine on Postgres/SQLite; 70/e8365 verified isolated network-denied post-commit single-host SQLite crash/restart PASS without duplicate effects, with uncommitted external-effect crashes, cross-host recovery, and production durability open under V1.1+) + PydanticAI v2 (pydantic-ai==2.81.0 / pydantic-ai-slim==2.81.0, DBOSDurability; cleared 7-day cooldown 2026-12-18T20:51Z, promoted 2026-12-19 superseding Wave 5A 2.79.0; 2.82.0 held 2.17d); Marimo retired from Layer-A L9 eval core 2026-12-19",
         "AGY App v2.35.1+ restart auto-resume and google-antigravity SDK LocalAgentConfig(save_dir, conversation_id >= 32 chars [A-Za-z0-9-])"
       ],
       "canonical_upstream_cloud": [
@@ -513,7 +513,7 @@
         "Skill promotion requires Tier 1 >= 70 & 0 HIGH/CRIT + Tier 3 all 5 dims >= 0.50 & `skill_lift >= 0.05` & `publication_status == 'pass'` + negative case (`expected_skill: null`)",
         "Adversarial verifier container isolation preventing agent access to grading harness or git history",
         "Downstream Layer-B analytics notebooks (e.g., `FINOS OpenBB`, `NautilusTrader`) build externally atop Layer-A `Promptfoo 0.127.0 + Inspect AI 0.3.297 + DSPy 3.5.0/GEPA + SkillEvaluator 1.4.0` + `duckdb==2.0.1` without adding trading/financial packages to Layer-A `pyproject.toml`",
-        "Zero-mock + property-based back-pressure ratchet (dependencies = []); adopt-on-trigger mutation testing (cosmic-ray==8.9.0 MIT / mutmut==3.10.0 BSD-3-Clause in isolated uv tool or [dependency-groups].eval); Claude /eval-builder (.claude/code-review/eval/, subscription-only <=50%) + /code-review / codex exec review / openai/codex-action paired with Option-A evals; inspect-ai==0.3.297 cleared 7-day cooldown (2026-12-16T21:02Z) and passed isolated offline smoke verification (0.3.297 kept pinned through Waves A-B; skillevaluator==1.4.0 held until 2026-12-18T07:07Z)"
+        "Zero-mock + property-based back-pressure ratchet (dependencies = []); adopt-on-trigger mutation testing (cosmic-ray==8.9.0 MIT / mutmut==3.10.0 BSD-3-Clause in isolated uv tool or [dependency-groups].eval); Claude /eval-builder (.claude/code-review/eval/, subscription-only <=50%) + /code-review / codex exec review / openai/codex-action paired with Option-A evals; inspect-ai==0.3.297 (prior Waves A-B pin: 0.3.292) and skillevaluator==1.4.0 (prior pin: 1.3.1) promoted 2026-12-19 after clearing 7-day cooldown"
       ],
       "forbidden_self_invention": [
         "Custom ad-hoc LLM-as-judge eval scripts duplicating Inspect AI, Promptfoo (wired in Noesis CI via noesis#265 / 8bb7ad60, satisfying the prior 2026-12-09 conditional-keep deadline), or SkillEvaluator",
@@ -1362,7 +1362,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "98d749a9a6150b7fb4d714acb032d90aad758ae1e19ce612bc5381c614c9fc5a"
+        "sha256": "a6d04e5f0059a2c0f3001bc202ec71e6b3d84b320d92f669b244e7ef927c2db5"
       },
       {
         "id": "ADR-0006",
@@ -1422,7 +1422,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "sota-ecosystem",
-        "sha256": "62b641c40a9732e6b4664f17847f77f535c5d06642255bff1c6e4de09f4c0af1"
+        "sha256": "52293bb9af293b8a83a99c2ea1dcab028bda3fbb95967f5ef0a62809c009540b"
       },
       {
         "id": "ADR-0012",
@@ -2407,6 +2407,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "04b2429ed4344b8f8812e2a703f6a642fa6fde4514b4cdc862285e5548978e30"
+    "sha256": "586119d6e0fb5e70bd57e5b2d0e578b80fa880a2d4942052e84410906c45299a"
   }
 }
