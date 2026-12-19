@@ -1882,6 +1882,7 @@
       ".agents/templates/sidecar.relay.json",
       ".agents/templates/sidecar.scheduled.json",
       ".agents/templates/skillspector.global-baseline.yaml",
+      ".claude/settings.json",
       ".github/CODEOWNERS",
       ".github/dependabot.yml",
       ".github/pull_request_template.md",
@@ -1955,6 +1956,7 @@
       "plugins/agy-sota-practice/workflows/workflow.json",
       "prek.toml",
       "pyproject.toml",
+      "rules/ast-grep/no-bypass-permissions-or-unsandboxed.yml",
       "rules/ast-grep/no-deprecated-mcp-sse-or-autogen.yml",
       "rules/ast-grep/no-fail-open-hook-exit.yml",
       "rules/ast-grep/no-live-broker-ports.yml",
@@ -1976,6 +1978,7 @@
       "templates/consumers/otel_genai_routing.py",
       "templates/consumers/promptfoo.ci.yaml",
       "templates/consumers/skillevaluator.gate.yaml",
+      "tests/test_cli_native_rules.py",
       "tests/test_dispatch_route.py",
       "tests/test_hooks_and_handoff.py",
       "tests/test_manifest_v2.py",
@@ -1988,7 +1991,7 @@
     ],
     "exit_gate_criteria": [
       "C1 Live Primary-Source Triangulation: 100% of load-bearing claims, Artificial Analysis 2026-11-28 frontier leaderboards, URLs, meta-harness & API-gateway audits, and 36 active consumer-backed package pins verified live against primary specs, arXiv abstracts, CVE/GHSA advisories, and PyPI/npm/GitHub registries",
-      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 114 tracked files, 12 MADR 4.0.0 ADRs (governed by the Living ADR Amendment Rule), reusable V1.1 templates/ (SOUL.template.md, AGENTS.template.md, 7 drop-in consumers; harbor_ondemand.yaml retired 2026-12-08), zero-wrapper plugins/agy-sota-practice/ (v3.6.0, 27 files incl. 4 plugin skill evals.json + 1 repo skill evals.json), 5/5 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its 14-day artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 5 ast-grep rules, workflows, and manifest blocks",
+      "C2 Zero Unresolved Contradictions: unresolved_contradictions == 0 across all 117 tracked files, 12 MADR 4.0.0 ADRs (governed by the Living ADR Amendment Rule), reusable V1.1 templates/ (SOUL.template.md, AGENTS.template.md, 7 drop-in consumers; harbor_ondemand.yaml retired 2026-12-08), zero-wrapper plugins/agy-sota-practice/ (v3.6.0, 27 files incl. 4 plugin skill evals.json + 1 repo skill evals.json), 5/5 canonical agentskills.io evals/evals.json datasets, UPSTREAM.md, upstream-map.toml, GitHub workflows (sota-convergence-gates.yml alone calls the SHA-pinned native-agent-stack/.github reusable practice gate, while sota-docs-pages.yml builds the strict portal and uploads its 14-day artifact), clean-install registry, harness templates (incl. Schema v2 SkillSpector baseline), 6 ast-grep rule files / 12 rules, workflows, and manifest blocks",
       "C3 Zero Unverified Claims or Unpinned Tokens: unverified_claims == 0 and zero unpinned stub or floating-tag version strings across active manifest, UPSTREAM.md, GitHub Actions workflows, plugin pack, registry, and ADRs",
       "C4 Strictly Disjoint Layer Bijection: exact 11 layers (L0-L10) with 0 domain overlaps and 1:1 bijection to 12 bounded ADRs (ADR-0001 META + ADR-0002..0012 under docs/adrs/, enforced by Gate [11] disk-set equality)",
       "C5 Exhaustive Option Elimination: >=3 concrete options per ADR with falsification evidence and 5-question Zero-Self-Invention proof",
@@ -2408,6 +2411,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "8adac2f6bac27a04eb293a6ec2a1ac7eea34b047bdf3773e505374c794729dfa"
+    "sha256": "9eff26cddd42c65961d70f4b1d176fc787c8f9e011c800e10c9fe28a7296dc42"
   }
 }
