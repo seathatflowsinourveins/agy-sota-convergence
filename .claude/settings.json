@@ -69,6 +69,11 @@
     "enabled": true,
     "allowUnsandboxedCommands": false,
     "filesystem": {
+      "denyWrite": [
+        ".claude/settings*.json",
+        ".claude/hooks/**",
+        ".agents/scripts/**"
+      ],
       "denyRead": [
         ".env",
         ".env.*",

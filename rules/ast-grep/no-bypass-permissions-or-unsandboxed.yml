@@ -48,6 +48,40 @@ rule:
         field: value
         kind: "true"
 ---
+id: no-sandbox-disabled-json
+language: json
+severity: error
+message: >-
+  JSON configuration sets "sandbox": {"enabled": false}, disabling OS-level
+  sandbox containment. Set "sandbox": {"enabled": true}.
+ignores:
+  - tests/**
+  - rules/ast-grep/**
+  - site/**
+  - .git/**
+  - .venv/**
+  - .ruff_cache/**
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        kind: string
+        regex: '^"sandbox"$'
+    - has:
+        field: value
+        kind: object
+        has:
+          kind: pair
+          all:
+            - has:
+                field: key
+                kind: string
+                regex: '^"enabled"$'
+            - has:
+                field: value
+                kind: "false"
+---
 id: no-banned-wrapper-hooks-json
 language: json
 severity: error

@@ -56,6 +56,15 @@ class TestCliNativeRules(unittest.TestCase):
             self.assertIn(
                 path_pat, deny_read, msg=f"Missing sandbox.filesystem.denyRead: {path_pat}"
             )
+        deny_write = set(fs_cfg.get("denyWrite", []))
+        for path_pat in (
+            ".claude/settings*.json",
+            ".claude/hooks/**",
+            ".agents/scripts/**",
+        ):
+            self.assertIn(
+                path_pat, deny_write, msg=f"Missing sandbox.filesystem.denyWrite: {path_pat}"
+            )
 
         deny = perms.get("deny")
         self.assertIsInstance(deny, list)
@@ -139,6 +148,7 @@ class TestCliNativeRules(unittest.TestCase):
         for rule_id in (
             "no-bypass-permissions-json",
             "no-unsandboxed-commands-json",
+            "no-sandbox-disabled-json",
             "no-banned-wrapper-hooks-json",
         ):
             self.assertIn(rule_id, rule_text)
@@ -155,6 +165,10 @@ class TestCliNativeRules(unittest.TestCase):
             "unsandboxed/settings.json": (
                 json.dumps({"sandbox": {"enabled": True, "allowUnsandboxedCommands": True}}),
                 "no-unsandboxed-commands-json",
+            ),
+            "sandbox_off/.claude/settings.json": (
+                json.dumps({"sandbox": {"enabled": False}}),
+                "no-sandbox-disabled-json",
             ),
             "wrapper_omc/.claude/hooks.json": (
                 json.dumps({"PreToolUse": [{"command": "npx oh-my-claudecode"}]}),
