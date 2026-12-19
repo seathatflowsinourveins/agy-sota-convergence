@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+unset CDPATH
+CALLER_DIR="$(pwd -P)"
 REPO_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd -P "$REPO_ROOT"
 
@@ -289,7 +291,10 @@ verify_uv_lock() {
     echo "[ERROR] --verify-uv-lock accepts at most 1 directory argument, got $#" >&2
     return 2
   fi
-  local project_dir="${1:-.}"
+  local project_dir="${1-$REPO_ROOT}"
+  if [[ -n "$project_dir" && "$project_dir" != /* ]]; then
+    project_dir="$CALLER_DIR/$project_dir"
+  fi
   if [[ ! -d "$project_dir" ]]; then
     echo "[ERROR] Project directory not found for uv lock verification: $project_dir" >&2
     return 1
@@ -299,12 +304,39 @@ verify_uv_lock() {
     return 1
   fi
   (
-    cd -P "$project_dir"
+    cd -P -- "$project_dir"
+    if [[ ! -f pyproject.toml || -L pyproject.toml ]]; then
+      echo "[ERROR] Expected a local pyproject.toml in $PWD" >&2
+      exit 1
+    fi
+
+    # Keep cache location and offline policy, never inherit uv selection or resolver overrides.
+    local key workspace
+    for key in "${!UV_@}"; do
+      case "$key" in
+        UV_CACHE_DIR|UV_OFFLINE) ;;
+        *) unset "$key" ;;
+      esac
+    done
+    unset VIRTUAL_ENV CONDA_PREFIX
+    local target=(--no-config --project "$PWD" --directory "$PWD" --no-python-downloads)
+    # --project still discovers parent workspaces. Only the workspace root owns uv.lock.
+    workspace="$(uv workspace dir "${target[@]}")"
+    if [[ "$workspace" != "$PWD" ]]; then
+      echo "[ERROR] uv workspace root differs from lock target: $PWD" >&2
+      exit 1
+    fi
+
+    local policy=("${target[@]}" --no-build --exclude-newer "7 days")
     if [[ -e uv.lock || -L uv.lock ]]; then
-      uv lock --check
+      if [[ ! -f uv.lock || -L uv.lock ]]; then
+        echo "[ERROR] Expected a regular, non-symlink uv.lock in $PWD" >&2
+        exit 1
+      fi
+      uv lock --check "${policy[@]}"
       echo "uv lock --check: PASS (existing uv.lock matches pyproject.toml under exclude-newer)"
     else
-      uv lock --dry-run --quiet
+      uv lock --dry-run --quiet "${policy[@]}"
       if [[ -e uv.lock || -L uv.lock ]]; then
         echo "[ERROR] uv lock --dry-run unexpectedly created uv.lock" >&2
         exit 1

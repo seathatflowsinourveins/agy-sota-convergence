@@ -7724,8 +7724,11 @@ SKIPPED=2
                     f"os.execv({sys.executable!r}, [{sys.executable!r}, *args])\n"
                 ),
             )
+            _write_executable(
+                bin_dir / "uv",
+                '#!/bin/sh\nif [ "$1 $2" = "workspace dir" ]; then pwd -P; fi\n',
+            )
             for tool in (
-                "uv",
                 "ast-grep",
                 "ruff",
                 "ty",
@@ -20156,15 +20159,14 @@ class TestW113UvLockParityAndCiGate(unittest.TestCase):
         ci_wf = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        for label, text in (("scripts/check.sh", check_sh), ("sota-convergence-gates.yml", ci_wf)):
-            self.assertIn("if [[ -e uv.lock || -L uv.lock ]]; then", text, msg=label)
-            self.assertIn("uv lock --check", text, msg=label)
-            self.assertIn("uv lock --dry-run --quiet", text, msg=label)
-            self.assertIn(
-                "[ERROR] uv lock --dry-run unexpectedly created uv.lock",
-                text,
-                msg=label,
-            )
+        # CI must execute the same tested function, without a conditional or error suppression.
+        self.assertIn(
+            "\n      - name: Verify uv lockfile parity and pyproject.toml resolution (fail-closed)\n"
+            "        run: bash scripts/check.sh --verify-uv-lock\n\n      - name:",
+            ci_wf,
+        )
+        self.assertIn("if [[ -e uv.lock || -L uv.lock ]]; then", check_sh)
+        self.assertIn("[ERROR] uv lock --dry-run unexpectedly created uv.lock", check_sh)
         self.assertIn("verify_uv_lock()", check_sh)
         self.assertIn("--verify-uv-lock)", check_sh)
         self.assertIn("\nverify_uv_lock\n", check_sh)
@@ -20197,13 +20199,14 @@ class TestW113UvLockParityAndCiGate(unittest.TestCase):
             # 2. Extra positional argument must fail closed with exit 2.
             extra_arg = subprocess.run(
                 [bash_bin, check_sh_path, "--verify-uv-lock", str(root), "extra"],
+                env={"PATH": str(no_uv_bin), "HOME": str(root)},
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
             self.assertEqual(extra_arg.returncode, 2)
 
-            # 3. Broken uv.lock symlink must enter --check branch (never fall through to --dry-run).
+            # 3. Broken links must fail before any lock operation, never fall through to dry-run.
             stub_bin = root / "stub-bin"
             stub_bin.mkdir()
             (stub_bin / "dirname").symlink_to(dirname_bin)
@@ -20214,8 +20217,11 @@ class TestW113UvLockParityAndCiGate(unittest.TestCase):
                 "import os, sys\n"
                 "from pathlib import Path\n"
                 "args = sys.argv[1:]\n"
-                "Path(os.environ['UV_STUB_LOG']).write_text(' '.join(args), encoding='utf-8')\n"
-                "if os.environ.get('UV_STUB_CREATE_LOCK') == '1':\n"
+                "if args[:2] == ['workspace', 'dir']:\n"
+                "    print(Path.cwd())\n"
+                "    raise SystemExit(0)\n"
+                "Path(os.environ['STUB_LOG']).write_text(' '.join(args), encoding='utf-8')\n"
+                "if os.environ.get('STUB_CREATE_LOCK') == '1':\n"
                 "    Path('uv.lock').write_text('version = 1\\n', encoding='utf-8')\n"
                 "    raise SystemExit(0)\n"
                 "raise SystemExit(1 if '--check' in args else 0)\n",
@@ -20225,32 +20231,48 @@ class TestW113UvLockParityAndCiGate(unittest.TestCase):
 
             broken_dir = root / "broken-symlink"
             broken_dir.mkdir()
+            (broken_dir / "pyproject.toml").touch()
             (broken_dir / "uv.lock").symlink_to(broken_dir / "nonexistent.lock")
             broken_res = subprocess.run(
                 [bash_bin, check_sh_path, "--verify-uv-lock", str(broken_dir)],
                 env={
                     "PATH": str(stub_bin),
                     "HOME": str(root),
-                    "UV_STUB_LOG": str(stub_log),
+                    "STUB_LOG": str(stub_log),
                 },
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
             self.assertEqual(broken_res.returncode, 1)
-            self.assertEqual(stub_log.read_text(encoding="utf-8"), "lock --check")
+            self.assertIn("non-symlink uv.lock", broken_res.stderr)
+            self.assertFalse(stub_log.exists())
             self.assertNotIn("uv lock --dry-run: PASS", broken_res.stdout)
+
+            (broken_dir / "uv.lock").unlink()
+            (broken_dir / "uv.lock").touch()
+            check_res = subprocess.run(
+                [bash_bin, check_sh_path, "--verify-uv-lock", str(broken_dir)],
+                env={"PATH": str(stub_bin), "HOME": str(root), "STUB_LOG": str(stub_log)},
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(check_res.returncode, 1)
+            self.assertTrue(stub_log.read_text().startswith("lock --check "))
+            self.assertTrue(stub_log.read_text().endswith("--exclude-newer 7 days"))
 
             # 4. Unexpected uv.lock creation during --dry-run must fail closed.
             mutate_dir = root / "dry-run-mutates"
             mutate_dir.mkdir()
+            (mutate_dir / "pyproject.toml").touch()
             mutate_res = subprocess.run(
                 [bash_bin, check_sh_path, "--verify-uv-lock", str(mutate_dir)],
                 env={
                     "PATH": str(stub_bin),
                     "HOME": str(root),
-                    "UV_STUB_LOG": str(stub_log),
-                    "UV_STUB_CREATE_LOCK": "1",
+                    "STUB_LOG": str(stub_log),
+                    "STUB_CREATE_LOCK": "1",
                 },
                 capture_output=True,
                 text=True,
@@ -20259,73 +20281,86 @@ class TestW113UvLockParityAndCiGate(unittest.TestCase):
             self.assertEqual(mutate_res.returncode, 1)
             self.assertIn("uv lock --dry-run unexpectedly created uv.lock", mutate_res.stderr)
 
-    def test_02_live_uv_lock_dry_run_stale_rejection_and_fresh_pin_resolution(self) -> None:
-        uv_bin = self._require_live_uv()
-        bash_bin = shutil.which("bash")
-        self.assertIsNotNone(bash_bin)
-        assert bash_bin is not None
-        check_sh_path = str(REPO_ROOT / "scripts" / "check.sh")
+            self.assertTrue(stub_log.read_text().startswith("lock --dry-run --quiet "))
+            self.assertTrue(stub_log.read_text().endswith("--exclude-newer 7 days"))
 
-        # (b) Live uv lock --dry-run against REPO_ROOT exits 0 and never writes uv.lock.
-        had_root_lock = (REPO_ROOT / "uv.lock").exists() or (REPO_ROOT / "uv.lock").is_symlink()
-        root_dry = subprocess.run(
-            [uv_bin, "lock", "--dry-run", "--quiet"],
-            cwd=REPO_ROOT,
+    def _isolated_env(self, root: Path) -> dict[str, str]:
+        return {
+            "PATH": os.environ["PATH"],
+            "HOME": str(root),
+            "TMPDIR": str(root),
+            "UV_CACHE_DIR": str(root / "cache"),
+            "UV_PYTHON_DOWNLOADS": "never",
+            "UV_NO_BUILD": "1",
+            "MAC_BROKER_PORTS": "0",
+        }
+
+    def _lock(self, root: Path, project: Path, *args: str, expected: int = 0) -> None:
+        uv_bin = self._require_live_uv()
+        target = str(project.resolve())
+        flags = ["--project", target, "--directory", target]
+        env = self._isolated_env(root)
+        # An explicit --project alone can still write a parent workspace's uv.lock.
+        if not args:
+            self.assertTrue(Path(target).is_relative_to(root.resolve()))
+            self.assertFalse((project / "uv.lock").is_symlink())
+        else:
+            self.assertIn(args[0], ("--check", "--dry-run"))
+        for command in (["workspace", "dir"], ["lock", *args]):
+            result = subprocess.run(
+                [uv_bin, *command, *flags],
+                cwd=project,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if command[0] == "workspace":
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.rstrip("\n"), target)
+            else:
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def _gate(
+        self, root: Path, project: Path, expected: int, **overrides: str
+    ) -> subprocess.CompletedProcess[str]:
+        result = subprocess.run(
+            ["bash", str(REPO_ROOT / "scripts/check.sh"), "--verify-uv-lock", str(project)],
+            cwd=root,
+            env={**self._isolated_env(root), **overrides},
             capture_output=True,
             text=True,
             timeout=120,
         )
-        self.assertEqual(root_dry.returncode, 0, msg=root_dry.stdout + root_dry.stderr)
-        self.assertEqual(
-            (REPO_ROOT / "uv.lock").exists() or (REPO_ROOT / "uv.lock").is_symlink(),
-            had_root_lock,
-            msg="uv lock --dry-run must not mutate REPO_ROOT/uv.lock state",
-        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        if expected:
+            self.assertNotIn(": PASS", result.stdout)
+        return result
 
+    def test_02_live_uv_lock_dry_run_stale_rejection_and_fresh_pin_resolution(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
+            root = Path(td)
+            tmp = root / "project"
+            tmp.mkdir()
             shutil.copy2(REPO_ROOT / "pyproject.toml", tmp / "pyproject.toml")
             shutil.copy2(REPO_ROOT / "README.md", tmp / "README.md")
 
-            # Clean dir (no uv.lock): scripts/check.sh --verify-uv-lock runs --dry-run and writes 0 files.
-            clean_res = subprocess.run(
-                [bash_bin, check_sh_path, "--verify-uv-lock", str(tmp)],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertEqual(clean_res.returncode, 0, msg=clean_res.stdout + clean_res.stderr)
-            self.assertIn("uv lock --dry-run: PASS", clean_res.stdout)
+            repo_lock = REPO_ROOT / "uv.lock"
+            self.assertFalse(repo_lock.is_symlink())
+            before = repo_lock.read_bytes() if repo_lock.exists() else None
+            self._lock(root, REPO_ROOT, "--dry-run", "--quiet")
+            self.assertFalse(repo_lock.is_symlink())
+            self.assertEqual(repo_lock.read_bytes() if repo_lock.exists() else None, before)
+
+            clean = self._gate(root, tmp, 0)
+            self.assertIn("uv lock --dry-run: PASS", clean.stdout)
             self.assertFalse((tmp / "uv.lock").exists())
 
-            # (d) Fresh uv lock -> uv lock --check & --verify-uv-lock exit 0 with exact pinned versions.
-            lock_res = subprocess.run(
-                [uv_bin, "lock"],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertEqual(lock_res.returncode, 0, msg=lock_res.stdout + lock_res.stderr)
+            self._lock(root, tmp)
             self.assertTrue((tmp / "uv.lock").is_file())
-
-            fresh_check = subprocess.run(
-                [uv_bin, "lock", "--check"],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertEqual(fresh_check.returncode, 0, msg=fresh_check.stdout + fresh_check.stderr)
-
-            fresh_gate = subprocess.run(
-                [bash_bin, check_sh_path, "--verify-uv-lock", str(tmp)],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertEqual(fresh_gate.returncode, 0, msg=fresh_gate.stdout + fresh_gate.stderr)
-            self.assertIn("uv lock --check: PASS", fresh_gate.stdout)
+            self._lock(root, tmp, "--check")
+            fresh = self._gate(root, tmp, 0)
+            self.assertIn("uv lock --check: PASS", fresh.stdout)
 
             lock_text = (tmp / "uv.lock").read_text(encoding="utf-8")
             lock_doc = tomllib.loads(lock_text)
@@ -20358,30 +20393,65 @@ class TestW113UvLockParityAndCiGate(unittest.TestCase):
             self.assertNotEqual(stale_text, lock_text)
             (tmp / "uv.lock").write_text(stale_text, encoding="utf-8")
 
-            stale_check = subprocess.run(
-                [uv_bin, "lock", "--check"],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertEqual(
-                stale_check.returncode,
-                1,
-                msg=f"Expected stale uv.lock --check rc=1, got {stale_check.returncode}: {stale_check.stderr}",
-            )
+            self._lock(root, tmp, "--check", expected=1)
+            self._gate(root, tmp, 1)
 
-            stale_gate = subprocess.run(
-                [bash_bin, check_sh_path, "--verify-uv-lock", str(tmp)],
-                capture_output=True,
-                text=True,
-                timeout=120,
+    def test_03_live_uv_isolation_workspace_and_cooldown(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            good, target = root / "good", root / "target"
+            metadata = (
+                '[project]\nname="sample"\nversion="1.0.0"\nrequires-python=">=3.12"\n'
+                'dependencies=[]\n[tool.uv]\nexclude-newer="7 days"\n'
             )
-            self.assertEqual(
-                stale_gate.returncode,
-                1,
-                msg=f"Expected stale --verify-uv-lock rc=1, got {stale_gate.returncode}: {stale_gate.stderr}",
+            for project in (good, target):
+                project.mkdir()
+                (project / "pyproject.toml").write_text(metadata)
+
+            other_lock = good / "uv.lock"
+            lock = target / "uv.lock"
+            redirects = {"UV_PROJECT": str(good), "UV_WORKING_DIR": str(good)}
+            with mock.patch.dict(os.environ, redirects):
+                self._lock(root, target)
+                self.assertFalse(other_lock.exists())
+                other_lock.write_bytes(b"stale sentinel\n")
+                lock.unlink()
+                self._lock(root, target)
+                self.assertEqual(other_lock.read_bytes(), b"stale sentinel\n")
+            other_lock.unlink()
+            self._lock(root, good)
+            original = other_lock.read_bytes()
+
+            (target / "pyproject.toml").write_text(metadata.replace("1.0.0", "2.0.0"))
+            for key, value in redirects.items():
+                with self.subTest(redirect=key):
+                    self._gate(root, target, 1, **{key: value})
+            lock.unlink()
+            (target / "pyproject.toml").write_text("[project")
+            self._gate(root, target, 2, **redirects)
+
+            child = good / "child"
+            child.mkdir()
+            (child / "uv.lock").write_text("version = [")
+            self.assertIn("local pyproject.toml", self._gate(root, child, 1).stderr)
+            (child / "pyproject.toml").write_text(metadata.replace("sample", "member"))
+            (good / "pyproject.toml").write_text(
+                metadata + '[tool.uv.workspace]\nmembers=["child"]\n'
             )
+            self.assertIn("workspace root differs", self._gate(root, child, 1).stderr)
+            self.assertEqual(other_lock.read_bytes(), original)
+
+            (target / "pyproject.toml").write_text(metadata)
+            config = target / "uv.toml"
+            config.write_text('exclude-newer="1 day"\n')
+            self._lock(root, target)
+            short = lock.read_bytes()
+            self.assertEqual(tomllib.loads(short.decode())["options"]["exclude-newer-span"], "P1D")
+            self._gate(root, target, 1)
+            config.rename(root / "override.toml")
+            self._gate(root, target, 1, UV_CONFIG_FILE=str(root / "override.toml"))
+            self._gate(root, target, 1, UV_EXCLUDE_NEWER="1 day")
+            self.assertEqual(lock.read_bytes(), short)
 
 
 if __name__ == "__main__":
