@@ -1352,7 +1352,7 @@
         "status": "accepted",
         "date": "2026-12-03",
         "owner_agent": "changelogs",
-        "sha256": "879b1df3c39d52f119fc978bc7b48fbc0b3c9503e998e56a4c728fe0aeee2b0b"
+        "sha256": "5c6a9a22d5349d9408f6a7049873ae571d357208446ce569b1350470d190afd8"
       },
       {
         "id": "ADR-0005",
@@ -1362,7 +1362,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "cross-session",
-        "sha256": "a6d04e5f0059a2c0f3001bc202ec71e6b3d84b320d92f669b244e7ef927c2db5"
+        "sha256": "e96e40f03225c5ebcaa8a8c98df70c6842e9585e3a53ac3cf41cf61865d32bdb"
       },
       {
         "id": "ADR-0006",
@@ -1796,7 +1796,7 @@
         "pinned_version": "1.4.0",
         "install_command": "uv tool install --python 3.13 \"skillevaluator[tier2,tier3]==1.4.0\"",
         "verify_command": "skillevaluator --version",
-        "adapter_boundary": "Multi-tier (Tier 1-3) static, security/PII, dedup, and live A/B skill_lift gating for SKILL.md and plugins (CI runs Tier 1 and Tier 2 across the governed inventory with tandem skillspector==2.13.7 and strict Tier 3 on repository datasets; 1.4.0 tier3 aligns on harbor[gke]==0.27.0 and mcp<3,>=2.3.0; GitHub v1.4.0 tracked separately until a PyPI release qualifies)",
+        "adapter_boundary": "Multi-tier (Tier 1-3) static, security/PII, dedup, and live A/B skill_lift gating for SKILL.md and plugins (CI runs Tier 1 and Tier 2 across the governed inventory with tandem skillspector==2.13.7 and strict Tier 3 on repository datasets; 1.4.0 tier3 aligns on harbor[gke]==0.27.0 and mcp<3,>=2.3.0)",
         "official_url": "https://github.com/NVIDIA/SkillEvaluator/releases/tag/v1.4.0"
       },
       {
@@ -2407,6 +2407,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "586119d6e0fb5e70bd57e5b2d0e578b80fa880a2d4942052e84410906c45299a"
+    "sha256": "19d9dcfc24618294b9987a562b51b496ea1f75c322e1a8a2d73a8d69fbccdc99"
   }
 }

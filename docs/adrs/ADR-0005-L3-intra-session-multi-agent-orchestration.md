@@ -39,7 +39,7 @@ Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matr
 
 **2026-12-19 L3 Living ADR Amendment (`workflows/sota_convergence_audit.py` `>= 3` OSI Workflow-Orchestration Falsification):**
 - **Date:** `2026-12-19`
-- **Evidence:** Evaluated `>= 3` OSI-licensed workflow-orchestration alternatives against AGY native `/run-workflow` (`286/300` SLOC thin adapter in `workflows/sota_convergence_audit.py`, Gate `[15]`): `langchain-ai/langgraph` (`MIT`, external graph runtime; zero consumers in Layer-A, pruned `2026-12-05`), `microsoft/autogen` (`MIT`, redundant intra-session message loop duplicating native Subagents/`/swarm`), and `crewai/crewai` (`MIT`, extra agent-role runtime overlapping native `.agents/agents/*.md` and `beta.workflows`).
+- **Evidence:** Evaluated `>= 3` OSI-licensed workflow-orchestration alternatives against AGY native `/run-workflow` (`286/300` SLOC thin adapter in `workflows/sota_convergence_audit.py`, Gate `[15]`): `langchain-ai/langgraph` (`MIT`, external graph runtime; zero consumers in Layer-A, pruned `2026-12-05`), `microsoft/autogen` (`MIT`, redundant intra-session message loop duplicating native Subagents/`/swarm`), and `crewAIInc/crewAI` (`MIT`, extra agent-role runtime overlapping native `.agents/agents/*.md` and `beta.workflows`).
 - **Consequence:** Falsifies all three external `L3` orchestration frameworks inside owning `ADR-0005`, keeping `workflows/sota_convergence_audit.py` strictly bound to AGY native `/run-workflow` primitives (`<= 300` SLOC, `dependencies = []`, zero custom executors). Prior states remain traceable in Git.
 - **Revisit condition:** Re-evaluate only if AGY removes native dynamic workflow primitives or a concrete cross-process DAG requires an external orchestrator.
 

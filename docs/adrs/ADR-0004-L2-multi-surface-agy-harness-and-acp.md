@@ -38,6 +38,12 @@ Without a strict `L2` architecture decision, teams suffer three failure modes: (
 
 Chosen option: **Option 1 — Unified AGY Multi-Surface Harness with Shared Customization Graph & Native ACP**, because it aligns every surface to one verified upstream runtime, eliminates editor lock-in via `agy acp` and 7 official IDE extensions, cleanly enforces Enterprise auth boundaries, and replaces all legacy Gemini CLI and custom PTY glue while documenting symmetric, upstream-verified convergence rationales for every peer runtime in `manifest/compounding_manifest.v2.json` (`runtime_convergence_rationale`).
 
+**2026-12-19 L2 Living ADR Amendment (Dec 2026 Upstream-Stable Interactive Harness Refresh — `Claude 2.1.352`, `Codex 0.179.0`, `AGY 1.6.0`):**
+- **Date:** `2026-12-19`
+- **Evidence:** Primary-source upstream CLI verification (`2026-12-19T05:57Z`): `claude 2.1.352` (`blockWritesOutsideWorkingDirectories`, `--hide-token-from-sandbox`, `/eval-builder`, MCP Skills GA), `codex 0.179.0` (`/goal`, `/persistent`, Tab steering), and `agy 1.6.0`.
+- **Consequence:** Records verified upstream-stable per-machine interactive harness milestones in place without minting `ADR-0013` or introducing lockfile churn (`Lockfiles-7d / Harnesses-Upstream-Stable-Per-Machine`, `ADR-0006`; `dependencies = []`, strict `ADR-0002` domain neutrality preserved). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place when future upstream-stable CLI promotions introduce new sandbox, budget, or ACP v2 GA flags.
+
 **2026-12-16 L2 Living ADR Amendment (ACP v2 Preview 8-RFD Watch Table, Native CLI Outer-Budget Flags & Claude `/eval-builder` + `/code-review` Surface Alignment):**
 - **Date:** `2026-12-16`
 - **Evidence:** Primary upstream ACP v2 Preview specification tracking (8 RFDs: `subagent_update`, `plan_update`/`plan_removed`, `compaction_update`/`compaction_summary_chunk`, `auth/status`, `speed`, `session/rewind`, `session_cursors`, `agent_skills`), empirical `codex 0.177.3` (`[goals] max_goal_token_budget`, `[agents] max_concurrent_threads_per_session`, `codex exec review`) and `claude 2.1.348` (`--max-turns`, `--max-budget-usd`, `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) CLI verification, and primary Claude Code documentation (`https://code.claude.com/docs/en/eval-builder`, `https://code.claude.com/docs/en/code-review-local`, verified `2026-12-16`).

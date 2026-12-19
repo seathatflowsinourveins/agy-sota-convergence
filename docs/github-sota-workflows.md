@@ -51,7 +51,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 | `step-security/harden-runner` | `a0aec960f8e7f7f2a0335a089fb53d28a4bedeab` | `# v2.24.0` | Runner network egress telemetry & hardening |
 | `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `# v7.0.1` | Repo checkout (`persist-credentials: false`) |
 | `actions/setup-python` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | `# v7.1.0` | Python `3.12` runtime setup |
-| `astral-sh/setup-uv` | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | `# v10.4.2` | Pinned `uv 0.13.12` isolated runner (`0.13.13` held: `setup-uv@v10.4.2` `known-checksums.json` covers up to `0.13.12` only) |
+| `astral-sh/setup-uv` | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | `# v10.4.2` | Pinned `uv 0.13.14` isolated runner (explicit `x86_64-unknown-linux-gnu` SHA-256 `7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595`) |
 | `jdx/mise-action` | `7e2b3c3d1450331892809a84e22e30e3f52c1e92` | `# v5.5.0` | Pinned `mise 2026.12.4` & `mise.toml` CLI toolchain provisioning |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `# v7.0.2` | Zensical strict portal artifact (`retention-days: 14`) |
 
@@ -61,7 +61,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.3.1` + `skillspector==2.13.7` (`10` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `4/4` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.5`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.4.0` + `skillspector==2.13.7` (`11` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `5/5` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.5`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.5 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---

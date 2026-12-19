@@ -860,17 +860,17 @@ prek run actionlint --all-files
 echo "=== [10/15] SkillEvaluator Tier 1 Keyless Gate (${#SKILL_DIRS[@]}/${#SKILL_DIRS[@]} skills) ==="
 SKILLEVAL_ACTUAL_VER=""
 SKILLEVAL_VER_RC=0
-SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>&1)" || SKILLEVAL_VER_RC=$?
+SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>"$TMP_DIR/skilleval_ver.err")" || SKILLEVAL_VER_RC=$?
 if [[ "$SKILLEVAL_VER_RC" -ne 0 || ! "$SKILLEVAL_ACTUAL_VER" =~ ^skillevaluator,[[:space:]]+version[[:space:]]+1\.4\.0$ ]]; then
   if command -v uvx >/dev/null 2>&1; then
     echo "[WARN] host skillevaluator (rc=${SKILLEVAL_VER_RC}, out='${SKILLEVAL_ACTUAL_VER:-missing}') != exact 1.4.0; using pinned uvx skillevaluator[tier2,tier3]==1.4.0" >&2
-    skillevaluator() { uvx --from 'skillevaluator[tier2,tier3]==1.4.0' skillevaluator "$@"; }
+    skillevaluator() { uvx --quiet --from 'skillevaluator[tier2,tier3]==1.4.0' skillevaluator "$@"; }
     SKILLEVAL_VER_RC=0
-    SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>&1)" || SKILLEVAL_VER_RC=$?
+    SKILLEVAL_ACTUAL_VER="$(skillevaluator --version 2>"$TMP_DIR/skilleval_ver.err")" || SKILLEVAL_VER_RC=$?
   fi
 fi
 if [[ "$SKILLEVAL_VER_RC" -ne 0 || ! "$SKILLEVAL_ACTUAL_VER" =~ ^skillevaluator,[[:space:]]+version[[:space:]]+1\.4\.0$ ]]; then
-  echo "[ERROR] exact skillevaluator==1.4.0 required (rc=${SKILLEVAL_VER_RC}, out='${SKILLEVAL_ACTUAL_VER:-missing}')" >&2
+  echo "[ERROR] exact skillevaluator==1.4.0 required (rc=${SKILLEVAL_VER_RC}, out='${SKILLEVAL_ACTUAL_VER:-missing}', err='$(cat "$TMP_DIR/skilleval_ver.err" 2>/dev/null || true)')" >&2
   exit 1
 fi
 for skill_dir in "${SKILL_DIRS[@]}"; do
