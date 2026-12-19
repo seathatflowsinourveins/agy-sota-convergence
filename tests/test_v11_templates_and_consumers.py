@@ -545,13 +545,13 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
             msg="Main install must keep optional packages out (dependencies = [])",
         )
         groups = pyproject["dependency-groups"]
-        self.assertIn("pydantic-ai==2.79.0", groups["cloud"])
+        self.assertIn("pydantic-ai==2.81.0", groups["cloud"])
         self.assertIn("dbos==3.7.0", groups["cloud"])
-        self.assertIn("inspect-ai==0.3.292", groups["eval"])
+        self.assertIn("inspect-ai==0.3.297", groups["eval"])
         self.assertNotIn("inspect-harbor==1.0.0", groups["eval"])
         self.assertNotIn("harbor==0.27.0", groups["eval"])
         self.assertIn("dspy==3.5.0", groups["eval"])
-        self.assertIn("skillevaluator==1.3.1", groups["eval"])
+        self.assertIn("skillevaluator==1.4.0", groups["eval"])
         self.assertIn("mcp==2.3.0", groups["sdk"])
         self.assertIn("opentelemetry-sdk==1.46.1", groups["sdk"])
         self.assertIn("opentelemetry-exporter-otlp==1.46.1", groups["sdk"])

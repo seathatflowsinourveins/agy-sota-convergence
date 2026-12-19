@@ -651,12 +651,12 @@ def unique_fields(pairs):
     return result
 
 def keyless_readiness(checks):
-    # SkillEvaluator 1.3.1 emits these four rows when no LLM provider is configured.
+    # SkillEvaluator 1.4.0 emits these four rows when no LLM provider is configured.
     # Match the complete diagnostics: the same labels also report configuration and import errors.
     rows = {row["check"]: (row["status"], row["detail"]) for row in checks}
     docker = rows.pop("docker prerequisite", None)
     return len(checks) == 4 and rows == {
-        "CLI package": ("pass", "skillevaluator 1.3.1"),
+        "CLI package": ("pass", "skillevaluator 1.4.0"),
         "Public LLM provider": ("fail", """No provider is configured.
 
 For NVIDIA Build, set:
@@ -728,7 +728,7 @@ PY
   )"
   fi
   if [[ "$tier3_probe" == missing ]]; then
-    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.3.1" >&2
+    echo "[ERROR] Tier 3 health-check (exit $tier3_rc): install skillevaluator[tier3]==1.4.0" >&2
     return "$tier3_rc"
   else
     if [[ "$tier3_probe" == keyless ]]; then
@@ -836,10 +836,10 @@ ruff check .
 ruff format --check .
 
 echo "=== [6/15] ty Static Type Check ==="
-if command -v uvx >/dev/null 2>&1 && uvx ty==1.1.0 --version >/dev/null 2>&1; then
-  uvx ty==1.1.0 check
+if command -v uvx >/dev/null 2>&1 && uvx ty==1.4.0 --version >/dev/null 2>&1; then
+  uvx ty==1.4.0 check
 else
-  echo "[WARN] uvx ty==1.1.0 unavailable (offline/uncached); falling back to host ty check" >&2
+  echo "[WARN] uvx ty==1.4.0 unavailable (offline/uncached); falling back to host ty check" >&2
   ty check
 fi
 

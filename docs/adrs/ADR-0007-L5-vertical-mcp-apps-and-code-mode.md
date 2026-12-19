@@ -32,6 +32,12 @@ Connecting AI agents downward to databases, issue trackers, cloud APIs, memory s
 
 Chosen option: **Option 1 — MCP `2026-07-28` Stateless Core + Formal Extensions (`Tasks` & `MCP Apps SEP-1865`) + Lazy Loading / Code Mode**, because it aligns 1:1 with Linux Foundation AAIF governance, AGY App `v2.40.1` (MCP OAuth offline refresh tokens introduced in `v2.36.0` + `ui://` MCP Apps) / CLI `1.5.22` / SDK native MCP support, and late-2026 token-efficiency economics (up to 99.9% schema overhead reduction via Code Mode / lazy loading).
 
+**2026-12-19 L5 Living ADR Amendment (Grand Reset Cooled TypeScript MCP SDK Promotion — `@modelcontextprotocol/server` & `@modelcontextprotocol/client` `2.4.0 -> 2.5.0`):**
+- **Date:** `2026-12-19`
+- **Evidence:** Live npm Registry verification (`2026-12-19T02:58Z`, `Apache-2.0`, `deprecated=None`): `@modelcontextprotocol/server@2.5.0` (`2026-12-08T15:41:51.580Z`, `10.47d`) and `@modelcontextprotocol/client@2.5.0` (`2026-12-08T15:40:50.339Z`, `10.47d`) cleared `>= 7d` cooldown; `2.6.0` (`2026-12-17T18:55Z`, `1.34d`) remains held in cooldown.
+- **Consequence:** Promotes `l5_mcp_ts_sdk` in `UPSTREAM.md`, `docs/clean-install-registry.md`, and `manifest/compounding_manifest.v2.json` from `2.4.0` to **`2.5.0`** while keeping Python `mcp==2.3.0`, `@modelcontextprotocol/ext-apps@2.0.4`, `<= 3` eager tool schemas, and the `SEP-2577` ban unchanged (prior states remain traceable in Git).
+- **Revisit condition:** Amend in place when `@modelcontextprotocol/{server,client}@2.6.0` clears 7-day cooldown or when `SEP-2663` MCP Tasks reaches GA across both Python and TypeScript SDKs.
+
 **2026-12-16 L5 Living ADR Amendment (Shipped `SEP-2322` MRTR Baseline vs. Unshipped `SEP-2663` MCP Tasks Extension Adopt-on-Trigger Watch):**
 - **Date:** `2026-12-16`
 - **Evidence:** Upstream Linux Foundation AAIF Model Context Protocol specification and SDK tracking (`2026-12-16`): (1) **`SEP-2322`** (**Multi Round-Trip Requests / MRTR**, stateless `input_required` elicitation) is already **`final` (`2026-05-06`)** and shipped + cooldown-cleared as part of the `2026-07-28` baseline in both Python `mcp==2.3.0` (`2026-10-02`, pinned) and TypeScript `@modelcontextprotocol/*` (`v2.4.0` pinned; `v2.5.0` cooled `2026-12-08`, `#2187` closed `2026-06-24`); whereas (2) **`SEP-2663`** (`io.modelcontextprotocol/tasks`, MCP Tasks Extension async long-running tool lifecycle) remains **unshipped** in both reference SDKs (`python-sdk#2806`/`#3005` and `typescript-sdk#2189`/`#2782` open).
