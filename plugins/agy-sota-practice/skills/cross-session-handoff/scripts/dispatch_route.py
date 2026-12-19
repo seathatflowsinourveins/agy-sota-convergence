@@ -25,7 +25,7 @@ from typing import Any
 
 HOLD = {"decision": "hold"}
 ACCOUNT_RUNTIME_FIELD = {"claude": "managedAuthRuntime", "codex": "managedHomeRuntime"}
-MAC_ORCA_VERSION = "1.4.312"
+MAC_ORCA_VERSION = "1.4.314"
 WINDOWS_HOST_VERSION = "1.4.295"
 # Fixture-tested compatibility for a Windows-managed distro with an exact caller match.
 WINDOWS_DISTRO_COMPAT_VERSION = "1.4.285"
@@ -557,7 +557,7 @@ def _meta_has_reading_fault(meta: Any) -> bool:
 def _collect_antigravity_standby_unread(
     data: dict, allowed_ids: Any, selected: str | None
 ) -> list[str]:
-    """Identify Antigravity 1.4.312 (#68348) inactive 'not-read' standbys distinct from broken creds."""
+    """Identify Antigravity 1.4.312+ (#68348) inactive 'not-read' standbys distinct from broken creds."""
     limits = data.get("rateLimits")
     state = data.get("antigravity")
     if not isinstance(limits, dict) or not isinstance(state, dict):
