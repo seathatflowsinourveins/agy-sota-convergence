@@ -67,7 +67,9 @@
   },
   "sandbox": {
     "enabled": true,
+    "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": false,
     "filesystem": {
       "denyWrite": [
         ".claude/settings*.json",

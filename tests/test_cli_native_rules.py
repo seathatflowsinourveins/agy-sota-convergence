@@ -39,7 +39,9 @@ class TestCliNativeRules(unittest.TestCase):
         self.assertIsInstance(sandbox, dict)
         assert isinstance(sandbox, dict)
         self.assertIs(sandbox.get("enabled"), True)
+        self.assertIs(sandbox.get("failIfUnavailable"), True)
         self.assertIs(sandbox.get("allowUnsandboxedCommands"), False)
+        self.assertIs(sandbox.get("autoAllowBashIfSandboxed"), False)
         fs_cfg = sandbox.get("filesystem")
         self.assertIsInstance(fs_cfg, dict)
         assert isinstance(fs_cfg, dict)
@@ -195,7 +197,12 @@ class TestCliNativeRules(unittest.TestCase):
             "clean/.claude/settings.json": json.dumps(
                 {
                     "permissions": {"defaultMode": "auto", "ask": [], "deny": ["Read(.env)"]},
-                    "sandbox": {"enabled": True, "allowUnsandboxedCommands": False},
+                    "sandbox": {
+                        "enabled": True,
+                        "failIfUnavailable": True,
+                        "allowUnsandboxedCommands": False,
+                        "autoAllowBashIfSandboxed": False,
+                    },
                 }
             ),
             "clean_str/.claude/settings.json": json.dumps(
