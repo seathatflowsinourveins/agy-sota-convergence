@@ -199,3 +199,43 @@ upstream_contract = "https://github.com/open-telemetry/semantic-conventions-gena
 adapter_boundary = "Offline stdlib drop-in telemetry template enforcing allowlist-only gen_ai.* span attributes (gen_ai.provider.name + token counts), outbound-only Mac routing (MAC_BROKER_PORTS=0, ADR-0010/ADR-0012), and non-overlapping sinks across OTel 1.46.1/0.67b1 -> Prometheus/Grafana metrics, WSL MLflow 3.18.1 OTLP traces, and Inspect View 0.3.297 eval logs."
 non_duplication_proof = "Delegates telemetry transport, semantic conventions, trace storage, and eval log viewing to upstream OpenTelemetry SDK/OTLP 1.46.1 (Apache-2.0), MLflow 3.18.1 (Apache-2.0), and Inspect AI 0.3.297 (MIT); zero custom telemetry collector or dashboard server."
 verification_command = "python3 -m unittest tests/test_v11_templates_and_consumers.py -v"
+
+[self_invention_debt_register]
+ratchet_cap = 5
+policy = "ratchet_only_delete_to_add"
+note = "Monotonic zero-growth freeze of the 5 largest AGY Layer-A custom Python scripts (6,841 LOC total). Both ratchet_cap and per-runner max_loc may only decrease as invariants move into declarative OPA Rego v1, ast-grep, and native CLI checks."
+
+[[self_invention_debt_register.runners]]
+path = "scripts/verify_manifest.py"
+adr = "ADR-0012"
+status = "frozen_delete_to_add"
+max_loc = 2746
+replacement_targets = ["opa", "ast-grep", "zensical"]
+
+[[self_invention_debt_register.runners]]
+path = "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py"
+adr = "ADR-0006"
+status = "frozen_delete_to_add"
+max_loc = 2401
+replacement_targets = ["orca", "bifrost"]
+
+[[self_invention_debt_register.runners]]
+path = "scripts/audit_ecosystem_hygiene.py"
+adr = "ADR-0010"
+status = "frozen_delete_to_add"
+max_loc = 886
+replacement_targets = ["opa", "gitleaks", "ast-grep"]
+
+[[self_invention_debt_register.runners]]
+path = "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py"
+adr = "ADR-0006"
+status = "frozen_delete_to_add"
+max_loc = 422
+replacement_targets = ["git", "jq"]
+
+[[self_invention_debt_register.runners]]
+path = "scripts/evaluate_skills.py"
+adr = "ADR-0008"
+status = "frozen_delete_to_add"
+max_loc = 386
+replacement_targets = ["skillevaluator", "inspect-ai"]
