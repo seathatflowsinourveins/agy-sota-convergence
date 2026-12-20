@@ -1535,7 +1535,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         self.assertFalse(
             (REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml").exists(),
-            msg="duplicated reusable-agy-sota-practice-gate.yml must stay consolidated into canonical org workflow",
+            msg="duplicated reusable-agy-sota-practice-gate.yml must remain deleted",
         )
 
         test_defs = sum(
@@ -1560,10 +1560,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("uvx zizmor==1.33.1 --strict-collection .github/workflows/", online)
         self.assertNotIn("--offline", online)
         self.assertNotIn("--no-online-audits", online)
-        self.assertRegex(
-            ci_wf,
-            r"uses:\s+native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml@[0-9a-f]{40}\b",
-        )
+        self.assertNotIn("native-agent-stack/.github", ci_wf)
+        self.assertNotIn("native-agent-stack/.github", check_sh)
 
         # Gate 12 must enforce fail-closed model presence + JSON coverage/severity for Nemotron + EmbeddingGemma
         self.assertIn("nemotron-3.5-embed:8b-q8_0", check_sh)
@@ -1954,18 +1952,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ci_text = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        m = re.search(
-            r"uses:\s+(native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml)@([0-9a-f]{40})\b",
-            ci_text,
-        )
-        self.assertIsNotNone(
-            m,
-            msg="sota-convergence-gates.yml must call canonical 40-char SHA-pinned org reusable workflow",
-        )
-        assert m is not None
         check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
-        self.assertIn(m.group(1), check_sh)
-        self.assertIn(m.group(2), check_sh)
+        self.assertNotIn(
+            "native-agent-stack/.github",
+            ci_text,
+            msg="sota-convergence-gates.yml must not reference retired native-agent-stack/.github",
+        )
+        self.assertNotIn(
+            "canonical-agy-practice",
+            ci_text,
+            msg="sota-convergence-gates.yml must not declare retired canonical-agy-practice job",
+        )
+        self.assertNotIn(
+            "native-agent-stack/.github",
+            check_sh,
+            msg="scripts/check.sh SEALED_ACTION_PINS must not retain retired native-agent-stack/.github",
+        )
 
         td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
         try:
@@ -2688,15 +2690,20 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIsNotNone(bash_bin)
         assert bash_bin is not None
         sha = "ab9cf32a1081102b7b3c17c1c2801b690f06ba6a"
-        subpath = ".github/workflows/reusable-agy-sota-practice.yml"
-        act_full = f"native-agent-stack/.github/{subpath}"
-        purl = f"pkg:github/native-agent-stack/.github@{sha}#{subpath}"
+        subpath = ".github/workflows/reusable-example-gate.yml"
+        act_full = f"example-org/.github/{subpath}"
+        purl = f"pkg:github/example-org/.github@{sha}#{subpath}"
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             wf_dir = tmp / ".github" / "workflows"
             wf_dir.mkdir(parents=True)
             (wf_dir / "gate.yml").write_text(
                 f"jobs:\n  c:\n    uses: {act_full}@{sha}\n", encoding="utf-8"
+            )
+            pins_json = tmp / "action-pins.json"
+            pins_json.write_text(
+                json.dumps({f"{act_full}@{sha}": sha[:8]}),
+                encoding="utf-8",
             )
             (tmp / "req.txt").write_text("ruff==0.17.6\n", encoding="utf-8")
             (tmp / "py.cdx.json").write_text(
@@ -2760,6 +2767,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     str(tmp / "req.txt"),
                     str(wf_dir),
                     str(tmp / "sbom.syft.json"),
+                    str(pins_json),
                 ],
                 capture_output=True,
                 text=True,
@@ -2783,6 +2791,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     str(tmp / "req.txt"),
                     str(wf_dir),
                     str(tmp / "sbom.syft.json"),
+                    str(pins_json),
                 ],
                 capture_output=True,
                 text=True,
@@ -10092,7 +10101,7 @@ class TestUpstreamLifecycle(unittest.TestCase):
                 timeout=120,
             )
         self.assertEqual(proc.returncode, 3)
-        self.assertIn("(7 pinned Actions, 6 exact uvx tools)", proc.stdout)
+        self.assertIn("(6 pinned Actions, 6 exact uvx tools)", proc.stdout)
         tools = sorted(
             line.split()[2]
             for line in proc.stdout.splitlines()
@@ -12533,32 +12542,40 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, baseline["script"])
         self.assertIn("#sha256=", baseline["script"])
 
-        target_job_marker = "\n  canonical-agy-practice:\n"
-        self.assertIn(target_job_marker, workflow_text)
+        synthetic_second_job = (
+            "\n  synthetic-sibling-job:\n"
+            "    name: Synthetic Sibling Job\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - run: echo ok\n"
+        )
+        workflow_with_sibling = workflow_text.rstrip("\n") + "\n" + synthetic_second_job
+        target_job_marker = "\n  synthetic-sibling-job:\n"
+        self.assertIn(target_job_marker, workflow_with_sibling)
         target_step_marker = f"\n      - name: {self.STEP_NAME}\n"
-        self.assertIn(target_step_marker, workflow_text)
+        self.assertIn(target_step_marker, workflow_with_sibling)
 
         benign_variants = (
             (
                 "col0_comment_between_jobs",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_job_marker,
-                    "\n# Benign column-zero comment between verify and canonical-agy-practice.\n"
-                    "  canonical-agy-practice:\n",
+                    "\n# Benign column-zero comment between verify and synthetic-sibling-job.\n"
+                    "  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
             (
                 "indented_comment_between_jobs",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_job_marker,
-                    "\n  # Benign indented comment between jobs.\n  canonical-agy-practice:\n",
+                    "\n  # Benign indented comment between jobs.\n  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
             (
                 "col0_comment_before_target_step",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_step_marker,
                     "\n# Benign column-zero comment before governed skill step.\n"
                     f"      - name: {self.STEP_NAME}\n",
@@ -12567,7 +12584,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             ),
             (
                 "col0_comments_across_on_job_and_jobs",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     "\n  pull_request:\n",
                     "\n# Column-zero comment inside on:\n  pull_request:\n",
                     1,
@@ -12579,19 +12596,19 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 )
                 .replace(
                     target_job_marker,
-                    "\n# Column-zero comment between jobs.\n  canonical-agy-practice:\n",
+                    "\n# Column-zero comment between jobs.\n  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
             (
                 "col0_comment_after_target_step_before_sibling_step",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_job_marker,
                     "\n# Column-zero comment after target literal block scalar.\n"
                     "      - name: Trailing benign step\n"
                     "        run: echo ok\n"
                     "\n# Column-zero comment before sibling job.\n"
-                    "  canonical-agy-practice:\n",
+                    "  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
@@ -12623,9 +12640,9 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             self._parse_yaml_scalar("pkg#fragment # trailing comment", context="test"),
             "pkg#fragment",
         )
-        bad_indent_after_comment = workflow_text.replace(
+        bad_indent_after_comment = workflow_with_sibling.replace(
             target_job_marker,
-            "\n# Column-zero comment before misindented sibling.\n   canonical-agy-practice:\n",
+            "\n# Column-zero comment before misindented sibling.\n   synthetic-sibling-job:\n",
             1,
         )
         with self.assertRaises(ValueError):

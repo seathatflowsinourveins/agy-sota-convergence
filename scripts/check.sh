@@ -377,10 +377,6 @@ SEALED_ACTION_PINS: dict[tuple[str, str], str] = {
     ("astral-sh/setup-uv", "36300bab3f61b84e19f32b6bd26b7897f3c7e951"): "v10.4.2",
     ("jdx/mise-action", "7e2b3c3d1450331892809a84e22e30e3f52c1e92"): "v5.5.0",
     ("actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"): "v7.0.2",
-    (
-        "native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml",
-        "ab9cf32a1081102b7b3c17c1c2801b690f06ba6a",
-    ): "ab9cf32a",
 }
 if action_pins_arg:
     raw_pins = json.loads(Path(action_pins_arg).read_text(encoding="utf-8"))
