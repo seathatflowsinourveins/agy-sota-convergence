@@ -15613,6 +15613,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         self.assertEqual(
             adr6_dates,
             [
+                "2026-12-19",
                 "2026-12-18",
                 "2026-12-18",
                 "2026-12-16",
@@ -15629,7 +15630,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "2026-12-08",
                 "2026-12-07",
             ],
-            msg=f"ADR-0006 must parse all 15 canonical newest-first amendment blocks, got {adr6_dates}",
+            msg=f"ADR-0006 must parse all 16 canonical newest-first amendment blocks, got {adr6_dates}",
         )
 
         # NB-1 counterexample mutations for ADR-0006: unparsed inline (`Date`: YYYY-MM-DD) bullets
@@ -18802,10 +18803,13 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         )
         grand_reset_2026_12_19_ids = {
             "ADR-0001",
+            "ADR-0003",
             "ADR-0004",
             "ADR-0005",
+            "ADR-0006",
             "ADR-0007",
             "ADR-0008",
+            "ADR-0009",
             "ADR-0010",
             "ADR-0011",
             "ADR-0012",

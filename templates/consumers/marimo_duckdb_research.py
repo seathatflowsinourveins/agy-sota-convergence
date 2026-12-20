@@ -1,7 +1,7 @@
 """Drop-in V1.1 consumer for Marimo 0.26.1 + DuckDB 2.0.1 research notebooks (ADR-0011).
 
 Pins:
-- marimo==0.26.1 (single owning layer L9; cleared 7-day cooldown in Wave 4)
+- marimo==0.26.1 (downstream research only; cleared 7-day cooldown in Wave 4)
 - duckdb==2.0.1 (latest; isolated from inspect-scout which caps duckdb>=1.4.0,<2)
 """
 

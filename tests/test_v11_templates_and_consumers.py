@@ -757,7 +757,7 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertEqual(_StrictDBOS.launched, 2)
 
     def test_dropin_otel_inspect_dspy_marimo_and_yaml_consumers_offline(self) -> None:
-        # 1. OTel gen_ai.* routing, MLflow experiment header & wired allowlist SpanProcessor (P3-2)
+        # 1. OTel gen_ai.* routing, MLflow experiment header & source-side allowlist
         otel = _load_consumer_module("otel_genai_routing.py")
         self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-api"], "1.46.1")
         self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-sdk"], "1.46.1")
@@ -765,186 +765,65 @@ class TestV11TemplatesAndConsumers(unittest.TestCase):
         self.assertEqual(otel.PINNED_VERSIONS["opentelemetry-semantic-conventions"], "0.67b1")
         cfg = otel.OTelRoutingConfig(service_name="agy-v11-consumer", mlflow_experiment_id="42")
 
-        dry_plan = otel.build_otel_routing_plan(cfg)
-        self.assertFalse(dry_plan["allowlist_redaction_enforced"])
-        self.assertEqual(
-            dry_plan["routes"]["gen_ai_traces"]["headers"],
-            {"x-mlflow-experiment-id": "42"},
-        )
-
-        class _StrictTracerProvider:
-            def __init__(self) -> None:
-                self.processors: list[Any] = []
-
-            def add_span_processor(self, processor: Any) -> None:
-                self.processors.append(processor)
-
-        exported_spans: list[dict[str, Any]] = []
-
-        class _CaptureProcessor:
-            def on_start(self, span: Any, parent_context: Any | None = None) -> None:
-                pass
-
-            def on_end(self, span: Any) -> None:
-                exported_spans.append(dict(span.attributes))
-
-            def shutdown(self) -> None:
-                pass
-
-            def force_flush(self, timeout_millis: int = 30000) -> bool:
-                return True
-
-        plan = otel.build_otel_routing_plan(
-            cfg,
-            otel_sdk_trace_mod=types.SimpleNamespace(TracerProvider=_StrictTracerProvider),
-            otel_sdk_metrics_mod=types.SimpleNamespace(MeterProvider=lambda: "meter-stub"),
-            downstream_span_processor=_CaptureProcessor(),
-        )
+        plan = otel.build_otel_routing_plan(cfg)
+        self.assertEqual(plan["pins"]["mlflow"], "3.18.1")
+        self.assertNotIn("span_processor", plan)
         self.assertEqual(plan["routes"]["gen_ai_metrics"]["sink"], "prometheus_grafana")
-        self.assertEqual(plan["routes"]["gen_ai_traces"]["sink"], "mlflow_3_18_0_otlp")
+        self.assertEqual(plan["routes"]["gen_ai_traces"]["sink"], "mlflow_otlp")
         self.assertEqual(
             plan["routes"]["gen_ai_traces"]["headers"],
             {"x-mlflow-experiment-id": "42"},
         )
         self.assertEqual(plan["routes"]["eval_logs"]["sink"], "inspect_view")
         self.assertTrue(plan["mac_outbound_only"])
-        self.assertTrue(plan["allowlist_redaction_enforced"])
-        self.assertEqual(plan["tracer_provider"].processors, [plan["span_processor"]])
-
-        class _FakeSpan:
-            def __init__(self, attrs: dict[str, Any]) -> None:
-                self._attributes = dict(attrs)
-
-            @property
-            def attributes(self) -> dict[str, Any]:
-                return dict(self._attributes)
-
-        raw_span = _FakeSpan(
-            {
-                "gen_ai.provider.name": "openai",
-                "gen_ai.operation.name": "invoke_workflow",
-                "gen_ai.usage.input_tokens": 90,
-                "prompt.raw": "SECRET_SHOULD_DROP",
-                "authorization": "Bearer leaked",
-            }
-        )
-        plan["span_processor"].on_end(raw_span)
-        expected_ok = {
+        approved = {
+            "gen_ai.provider.name": frozenset({"openai"}),
+            "gen_ai.operation.name": frozenset({"invoke_workflow"}),
+        }
+        expected = {
             "gen_ai.provider.name": "openai",
             "gen_ai.operation.name": "invoke_workflow",
             "gen_ai.usage.input_tokens": 90,
+            "gen_ai.usage.cache_read.input_tokens": 30,
+            "gen_ai.usage.output_tokens": 8,
         }
-        self.assertEqual(raw_span.attributes, expected_ok)
-        self.assertEqual(exported_spans, [expected_ok])
-        # Non-GenAI spans pass cleanly under build_otel_routing_plan(require_provider_name=True)
-        http_span = _FakeSpan({"http.request.method": "GET", "authorization": "Bearer secret"})
-        plan["span_processor"].on_end(http_span)
-        self.assertEqual(http_span.attributes, {})
-        self.assertEqual(plan["span_processor"].unattributed_spans, 0)
-        # strict_provider rejects falsy/non-string provider values; processor deduplicates span_id across _on_ending+on_end
-        for bad_prov in (None, False, 0, [], {}, "", "   "):
+        captured: list[dict[str, Any]] = []
+
+        class CaptureTracer:
+            def start_span(self, name: str, *, attributes: dict[str, Any]) -> Any:
+                if name != "gen_ai.usage":
+                    raise AssertionError(name)
+                return types.SimpleNamespace(end=lambda: captured.append(attributes))
+
+        tracer = CaptureTracer()
+        raw = {
+            **expected,
+            "prompt.raw": "SECRET_SHOULD_DROP",
+            "authorization": "Bearer leaked",
+            "gen_ai.input.messages": [{"content": "prompt"}],
+            "gen_ai.output.messages": "completion",
+            "events": [{"exception.message": "sensitive"}],
+            "payload": {"raw": "sensitive"},
+        }
+        otel.record_genai_usage(tracer, raw, approved_ids=approved)
+        self.assertEqual(captured, [expected])
+        self.assertIn("prompt.raw", raw)
+        for bad in (None, False, 0, [], {}, "", "   ", "unknown"):
             with self.assertRaises(ValueError):
-                otel.redact_genai_attributes(
-                    {"gen_ai.provider.name": bad_prov}, strict_provider=True
+                otel.record_genai_usage(
+                    tracer, {**raw, "gen_ai.provider.name": bad}, approved_ids=approved
                 )
-        from collections.abc import MutableMapping
-
-        class _BoundedAttrsStub(MutableMapping):
-            def __init__(
-                self,
-                initial: dict[str, Any] | None = None,
-                immutable: bool = False,
-                *,
-                maxlen: int | None = None,
-                attributes: dict[str, Any] | None = None,
-                max_value_len: int | None = None,
-            ) -> None:
-                self._d = dict(attributes if attributes is not None else (initial or {}))
-                self._immutable = immutable
-                self.maxlen = maxlen
-                self.max_value_len = max_value_len
-
-            def __getitem__(self, k: str) -> Any:
-                return self._d[k]
-
-            def __setitem__(self, k: str, v: Any) -> None:
-                self._d[k] = v
-
-            def __delitem__(self, k: str) -> None:
-                if self._immutable:
-                    raise TypeError("immutable")
-                del self._d[k]
-
-            def __iter__(self):
-                return iter(self._d)
-
-            def __len__(self) -> int:
-                return len(self._d)
-
-        class _EndedSpan:
-            def __init__(self, sid: int, attrs: _BoundedAttrsStub) -> None:
-                self.context = types.SimpleNamespace(span_id=sid)
-                self._attributes = attrs
-
-            @property
-            def attributes(self) -> dict[str, Any]:
-                return dict(self._attributes)
-
-        permissive = otel.AllowlistRedactingSpanProcessor(require_provider_name=False)
-        b_attrs = _BoundedAttrsStub(
-            {"gen_ai.operation.name": "invoke_workflow", "prompt.raw": "drop"}
-        )
-        live_span = _EndedSpan(777, b_attrs)
-        permissive._on_ending(live_span)
-        b_attrs._immutable = True  # Mimics real OTel Span.end() finally block
-        permissive.on_end(live_span)
-        self.assertIsInstance(live_span._attributes, _BoundedAttrsStub)
-        self.assertEqual(live_span.attributes, {"gen_ai.operation.name": "invoke_workflow"})
-        self.assertEqual(permissive.unattributed_spans, 1)
-
-        # Immutable BoundedAttributes passed straight to on_end (without prior _on_ending)
-        frozen_only = _BoundedAttrsStub(
-            {
-                "gen_ai.provider.name": "openai",
-                "gen_ai.request.model": "gpt-6.3-astra",
-                "gen_ai.prompt": "DROP",
-            },
-            immutable=True,
-        )
-        frozen_span = _EndedSpan(888, frozen_only)
-        permissive.on_end(frozen_span)
-        self.assertIsInstance(frozen_span._attributes, _BoundedAttrsStub)
-        self.assertTrue(frozen_span._attributes._immutable)
-        self.assertEqual(
-            frozen_span.attributes,
-            {"gen_ai.provider.name": "openai", "gen_ai.request.model": "gpt-6.3-astra"},
-        )
-
-        # Bounded tracking prevents unbounded growth across thousands of unattributed span IDs
-        bounded_proc = otel.AllowlistRedactingSpanProcessor(require_provider_name=False)
-        for sid in range(1, 4120):
-            bounded_proc.on_end(_EndedSpan(sid, _BoundedAttrsStub({"gen_ai.operation.name": "x"})))
-        self.assertLessEqual(len(bounded_proc._seen_unattributed_ids), 4096)
-
-        with self.assertRaises(ValueError):
-            plan["span_processor"].on_end(
-                types.SimpleNamespace(attributes={"gen_ai.operation.name": "invoke_workflow"})
-            )
-        self.assertEqual(plan["span_processor"].unattributed_spans, 1)
-        strict_proc = otel.AllowlistRedactingSpanProcessor(require_provider_name=True)
-        with self.assertRaises(ValueError):
-            strict_proc.on_end(
-                types.SimpleNamespace(attributes={"gen_ai.operation.name": "invoke_workflow"})
-            )
-        strict_proc.on_end(
-            types.SimpleNamespace(
-                attributes={
-                    "gen_ai.provider.name": "openai",
-                    "gen_ai.operation.name": "invoke_workflow",
-                }
-            )
-        )
-        self.assertEqual(strict_proc.unattributed_spans, 1)
+        for invalid in (
+            {"gen_ai.operation.name": "invoke_workflow"},
+            {"http.request.method": "GET", "authorization": "secret"},
+            {**raw, "gen_ai.request.model": "sensitive"},
+            {**raw, "gen_ai.usage.input_tokens": -1},
+            {**raw, "gen_ai.usage.output_tokens": True},
+            {**raw, "gen_ai.usage.cache_read.input_tokens": {"payload": "secret"}},
+        ):
+            with self.assertRaises(ValueError):
+                otel.record_genai_usage(tracer, invalid, approved_ids=approved)
+        self.assertEqual(captured, [expected])
         with self.assertRaises(ValueError):
             otel.OTelRoutingConfig(service_name="bad", mac_local_listener_enabled=True).validate()
         with self.assertRaises(ValueError):

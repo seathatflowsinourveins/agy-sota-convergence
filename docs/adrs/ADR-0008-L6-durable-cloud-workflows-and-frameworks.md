@@ -19,18 +19,24 @@ Interactive developer harnesses (`L2`/`L3`) excel at laptop-local and short-to-m
 - **Crash-Proof Event-Sourced Replay:** Long-running agent loops must resume at the exact post-tool checkpoint after host crashes, OOM kills, or deployments with zero duplicate side-effect execution.
 - **Zero-Compute Indefinite HITL Suspension:** Multi-day human approval gates and async external webhooks must not hold idle worker containers or open HTTP sockets.
 - **Right-Sized Operational Footprint:** Standardize on **DBOS (`dbos==3.7.0`)** as the sole durable workflow engine (zero-cluster Postgres/SQLite durability) rather than pinning redundant engines (`temporalio`, `restate-sdk` pruned `2026-12-05`).
-- **Typed Framework Convergence (Zero Legacy Debt & Zero Pin Sprawl):** Standardize on **`pydantic-ai==2.79.0` + `dbos==3.7.0`** plus conditional vendor-native SDKs (`openai-agents`, `claude-agent-sdk`) for banked-API lanes; prune zero-consumer framework pins (`google-adk`, `langgraph`, `agent-framework`, `strands-agents`, `mastra`) and ban archived `AutoGen` and maintenance-mode `Semantic Kernel` for greenfield work.
+- **Typed Framework Convergence (Zero Legacy Debt & Zero Pin Sprawl):** Standardize on **`pydantic-ai==2.81.0` + `dbos==3.7.0`** plus `openai-agents==0.26.2` for banked-API lanes; prune zero-consumer framework pins (`google-adk`, `langgraph`, `agent-framework`, `strands-agents`, `mastra`) and ban archived `AutoGen` and maintenance-mode `Semantic Kernel` for greenfield work.
 - **Strict Layer Disjointness (`L6` vs. `L7`):** `L6` owns execution checkpointing and activity replay; cross-session semantic/bi-temporal knowledge stays exclusively in `L7`.
 
 ## Considered Options
 
-1. **Option 1 (Chosen): Single Durable Engine (`DBOS 3.7.0`) Hosting Typed `PydanticAI v2` (`2.79.0`) + Conditional Vendor SDKs (`openai-agents`, `claude-agent-sdk`)** — with AGY App `v2.35.1+` (`2.40.1`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
+1. **Option 1 (Chosen): Single Durable Engine (`DBOS 3.7.0`) Hosting Typed `PydanticAI v2` (`2.81.0`) + Typed Handoffs (`openai-agents`)** — with AGY App `v2.35.1+` (`2.40.1`) auto-resume + SDK `LocalAgentConfig(save_dir, conversation_id)` reserved strictly for single-node local persistence.
 2. **Option 2 (Rejected): Archived/Maintenance-Mode Legacy Frameworks (`AutoGen` / `Semantic Kernel`) or Bare In-Memory Async Loops with Cron/SQL Polling Retries.**
 3. **Option 3 (Rejected): Custom In-House Distributed Workflow / State-Machine Queue Engine Built on Redis/Postgres.**
 
 ## Decision Outcome
 
 Chosen option: **Option 1 — Single Durable Engine (`DBOS 3.7.0`) Hosting Typed `PydanticAI v2` + Conditional Vendor SDKs**, eliminating redundant durable-engine and unconsumed framework pin sprawl (`2026-12-05` Layer-A registry prune):
+
+**2026-12-19 L6 Living ADR Amendment (Durability and SDK scope):**
+- **Date:** `2026-12-19`
+- **Evidence:** The cloud group pairs MIT `pydantic-ai==2.81.0` with MIT `dbos==3.7.0` (`28192bd87ee81891546803fb583ea6a22c08d1ce`). Rejected servers include Restate `1.8.2` (BUSL-1.1) and Inngest `1.58.0` (SSPL-1.0).
+- **Consequence:** DBOS alone owns replay. Keep SDK and cloud groups isolated. Use MIT `openai-agents==0.26.2` for typed handoffs. Hold unverified Claude Python bundles and exclude commercial npm builds. Later packages establish no rights or contents for `0.2.189`. Prior states remain traceable in Git.
+- **Revisit condition:** Old histories replay and artifacts are independently qualified. A separate polyglot service would need independent justification for deferred MIT Temporal server `1.33.0` and Python `1.38.0`.
 
 **2026-12-19 L6 Living ADR Amendment (Dec 2026 Starred-Repos Falsification — `hatchet`, `dapr-agents`, `google/adk-python`):**
 - **Date:** `2026-12-19`
@@ -43,7 +49,7 @@ Chosen option: **Option 1 — Single Durable Engine (`DBOS 3.7.0`) Hosting Typed
   - **Single-Node Local SDK Persistence (Non-Clustered):** AGY App `v2.35.1+` (`2.40.1`) restart auto-resume + `google-antigravity==0.1.24` `LocalAgentConfig(save_dir=..., conversation_id=...)` (strictly `>= 32` chars, `[A-Za-z0-9-]` only, no underscores).
 - **Typed Framework Selection:**
   - **Primary Provider-Neutral Framework:** **PydanticAI v2** (`pydantic-ai==2.81.0`, promoted `2026-12-19`, `7.26d >= 7d`, `0` yanks, `MIT`; `2.82.0` held `2.17d`; supersedes Wave 5A `2.79.0`), strictly typed and OTel-native.
-  - **Conditional Vendor-Native SDKs (banked-API lanes only):** **OpenAI Agents SDK** (`openai-agents==0.26.2` / `@openai/agents@0.23.1`) and **Claude Agent SDK** (`claude-agent-sdk==0.2.189` / `@anthropic-ai/claude-agent-sdk@0.3.333`, bidirectional `ClaudeSDKClient` + in-process `@tool` MCP servers + 1h prompt-cache).
+  - **Conditional Vendor-Native SDKs (banked-API lanes only):** **OpenAI Agents SDK** (`openai-agents==0.26.2` / `@openai/agents@0.23.1`). Claude Python `0.2.189` is source evidence only. Exclude commercial npm `0.3.333`.
   - **Pruned Zero-Consumer Pins (`2026-12-05` / `2026-12-19`):** `google-adk` (deferred ref `2.16.0`), `langgraph` (deferred ref `1.2.25`) / `@langchain/langgraph`, `agent-framework` / `Microsoft.Agents.AI`, `strands-agents`, and `mastra` / `@mastra/core` were empirically verified to have zero consumers in `agy-sota-convergence`, `noesis`, and `mac-sota-ecosystem` and removed from active pins. `Marimo` was retired/demoted from Layer-A `L9` eval core on `2026-12-19` (`ADR-0011`, Delete-to-Add; dashboards deferred strictly to Layer-B FINOS/OpenBB/Perspective/Grafana).
 - **Max-Utilization Tier-5 Escalation Path (`2026-12-05` / `2026-12-19`):** Graduate interactive/Orca research & engineering workflows cleanly to `PydanticAI` backed by **`DBOS 3.7.0`** (zero-daemon local/Mac SQLite/Postgres durability) alongside `Promptfoo 0.127.0 + Inspect AI 0.3.297 + DSPy 3.5.0/GEPA + SkillEvaluator 1.4.0` eval verification (standalone `Harbor` retired `2026-12-08`; `Marimo` retired from Layer-A `L9` eval core `2026-12-19`). Keep persistent off-laptop autonomous agents strictly on isolated remote/serverless sandboxes—never polluting the local workstation global stack.
 
@@ -110,7 +116,7 @@ Batch requests use the upstream `BatchModelRequests` capability. Applications ex
 ### Consequences
 
 - **Good:** Durable engines can reuse completed, journaled results after a crash. Workflows can isolate model and tool I/O in explicit activities or steps. The selected frameworks avoid archived `AutoGen` and maintenance-mode `Semantic Kernel`.
-- **Good:** Native first-party integration (**PydanticAI `DBOSDurability`** with accepted **`dbos==3.7.0`**) requires minimal glue code and emits OTel GenAI traces (`L10`); historical/deferred alternatives (`TemporalDurability`, `Temporal LangGraph Plugin`, `RestateAgent`) remain unpinned unless a future cluster/serverless trigger arises.
+- **Good:** Native first-party integration (**PydanticAI `DBOSDurability`** with accepted **`dbos==3.7.0`**) requires minimal glue code and emits OTel GenAI traces (`L10`); historical/deferred alternatives (`TemporalDurability`, `Temporal LangGraph Plugin`, `RestateAgent`) remain outside the deployment contract.
 - **Bad:** Unjournaled calls and in-flight retries can repeat external side effects. DBOS leaves directly registered function tools in workflow code unless explicitly wrapped. *(Historical/deferred note: Render Workflows can rerun completed model requests and tools when the root task retries.)* Make external writes idempotent wherever a retry can repeat them. [DBOS function tools](https://github.com/pydantic/pydantic-ai/blob/435f94ca8864c5d7dea257b130b10744a64bf3ab/docs/durable_execution/dbos.md#L52-L57) · [Render root-task retries (deferred)](https://github.com/pydantic/pydantic-ai/blob/435f94ca8864c5d7dea257b130b10744a64bf3ab/docs/harness/render-workflows.md#L14-L16)
 - **Bad:** Durable workflow replay (**DBOS `3.7.0`**, as well as historical/deferred alternatives Temporal/Restate) requires strict discipline—no unguarded `datetime.now()`, random UUIDs, or direct network I/O outside durable steps; Temporal clusters carry operational overhead unwarranted for our current footprint (which is why Temporal and Restate remain unpinned/deferred in favor of DBOS).
 - **Neutral:** Framework choice inside `L6` remains cleanly swappable because tools (`L5`), inter-agent calls (`L4`), memory (`L7`), and telemetry (`L10`) sit behind open AAIF/CNCF protocol boundaries.
@@ -137,7 +143,7 @@ print("L6_SDK_CONVERSATION_ID_RULE_OK")
 python3 scripts/verify_manifest.py --verify
 python3 -m unittest tests/test_v11_templates_and_consumers.py -v
 
-# 4. Manual, network-dependent disposable-venv validation gate across the four 2026-12-06 validation environments
+# 4. Historical reproduction only, outside current verification. Network-dependent snapshot across the four 2026-12-06 validation environments
 #    (not wired into offline scripts/check.sh or CI; enforces WSL 587/e11895 env -u UV_PROJECT_ENVIRONMENT outside any
 #    shared repo .venv, accumulates failures across all four environments, and exits nonzero if any environment fails)
 (
@@ -145,7 +151,11 @@ python3 -m unittest tests/test_v11_templates_and_consumers.py -v
   TMP_L6="$(mktemp -d /tmp/l6-four-venv.XXXXXX)" || exit 1
   trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$TMP_L6"' EXIT
   rc=0
-  for spec in "dbos==3.7.0:dbos:dbos" "pydantic-ai==2.79.0:pydantic-ai:pydantic_ai" "langgraph==1.2.25:langgraph:langgraph" "google-adk==2.16.0:google-adk:google.adk"; do
+  # Historical package set only. Use the isolated cloud group for current pins.
+  for spec in "dbos==3.7.0:dbos:dbos" \
+              "pydantic-ai==2.79.0:pydantic-ai:pydantic_ai" \
+              "langgraph==1.2.25:langgraph:langgraph" \
+              "google-adk==2.16.0:google-adk:google.adk"; do
     IFS=":" read -r pkg dist mod <<< "$spec"
     vdir="$TMP_L6/$dist"
     if env -u UV_PROJECT_ENVIRONMENT uv venv --python 3.13 "$vdir" \
@@ -164,7 +174,7 @@ python3 -m unittest tests/test_v11_templates_and_consumers.py -v
 ## Pros and Cons of the Options
 
 ### Option 1: Single Accepted Durable Engine (`DBOS 3.7.0`) + Typed `PydanticAI v2` & Conditional Vendor SDKs
-- **Pros:** Proven zero-cluster SQLite/Postgres crash recovery and zero-compute HITL suspension via accepted **`DBOS 3.7.0`**, full type safety with **`PydanticAI v2` (`2.79.0`)**, zero vendor lock-in, and zero redundant engine sprawl (keeping `Restate`, `Temporal`, `LangGraph`, `Google ADK`, `MAF`, `Strands`, and `Mastra` as unpinned historical/deferred alternatives); passes the 5-Question Zero-Self-Invention test.
+- **Pros:** Proven zero-cluster SQLite/Postgres crash recovery and zero-compute HITL suspension via accepted **`DBOS 3.7.0`**, full type safety with **`PydanticAI v2` (`2.81.0`)**, zero vendor lock-in, and zero redundant engine sprawl (keeping `Restate`, `Temporal`, `LangGraph`, `Google ADK`, `MAF`, `Strands`, and `Mastra` as unpinned historical/deferred alternatives); passes the 5-Question Zero-Self-Invention test.
 - **Cons:** Developers must respect deterministic workflow-code vs. side-effect durable-step boundaries.
 
 ### Option 2: Archived/Maintenance-Mode Legacy Frameworks (`AutoGen`/`Semantic Kernel`) or Bare Async Loops
@@ -181,7 +191,7 @@ python3 -m unittest tests/test_v11_templates_and_consumers.py -v
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Sole Durable Engine** | DBOS Python (`dbos`) | PyPI | `3.7.0` (`2026-11-24`) | `UV_PROJECT_ENVIRONMENT=.venv-cloud uv add --group cloud "dbos==3.7.0"` *(isolate `.venv-cloud` away from `.venv-sdk`)* | `UV_PROJECT_ENVIRONMENT=.venv-cloud uv run --group cloud python -c "import dbos, sys, importlib.metadata as m; v = m.version('dbos'); print(dbos.__name__, v); sys.exit(v != '3.7.0')"` |
 | **Typed Python + Durable Execution** | PydanticAI v2 (`pydantic-ai`) | PyPI | `2.81.0` (`2026-12-11T20:50:36Z`, promoted `2026-12-19`, `7.26d >= 7d`, `0` yanks; `2.82.0` held `2.17d`) | `UV_PROJECT_ENVIRONMENT=.venv-cloud uv add --group cloud "pydantic-ai==2.81.0"` *(isolate `.venv-cloud` away from `.venv-sdk`)* | `UV_PROJECT_ENVIRONMENT=.venv-cloud uv run --group cloud python -c "import pydantic_ai, sys, importlib.metadata as m; v = m.version('pydantic-ai'); print(pydantic_ai.__name__, v); sys.exit(v != '2.81.0')"` |
-| **Conditional Lab SDKs (Banked-API Lanes)** | `openai-agents` / `claude-agent-sdk` | PyPI / npm | `0.26.2` / `0.2.189` (npm `0.23.1` / `0.3.333`) | `uv add "openai-agents==0.26.2"` / `uv add "claude-agent-sdk==0.2.189"` | `uv run python -c "import agents, sys, importlib.metadata as m; v = m.version('openai-agents'); print(v); sys.exit(v != '0.26.2')"` / `uv run python -c "import claude_agent_sdk; print('ok')"` |
+| **Typed handoffs (banked API)** | `openai-agents` | PyPI | `0.26.2` | `uv add "openai-agents==0.26.2"` | `uv run python -c "import agents, sys, importlib.metadata as m; sys.exit(m.version('openai-agents') != '0.26.2')"` |
 
 **Thin-Adapter Boundary:** Application code defines only declarative typed schemas and thin durable step wrappers binding `pydantic-ai` to `DBOS 3.7.0` (or local AGY SDK `save_dir` + `conversation_id`). Never write custom replay logs, distributed lock managers, or retry state machines.
 
