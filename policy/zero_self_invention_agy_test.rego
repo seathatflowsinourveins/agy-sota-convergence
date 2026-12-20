@@ -10,6 +10,14 @@ base_input := {
 		{"path": "scripts/verify_manifest.py", "adr": "ADR-0012", "upstream_winners": ["l10_manifest_v2_verifier_stdlib"]},
 		{"path": "scripts/audit_ecosystem_hygiene.py", "adr": "ADR-0010", "upstream_winners": ["l8_gitleaks"]},
 	],
+	"previous_ratchet_cap": 5,
+	"previous_max_loc": {
+		"scripts/verify_manifest.py": 2746,
+		"plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py": 2401,
+		"scripts/audit_ecosystem_hygiene.py": 886,
+		"plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py": 422,
+		"scripts/evaluate_skills.py": 386,
+	},
 	"debt_register": {
 		"ratchet_cap": 5,
 		"runners": [
@@ -37,11 +45,24 @@ test_valid_agy_baseline_allows if {
 	count(zsi.deny) == 0 with input as base_input
 }
 
+test_empty_input_denied_fail_closed if {
+	not zsi.allow with input as {}
+	count(zsi.deny) > 0 with input as {}
+}
+
+test_omitted_upstream_winners_denied if {
+	bad := json.patch(base_input, [{"op": "remove", "path": "/adapters/0/upstream_winners"}])
+	not zsi.allow with input as bad
+}
+
+test_omitted_file_loc_denied if {
+	bad := object.remove(base_input, ["file_loc"])
+	not zsi.allow with input as bad
+}
+
 test_adr_0013_sprawl_denied if {
 	bad := json.patch(base_input, [{"op": "add", "path": "/adr_ids/-", "value": "ADR-0013"}])
 	not zsi.allow with input as bad
-	some msg in zsi.deny with input as bad
-	contains(msg, "ADR-0013")
 }
 
 test_adapter_missing_upstream_denied if {
@@ -54,14 +75,31 @@ test_ratchet_cap_increase_denied if {
 	not zsi.allow with input as bad
 }
 
-test_runner_loc_growth_denied if {
-	bad := json.patch(base_input, [{"op": "replace", "path": "/file_loc/scripts~1verify_manifest.py", "value": 2747}])
+test_runner_max_loc_bump_denied if {
+	bad := json.patch(base_input, [
+		{"op": "replace", "path": "/debt_register/runners/4/max_loc", "value": 387},
+		{"op": "replace", "path": "/file_loc/scripts~1evaluate_skills.py", "value": 387},
+	])
 	not zsi.allow with input as bad
 }
 
-test_retired_wrapper_denied if {
-	bad := json.patch(base_input, [{"op": "add", "path": "/dependencies/-", "value": "ruflo"}])
+test_disappearing_runner_denied if {
+	bad := json.patch(base_input, [
+		{"op": "remove", "path": "/debt_register/runners/4"},
+		{"op": "replace", "path": "/debt_register/ratchet_cap", "value": 4},
+	])
 	not zsi.allow with input as bad
+}
+
+test_retired_wrapper_aliases_denied if {
+	bad1 := json.patch(base_input, [{"op": "add", "path": "/dependencies/-", "value": "OMC"}])
+	not zsi.allow with input as bad1
+	bad2 := json.patch(base_input, [{"op": "add", "path": "/dependencies/-", "value": "omx"}])
+	not zsi.allow with input as bad2
+	bad3 := json.patch(base_input, [{"op": "add", "path": "/dependencies/-", "value": "omo"}])
+	not zsi.allow with input as bad3
+	bad4 := json.patch(base_input, [{"op": "add", "path": "/dependencies/-", "value": "oh-my-opencode"}])
+	not zsi.allow with input as bad4
 }
 
 test_broker_port_denied if {

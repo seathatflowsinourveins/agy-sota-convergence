@@ -106,7 +106,52 @@ jobs:
             https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static
           echo "eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c  /tmp/opa" | sha256sum -c -
           chmod +x /tmp/opa
-          /tmp/opa test policy -v
+          /tmp/opa test --fail-on-empty policy -v
+          python3 - <<'PY' > /tmp/opa-agy-input.json
+          import json, pathlib, re, tomllib
+          root = pathlib.Path(".")
+          umap = tomllib.loads((root / "upstream-map.toml").read_text(encoding="utf-8"))
+          reg = umap["self_invention_debt_register"]
+          adrs = sorted({
+              m.group(1)
+              for p in (root / "docs" / "adrs").glob("ADR-*.md")
+              if (m := re.match(r"^(ADR-\d{4})-", p.name))
+          })
+          file_loc = {
+              r["path"]: len((root / r["path"]).read_text(encoding="utf-8").splitlines())
+              for r in reg["runners"]
+              if (root / r["path"]).is_file()
+          }
+          payload = {
+              "adr_ids": adrs,
+              "adapters": [
+                  {"path": a["path"], "adr": a["adr"], "upstream_winners": a["upstream_winners"]}
+                  for a in umap["adapters"]
+              ],
+              "previous_ratchet_cap": 5,
+              "previous_max_loc": {
+                  "scripts/verify_manifest.py": 2746,
+                  "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py": 2401,
+                  "scripts/audit_ecosystem_hygiene.py": 886,
+                  "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py": 422,
+                  "scripts/evaluate_skills.py": 386,
+              },
+              "debt_register": {
+                  "ratchet_cap": reg["ratchet_cap"],
+                  "runners": [{"path": r["path"], "max_loc": r["max_loc"]} for r in reg["runners"]],
+              },
+              "file_loc": file_loc,
+              "dependencies": [],
+              "bound_ports": [],
+              "bind_hosts": ["127.0.0.1"],
+          }
+          print(json.dumps(payload))
+          PY
+          OPA_ALLOW="$(/tmp/opa eval --format raw -d policy/zero_self_invention_agy.rego -i /tmp/opa-agy-input.json 'data.agy.zero_self_invention.allow')"
+          if [ "$OPA_ALLOW" != "true" ]; then
+            /tmp/opa eval -d policy/zero_self_invention_agy.rego -i /tmp/opa-agy-input.json 'data.agy.zero_self_invention.deny' >&2
+            exit 1
+          fi
 
       - name: Run ty static type checker
         run: uvx ty==1.4.0 check

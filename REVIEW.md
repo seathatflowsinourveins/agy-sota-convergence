@@ -43,7 +43,7 @@ Canonical fail-closed review standard for automated and opposite-family PR revie
 - **Outer-Loop Budgets, Oracle Write-Locks & Post-Compaction Re-Anchor:** Verify autonomous loops carry explicit native caps (`codex` `[goals] max_goal_token_budget` / `[agents] max_concurrent_threads_per_session`, `claude` `--max-turns` / `--max-budget-usd` / `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, SDK `BudgetConfig(scope=LIFETIME)`), autonomous fixers respect worker-scoped `tests/**`/`evals/**` oracle write-locks without mocking away failures, and long-horizon sessions re-read `AGENTS.md` + sealed `handoff_packet.json` from disk immediately after any context compaction.
 
 ### 8. Zero-Self-Invention `.py` Debt Ratchet, OPA Rego v1 & Clean Upstream Install Practice
-- Enforce declarative OPA `v1.23.3` Rego v1 (`policy/zero_self_invention_agy.rego`, `opa test policy -v`) and `[self_invention_debt_register]` (`ratchet_cap <= 5`, zero `max_loc` growth) alongside clean pinned upstream installs (`mise`, `uv --locked`, `ast-grep`, `gitleaks 8.30.1`, `ocr v1.14.16`). Keep `plugins/agy-sota-practice/` sealed (`0` diff lines on governance PRs).
+- Enforce declarative OPA `v1.23.3` Rego v1 (`policy/zero_self_invention_agy.rego`, `opa test --fail-on-empty policy -v` plus live repo-derived `opa eval`, provisioned in CI via SHA-256 verified binary or locally via `mise use -g opa@1.23.3`) and `[self_invention_debt_register]` (`ratchet_cap <= 5`, zero `max_loc` growth against frozen baseline) alongside clean pinned upstream installs (`mise`, `uv --locked`, `ast-grep`, `gitleaks 8.30.1`, `ocr v1.14.16`). Keep `plugins/agy-sota-practice/` sealed (`0` diff lines on governance PRs).
 
 ## Required Verification Gates Before Approval
 

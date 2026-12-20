@@ -1141,6 +1141,13 @@ class TestCliNativeRules(unittest.TestCase):
     def test_w122_opa_policy_and_debt_register_ratchet(self) -> None:
         import tomllib
 
+        frozen_max_loc = {
+            "scripts/verify_manifest.py": 2746,
+            "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py": 2401,
+            "scripts/audit_ecosystem_hygiene.py": 886,
+            "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py": 422,
+            "scripts/evaluate_skills.py": 386,
+        }
         rego = REPO_ROOT / "policy" / "zero_self_invention_agy.rego"
         rego_test = REPO_ROOT / "policy" / "zero_self_invention_agy_test.rego"
         self.assertTrue(rego.is_file() and not rego.is_symlink())
@@ -1150,20 +1157,46 @@ class TestCliNativeRules(unittest.TestCase):
             umap = tomllib.load(fh)
         reg = umap["self_invention_debt_register"]
         self.assertEqual(reg["policy"], "ratchet_only_delete_to_add")
-        self.assertLessEqual(reg["ratchet_cap"], 5)
-        self.assertLessEqual(len(reg["runners"]), reg["ratchet_cap"])
+        self.assertLessEqual(reg["ratchet_cap"], len(frozen_max_loc))
+        self.assertEqual(len(reg["runners"]), reg["ratchet_cap"])
+
+        root_resolved = REPO_ROOT.resolve()
+        seen_paths: set[str] = set()
         for runner in reg["runners"]:
-            target = REPO_ROOT / runner["path"]
-            self.assertTrue(target.is_file() and not target.is_symlink(), msg=runner["path"])
+            rel = str(runner["path"])
+            self.assertNotIn(rel, seen_paths, msg=f"duplicate runner: {rel}")
+            seen_paths.add(rel)
+            self.assertIn(rel, frozen_max_loc, msg=f"unapproved runner: {rel}")
+            self.assertFalse(Path(rel).is_absolute() or ".." in Path(rel).parts, msg=rel)
+            self.assertLessEqual(
+                runner["max_loc"],
+                frozen_max_loc[rel],
+                msg=f"{rel} raised max_loc above frozen baseline {frozen_max_loc[rel]}",
+            )
+            cur = REPO_ROOT
+            for part in Path(rel).parts:
+                cur = cur / part
+                self.assertFalse(cur.is_symlink(), msg=f"symlink component in {rel}")
+            target = cur.resolve()
+            self.assertTrue(target.is_relative_to(root_resolved), msg=rel)
+            self.assertTrue(target.is_file(), msg=rel)
             loc = len(target.read_text(encoding="utf-8").splitlines())
             self.assertLessEqual(
                 loc,
-                runner["max_loc"],
-                msg=f"{runner['path']} exceeded max_loc {runner['max_loc']} (got {loc})",
+                frozen_max_loc[rel],
+                msg=f"{rel} exceeded frozen max_loc {frozen_max_loc[rel]} (got {loc})",
             )
+        for frozen_rel in frozen_max_loc:
+            if (root_resolved / frozen_rel).is_file():
+                self.assertIn(
+                    frozen_rel,
+                    seen_paths,
+                    msg=f"still-tracked runner dropped from register: {frozen_rel}",
+                )
 
         wf_txt = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
         self.assertIn("eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c", wf_txt)
-        self.assertIn("opa test policy -v", wf_txt)
+        self.assertIn("opa test --fail-on-empty policy -v", wf_txt)
+        self.assertIn("data.agy.zero_self_invention.allow", wf_txt)
