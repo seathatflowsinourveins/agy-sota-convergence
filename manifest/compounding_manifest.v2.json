@@ -1432,7 +1432,7 @@
         "status": "accepted",
         "date": "2026-12-02",
         "owner_agent": "best-practices",
-        "sha256": "be8eecfba39f0ffd36abb54650214b94970302ff5055f6311ce20af4593de499"
+        "sha256": "e620baf97645d00ea6751962fa2146c090559f95fbb0b8c5a97c93c99d95a584"
       }
     ]
   },
@@ -2413,6 +2413,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "9b11fb89dffdd38f5cce7ff829042a6d27d298926c59e12528a80acdb140257f"
+    "sha256": "413d5f54659ea2bba15062d8ceadfd24fb0d683729d132e31ad71f6556794550"
   }
 }

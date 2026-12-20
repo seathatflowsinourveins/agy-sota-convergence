@@ -38,6 +38,12 @@ Chosen option: **Option 1 — OpenTelemetry GenAI Semantic Conventions + AGY Nat
 Specifically, Layer `L10` mandates:
 1. **OpenTelemetry GenAI Distributed Tracing:** Enable `google-antigravity` SDK (`0.1.24`, native OTel since `0.1.5`) tracing alongside `opentelemetry-sdk==1.46.1`, `opentelemetry-exporter-otlp==1.46.1`, and `opentelemetry-semantic-conventions==0.67b1`, adhering to **`open-telemetry/semantic-conventions-genai` `v0.1.0`** (`d0e74ba6c48bcc4ded473b1828a8212f06b23753`, `2026-11-21`, Apache-2.0 — canonical GenAI convention source; `v0.1.0` merged the `invoke_workflow` span into `gen_ai.invoke_agent.internal` while `gen_ai.operation.name` remains `invoke_workflow`, and `0.67b1` preserves deprecation of in-package `gen_ai.*` constants [deprecates in-package `gen_ai.*` constants since `0.66b2`] as conventions moved to `open-telemetry/semantic-conventions-genai@v0.1.0` while tracking `invoke_agent`, `execute_tool`, and W3C `traceparent` in MCP `params._meta`). Pair with AGY CLI `/context` token-category grid, `/usage` quota monitor, App Project Customizations token breakdown, and Gemini Enterprise Google Cloud Audit logging.
 
+**2026-12-20 L10 Living ADR Amendment (Layer-A OPA ZSI Gate Parity & Runner Retirement):**
+- **Date:** `2026-12-20`
+- **Evidence:** Cross-repo Layer-A OPA Rego v1 Zero-Self-Invention (ZSI) gates sealed (`seathatflowsinourveins/mac-sota-ecosystem#110` at `a1d576b`, `mac#110`, `agy#119`, `dot-github#83`), retiring `scripts/sota_invoke_rate_snapshot.py` (`ratchet_cap 5 -> 4`) in `mac-sota-ecosystem#110` and aligning `policy/zero_self_invention_agy.rego` missing-runner checks with disk presence (`object.get(input.file_loc, path, 0) > 0`).
+- **Consequence:** Clean deletion of a retired runner from disk with a decreased `ratchet_cap` is allowed while dropping a runner that still exists on disk remains denied; cross-repo Layer-A ZSI gates stay parity-aligned (`12/12` bounded ADRs, zero `ADR-0013`). Prior states remain traceable in Git.
+- **Revisit condition:** Amend in place on the next frozen-runner retirement, OPA policy version promotion, or Layer-A debt-register ratchet reduction.
+
 **2026-12-19 L10 Living ADR Amendment (Telemetry ownership):**
 - **Date:** `2026-12-19`
 - **Evidence:** Historical WSL MLflow `3.18.0` evidence, template `3.18.1` and Apache-2.0 `3.18.2` comparison (`505a58edbaab055505e6073590ec854d10555ffc`) have separate scopes.

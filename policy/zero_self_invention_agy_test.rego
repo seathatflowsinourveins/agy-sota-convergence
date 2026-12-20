@@ -91,6 +91,24 @@ test_disappearing_runner_denied if {
 	not zsi.allow with input as bad
 }
 
+test_deleted_runner_clean_retirement_allowed if {
+	retired_zero := json.patch(base_input, [
+		{"op": "remove", "path": "/debt_register/runners/4"},
+		{"op": "replace", "path": "/debt_register/ratchet_cap", "value": 4},
+		{"op": "replace", "path": "/file_loc/scripts~1evaluate_skills.py", "value": 0},
+	])
+	zsi.allow with input as retired_zero
+	count(zsi.deny) == 0 with input as retired_zero
+
+	retired_omitted := json.patch(base_input, [
+		{"op": "remove", "path": "/debt_register/runners/4"},
+		{"op": "replace", "path": "/debt_register/ratchet_cap", "value": 4},
+		{"op": "remove", "path": "/file_loc/scripts~1evaluate_skills.py"},
+	])
+	zsi.allow with input as retired_omitted
+	count(zsi.deny) == 0 with input as retired_omitted
+}
+
 test_retired_wrapper_aliases_denied if {
 	bad1 := json.patch(base_input, [{"op": "add", "path": "/dependencies/-", "value": "OMC"}])
 	not zsi.allow with input as bad1
