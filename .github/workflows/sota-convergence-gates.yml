@@ -102,6 +102,9 @@ jobs:
       - name: Run ty static type checker
         run: uvx ty==1.4.0 check
 
+      - name: Verify uv lockfile parity and pyproject.toml resolution (fail-closed)
+        run: bash scripts/check.sh --verify-uv-lock
+
       - name: Run ShellCheck on repository shell scripts
         run: shellcheck scripts/*.sh
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+unset CDPATH
+CALLER_DIR="$(pwd -P)"
 REPO_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd -P "$REPO_ROOT"
 
@@ -282,6 +284,66 @@ print(
 )
 sys.exit(1 if counts["INVALID"] else 3 if counts["UNKNOWN"] else 0)
 PY
+}
+
+verify_uv_lock() {
+  if [[ $# -gt 1 ]]; then
+    echo "[ERROR] --verify-uv-lock accepts at most 1 directory argument, got $#" >&2
+    return 2
+  fi
+  local project_dir="${1-$REPO_ROOT}"
+  if [[ -n "$project_dir" && "$project_dir" != /* ]]; then
+    project_dir="$CALLER_DIR/$project_dir"
+  fi
+  if [[ ! -d "$project_dir" ]]; then
+    echo "[ERROR] Project directory not found for uv lock verification: $project_dir" >&2
+    return 1
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "[ERROR] uv binary missing on PATH for fail-closed lock verification" >&2
+    return 1
+  fi
+  (
+    cd -P -- "$project_dir"
+    if [[ ! -f pyproject.toml || -L pyproject.toml ]]; then
+      echo "[ERROR] Expected a local pyproject.toml in $PWD" >&2
+      exit 1
+    fi
+
+    # Keep cache location and offline policy, never inherit uv selection or resolver overrides.
+    local key workspace
+    for key in "${!UV_@}"; do
+      case "$key" in
+        UV_CACHE_DIR|UV_OFFLINE) ;;
+        *) unset "$key" ;;
+      esac
+    done
+    unset VIRTUAL_ENV CONDA_PREFIX
+    local target=(--no-config --project "$PWD" --directory "$PWD" --no-python-downloads)
+    # --project still discovers parent workspaces. Only the workspace root owns uv.lock.
+    workspace="$(uv workspace dir "${target[@]}")"
+    if [[ "$workspace" != "$PWD" ]]; then
+      echo "[ERROR] uv workspace root differs from lock target: $PWD" >&2
+      exit 1
+    fi
+
+    local policy=("${target[@]}" --no-build --exclude-newer "7 days")
+    if [[ -e uv.lock || -L uv.lock ]]; then
+      if [[ ! -f uv.lock || -L uv.lock ]]; then
+        echo "[ERROR] Expected a regular, non-symlink uv.lock in $PWD" >&2
+        exit 1
+      fi
+      uv lock --check "${policy[@]}"
+      echo "uv lock --check: PASS (existing uv.lock matches pyproject.toml under exclude-newer)"
+    else
+      uv lock --dry-run --quiet "${policy[@]}"
+      if [[ -e uv.lock || -L uv.lock ]]; then
+        echo "[ERROR] uv lock --dry-run unexpectedly created uv.lock" >&2
+        exit 1
+      fi
+      echo "uv lock --dry-run: PASS (pyproject.toml resolves cleanly under exclude-newer; uv.lock stays gitignored)"
+    fi
+  )
 }
 
 verify_sbom_osv() {
@@ -778,6 +840,11 @@ if [[ $# -gt 0 ]]; then
       verify_upstream_lifecycle "$@"
       exit 0
       ;;
+    --verify-uv-lock)
+      shift
+      verify_uv_lock "$@"
+      exit 0
+      ;;
     *)
       echo "[ERROR] Unknown argument to scripts/check.sh: $1" >&2
       exit 2
@@ -835,13 +902,14 @@ echo "=== [5/15] Ruff Lint & Format Check ==="
 ruff check .
 ruff format --check .
 
-echo "=== [6/15] ty Static Type Check ==="
+echo "=== [6/15] ty Static Type Check & uv Lock Resolution ==="
 if command -v uvx >/dev/null 2>&1 && uvx ty==1.4.0 --version >/dev/null 2>&1; then
   uvx ty==1.4.0 check
 else
   echo "[WARN] uvx ty==1.4.0 unavailable (offline/uncached); falling back to host ty check" >&2
   ty check
 fi
+verify_uv_lock
 
 echo "=== [7/15] ShellCheck Static Analysis ==="
 shellcheck scripts/*.sh
