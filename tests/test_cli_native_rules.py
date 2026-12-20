@@ -434,8 +434,8 @@ class TestCliNativeRules(unittest.TestCase):
         self.assertIsInstance(deny, list)
         assert isinstance(deny, list)
         self.assertEqual(len(deny), len(set(deny)))
-        self.assertEqual(len(deny), 60)
-        self.assertEqual(sum(1 for rule in deny if "(//**/" in rule), 15)
+        self.assertEqual(len(deny), 43)
+        self.assertEqual(sum(1 for rule in deny if "(//**/" in rule), 10)
         self.assertFalse(
             any("~/" in rule for rule in deny),
             msg="permissions.deny must not contain tilde (~/) paths (AGENTS.md:5 / REVIEW.md)",
@@ -449,10 +449,6 @@ class TestCliNativeRules(unittest.TestCase):
             "Edit(.env.*)",
             "Edit(**/.env)",
             "Edit(**/.env.*)",
-            "Write(.env)",
-            "Write(.env.*)",
-            "Write(**/.env)",
-            "Write(**/.env.*)",
             "Read(age.txt)",
             "Read(**/age.txt)",
             "Read(live-age.txt)",
@@ -461,21 +457,14 @@ class TestCliNativeRules(unittest.TestCase):
             "Edit(age.txt)",
             "Edit(**/age.txt)",
             "Edit(//**/.config/fnox/age.txt)",
-            "Write(age.txt)",
-            "Write(**/age.txt)",
-            "Write(//**/.config/fnox/age.txt)",
             "Read(//**/.ssh/**)",
             "Edit(//**/.ssh/**)",
-            "Write(//**/.ssh/**)",
             "Read(//**/.gemini/config/config.json)",
             "Edit(//**/.gemini/config/config.json)",
-            "Write(//**/.gemini/config/config.json)",
             "Read(//**/.codex/auth.json)",
             "Edit(//**/.codex/auth.json)",
-            "Write(//**/.codex/auth.json)",
             "Read(//**/Documents/upstream/**)",
             "Edit(//**/Documents/upstream/**)",
-            "Write(//**/Documents/upstream/**)",
             "Bash(git * --hard*)",
             "Bash(git checkout -- *)",
             "Bash(git stash drop *)",
@@ -491,18 +480,25 @@ class TestCliNativeRules(unittest.TestCase):
             "Bash(gh api *merge*)",
             "Edit(.claude/settings*.json)",
             "Edit(/.claude/settings*.json)",
-            "Write(.claude/settings*.json)",
-            "Write(/.claude/settings*.json)",
             "Edit(.claude/hooks/**)",
             "Edit(/.claude/hooks/**)",
-            "Write(.claude/hooks/**)",
-            "Write(/.claude/hooks/**)",
             "Edit(.agents/scripts/**)",
             "Edit(/.agents/scripts/**)",
-            "Write(.agents/scripts/**)",
-            "Write(/.agents/scripts/**)",
         }
         self.assertEqual(set(deny), expected_denies)
+        self.assertFalse(any(rule.startswith("Write(") for rule in deny))
+        reads = {r[5:-1] for r in deny if r.startswith("Read(")}
+        edits = {r[5:-1] for r in deny if r.startswith("Edit(")}
+        self.assertEqual(reads - edits, {"live-age.txt", "**/live-age.txt"})
+        self.assertEqual(len(reads & edits), 11)
+        self.assertEqual(
+            edits - reads,
+            {
+                prefix + path
+                for prefix in ("", "/")
+                for path in (".claude/settings*.json", ".claude/hooks/**", ".agents/scripts/**")
+            },
+        )
 
     def test_codeowners_and_plugin_hooks_disabled_invariant(self) -> None:
         self.assertTrue(CODEOWNERS_PATH.is_file(), msg="Missing .github/CODEOWNERS")

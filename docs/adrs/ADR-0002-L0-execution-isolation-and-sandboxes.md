@@ -24,13 +24,19 @@ Autonomous coding and research agents execute untrusted shell commands, generate
 
 ## Considered Options
 
-1. **Option 1 (Chosen): OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes** (`AGY` Linux kernel namespaces / macOS `sandbox-exec` Seatbelt / Windows AppContainer locally + `scripts/wsl_storage.py` hot-root preflight; cloud providers such as Modal or Daytona remain unpinned adopt-on-trigger options until isolated `Inspect AI` / OCI cloud microVM trials begin; standalone `Harbor` retired `2026-12-08` under `ADR-0011`).
+1. **Option 1 (Chosen): OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes** (`AGY` Linux kernel namespaces / macOS `sandbox-exec` Seatbelt / Windows AppContainer locally + `scripts/wsl_storage.py` hot-root preflight; qualify one isolation backend per host for a named workload).
 2. **Option 2 (Rejected): Plain Docker Containers Everywhere (Local & Cloud).**
 3. **Option 3 (Rejected): Custom In-House Shell Jail / Wrapper Script or Unrestricted Host Execution (`Turbo` / `--dangerously-skip-permissions`).**
 
 ## Decision Outcome
 
 Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger Cloud MicroVM/gVisor Sandboxes**, because it delivers zero-latency workstation defense on macOS, Linux, and Windows while eliminating pin rot from unconsumed cloud SDKs (`e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, `@cloudflare/sandbox` + `wrangler` pruned on `2026-12-05` after confirming zero live consumers; standalone `Harbor` subsequently retired `2026-12-08` and replaced by `Inspect AI` / OCI sandboxes per `ADR-0011`).
+
+**2026-12-19 L0 Living ADR Amendment (Host isolation):**
+- **Date:** `2026-12-19`
+- **Evidence:** Daytona was archived on 2026-10-03 and remains excluded. The cloud SDK prune and Harbor retirement stand.
+- **Consequence:** Retain AGY native isolation. For a named pilot compare Apache-2.0 `apple/container 1.8.0` (`762220b3d13518565d5388996175ecc41b05d2f7`) on Apple silicon or deferred Apache-2.0 E2B Runtime Embed (`1e612b97e5181fd9e8b671c78fe55cebf7386fc4`) on Linux/KVM. No host installation or managed substitution. Prior states remain traceable in Git.
+- **Revisit condition:** A named workload passes cold start, two restores and post-exit checks on one backend per host.
 
 **2026-12-19 L0 Living ADR Amendment (Dec 2026 Starred-Repos Watch — `apple/container`):**
 - **Date:** `2026-12-19`
@@ -53,7 +59,7 @@ Chosen option: **Option 1 — OS-Native Local Isolation First + Adopt-on-Trigger
 ### Consequences
 
 - **Good:** Zero startup latency locally across Linux (native kernel namespaces), macOS (`sandbox-exec` Seatbelt SBPL), and Windows 11 24H2+ (AppContainer process security environments, AGY App `v2.15.1` / CLI `v1.2.17`); automatic credential blocking (`.env`, `~/.ssh`, `~/.docker`, `~/.kube`, `~/_netrc`, `~/.git-credentials`) and zero outbound network except `read_url`-derived `AllowedDomains`.
-- **Good:** Cloud workloads stay clean of unused multi-vendor SDK pins; when isolated `Inspect AI` / OCI cloud microVM trials start (replacing retired standalone `Harbor`), adopt **one** verified cloud sandbox backend (e.g., Modal or Daytona) under the 5-Question Gate rather than maintaining 7 idle cloud sandbox pins across 4 vendors.
+- **Good:** Native isolation avoids unused vendor SDKs. Apply the five-question gate before any isolated pilot.
 - **Good:** `scripts/wsl_storage.py` enforces hot-root ext4 discipline (refusing DrvFs/9p and tmpfs for worktrees and Git dirs) ahead of WSL/Orca writes.
 - **Good:** Built-in fail-safe degradation (CLI `v1.4.4+`): unavailable local sandboxes automatically hide `auto` mode and fall back from `proceed-in-sandbox` to `request-review`.
 - **Bad:** Local loopback RPCs (such as `ConversationService` on `http://$ANTIGRAVITY_LS_ADDRESS`) are blocked inside the local sandbox (`"Port ... not allowed for HTTP"` / HTTP `403`) and require scoped unsandboxed approval; Windows AppContainer leaves folders outside the user profile readable (though non-writable).
@@ -97,7 +103,7 @@ python3 scripts/verify_manifest.py --verify
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local OS-Native** | Antigravity Terminal Sandbox | Bundled in AGY App / `agy` CLI | App `2.40.1` / CLI `1.5.22` *(retained baseline; upstream-stable per machine per `ADR-0004`/`ADR-0006`)* | Bundled (zero extra install; enable via `agy --sandbox`, `enableTerminalSandbox: true`, or `agentMode: "auto"`) | `agy_version=$(agy --version) && python3 -c 'import re,sys; m=re.fullmatch(r"(\d+)\.(\d+)\.(\d+)",sys.argv[1]); sys.exit(0 if m and tuple(map(int,m.groups()))>=tuple(map(int,sys.argv[2].split("."))) else 1)' "$agy_version" 1.5.22 && agy --help 2>&1 \| grep -Fq -- '--sandbox'` |
 
-*Adopt-on-trigger cloud watch note (pruned from active registry `2026-12-05`, zero live consumers):* `e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, and `@cloudflare/sandbox` + `wrangler` are unpinned until isolated `Inspect AI` / OCI or multi-tenant cloud trials require adopting a single supported backend (standalone `Harbor` retired `2026-12-08` under `ADR-0011`).
+*Historical cloud SDK inventory (pruned from active registry `2026-12-05`, zero live consumers):* `e2b`, `e2b-code-interpreter`, `@e2b/code-interpreter`, `daytona`, `@daytona/sdk`, `modal`, and `@cloudflare/sandbox` + `wrangler` remain excluded. Standalone `Harbor` retired `2026-12-08` under `ADR-0011`.
 
 **Thin-Adapter Boundary:** Repository code supplies only declarative sandbox configuration—an **operator template** (`.agents/templates/permissions.baseline.json`, whose `/Users/<your-user>/...` placeholders MUST be substituted with resolved absolute host paths before deploying into AGY's OS sandbox and validating live mount/egress isolation on disposable paths) plus the read-only `scripts/wsl_storage.py` mount-table preflight. Never vendor container runtimes, mutate host Docker daemons, or re-implement syscall filtering.
 
@@ -106,7 +112,7 @@ python3 scripts/verify_manifest.py --verify
 - Antigravity Terminal Sandbox: `https://antigravity.google/docs/sandbox.md`
 - Antigravity Permissions (Sandbox integration & `AllowedDomains`): `https://antigravity.google/docs/permissions.md`
 - E2B Sandboxes: `https://e2b.dev/resources/best-code-execution-sandboxes-for-ai-agents`
-- Daytona Cloud Computers: `https://www.daytona.io/`
+- Daytona Cloud Computers (historical reference, repository archived 2026-10-03): `https://www.daytona.io/`
 - Modal Sandboxes: `https://modal.com/blog/top-code-agent-sandbox-products`
 - Cloudflare Containers & Sandbox SDK 1.0: `https://blog.cloudflare.com/faster-agent-sandboxes`
 - Repository Architecture & Registry: [Convergence Stack](../convergence-stack.md), [Clean Upstream Installation Registry](../clean-install-registry.md), [Manifest Guide](../manifest-guide.md)

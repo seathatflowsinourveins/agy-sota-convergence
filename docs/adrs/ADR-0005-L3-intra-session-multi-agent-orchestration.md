@@ -37,6 +37,12 @@ Chosen option: **Option 1 — AGY 4-Tier Native Intra-Session Orchestration Matr
 - **Deterministic scripted fan-out / staged pipelines:** **Dynamic Python Workflows (`/run-workflow` / SDK `beta.workflows`)** — launched in SDK `v0.1.22` (Oct 12, 2026), expanded in SDK `v0.1.23` (Oct 26, 2026: `call_tool`, stateful multi-turn `WorkflowAgent`, `args`), and shipped in App `v2.32.0` (Nov 13, 2026) and CLI `v1.5.9` (Nov 14, 2026). Uses `phase()`, `parallel()` (fail-fast), `pipeline()`, `await trajectory()`, and JSON Schema `finish` outputs so isolated agents never pollute the parent context.
 - **Hard algorithmic/concurrency bugs or multi-milestone campaigns (paid plans):** **`/boost`** (`Orchestrator` -> `DeepCoder`/`DeepInvestigator` -> challenge/fix rounds) for depth, and **`/teamwork`** (`Sentinel`, `Project Orchestrator` with milestone successor rotation, `Critic`, `Challenger`, `Auditor`, `Success Auditor` in `~/teamwork_projects/{PROJECT_NAME}`) for multi-day campaigns.
 
+**2026-12-19 L3 Living ADR Amendment (Independent review):**
+- **Date:** `2026-12-19`
+- **Evidence:** The native workflow adapter still lacks a runtime receipt.
+- **Consequence:** Retain native orchestration and independent opposite-family review. A packaged workflow alone cannot establish execution. Prior states remain traceable in Git.
+- **Revisit condition:** A workflow run supplies independent runtime evidence.
+
 **2026-12-19 L3 Living ADR Amendment (`workflows/sota_convergence_audit.py` `>= 3` OSI Workflow-Orchestration Falsification):**
 - **Date:** `2026-12-19`
 - **Evidence:** Evaluated `>= 3` OSI-licensed workflow-orchestration alternatives against AGY native `/run-workflow` (`286/300` SLOC thin adapter in `workflows/sota_convergence_audit.py`, Gate `[15]`): `langchain-ai/langgraph` (`MIT`, external graph runtime; zero consumers in Layer-A, pruned `2026-12-05`), `microsoft/autogen` (`MIT`, redundant intra-session message loop duplicating native Subagents/`/swarm`), and `crewAIInc/crewAI` (`MIT`, extra agent-role runtime overlapping native `.agents/agents/*.md` and `beta.workflows`).
