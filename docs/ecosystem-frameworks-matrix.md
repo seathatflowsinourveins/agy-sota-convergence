@@ -31,12 +31,18 @@ Scope side effects to steps that tolerate retry.
 
 ### Where another framework would overlap
 
-- PydanticAI owns typed orchestration and DBOS owns recovery. Temporal,
-  Restate and other engines stay deferred until a consumer demonstrates a
-  missing capability and tests migration and rollback.
-- OpenAI Agents SDK and Claude Agent SDK are vendor-specific options. Check
-  the runtime license and account boundary separately from the SDK source.
-  Neither is a default Python dependency here.
+- PydanticAI owns typed orchestration and DBOS alone owns recovery.
+  [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md)
+  defers Temporal and the Restate integration. It rejects the
+  [Restate 1.8.2 server](https://github.com/restatedev/restate/blob/v1.8.2/LICENSE)
+  (BUSL-1.1) and [Inngest 1.58.0 server](https://github.com/inngest/inngest/blob/v1.58.0/LICENSE.md)
+  (SSPL-1.0).
+- Under the same decision, [OpenAI Agents SDK 0.26.2](https://pypi.org/project/openai-agents/0.26.2/)
+  is conditional on a typed handoff using the banked API lane. The
+  [Claude Python SDK 0.2.189](https://pypi.org/project/claude-agent-sdk/0.2.189/)
+  supplies source evidence only. Its bundled runtime remains on hold.
+  The [commercial npm release 0.3.333](https://registry.npmjs.org/@anthropic-ai%2fclaude-agent-sdk/0.3.333)
+  is excluded.
 - Google ADK, LangGraph, Microsoft Agent Framework, Strands, Mastra, CrewAI
   and LlamaIndex Workflows have no selected role in this installation.
   Historical comparisons confer no installation or routing authority.
