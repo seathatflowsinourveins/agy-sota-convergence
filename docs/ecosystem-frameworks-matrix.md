@@ -1,106 +1,104 @@
-# SOTA AI Agent Ecosystem, Open Protocols, Frameworks & Prompt-Cache Pareto Matrix (Late 2026)
+# Agent frameworks, protocols and evaluation evidence
 
-**2026-12-19 comparisons** — AGY `1.6.0`, Claude `2.1.352`, Codex `0.179.0` and supervised Mac Orca `1.4.314`. Use PydanticAI `2.81.0` and Inspect View `0.3.297`. Keep Marimo downstream.
+**Decision guide, 20 December 2026.** Start with the job and the accepted
+[decision](adrs/CATALOG.md). Use the repository's `pyproject.toml` for Python
+dependency groups and the [installation registry](clean-install-registry.md)
+for recorded versions. Check the installed artifact separately. This guide
+summarizes decisions and the evidence needed to revisit them.
 
-**Historical snapshot, superseded:** 2026-12-16 *(Wave 26 Final SOTA Convergence: native CLI workflows [`claude 2.1.348` `/code-review` & `/eval-builder`, `codex 0.177.3` `gpt-6.3-astra` `xhigh`/`persistent` + `codex review` + `multi_agent_v2`/`goals`/`memories`, `agy 1.5.30` `/swarm` `@verifier`, `orca 1.4.308`], OTel `gen_ai.provider.name` superseding legacy `gen_ai.system`, `DBOS 3.7.0` + `PydanticAI 2.79.0`, `Inspect AI 0.3.292`, `Promptfoo 0.127.0`, `Marimo 0.26.1` + `DSPy 3.5.0` [`dspy.GEPA`]; downstream Layer-B frameworks [`NautilusTrader`, `FINOS OpenBB`] documented as strict external consumer references; `Temporal`, `Restate`, `Google ADK` [`2.16.0`], `LangGraph` [`1.2.25`], `MAF`, `Strands`, `Mastra`, cloud sandbox SDKs, and `A2A` SDKs remain pruned to historical/deferred reference status)*
-**Scope:** Canonical standalone benchmark of Google Antigravity (AGY 2.0) across coding harnesses, the 5-layer open AAIF/CNCF protocol stack, 11 agentic frameworks, durable execution & isolation sandboxes, prompt-cache/effort Pareto tuning, cross-harness portable filesystem convergence, and explicitly rejected/superseded alternatives.
+## Choose the smallest environment that runs the job
 
----
+The foundation has no required project dependencies. Optional groups have
+different purposes. The [uv conflict declaration](https://docs.astral.sh/uv/concepts/projects/config/#conflicting-dependencies)
+keeps `sdk` and `cloud` in separate environments because their telemetry
+requirements differ. A passing development install establishes neither group.
 
-## 1. Frontier Coding Agent Harnesses (AGY 2.0 vs. Peers)
+| Job | Local choice | Evidence to collect |
+|---|---|---|
+| Interactive coding | Use an approved native client with its own login. Follow [ADR-0003](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md) and the [current model roster](https://antigravity.google/docs/models.md). | Identify the client, actual model, effort, permissions and worktree. A vendor login confers no API allowance. |
+| Work within one session | Use the [native orchestration contract](adrs/ADR-0005-L3-intra-session-multi-agent-orchestration.md). | Identify who owns each path. A second agent using the author's model family cannot supply independent review. |
+| Work across hosts | Use the [supervised Orca contract](adrs/ADR-0006-L4-cross-session-and-federated-messaging.md). | Check the admitted build on each host, request, completion and resulting commit. A [release tag](https://github.com/stablyai/orca/releases/tag/v1.4.315) alone cannot qualify a host. |
+| AGY SDK and telemetry | The `sdk` group pins `google-antigravity`, MCP and OpenTelemetry. | Check the resolved group, exported attributes and redaction. Leave prompt and tool payload capture off by default. |
+| Typed durable workflow | The `cloud` group pairs PydanticAI `2.81.0` with DBOS `3.7.0` under [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md). | Test an interrupted workflow in isolation. Verify replay, the stored result and side effects before accepting recovery. |
+| Evaluation and learning | The `eval` group pins Inspect AI `0.3.297`, DSPy `3.5.0` and SkillEvaluator `1.4.0`. Promptfoo runs separately. | Record the cases, provider, scorer and skips. Keep template tests, mock runs, live calls and independent review results separate. |
 
-Between early 2025 and late 2026, software engineering shifted decisively from inline autocomplete plugins to multi-surface agent harnesses (`Agent = Model + Harness`), accompanied by rapid market consolidation (Cognition acquiring Windsurf on July 14, 2025 and rebranding it to **Devin Desktop** on June 2, 2026; OpenAI acquiring **Promptfoo** on March 9, 2026; SpaceX acquiring **Anysphere/Cursor** in an all-stock deal announced June 16, 2026 and closed August 14, 2026; and Google launching **Antigravity 2.0** on May 19, 2026 while unifying Gemini CLI into `agy`).
+The PydanticAI admission history records eligibility for `2.80.0` at
+`2026-12-16T01:14:46Z` and `2.81.0` at `2026-12-18T20:51Z`. The latter was
+selected. Eligibility is a local supply-chain decision. For execution, follow
+[PydanticAI's DBOS integration](https://ai.pydantic.dev/durable_execution/dbos/)
+and the [DBOS workflow and recovery model](https://docs.dbos.dev/python/tutorials/workflow-tutorial).
+Scope side effects to steps that tolerate retry.
 
-| Dimension | **Google Antigravity (AGY 2.0)** | **Claude Code / Agent SDK** | **OpenAI Codex (App / CLI / SDK)** | **Cursor (SpaceXAI)** | **Devin / Devin Desktop** | **OpenHands V1 / Factory / Amp / Goose / Aider / Zed+ACP** |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Delivery Surfaces** | **5 official AGY products:** App 2.0 (`2.40.1`), Go CLI (`agy 1.5.22`), AGY IDE (`2.8.0` last evaluated / `2.9.0` published), Extensions across **7** IDEs, Python SDK (`0.1.24`); plus companion Gemini API Managed Agents | CLI, Desktop/Web, IDE extensions, Python SDK source (`0.2.189`, runtime held), Managed Agents (cloud + self-hosted VPC beta) | Desktop App (macOS/Win), Rust CLI (`codex`), IDE extensions, App Server JSON-RPC, Python/TS Agents SDK (`0.26.2` / npm `0.23.1`) | Forked VS Code IDE, Web, Slack, Cloud Agents | Cloud Web App, Devin Desktop IDE (ex-Windsurf), Slack/PR bot | **OpenHands V1:** modular Python/TS SDK; **Factory:** Droid CLI/Desktop/`Droid Exec`; **Amp:** CLI & `@ampcode/sdk`; **Goose:** AAIF desktop/CLI; **Aider:** Git CLI; **Zed:** Rust IDE + ACP |
-| **Multi-Agent & Swarms** | **4 native tiers:** Ephemeral Subagents, `/swarm` (shared board, `@mentions`, `fork`, `@monitor`, opposite-family `@verifier`), `/teamwork` (multi-day milestones), `/run-workflow` (code-driven Python `parallel`/`pipeline`) | Subagents + **Agent Teams** + `2.1.352` **`/code-review`** & **`/eval-builder`** historical-PR regression loops | Parallel project threads in Codex App; CLI `0.179.0` **`multi_agent_v2`**, **`goals`**, **`memories`** + **`codex review`** (`--base`/`--uncommitted`); multi-agent **Handoffs** in Agents SDK | Multiplayer *Cursor Projects* + parallel Cloud Agent sub-tasks | Parallel cloud Devin sessions + Interactive Planning | **Factory:** multi-worker `Missions`; **ACP v2 Preview:** standardized child subagent sessions & plan operations |
-| **Local Sandboxing** | **Zero-VM OS-native** enabled by default: Linux kernel namespaces, macOS `sandbox-exec` (Seatbelt), and **Windows AppContainer** (`App v2.15.1` / `CLI v1.2.17`); blocks `~/.ssh`, `.env`, unapproved domains ([sandbox](https://antigravity.google/docs/sandbox.md)) | OS-level sandboxed bash + permission prompts + deterministic `PreToolUse` hooks | **Rust OS-native:** Linux `bubblewrap`/seccomp + macOS Seatbelt; network off by default in full-auto | Local workspace + terminal approvals | Devin Local inside Devin Desktop | **OpenHands:** Docker/local runtime; **Zed:** editor-mediated permission requests over ACP |
-| **Cloud / Background Execution** | **Remote Agents** (Google-managed isolated env) + **Remote Control** + **SSH** + companion **Gemini API Managed Agents** ([remote-agents](https://antigravity.google/docs/remote-agents.md)) | **Claude Managed Agents** (cloud or self-hosted VPC beta) + Cloudflare Sandboxes | Codex Cloud reusable environments + **OpenAI Hosted Sandboxes** | **Cloud Agents** on isolated VMs & Cloudflare Sandboxes + *Cursor Builds* cache | Devin Cloud VMs + **Devin Outposts** on Cloudflare Sandboxes | **OpenHands:** self-hosted K8s/cloud; **Factory:** `Droid Exec` CI runners |
-| **Workspace / Worktree Isolation** | Native `workspace:"share"` & `workspace:"branch"` across `/swarm` & `/run-workflow`; Git worktrees via Remote Control / Orca | Native Git worktree workflows (`--worktree`) & isolated subagent branches | First-class Git worktrees in Codex App & CLI | Isolated remote VM per Cloud Agent + conflict-free *Projects* | Isolated cloud VM per Devin session | **Zed:** native isolated worktrees per thread; **Orca:** worktree + heterogeneous agent orchestration |
-| **Skills, Hooks, Plugins & UI** | `AGENTS.md` / `GEMINI.md`, `SKILL.md`, `hooks.json`, `plugin.json` + Marketplace, **MCP Apps (`SEP-1865`)** (`aux_pane`/`global` entrypoints), Sidecars | `CLAUDE.md` / `AGENTS.md`, `SKILL.md`, deterministic lifecycle **Hooks** (`exit 2` block), **Plugins**, MCP | `AGENTS.md` (`/init`), `SKILL.md`, hooks, MCP servers | `.cursor/rules`, `AGENTS.md`, `SKILL.md`, MCP | Devin Playbooks / Wiki, MCP | **Goose / OpenHands / Amp:** MCP + `AGENTS.md` / `SKILL.md`; **ACP:** editor UI protocol |
-| **Editor Interop & Model Flexibility** | **Native `agy acp` subcommand** + **7** IDE integrations (VS Code, Visual Studio 2022 `17.14+`/2026, Eclipse, JetBrains, Android Studio via ACP Registry, Zed, Xcode; 5 IDE-surface registry rows pruned `2026-12-05`); hosted post-Nov-30 roster: **Gemini 4** (`Neon`/`Carbon`/`Hydrogen`) + **Orchestrator** + **Claude 5.5**; SDK `LiteRTAgentConfig` & `LocalOpenAIAgentConfig` available in `google-antigravity==0.1.24` *(not adopted; local pins pruned `2026-12-05`, local GPU runs Ollama/MLX/XERJ embeddings)* | ACP adapters + IDE extensions; Claude-native | App Server JSON-RPC + editor extensions; OpenAI-native (BYO via SDK) | Proprietary IDE; multi-model + tight xAI/Grok compute synergy | Proprietary IDE/Cloud; managed multi-model | **Zed/ACP:** fully decoupled BYO agent; **OpenHands/Aider/Goose/Factory:** fully model-agnostic |
+### Where another framework would overlap
 
----
+- PydanticAI owns typed orchestration and DBOS alone owns recovery.
+  [ADR-0008](adrs/ADR-0008-L6-durable-cloud-workflows-and-frameworks.md)
+  defers Temporal and the Restate integration. It rejects the
+  [Restate 1.8.2 server](https://github.com/restatedev/restate/blob/v1.8.2/LICENSE)
+  (BUSL-1.1) and [Inngest 1.58.0 server](https://github.com/inngest/inngest/blob/v1.58.0/LICENSE.md)
+  (SSPL-1.0).
+- Under the same decision, [OpenAI Agents SDK 0.26.2](https://pypi.org/project/openai-agents/0.26.2/)
+  is conditional on a typed handoff using the banked API lane. The
+  [Claude Python SDK 0.2.189](https://pypi.org/project/claude-agent-sdk/0.2.189/)
+  supplies source evidence only. Its bundled runtime remains on hold.
+  The [commercial npm release 0.3.333](https://registry.npmjs.org/@anthropic-ai%2fclaude-agent-sdk/0.3.333)
+  is excluded.
+- Google ADK, LangGraph, Microsoft Agent Framework, Strands, Mastra, CrewAI
+  and LlamaIndex Workflows have no selected role in this installation.
+  Historical comparisons confer no installation or routing authority.
+- Follow [ADR-0002](adrs/ADR-0002-L0-execution-isolation-and-sandboxes.md)
+  for host isolation. Verify the effective filesystem, network and approval
+  policy on the executing host. Keep cloud sandboxes and downstream domain
+  packages outside the base install.
 
-## 2. The Five-Layer Open Interoperability Stack (AAIF & CNCF)
+## Select the interface by boundary
 
-Neutral governance converged under the **Linux Foundation's Agentic AI Foundation (AAIF)**—co-founded **December 9, 2025** ([LF PR](https://www.linuxfoundation.org/press/linux-foundation-announces-the-formation-of-the-agentic-ai-foundation)) with MCP, `AGENTS.md`, and Goose, joined by **A2A** on **August 20, 2026**, and expanded to **10 projects** on **October 22, 2026** adding **Agent Skills**, **Open Responses**, **OpenEnv**, and **OpenSandbox** ([LF Oct 2026 PR](https://www.linuxfoundation.org/press/agentic-ai-foundation-announces-four-new-projects-agent-skills-open-responses-openenv-and-opensandbox)).
+| Boundary | Upstream contract | Local choice |
+|---|---|---|
+| Client to tools | [MCP tool discovery and calls](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) | Preserve deterministic ordering and respect authorization scope. Discover additional tools lazily under [ADR-0007](adrs/ADR-0007-L5-vertical-mcp-apps-and-code-mode.md). |
+| Editor to coding agent | [AGY ACP](https://antigravity.google/docs/cli/acp.md) | Use `agy acp` for an approved editor. Validate the permissions its client actually conveys. |
+| Agent to external agent | [A2A specification](https://a2a-protocol.org/latest/specification/) | Keep the SDK deferred while native orchestration and supervised handoff meet the requirement. |
+| Repository instructions and skills | [AGY discovery](https://antigravity.google/docs/customization-discovery.md) and the [Agent Skills specification](https://agentskills.io/specification) | Keep one reviewed source for each skill. Check which file each client resolves and whether a nested rule takes precedence. |
+| Telemetry | [OpenTelemetry GenAI conventions](https://github.com/open-telemetry/semantic-conventions-genai) | Record provider and model separately using the pinned version's schema. Confirm `gen_ai.provider.name` in a sanitized trace before claiming interoperability. |
 
-| Layer | Open Standard & Revision | Neutral Governance | Function & Key 2026 Milestones | AGY Native Alignment |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. Vertical Tools, Data & UI** | **MCP `2026-07-28`** + **MCP Apps (`SEP-1865`)** | **LF AAIF** ([MCP Deprecated Registry](https://modelcontextprotocol.io/specification/2026-07-28/deprecated)) | **Stateless protocol core** (retired `initialize` handshake & `Mcp-Session-Id`), header-based routing (`Mcp-Method`/`Mcp-Name`), cacheable deterministic `list_tools`, Multi Round-Trip Requests (MRTR), OAuth hardening (RFC 9207 + CIMD replacing DCR), formal Extensions (**Tasks** `io.modelcontextprotocol/tasks`, **MCP Apps** `ui://` sandboxed iframes, EMA). **Deprecates legacy HTTP+SSE (`SEP-2596`, removal-eligible `2026-09-03`) separately from Roots, Sampling, Logging (`SEP-2577`) & DCR (`PR #2858`, `2027-07-28` window)**. | **First-class:** MCP client/plugins + full **MCP Apps (`SEP-1865`)** with `aux_pane`/`global` entrypoints ([mcp-apps](https://antigravity.google/docs/mcp-apps.md)). |
-| **2. Horizontal Agent-to-Agent** | **A2A v1.0** | **LF AAIF** (donated Jun 23, 2025; 150+ orgs [Apr 9, 2026](https://www.linuxfoundation.org/press/a2a-protocol-surpasses-150-organizations-lands-in-major-cloud-platforms-and-sees-enterprise-production-use-in-first-year)) | Peer-to-peer `Agent Cards`, cross-framework task delegation, 8 operational task states + `TASK_STATE_UNSPECIFIED` over HTTP/JSON-RPC/SSE; native in Azure Foundry & Bedrock AgentCore. | **Protocol note only (`L4`):** AGY owns intra-workspace orchestration and Orca carries cross-host traffic; A2A SDKs (`a2a-sdk`, `@a2a-js/sdk`) were pruned `2026-12-05` (historical/deferred until cross-org agents exist). |
-| **3. Editor-to-Agent UI** | **ACP v1.0 / v2 Preview** | **Zed Industries + JetBrains** ([updates](https://agentclientprotocol.com/updates)) | Decouples coding harnesses from IDE UIs over JSON-RPC stdio; **ACP v2 Preview (Nov 20, 2026)** stabilizes subagent sessions, plan ops, compaction, replay/retry, client system prompts, and speed config (Nov 26, 2026). | **First-class:** Native **`agy acp`** subcommand ([cli/acp](https://antigravity.google/docs/cli/acp.md)) powering Zed, JetBrains, Xcode, and Android Studio. |
-| **4. Portable Rules & Skills** | **`AGENTS.md`** & **`SKILL.md`** (`agentskills.io`) | **LF AAIF** ([agents.md](https://agents.md/), [agentskills.io](https://agentskills.io/specification)) | Minimal universal repo charter (`AGENTS.md`) + progressive-disclosure skill folders (`SKILL.md` + scripts/evals) portable across AGY, Claude Code, Codex, Cursor, and Copilot. | **First-class:** Hierarchical discovery of `AGENTS.md`, `GEMINI.md`, and `.agents/skills/*/SKILL.md` ([skills](https://antigravity.google/docs/skills.md)). |
-| **5. Telemetry & Observability** | **OTel GenAI Semantic Conventions** | **CNCF / OpenTelemetry** ([semantic-conventions-genai `v0.1.0`](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0)) | Standardizes `invoke_agent` (absorbing `invoke_workflow` in `v0.1.0`), `plan`, `execute_tool`, **`gen_ai.provider.name`** (**explicitly superseding legacy `gen_ai.system`**), opt-in payload capture, and MCP `params._meta` W3C `traceparent` propagation. | **Native in SDK (`v0.1.5+`) + Ecosystem:** AGY Python SDK & `templates/consumers/otel_genai_routing.py` emit `gen_ai.provider.name` alongside active `PydanticAI` *(and historical/deferred alternatives ADK, LangGraph, MAF)*. |
+The repository limits `AGENTS.md` to 45 lines and 1,600 characters, skill
+descriptions to 1,024 characters and eager MCP tools to three. These are
+local limits. Preserve the underlying access controls when reducing context.
 
----
+## Measure cache behavior and effort
 
-## 3. Production Agent Frameworks, Durable Execution & Sandboxes (`L0`, `L6`, `L7`, `L9`)
+1. Hold the model, test cases, tools, permissions and scoring rule constant.
+   Keep common instructions and tool descriptions stable. Append changing
+   task inputs after reusable context.
+2. For [Gemini](https://ai.google.dev/gemini-api/docs/caching), check the
+   model's current eligibility and returned cached-token count. For
+   [Claude](https://platform.claude.com/docs/en/build-with-claude/prompt-caching),
+   measure cache creation and reads separately. Missing usage stays unknown.
+3. Compare cold and warm trials. Record success, latency, input and output
+   tokens, cache use and actual cost. Change one supported
+   [effort setting](https://antigravity.google/docs/cli/commands/effort.md)
+   at a time. Only compare runs with the same task and access scope.
+4. For a large tool catalog, compare lazy discovery against an authorized
+   alternative on the same cases. [Cloudflare's Code Mode evaluation](https://blog.cloudflare.com/code-mode-mcp/)
+   measures its own API. It supplies no universal endpoint cutoff or guaranteed
+   token reduction. Check isolation and auditability before granting code execution.
 
-### 3.1 Eleven Production Agent Frameworks (`L6` / `L9`)
+## What constitutes independent evidence?
 
-| Framework | Status / Pinned Version (`2026-12-05`) | Languages | Control Paradigm | Canonical Production Fit |
-| :--- | :--- | :--- | :--- | :--- |
-| **PydanticAI** *(Active `L6` Pin)* | `pydantic-ai==2.81.0` (`2026-12-18` Wave 7; PyPI wheel `2026-12-11T20:50:36Z`, `0` yanks, cleared 7d cooldown `2026-12-18T20:51Z`; promoted `2.79.0 -> 2.81.0`; intermediate `2.80.0` cleared `2026-12-16T01:14:46Z` unpromoted) | Python | Strictly typed Python + DI + Capabilities/Harness | Primary provider-neutral `L6` framework paired with accepted **`dbos==3.7.0`** (`DBOSDurability`). Upstream docs also list historical/deferred engines (Temporal, Prefect, Restate). [Pinned engine table](https://github.com/pydantic/pydantic-ai/blob/435f94ca8864c5d7dea257b130b10744a64bf3ab/docs/durable_execution/overview.md#L14-L28) |
-| **OpenAI Agents SDK** *(Conditional `L6` Pin)* | `openai-agents==0.26.2` / npm `0.23.1` (both `2026-12-01`) | Python, TypeScript | Lightweight `Agent`, `Handoffs`, `Guardrails`, `Runner` | Conditional vendor-native banked-API lanes ([Apr 15, 2026](https://openai.com/index/the-next-evolution-of-the-agents-sdk/)); upstream also supports deferred Restate/Temporal durability. |
-| **Claude Agent SDK** *(source reference)* | `claude-agent-sdk==0.2.189` | Python | MIT source, bundled runtime unverified | Exclude npm `0.3.333` under Anthropic Commercial Terms. No subscription entitlement implied. |
-| **DSPy (`dspy.GEPA`)** *(Active `L9` Pin)* | `dspy==3.5.0` (`L9`; standalone `gepa` pruned `2026-12-05`) | Python | Declarative signatures + Genetic-Pareto trace reflection | Reference pin for offline reflection on Python 3.13 or 3.14 (`dspy.GEPA` verified consumer via transitive `gepa>=0.1.4,<0.2`). The GEPA study reports up to **35× fewer rollouts** than GRPO on its tasks. Local lift awaits paired trials. [GEPA study](https://arxiv.org/abs/2507.19457) |
-| **Google ADK** *(Historical/Deferred)* | Unpinned *(pruned `2026-12-05`; Wave 4 ref `2.16.0`)* | Python, TS, Go, Java, Kotlin | Hierarchical agent trees + ADK 2.0 graph workflows | Deferred alternative for polyglot GCP/Vertex AI Agent Engine if a future consumer requires it. |
-| **LangGraph** *(Historical/Deferred)* | Unpinned *(pruned `2026-12-05`; Wave 4 ref `1.2.25` / `@langchain/langgraph@1.7.5`)* | Python, TypeScript | Cyclical state machines + checkpointers + time-travel | Historical/deferred alternative for cyclical graph routing and Temporal plugin ([Jul 16, 2026](https://temporal.io/blog/temporal-langgraph-plugin-durable-execution)); not satisfied or required in the declared `DBOS 3.7.0` environment. |
-| **Microsoft Agent Framework (MAF)** *(Historical/Deferred)* | Unpinned *(pruned `2026-12-05`; last audited `1.26.0` / NuGet `1.28.0`)* | .NET, Python, Go | Event-driven actors + deterministic workflow graphs + CodeAct | Deferred alternative for .NET/Azure Foundry stacks; **officially supersedes archived AutoGen & maintenance-mode Semantic Kernel**. |
-| **AWS Strands Agents** *(Historical/Deferred)* | Unpinned *(pruned `2026-12-05`; last audited `1.68.0`)* | Python, TypeScript | In-process model-first `GraphBuilder` & swarms | Deferred alternative for AWS/Bedrock AgentCore deployments. |
-| **Mastra** *(Historical/Deferred)* | Unpinned *(pruned `2026-12-05`; last audited `1.40.2` / `@mastra/core@1.86.0`)* | TypeScript | Zod-typed agents + `.then()`/`.foreach()` workflows | Deferred alternative for TypeScript-only Next.js/Node teams. |
-| **CrewAI** *(Reference-Only)* | Unpinned *(not in 37-entry registry; docs [`v1.15.41`](https://docs.crewai.com/v1.15.41/en/introduction))* | Python | Role-based autonomous crews wrapped in typed `@start`/`@listen` Flows | Reference-only comparison for role-delegated teams. |
-| **LlamaIndex Workflows** *(Reference-Only)* | Unpinned *(not in 37-entry registry; [`run-llama/llama-agents`](https://github.com/run-llama/llama-agents))* | Python, TypeScript | Async-first event-driven steps (emit/listen) | Reference-only comparison for document-heavy RAG pipelines. |
+| Check | What it can establish | What still needs evidence |
+|---|---|---|
+| [Promptfoo](https://www.promptfoo.dev/docs/configuration/guide/) | A configured assertion passed on a specified response. | A fixture cannot establish live model performance, account routing or entitlement. |
+| [Inspect AI](https://inspect.aisi.org.uk/tasks.html) | A named task ran with a dataset, solver and scorer. | Reusing the same cases and provider across runners leaves shared failure modes. Check the sample log for errors and skipped cases. |
+| [DSPy GEPA](https://dspy.ai/api/optimizers/GEPA/overview/) | A candidate was proposed or optimized against the training cases. | Measure it on a separate holdout with a frozen scorer. A reflection trace alone establishes no improvement. |
+| Independent review | A different model family examined the exact commit in read-only mode. | Check the review disposition, outstanding findings and required CI on that commit. A changed head invalidates earlier approval. |
 
-### 3.2 Durable Execution Control Plane (`L6`) & Sandbox Isolation Layer (`L0`)
+[SkillsBench v4](https://arxiv.org/abs/2602.12670v4) measured average pass rates
+of 33.9% without skills and 50.5% with curated skills across 87 tasks and 18
+model–harness configurations. [The context-file study](https://arxiv.org/abs/2602.11988v3)
+found higher costs and limited benefits in its settings. Neither study
+establishes a local skill's effect. Test the same tasks with and without the
+candidate under [ADR-0011](adrs/ADR-0011-L9-adversarial-evals-and-trace-optimization.md).
 
-* **Durable Execution (`L6` — Accepted `DBOS 3.7.0`):** Standardize on **DBOS (`dbos==3.7.0`)** as the **sole accepted and pinned durable workflow engine** (Postgres/SQLite-backed crashproof checkpointing with zero extra orchestrator cluster, paired natively with `pydantic-ai==2.81.0` `DBOSDurability`). **Restate** (`restate-sdk`, scale-to-zero serverless agents) and **Temporal** (`temporalio`, enterprise multi-day distributed clusters) were pruned from active pins on `2026-12-05` and remain **historical/deferred alternatives** (excluded from installation, see ADR-0008).
-* **Downstream Layer-B Consumer Frameworks (`ADR-0002` Boundary — Outside Layer-A `pyproject.toml`):** Downstream vertical domain repositories (such as `seathatflowsinourveins/noesis`: **`NautilusTrader`** `2.0.0rc10` execution/backtest engine and **`FINOS OpenBB`** `2.0.1` workspace + `Marimo 0.26.1`) bind atop Layer-A's `PydanticAI 2.81.0 + DBOS 3.7.0`, `Inspect AI 0.3.297`, `Promptfoo 0.127.0`, and OTel `gen_ai.provider.name` substrate in their own isolated lockfiles while keeping `agy-sota-convergence` (`dependencies = []`) 100% domain-neutral.
-* **Isolation Security Matrix (`L0`):** Standard Docker containers share the host Linux kernel and are unsuitable for untrusted LLM-generated code. Use **AGY OS-native sandboxing** (Linux namespaces, macOS Seatbelt, Windows AppContainer) paired with `scripts/wsl_storage.py` as the sole active `L0` pin for zero-latency local workstations. Cloud microVM sandboxes—**E2B** (Firecracker KVM microVMs), **Daytona** (stateful forkable coding VMs), **Modal** (gVisor GPU bursting), and **Cloudflare Sandboxes** (Containers + Durable Objects)—were pruned from active pins on `2026-12-05` and remain excluded (standalone `Harbor` retired `2026-12-08` under `ADR-0011`).
-
----
-
-## 4. Prompt-Cache & Effort-Tier Pareto + Code Mode Threshold
-
-| Control Surface | Verified Late-2026 Mechanics | Optimal Production Setting |
-| :--- | :--- | :--- |
-| **Gemini 4 Implicit Caching** ([ai.google.dev/caching](https://ai.google.dev/gemini-api/docs/caching)) | Automatic KV-prefix reuse (**90–95%** cached input discount); requires **`>= 4,096`** stable prefix tokens (`2,050+` incremental latch); manual `cachedContents` retired on Gemini 4. | Keep system instructions, deterministic tool lists, and static context byte-identical at prompt head; append dynamic turn data strictly at tail. |
-| **Anthropic Prompt Caching** ([platform.claude.com](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)) | Strict **`Tools -> System -> Messages`** prefix order; **`5m` TTL (1.25× write)** vs. **`1h` TTL (2× write)**; every hit refreshes TTL. | Never inject timestamps/UUIDs into tool definitions or top-level system prompts; use mid-conversation `role: "system"` entries for dynamic steering. |
-| **MCP `2026-07-28` Cacheable Lists** | Deterministic `list_tools` ordering & cache hints preserve upstream LLM prompt caches across reconnects. | Keep eager MCP tools **`<= 3`** (`mcp_eager_max_tools: 3`) and rely on lazy deferred schema loading (measured **−97.4%** startup token savings across 134 host schemas). |
-| **Effort-Tier Pareto & Orchestrator** ([`/effort`](https://antigravity.google/docs/cli/commands/effort.md), [`models`](https://antigravity.google/docs/models.md)) | `low` (`Gemini 4 Hydrogen`) -> `medium` (balanced default) -> `high`/`xhigh` (`Gemini 4 Neon` 512K / `Carbon` / `Claude 5.5`); **Orchestrator** pairs a high-reasoning planner with a fast `Hydrogen` executor. | Match effort strictly to task ambiguity; route high-fan-out sub-tasks through `run_workflow` lighter tiers (`flash_lite`/`flash`) to protect quota. |
-| **Code Mode / PTC Switchover Threshold** | **Cloudflare Code Mode** ([Feb 20, 2026](https://blog.cloudflare.com/code-mode-mcp)) & **Anthropic PTC** ([Nov 24, 2025](https://www.anthropic.com/research/advanced-tool-use)) collapse large APIs into `search` + `execute` in **`< 1,000` tokens** (**−99.9%** overhead). | Keep lazy MCP below **20 endpoints**; switch to **Code Mode / PTC** or AGY **`run_workflow`** whenever an integration exceeds **`20–30` endpoints** or requires multi-step client-side filtering/joins. |
-
----
-
-## 5. Cross-Harness Portable Filesystem Convergence
-
-Eliminate CLI-vs-App shadow drift and hard-copied skill duplication across **AGY App/CLI**, **Claude Code**, **Codex CLI**, **Zed/ACP**, and **Orca** with one canonical topology ([`customization-discovery`](https://antigravity.google/docs/customization-discovery.md)):
-
-* **User-Global Root:** Keep ONE single global charter (`~/.agents/AGENTS.md` symlinked to `~/.gemini/GEMINI.md`, zero duplicate `~/.gemini/AGENTS.md`) and ONE canonical skill store (`~/.gemini/config/skills/` symlinked to `~/.agents/skills/` and `~/.gemini/skills/`).
-* **Repository Root:** Check in ONE concise `AGENTS.md` (`<= 45` lines, `<= 1,600` chars), path-scoped `.agents/rules/*.md` (`<= 24,000 B`, snake_case `trigger:`), progressive `.agents/skills/<name>/SKILL.md` (`description <= 1,024` chars), fail-closed `.agents/hooks.json`, typed `.agents/schemas/handoff_packet.schema.json`, and resolved-path `.agents/templates/*.json`.
-
----
-
-## 6. Explicitly Rejected, Superseded & Hold Alternatives (`2026-11-26`)
-
-The table records the November 26 assessment. After the November 30 cutoff, Gemini 4 Argon and Gemini 3.8 Flash remain available only as Gemini Enterprise legacy models. GPT-OSS-120b and Claude Sonnet/Opus 4.6 are absent from the AGY hosted roster. All five model IDs remain excluded from active slots. [ADR-0003](adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md)
-
-| Rejected / Hold Technology | Empirical Falsification / Sunset Basis | Canonical Replacement in This Stack |
-| :--- | :--- | :--- |
-| **Retiring `2026-11-30` AGY Models** (`Gemini 4 Argon`, `3.8 Flash`, `GPT-OSS-120b`, `Claude 4.6`) | Hard upstream removal date `2026-11-30` ([AGY models](https://antigravity.google/docs/models.md)). | `Gemini 4 Neon` / `Carbon` / `Hydrogen`, Orchestrator, `Claude 5.5` (`L1`, `ADR-0003`). |
-| **MCP Legacy HTTP+SSE (`SEP-2596`) & `SEP-2577` / `PR #2858` (Roots, Sampling, Logging, DCR)** | Legacy HTTP+SSE (`2025-03-26` / `SEP-2596` Final `2026-06-03` -> removal-eligible `2026-09-03`); Roots/Sampling/Logging (`SEP-2577`) & DCR (`PR #2858`) removal-eligible `>= 2027-07-28`; *"New implementations SHOULD NOT adopt."* | Stateless Streamable HTTP, MRTR Elicitation, Tasks extension, MCP Apps `SEP-1865`, CIMD OAuth (`L5`, `ADR-0007`). |
-| **AutoGen & Semantic Kernel** | `AutoGen` archived (`microsoft/autogen`) and `Semantic Kernel` moved to maintenance mode upon MAF 1.0 GA (Apr 2, 2026). | **PydanticAI v2 (`pydantic-ai==2.81.0`) + DBOS (`dbos==3.7.0`)** plus conditional `openai-agents` / `claude-agent-sdk` (`L6`, `ADR-0008`); `agent-framework`, `google-adk`, `langgraph`, and `mastra` remain unpinned historical/deferred alternatives. |
-| **SWE-bench Verified** | Formally deprecated by OpenAI on Feb 23, 2026 ([blog](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/)) over contamination and broken tests. | **Inspect AI + SWE-bench Pro Public V2 + SkillsBench** (`L9`, `ADR-0011`; standalone `harbor==0.27.0` retired `2026-12-08`). |
-| **Unverified Self-Generated Skills & Boilerplate `AGENTS.md`** | **SkillsBench** (`arXiv:2602.12670`) proved self-generated skills average **`−1.3 pp`**; **ETH Zurich** (`arXiv:2602.11988`) proved boilerplate context files inflate cost **`>20%`**. | Minimal `AGENTS.md` (`<= 45L/1,600c`) + human-reviewed `/learn` + `SkillEvaluator` Tier 3 (`skill_lift >= +0.05`) (`L7`/`L9`). |
-| **Unhardened Docker Sandboxes & Custom Self-Invented Glue** | Shared host kernel escape risk; violates the **5-Question Zero-Self-Invention Gate** (`ADR-0001`). | OS-native local sandboxes + `scripts/wsl_storage.py` (`L0`; qualify one backend per host) + pinned upstream packages (`UPSTREAM.md`). |
-
----
-
-## 7. Authoritative References (Verified HTTP 200)
-
-* **Google Antigravity:** [LLMs Index](https://antigravity.google/llms.txt) | [I/O 2026 Highlights](https://blog.google/innovation-and-ai/technology/developers-tools/google-io-2026-developer-highlights/) | [Gemini CLI -> AGY CLI](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) | [Gemini 4 Hydrogen](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/) | [Models](https://antigravity.google/docs/models.md) | [Sandbox](https://antigravity.google/docs/sandbox.md) | [ACP](https://antigravity.google/docs/cli/acp.md) | [Effort](https://antigravity.google/docs/cli/commands/effort.md) | [Discovery](https://antigravity.google/docs/customization-discovery.md)
-* **Open Protocols & AAIF:** [MCP `2026-07-28`](https://blog.modelcontextprotocol.io/posts/2026-07-28/) | [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) | [AAIF Launch (Dec 9, 2025)](https://www.linuxfoundation.org/press/linux-foundation-announces-the-formation-of-the-agentic-ai-foundation) | [AAIF 4 New Projects (Oct 22, 2026)](https://www.linuxfoundation.org/press/agentic-ai-foundation-announces-four-new-projects-agent-skills-open-responses-openenv-and-opensandbox) | [A2A 150+ Orgs (Apr 9, 2026)](https://www.linuxfoundation.org/press/a2a-protocol-surpasses-150-organizations-lands-in-major-cloud-platforms-and-sees-enterprise-production-use-in-first-year) | [ACP Updates](https://agentclientprotocol.com/updates) | [Agent Skills](https://agentskills.io/specification) | [AGENTS.md](https://agents.md/) | [OTel GenAI](https://github.com/open-telemetry/semantic-conventions-genai)
-* **Frameworks, Durability, Caching & Evals:** [Google ADK](https://developers.googleblog.com/en/agent-development-kit-easy-to-build-multi-agent-applications/) | [LangGraph 1.0](https://www.langchain.com/blog/langchain-langgraph-1dot0) | [MAF Build 2026](https://devblogs.microsoft.com/agent-framework/microsoft-agent-framework-at-build-2026-announce/) | [PydanticAI v2](https://pydantic.dev/articles/pydantic-ai-v2) | [Temporal LangGraph](https://temporal.io/blog/temporal-langgraph-plugin-durable-execution) | [Restate OpenAI SDK](https://www.restate.dev/blog/durable-orchestration-for-ai-agents-with-restate-and-openai-sdk) | [DBOS](https://www.dbos.dev/blog/durable-execution-crashproof-ai-agents) | [Cloudflare Code Mode](https://blog.cloudflare.com/code-mode-mcp) | [Cloudflare Containers](https://blog.cloudflare.com/faster-agent-sandboxes) | [Gemini Context Caching](https://ai.google.dev/gemini-api/docs/caching) | [Claude Prompt Caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) | [Anthropic PTC](https://www.anthropic.com/research/advanced-tool-use) | [OpenAI SWE-bench Verified](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) | [SkillsBench (`arXiv:2602.12670`)](https://arxiv.org/abs/2602.12670) | [ETH Zurich `AGENTS.md` (`arXiv:2602.11988`)](https://arxiv.org/abs/2602.11988) | [DSPy + GEPA (`arXiv:2507.19457`)](https://arxiv.org/abs/2507.19457)
+[OpenAI explained why it stopped using SWE-bench Verified](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/).
+That decision concerns its evaluations. Record the benchmark version, task
+selection and contamination controls for any local comparison.
