@@ -93,6 +93,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         shutil.copytree(REPO_ROOT / "docs", troot / "docs", ignore=ignore)
         shutil.copytree(REPO_ROOT / "plugins", troot / "plugins", ignore=ignore)
         shutil.copytree(REPO_ROOT / "scripts", troot / "scripts", ignore=ignore)
+        shutil.copytree(REPO_ROOT / "templates", troot / "templates", ignore=ignore)
         shutil.copytree(REPO_ROOT / "workflows", troot / "workflows", ignore=ignore)
         (troot / "manifest").mkdir(parents=True, exist_ok=True)
         tmp_manifest = troot / "manifest" / "compounding_manifest.v2.json"
@@ -546,6 +547,136 @@ class TestCompoundingManifestV2(unittest.TestCase):
             rc, out = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
             self.assertEqual(rc, 1, msg=out)
             self.assertIn("[16][FAIL] upstream_registry_and_map_parity", out)
+        finally:
+            td.cleanup()
+
+    def test_14b_full_tracked_py_provenance_git_ls_files_and_consumer_templates_fail_closed(
+        self,
+    ) -> None:
+        manifest = json.loads(vm.DEFAULT_MANIFEST.read_text(encoding="utf-8"))
+        gate_name, gate_ok, gate_msg = vm.check_upstream_registry_and_map_parity(
+            manifest, REPO_ROOT
+        )
+        self.assertEqual(gate_name, "upstream_registry_and_map_parity")
+        self.assertTrue(gate_ok, msg=gate_msg)
+        self.assertIn("9 adapters + 3 plugin mirrors + 5 consumer_templates = 17/17", gate_msg)
+
+        umap = tomllib.loads((REPO_ROOT / "upstream-map.toml").read_text(encoding="utf-8"))
+        tpls = {e["path"]: e for e in umap["consumer_templates"]}
+        self.assertEqual(
+            set(tpls),
+            {
+                "templates/consumers/dspy_gepa_optimize.py",
+                "templates/consumers/durable_pydantic_dbos.py",
+                "templates/consumers/inspect_multiturn_eval.py",
+                "templates/consumers/marimo_duckdb_research.py",
+                "templates/consumers/otel_genai_routing.py",
+            },
+        )
+        self.assertEqual(tpls["templates/consumers/dspy_gepa_optimize.py"]["adr"], "ADR-0011")
+        self.assertEqual(tpls["templates/consumers/durable_pydantic_dbos.py"]["adr"], "ADR-0008")
+        self.assertEqual(tpls["templates/consumers/inspect_multiturn_eval.py"]["adr"], "ADR-0011")
+        self.assertEqual(tpls["templates/consumers/marimo_duckdb_research.py"]["adr"], "ADR-0011")
+        self.assertEqual(tpls["templates/consumers/otel_genai_routing.py"]["adr"], "ADR-0012")
+
+        td, troot, tmp_manifest, tmp_schema = self._copy_repo_to_temp()
+        try:
+            git_bin = shutil.which("git")
+            self.assertIsNotNone(git_bin, msg="git binary required for git ls-files -z tests")
+            assert git_bin is not None
+            git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            subprocess.run(
+                [git_bin, "init", "-q"],
+                cwd=troot,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                [git_bin, "add", "."],
+                cwd=troot,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            # Positive: clean git-tracked tree passes Gate [16] and all 18/18 gates via git ls-files -z
+            rc_ok, out_ok = _run_quiet(vm.run_verify, tmp_manifest, tmp_schema, troot)
+            self.assertEqual(rc_ok, 0, msg=out_ok)
+            self.assertIn("17/17 tracked non-test .py exact 1:1 bijection", out_ok)
+
+            # Negative 1: unmapped tracked non-test .py anywhere (incl. non-test file under tests/) fails Gate [16]
+            for rel_rogue in (
+                "misc/rogue_unmapped.py",
+                "templates/consumers/unmapped_tpl.py",
+                "plugins/agy-sota-practice/scripts/rogue_mirror.py",
+                "tests/sneaky_helper.py",
+            ):
+                rogue = troot / rel_rogue
+                rogue.parent.mkdir(parents=True, exist_ok=True)
+                rogue.write_text('"""Rogue."""\n', encoding="utf-8")
+                subprocess.run([git_bin, "add", rel_rogue], cwd=troot, env=git_env, check=True)
+                _, ok_r, msg_r = vm.check_upstream_registry_and_map_parity(manifest, troot)
+                self.assertFalse(ok_r, msg=f"Failed to block unmapped tracked {rel_rogue}")
+                self.assertIn(rel_rogue, msg_r)
+                subprocess.run(
+                    [git_bin, "rm", "-qf", rel_rogue], cwd=troot, env=git_env, check=True
+                )
+
+            # Negative 2: byte-drifted plugin mirror fails Gate [16] directly
+            mirror = troot / "plugins/agy-sota-practice/scripts/cross_session_hooks.py"
+            orig_mirror = mirror.read_bytes()
+            mirror.write_bytes(orig_mirror + b"\n# drift\n")
+            _, ok_m, msg_m = vm.check_upstream_registry_and_map_parity(manifest, troot)
+            self.assertFalse(ok_m, msg="Failed to block drifted plugin mirror in Gate [16]")
+            self.assertIn("plugin mirror byte-parity drift", msg_m)
+            mirror.write_bytes(orig_mirror)
+
+            # Negative 3-5: invalid adr, unknown upstream_winners, and non-OSI downstream SPDX fail Gate [16]
+            umap_path = troot / "upstream-map.toml"
+            orig_umap = umap_path.read_text(encoding="utf-8")
+            for label, mutated, needle in (
+                (
+                    "invalid_template_adr",
+                    orig_umap.replace('adr = "ADR-0008"', 'adr = "ADR-0099"', 1),
+                    "invalid adr",
+                ),
+                (
+                    "unknown_template_winner",
+                    orig_umap.replace('["l9_inspect_ai"]', '["l9_fake_winner"]', 1),
+                    "unknown upstream winner",
+                ),
+                (
+                    "proprietary_downstream_spdx",
+                    orig_umap.replace(
+                        'spdx = "Apache-2.0"\nofficial_url = "https://pypi.org/project/marimo/0.26.1/"',
+                        'spdx = "Proprietary"\nofficial_url = "https://pypi.org/project/marimo/0.26.1/"',
+                        1,
+                    ),
+                    "non-OSI SPDX",
+                ),
+            ):
+                self.assertNotEqual(mutated, orig_umap, msg=f"Mutation {label} was a no-op")
+                umap_path.write_text(mutated, encoding="utf-8")
+                _, ok_u, msg_u = vm.check_upstream_registry_and_map_parity(manifest, troot)
+                self.assertFalse(ok_u, msg=f"Failed to block {label}")
+                self.assertIn(needle, msg_u, msg=f"Wrong diagnostic for {label}: {msg_u}")
+            umap_path.write_text(orig_umap, encoding="utf-8")
+
+            # Negative 6: git ls-files -z failure or missing git fails closed
+            failed_proc = subprocess.CompletedProcess(
+                args=["git", "ls-files", "-z"], returncode=128, stdout="", stderr="fatal"
+            )
+            with mock.patch.object(vm.subprocess, "run", return_value=failed_proc):
+                _, ok_g1, msg_g1 = vm.check_upstream_registry_and_map_parity(manifest, troot)
+            self.assertFalse(ok_g1, msg="Failed closed check on git ls-files rc=128")
+            self.assertIn("git ls-files -z failed", msg_g1)
+
+            with mock.patch.object(vm.shutil, "which", return_value=None):
+                _, ok_g2, msg_g2 = vm.check_upstream_registry_and_map_parity(manifest, troot)
+            self.assertFalse(ok_g2, msg="Failed closed check when git binary is unavailable")
+            self.assertIn("git unavailable", msg_g2)
         finally:
             td.cleanup()
 

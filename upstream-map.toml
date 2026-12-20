@@ -111,3 +111,91 @@ upstream_contract = "https://antigravity.google/docs/dynamic-workflows.md"
 adapter_boundary = "The packaged workflow defines manifest, structural, host hygiene, unit test and portal checks. The 1.5.22 CLI checks init.get(\"call_tool\") on each run. The host policy and default are unknown. In runner replay, the packaged entry’s main guard stayed false with the binding off or on. The SDK exposes beta.workflows.call_tool separately."
 non_duplication_proof = "Uses native workflow primitives and the workflows/workflow.json argument contract (>=3 OSI L3 workflow-orchestration candidates falsified inside owning ADR-0005: LangGraph, AutoGen, CrewAI). Package checks cover byte parity and syntax. Two 1.5.20 ACP probes lacked call_tool and missed the main guard. On 2026-12-03 the Apple Silicon 1.5.22 ACP run acknowledged the temporary workspace plugin entry without reporting audit results. Gate counts remain unmeasured (ADR-0005). Run bash scripts/check.sh from the repository root for the audit."
 verification_command = "ruff check workflows/sota_convergence_audit.py && ty check workflows/sota_convergence_audit.py"
+
+[downstream_osi_upstreams.downstream_gepa]
+package = "gepa"
+pinned_version = "0.1.4"
+spdx = "MIT"
+official_url = "https://github.com/gepa-ai/gepa"
+adr = "ADR-0011"
+
+[downstream_osi_upstreams.downstream_marimo]
+package = "marimo"
+pinned_version = "0.26.1"
+spdx = "Apache-2.0"
+official_url = "https://pypi.org/project/marimo/0.26.1/"
+adr = "ADR-0011"
+
+[downstream_osi_upstreams.downstream_duckdb]
+package = "duckdb"
+pinned_version = "2.0.1"
+spdx = "MIT"
+official_url = "https://github.com/duckdb/duckdb"
+adr = "ADR-0011"
+
+[downstream_osi_upstreams.downstream_mlflow]
+package = "mlflow"
+pinned_version = "3.18.1"
+spdx = "Apache-2.0"
+official_url = "https://github.com/mlflow/mlflow"
+adr = "ADR-0012"
+
+[[consumer_templates]]
+path = "templates/consumers/dspy_gepa_optimize.py"
+layer = "L9"
+adr = "ADR-0011"
+kind = "v11_consumer_template"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l9_dspy", "downstream_gepa"]
+upstream_contract = "https://pypi.org/project/dspy/3.5.0/"
+adapter_boundary = "Offline stdlib drop-in template validating Python <3.15 bounds, forbidden consumer-OAuth reflection backends, and lazy resolution of real dspy.teleprompt.gepa.gepa.GEPA (dspy==3.5.0 + transitive gepa>=0.1.4,<0.2) inside an isolated eval venv."
+non_duplication_proof = "Delegates prompt and skill reflection to upstream DSPy 3.5.0 and transitive GEPA 0.1.4 (both MIT); zero custom optimizer or reflection loop."
+verification_command = "python3 -m unittest tests/test_v11_templates_and_consumers.py -v"
+
+[[consumer_templates]]
+path = "templates/consumers/durable_pydantic_dbos.py"
+layer = "L6"
+adr = "ADR-0008"
+kind = "v11_consumer_template"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l6_pydantic_ai", "l6_dbos", "l5_mcp_python"]
+upstream_contract = "https://pypi.org/project/pydantic-ai/2.81.0/"
+adapter_boundary = "Offline stdlib drop-in template codifying ADR-0008 three-lane execution routing, edgartools[ai] vs mcp==2.3.0 venv isolation checks, and lazy binding of pydantic-ai==2.81.0 Agent with dbos==3.7.0 DBOSDurability inside an isolated cloud venv."
+non_duplication_proof = "Delegates typed agent execution and crash-proof SQLite/Postgres replay to upstream PydanticAI 2.81.0 and DBOS 3.7.0 (both MIT); zero custom workflow engine or replay journal."
+verification_command = "python3 -m unittest tests/test_v11_templates_and_consumers.py -v"
+
+[[consumer_templates]]
+path = "templates/consumers/inspect_multiturn_eval.py"
+layer = "L9"
+adr = "ADR-0011"
+kind = "v11_consumer_template"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l9_inspect_ai"]
+upstream_contract = "https://inspect.aisi.org.uk/"
+adapter_boundary = "Offline stdlib drop-in template constructing loopback-bound Inspect View invocations (127.0.0.1) and lazy inspect-ai==0.3.297 multi-turn Task/Sample specs inside an isolated eval venv."
+non_duplication_proof = "Delegates multi-turn behavioral evaluation and log viewing to upstream UK AISI Inspect AI 0.3.297 (MIT); zero custom eval runner or HTML log viewer."
+verification_command = "python3 -m unittest tests/test_v11_templates_and_consumers.py -v"
+
+[[consumer_templates]]
+path = "templates/consumers/marimo_duckdb_research.py"
+layer = "L9"
+adr = "ADR-0011"
+kind = "v11_consumer_template"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["downstream_marimo", "downstream_duckdb"]
+upstream_contract = "https://pypi.org/project/marimo/0.26.1/"
+adapter_boundary = "Offline stdlib drop-in downstream research template enforcing duckdb==2.0.1 vs inspect-scout isolation and lazy marimo==0.26.1 + duckdb==2.0.1 session binding (marimo retired from Layer-A L9 eval core per ADR-0011 2026-12-19 Delete-to-Add amendment and reserved for isolated downstream research)."
+non_duplication_proof = "Delegates reactive notebooks and analytical SQL storage strictly to downstream upstream Marimo 0.26.1 (Apache-2.0) and DuckDB 2.0.1 (MIT); zero custom notebook server or query engine."
+verification_command = "python3 -m unittest tests/test_v11_templates_and_consumers.py -v"
+
+[[consumer_templates]]
+path = "templates/consumers/otel_genai_routing.py"
+layer = "L10"
+adr = "ADR-0012"
+kind = "v11_consumer_template"
+runtime_dependencies = ["python-stdlib"]
+upstream_winners = ["l10_opentelemetry_sdk_otlp", "l10_opentelemetry_semantic_conventions", "l9_inspect_ai", "downstream_mlflow"]
+upstream_contract = "https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0"
+adapter_boundary = "Offline stdlib drop-in telemetry template enforcing allowlist-only gen_ai.* span attributes (gen_ai.provider.name + token counts), outbound-only Mac routing (MAC_BROKER_PORTS=0, ADR-0010/ADR-0012), and non-overlapping sinks across OTel 1.46.1/0.67b1 -> Prometheus/Grafana metrics, WSL MLflow 3.18.1 OTLP traces, and Inspect View 0.3.297 eval logs."
+non_duplication_proof = "Delegates telemetry transport, semantic conventions, trace storage, and eval log viewing to upstream OpenTelemetry SDK/OTLP 1.46.1 (Apache-2.0), MLflow 3.18.1 (Apache-2.0), and Inspect AI 0.3.297 (MIT); zero custom telemetry collector or dashboard server."
+verification_command = "python3 -m unittest tests/test_v11_templates_and_consumers.py -v"

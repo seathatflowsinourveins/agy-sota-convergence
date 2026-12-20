@@ -83,12 +83,8 @@ _SPDX_S = (
 VALID_SPDX_LICENSES: frozenset[str] = frozenset(_SPDX_S.split())
 VALID_ADR_IDS = {aid for aid, _ in EXPECTED_ADR_BIJECTION}
 RUNTIME_PY_DIRS = ("scripts", "workflows", ".agents/scripts", "plugins/agy-sota-practice/skills")
-OWNED_AGENTS_JSON_FILES: tuple[str, ...] = (
-    ".agents/hooks.json",
-    ".agents/schemas/handoff_packet.schema.json",
-    ".agents/templates/permissions.baseline.json",
-    ".agents/templates/sidecar.scheduled.json",
-    ".agents/templates/sidecar.relay.json",
+OWNED_AGENTS_JSON_FILES = tuple(
+    ".agents/hooks.json .agents/schemas/handoff_packet.schema.json .agents/templates/permissions.baseline.json .agents/templates/sidecar.scheduled.json .agents/templates/sidecar.relay.json".split()
 )
 RUNTIME_SLOC_CAPS: tuple[tuple[str, int, str], ...] = (
     (".agents/scripts/pre_tool_fail_closed.py", 220, "thin-adapter hook"),
@@ -132,18 +128,9 @@ PLUGIN_AGENT_ROLE_BINDINGS: dict[str, tuple[str, frozenset[str]]] = {
     "adr-steward": ("off", _RO_AGENT_TOOLS),
     "sota-auditor": ("sandbox", _RO_AGENT_TOOLS | {"run_command"}),
 }
-PLUGIN_SYNC_PAIRS: tuple[tuple[str, str], ...] = tuple(
-    (s, f"{PLUGIN_ROOT_REL}/{d}")
-    for s, d in (
-        (".agents/scripts/pre_tool_fail_closed.py", "scripts/pre_tool_fail_closed.py"),
-        (".agents/scripts/cross_session_hooks.py", "scripts/cross_session_hooks.py"),
-        (".agents/schemas/handoff_packet.schema.json", "templates/handoff_packet.schema.json"),
-        (".agents/templates/permissions.baseline.json", "templates/permissions.baseline.json"),
-        (".agents/templates/sidecar.scheduled.json", "templates/sidecar.scheduled.json"),
-        (".agents/templates/sidecar.relay.json", "templates/sidecar.relay.json"),
-        ("workflows/workflow.json", "workflows/workflow.json"),
-        ("workflows/sota_convergence_audit.py", "workflows/sota_convergence_audit.py"),
-    )
+_SYNC_S = ".agents/scripts/pre_tool_fail_closed.py:scripts/pre_tool_fail_closed.py .agents/scripts/cross_session_hooks.py:scripts/cross_session_hooks.py .agents/schemas/handoff_packet.schema.json:templates/handoff_packet.schema.json .agents/templates/permissions.baseline.json:templates/permissions.baseline.json .agents/templates/sidecar.scheduled.json:templates/sidecar.scheduled.json .agents/templates/sidecar.relay.json:templates/sidecar.relay.json workflows/workflow.json:workflows/workflow.json workflows/sota_convergence_audit.py:workflows/sota_convergence_audit.py"
+PLUGIN_SYNC_PAIRS = tuple(
+    (s, f"{PLUGIN_ROOT_REL}/{d}") for s, d in (x.split(":") for x in _SYNC_S.split())
 )
 BANNED_WRAPPER_RE = re.compile(
     r"(?i)\b(oh-my-claudecode|oh-my-codex|oh-my-opencode|oh-my-openagent|"
@@ -1191,19 +1178,18 @@ def check_adr_governance(
 ) -> tuple[tuple[str, bool, str], tuple[str, bool, str]]:
     """Gates [11] adr_12_bounded_bijection_and_madr4 and [12] adr_files_sha256_parity."""
     adr_gov = manifest.get("adr_governance", {})
-    adrs = adr_gov.get("adrs", [])
-    madr_errors: list[str] = []
-    hash_errors: list[str] = []
+    adrs, madr_errors, hash_errors = adr_gov.get("adrs", []), [], []
     merr, herr, verified_hashes = madr_errors.append, hash_errors.append, 0
-
     if not isinstance(adrs, list) or len(adrs) != 12:
         cnt = str(len(adrs)) if isinstance(adrs, list) else type(adrs).__name__
-        h_err = "cannot verify 12/12 ADR SHA-256 parity without 12 ADR entries"
         return (
             ("adr_12_bounded_bijection_and_madr4", False, f"expected exactly 12 ADRs, got {cnt}"),
-            ("adr_files_sha256_parity", False, h_err),
+            (
+                "adr_files_sha256_parity",
+                False,
+                "cannot verify 12/12 ADR SHA-256 parity without 12 ADR entries",
+            ),
         )
-
     obs_pairs = [(str(a.get("id")), str(a.get("layer"))) for a in adrs if isinstance(a, dict)]
     if obs_pairs != EXPECTED_ADR_BIJECTION:
         merr(f"bijection mismatch: observed={obs_pairs} expected={EXPECTED_ADR_BIJECTION}")
@@ -1218,7 +1204,6 @@ def check_adr_governance(
         merr("adr_governance.required_frontmatter_keys does not match canonical 7 MADR keys")
     if adr_gov.get("required_madr4_headings") != REQUIRED_MADR4_HEADINGS:
         merr("adr_governance.required_madr4_headings does not match canonical 9 MADR 4.0 headings")
-
     adr_dir, disk_adr_files = repo_root / "docs" / "adrs", []
     if adr_dir.is_dir():
         disk_adr_files = sorted(
@@ -1231,12 +1216,13 @@ def check_adr_governance(
         )
     manifest_adr_files = sorted(str(a.get("file", "")) for a in adrs if isinstance(a, dict))
     if disk_adr_files != manifest_adr_files:
-        extra_disk = sorted(set(disk_adr_files) - set(manifest_adr_files))
-        missing_disk = sorted(set(manifest_adr_files) - set(disk_adr_files))
-        merr(
-            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): extra_on_disk={extra_disk}, missing_on_disk={missing_disk}"
+        ex, ms = (
+            sorted(set(disk_adr_files) - set(manifest_adr_files)),
+            sorted(set(manifest_adr_files) - set(disk_adr_files)),
         )
-
+        merr(
+            f"docs/adrs disk-set mismatch (bounded 12-ADR invariant): extra_on_disk={ex}, missing_on_disk={ms}"
+        )
     for entry in adrs:
         if not isinstance(entry, dict):
             merr("non-object ADR entry")
@@ -1255,21 +1241,22 @@ def check_adr_governance(
             herr(f"{aid} ({rel_file}): recorded={recorded_sha!r} != live={live_sha!r}")
         else:
             verified_hashes += 1
-
         text = adr_path.read_bytes().decode("utf-8")
         fm, fm_err = parse_yaml_frontmatter(text)
         if fm is None:
             merr(f"{aid} ({rel_file}): {fm_err}")
             continue
         for req_k in REQUIRED_FRONTMATTER_KEYS:
-            val = fm.get(req_k)
-            if val is None or (isinstance(val, (str, list)) and len(val) == 0):
+            if (val := fm.get(req_k)) is None or (isinstance(val, (str, list)) and not val):
                 merr(f"{aid}: missing/empty frontmatter key '{req_k}'")
-        fm_pairs = (("id", aid), ("layer", layer), ("status", "accepted"), ("date", expected_date))
-        for k, exp in fm_pairs:
+        for k, exp in (
+            ("id", aid),
+            ("layer", layer),
+            ("status", "accepted"),
+            ("date", expected_date),
+        ):
             if fm.get(k) != exp:
                 merr(f"{aid}: frontmatter {k}={fm.get(k)!r} != {exp!r}")
-
         headings = _extract_markdown_headings(text)
         if not any(h.startswith(f"# {aid}:") for h in headings):
             merr(f"{aid} ({rel_file}): missing H1 starting with {f'# {aid}:'!r}")
@@ -1281,17 +1268,16 @@ def check_adr_governance(
                 merr(f"{aid} ({rel_file}): MADR 4.0 heading out of order: {heading!r}")
             else:
                 last_pos = pos
-
     madr_ok, hash_ok = not madr_errors, not hash_errors and verified_hashes == 12
     m_ok = "12/12 bounded MADR 4.0.0 ADRs (ADR-0001 META + ADR-0002..0012 <-> L0..L10), frontmatter & 9 headings verified"
     h_ok = "12/12 ADR markdown files verified byte-for-byte SHA-256 parity"
-    mmsg, hmsg = (
-        m_ok if madr_ok else "; ".join(madr_errors),
-        h_ok if hash_ok else "; ".join(hash_errors),
-    )
     return (
-        ("adr_12_bounded_bijection_and_madr4", madr_ok, mmsg),
-        ("adr_files_sha256_parity", hash_ok, hmsg),
+        (
+            "adr_12_bounded_bijection_and_madr4",
+            madr_ok,
+            m_ok if madr_ok else "; ".join(madr_errors),
+        ),
+        ("adr_files_sha256_parity", hash_ok, h_ok if hash_ok else "; ".join(hash_errors)),
     )
 
 
@@ -1410,6 +1396,35 @@ def _collect_nav_targets(node: Any) -> list[str]:
     return []
 
 
+def _is_test_py(rel: str) -> bool:
+    return rel.startswith("tests/") and Path(rel).name.startswith("test_")
+
+
+def _discover_non_test_py_files(repo_root: Path, err: Any) -> set[str] | None:
+    if (repo_root / ".git").exists():
+        if not (git_bin := shutil.which("git")):
+            return err("git unavailable for tracked .py provenance check")
+        try:
+            git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            cmd = [git_bin, "-C", str(repo_root), "ls-files", "-z"]
+            proc = subprocess.run(cmd, capture_output=True, text=True, env=git_env, check=False)
+        except OSError as exc:
+            return err(f"git ls-files -z failed ({exc})")
+        if proc.returncode != 0:
+            return err(f"git ls-files -z failed (rc={proc.returncode})")
+        return {p for p in proc.stdout.split("\0") if p.endswith(".py") and not _is_test_py(p)}
+    skip, found = {".git", "__pycache__", "site", ".pytest_cache", ".ruff_cache"}, set()
+    for dp, dns, fns in os.walk(repo_root, followlinks=False):
+        dns[:] = [d for d in dns if d not in skip and not d.startswith(".venv")]
+        found.update(
+            rel
+            for fn in fns
+            if fn.endswith(".py")
+            and not _is_test_py(rel := (Path(dp) / fn).relative_to(repo_root).as_posix())
+        )
+    return found
+
+
 def check_upstream_registry_and_map_parity(
     manifest: dict[str, Any], repo_root: Path
 ) -> tuple[str, bool, str]:
@@ -1417,22 +1432,19 @@ def check_upstream_registry_and_map_parity(
     errors: list[str] = []
     err = errors.append
     reg_entries = manifest.get("clean_install_registry", {}).get("entries", [])
-    manifest_layers_by_id: dict[str, str] = {}
-    manifest_entries_by_id: dict[str, dict[str, Any]] = {}
-    if isinstance(reg_entries, list):
-        for entry in reg_entries:
-            if isinstance(entry, dict) and entry.get("id"):
-                wid = str(entry["id"])
-                manifest_layers_by_id[wid] = str(entry.get("layer", ""))
-                manifest_entries_by_id[wid] = entry
-                if (icmd := str(entry.get("install_command", "")).strip()) and (
-                    sh_err := _check_install_command_shell_hygiene(icmd)
-                ) is not None:
-                    err(f"clean_install_registry ({wid}) install_command: {sh_err}")
+    manifest_layers_by_id, manifest_entries_by_id = {}, {}
+    for entry in reg_entries if isinstance(reg_entries, list) else ():
+        if isinstance(entry, dict) and entry.get("id"):
+            wid = str(entry["id"])
+            manifest_layers_by_id[wid] = str(entry.get("layer", ""))
+            manifest_entries_by_id[wid] = entry
+            if (icmd := str(entry.get("install_command", "")).strip()) and (
+                sh_err := _check_install_command_shell_hygiene(icmd)
+            ) is not None:
+                err(f"clean_install_registry ({wid}) install_command: {sh_err}")
 
     # 1. UPSTREAM.md 1:1 parity with manifest clean_install_registry (layer, pinned_version, URL, SPDX)
-    upstream_md = repo_root / "UPSTREAM.md"
-    upstream_layers_by_id: dict[str, str] = {}
+    upstream_md, upstream_layers_by_id = repo_root / "UPSTREAM.md", {}
     if not upstream_md.is_file():
         err("UPSTREAM.md missing at repo root")
     else:
@@ -1465,7 +1477,6 @@ def check_upstream_registry_and_map_parity(
                     err(f"{pfx} version drift for {wid!r}: UPSTREAM.md={pv!r} != manifest={mv!r}")
                 if url != mu:
                     err(f"{pfx} URL drift for {wid!r}: UPSTREAM.md={url!r} != manifest={mu!r}")
-
         if missing_up := sorted(set(manifest_layers_by_id) - set(upstream_layers_by_id)):
             err(f"UPSTREAM.md missing manifest winner IDs: {missing_up}")
         if extra_up := sorted(set(upstream_layers_by_id) - set(manifest_layers_by_id)):
@@ -1474,75 +1485,110 @@ def check_upstream_registry_and_map_parity(
             if (obs_l := upstream_layers_by_id.get(wid)) is not None and obs_l != exp_l:
                 err(f"UPSTREAM.md layer mismatch for {wid!r}: {obs_l!r} != {exp_l!r}")
 
-    # 2. upstream-map.toml 1:1 bijection with all runtime .py files under scripts/, workflows/, .agents/scripts/
-    discovered_py = {
-        py_file.relative_to(repo_root).as_posix()
-        for rel_dir in RUNTIME_PY_DIRS
-        if (target_dir := repo_root / rel_dir).is_dir()
-        for py_file in sorted(target_dir.rglob("*.py"))
-        if py_file.name != "__init__.py"
-    }
-    upstream_map_path = repo_root / "upstream-map.toml"
-    mapped_py: list[str] = []
+    # 2. upstream-map.toml 1:1 bijection over ALL tracked non-test .py files
+    tracked_py = _discover_non_test_py_files(repo_root, err)
+    adapter_paths, template_paths, mirror_py = set(), set(), set()
+    um, upstream_map_path = "upstream-map.toml", repo_root / "upstream-map.toml"
     if not upstream_map_path.is_file():
-        err("upstream-map.toml missing at repo root")
+        err(f"{um} missing at repo root")
     else:
-        map_data = (
-            _load_json_dict(upstream_map_path, "upstream-map.toml", err, loader=tomllib.loads) or {}
-        )
-        adapters = map_data.get("adapters")
-        if not isinstance(adapters, list) or not adapters:
-            err("upstream-map.toml missing non-empty [[adapters]] table array")
+        map_data = _load_json_dict(upstream_map_path, um, err, loader=tomllib.loads) or {}
+        osi_spdx, downstream_ids = VALID_SPDX_LICENSES - {"Proprietary"}, set()
+        raw_ds = map_data.get("downstream_osi_upstreams", {})
+        if not isinstance(raw_ds, dict):
+            err(f"{um} [downstream_osi_upstreams] must be a table")
         else:
-            seen_paths: set[str] = set()
-            ekeys = "path layer adr upstream_contract adapter_boundary non_duplication_proof verification_command".split()
-            for idx, entry in enumerate(adapters):
-                if not isinstance(entry, dict):
-                    err(f"upstream-map.toml adapters[{idx}]: not a table")
+            dks = "package pinned_version spdx official_url adr".split()
+            for did, dentry in sorted(raw_ds.items()):
+                dpfx = f"{um} downstream_osi_upstreams.{did}"
+                if not isinstance(dentry, dict):
+                    err(f"{dpfx}: not a table")
                     continue
-                rel_path, layer, adr, contract, boundary, non_dup, verify_cmd = (
+                pkg, pver, spdx, durl, dadr = (str(dentry.get(k, "")).strip() for k in dks)
+                n0 = len(errors)
+                if did in manifest_layers_by_id:
+                    err(f"{dpfx}: collides with active winner")
+                if not pkg or not pver or PLACEHOLDER_RE.search(pver):
+                    err(f"{dpfx}: invalid package/version")
+                if spdx not in osi_spdx:
+                    err(f"{dpfx}: non-OSI SPDX {spdx!r}")
+                if not HTTPS_RE.match(durl):
+                    err(f"{dpfx}: invalid HTTPS URL {durl!r}")
+                if dadr not in VALID_ADR_IDS:
+                    err(f"{dpfx}: invalid adr {dadr!r}")
+                if len(errors) == n0:
+                    downstream_ids.add(str(did))
+
+        seen_all: set[str] = set()
+        ekeys = "path layer adr upstream_contract adapter_boundary non_duplication_proof verification_command".split()
+
+        def _check_sec(sec: str, valid_w: set[str], pfxs: tuple[str, ...]) -> set[str]:
+            entries, out = map_data.get(sec), set()
+            if not isinstance(entries, list) or not entries:
+                err(f"{um} missing non-empty [[{sec}]] table array")
+                return out
+            for idx, entry in enumerate(entries):
+                if not isinstance(entry, dict):
+                    err(f"{um} {sec}[{idx}]: not a table")
+                    continue
+                rp, layer, adr, contract, boundary, non_dup, vcmd = (
                     str(entry.get(k, "")).strip() for k in ekeys
                 )
-                winners = entry.get("upstream_winners")
-                resolved = resolve_safe_repo_path(repo_root, rel_path)
-                if resolved is None or not resolved.is_file():
-                    err(f"upstream-map.toml adapters[{idx}]: missing/unsafe path {rel_path!r}")
-                elif rel_path in seen_paths:
-                    err(f"upstream-map.toml adapters[{idx}]: duplicate path {rel_path!r}")
+                wins, res = entry.get("upstream_winners"), resolve_safe_repo_path(repo_root, rp)
+                if res is None or not res.is_file() or (repo_root / rp).is_symlink():
+                    err(f"{um} {sec}[{idx}]: missing/unsafe path {rp!r}")
+                elif not rp.startswith(pfxs):
+                    err(f"{um} {sec}[{idx}]: path {rp!r} outside allowed prefix")
+                elif rp in seen_all:
+                    err(f"{um} {sec}[{idx}]: duplicate path {rp!r}")
                 else:
-                    seen_paths.add(rel_path)
-                    mapped_py.append(rel_path)
+                    seen_all.add(rp)
+                    out.add(rp)
                 if layer not in EXPECTED_LAYERS:
-                    err(f"upstream-map.toml ({rel_path}): invalid layer {layer!r}")
+                    err(f"{um} ({rp}): invalid layer {layer!r}")
                 if adr not in VALID_ADR_IDS:
-                    err(f"upstream-map.toml ({rel_path}): invalid adr {adr!r}")
-                if not isinstance(winners, list) or not winners:
-                    err(f"upstream-map.toml ({rel_path}): missing/empty upstream_winners")
-                elif bad_w := [
-                    w for w in winners if not isinstance(w, str) or w not in manifest_layers_by_id
-                ]:
-                    err(f"upstream-map.toml ({rel_path}): unknown upstream winner {bad_w[0]!r}")
+                    err(f"{um} ({rp}): invalid adr {adr!r}")
+                if not isinstance(wins, list) or not wins:
+                    err(f"{um} ({rp}): missing/empty upstream_winners")
+                elif bad_w := [w for w in wins if not isinstance(w, str) or w not in valid_w]:
+                    err(f"{um} ({rp}): unknown upstream winner {bad_w[0]!r}")
                 if not HTTPS_RE.match(contract):
-                    err(f"upstream-map.toml ({rel_path}): invalid upstream_contract {contract!r}")
-                if not boundary or not non_dup or not verify_cmd:
-                    err(
-                        f"upstream-map.toml ({rel_path}): missing adapter_boundary, non_duplication_proof, or verification_command"
-                    )
-            if unmapped_py := sorted(discovered_py - seen_paths):
-                err(f"runtime .py files missing from upstream-map.toml: {unmapped_py}")
-            if extra_mapped := sorted(seen_paths - discovered_py):
-                err(f"upstream-map.toml paths outside runtime .py set: {extra_mapped}")
+                    err(f"{um} ({rp}): invalid upstream_contract {contract!r}")
+                if not boundary or not non_dup or not vcmd:
+                    err(f"{um} ({rp}): missing boundary/non_duplication_proof/verification_command")
+            return out
 
-    ok = not errors
-    return (
-        "upstream_registry_and_map_parity",
-        ok,
-        f"UPSTREAM.md {len(upstream_layers_by_id)}/{len(manifest_layers_by_id)} manifest winners "
-        f"(SPDX + HTTPS verified); upstream-map.toml {len(mapped_py)}/{len(discovered_py)} "
-        "runtime .py adapters exact 1:1 bijection"
-        if ok
-        else "; ".join(errors),
-    )
+        active_ids = set(manifest_layers_by_id)
+        pfxs = tuple(f"{d}/" for d in RUNTIME_PY_DIRS)
+        adapter_paths = _check_sec("adapters", active_ids, pfxs)
+        all_w = active_ids | downstream_ids
+        template_paths = _check_sec("consumer_templates", all_w, ("templates/consumers/",))
+        for src_rel, dst_rel in PLUGIN_SYNC_PAIRS:
+            if not dst_rel.endswith(".py"):
+                continue
+            sp = resolve_safe_repo_path(repo_root, src_rel)
+            dp = resolve_safe_repo_path(repo_root, dst_rel)
+            bad_p = not (sp and dp and sp.is_file() and dp.is_file())
+            if src_rel not in adapter_paths:
+                err(f"plugin mirror {dst_rel!r} source {src_rel!r} missing from [[adapters]]")
+            elif bad_p or (repo_root / dst_rel).is_symlink():
+                err(f"plugin mirror missing/unsafe: {src_rel!r} -> {dst_rel!r}")
+            elif compute_file_sha256(sp) != compute_file_sha256(dp):
+                err(f"plugin mirror byte-parity drift: {src_rel!r} != {dst_rel!r}")
+            else:
+                mirror_py.add(dst_rel)
+
+        accounted_py = adapter_paths | mirror_py | template_paths
+        if tracked_py is not None:
+            if unmapped := sorted(tracked_py - accounted_py):
+                err(f"tracked non-test .py files missing from {um}: {unmapped}")
+            if extra := sorted(accounted_py - tracked_py):
+                err(f"{um} paths outside tracked non-test .py set: {extra}")
+
+    ok, tot = not errors, len(tracked_py) if tracked_py is not None else 0
+    n_a, n_m, n_t = len(adapter_paths), len(mirror_py), len(template_paths)
+    ok_msg = f"UPSTREAM.md {len(upstream_layers_by_id)}/{len(manifest_layers_by_id)} manifest winners (SPDX + HTTPS verified); {um} {n_a} adapters + {n_m} plugin mirrors + {n_t} consumer_templates = {n_a + n_m + n_t}/{tot} tracked non-test .py exact 1:1 bijection"
+    return ("upstream_registry_and_map_parity", ok, ok_msg if ok else "; ".join(errors))
 
 
 def _parse_orca_inline_string(raw_val: str) -> tuple[str | None, str | None]:
@@ -1551,37 +1597,28 @@ def _parse_orca_inline_string(raw_val: str) -> tuple[str | None, str | None]:
     if not s or s.startswith("#"):
         return (None, "empty value")
     if s[0] in {'"', "'"}:
-        quote = s[0]
-        chars: list[str] = []
-        idx = 1
-        closed = False
+        quote, chars, idx, closed = s[0], [], 1, False
         while idx < len(s):
             ch = s[idx]
             if quote == '"' and ch == "\\" and idx + 1 < len(s):
                 chars.append(s[idx + 1])
                 idx += 2
-                continue
-            if quote == "'" and ch == "'" and idx + 1 < len(s) and s[idx + 1] == "'":
+            elif quote == "'" and ch == "'" and s[idx + 1 : idx + 2] == "'":
                 chars.append("'")
                 idx += 2
-                continue
-            if ch == quote:
-                closed = True
-                idx += 1
+            elif ch == quote:
+                closed, idx = True, idx + 1
                 break
-            chars.append(ch)
-            idx += 1
+            else:
+                chars.append(ch)
+                idx += 1
         if not closed:
             return (None, "unterminated quoted string")
         trailing = s[idx:].strip()
         if trailing and not trailing.startswith("#"):
             return (None, f"unexpected trailing content {trailing!r}")
-        inner = "".join(chars).strip()
-        if not inner:
-            return (None, "empty string")
-        return (inner, None)
-    val = re.split(r"\s+#", s, maxsplit=1)[0].strip()
-    if not val:
+        return (inner, None) if (inner := "".join(chars).strip()) else (None, "empty string")
+    if not (val := re.split(r"\s+#", s, maxsplit=1)[0].strip()):
         return (None, "empty value")
     if val.startswith(("[", "{", "-", "!", "&", "*")):
         return (None, f"non-string YAML value {val!r}")
@@ -1595,16 +1632,13 @@ def _parse_orca_inline_list(raw_val: str) -> tuple[list[str] | None, str | None]
     s = raw_val.strip()
     if not s.startswith("["):
         return (None, "expected '['")
-    parts: list[str] = []
-    buf: list[str] = []
-    quote: str | None = None
-    idx, closed = 1, False
+    parts, buf, quote, idx, closed = [], [], None, 1, False
     while idx < len(s):
         ch = s[idx]
         if quote:
             buf.append(ch)
             is_esc = (quote == '"' and ch == "\\") or (
-                quote == "'" and ch == "'" and idx + 1 < len(s) and s[idx + 1] == "'"
+                quote == "'" and ch == "'" == s[idx + 1 : idx + 2]
             )
             if is_esc and idx + 1 < len(s):
                 buf.append(s[idx + 1])
@@ -1626,8 +1660,7 @@ def _parse_orca_inline_list(raw_val: str) -> tuple[list[str] | None, str | None]
         idx += 1
     if not closed or quote is not None:
         return (None, "unterminated inline list")
-    trailing = s[idx:].strip()
-    if trailing and not trailing.startswith("#"):
+    if (trailing := s[idx:].strip()) and not trailing.startswith("#"):
         return (None, f"unexpected trailing content {trailing!r}")
     tail = "".join(buf)
     if not parts and not tail.strip():
@@ -1677,105 +1710,88 @@ def _load_orca_yaml_pyyaml(orca_text: str) -> tuple[bool, Any, list[str]]:
 
 def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
     """Strict stdlib YAML block-mapping parser enforcing sibling indentation and duplicate bans."""
-    doc: dict[str, Any] = {}
-    errors: list[str] = []
-    current_top: str | None = None
+    doc, errors, current_top = {}, [], None
     nested_indent: dict[str, int] = {}
     active_block: tuple[str, str, int, int | None] | None = None
     active_list: tuple[str, str, int] | None = None
     block_lines: dict[tuple[str, str], list[str]] = {}
+    err = errors.append
 
     for lineno, raw_line in enumerate(orca_text.splitlines(), start=1):
         if "\t" in raw_line:
-            errors.append(f"orca.yaml:{lineno}: tab indentation is invalid YAML")
+            err(f"orca.yaml:{lineno}: tab indentation is invalid YAML")
             continue
         stripped, indent = raw_line.strip(), len(raw_line) - len(raw_line.lstrip(" "))
         if active_block is not None:
-            bparent, bkey, bindent, bmin = active_block
+            bp, bk, bi, bmin = active_block
             if not stripped:
                 continue
-            if indent > bindent:
+            if indent > bi:
                 if bmin is not None and indent < bmin:
-                    errors.append(
-                        f"orca.yaml:{lineno}: {bparent}.{bkey} block indent {indent} < {bmin}"
-                    )
-                block_lines[(bparent, bkey)].append(raw_line[bindent + 1 :])
+                    err(f"orca.yaml:{lineno}: {bp}.{bk} block indent {indent} < {bmin}")
+                block_lines[(bp, bk)].append(raw_line[bi + 1 :])
                 continue
             active_block = None
         if not stripped or stripped.startswith("#"):
             continue
         if active_list is not None:
-            lparent, lkey, lindent = active_list
+            lp, lk, li = active_list
             if (
-                indent > lindent
+                indent > li
                 and stripped.startswith("-")
                 and (len(stripped) == 1 or stripped[1] == " ")
             ):
                 ival, ierr = _parse_orca_inline_string(stripped[1:])
                 if ierr is not None or ival is None:
-                    errors.append(
-                        f"orca.yaml:{lineno}: {lparent}.{lkey} item requires string ({ierr})"
-                    )
+                    err(f"orca.yaml:{lineno}: {lp}.{lk} item requires string ({ierr})")
                 else:
-                    doc[lparent][lkey].append(ival)
+                    doc[lp][lk].append(ival)
                 continue
             active_list = None
         if indent == 0:
-            m_top = ORCA_KEY_LINE_RE.match(raw_line)
-            if not m_top:
-                errors.append(f"orca.yaml:{lineno}: unparseable top-level key")
+            if not (m_top := ORCA_KEY_LINE_RE.match(raw_line)):
+                err(f"orca.yaml:{lineno}: unparseable top-level key")
                 current_top = None
                 continue
             key, rest = m_top.group(2), m_top.group(3) or ""
             if key in doc:
-                errors.append(f"orca.yaml:{lineno}: duplicate top-level key {key!r}")
+                err(f"orca.yaml:{lineno}: duplicate top-level key {key!r}")
             current_top = key
             if key in {"scripts", "worktree"}:
-                rest_clean = re.split(r"(?:^|\s+)#", rest.strip(), maxsplit=1)[0].strip()
-                if rest_clean and rest_clean != "{}":
-                    errors.append(
-                        f"orca.yaml:{lineno}: {key} must be a YAML mapping, not {rest_clean!r}"
-                    )
-                    doc.setdefault(key, rest_clean)
+                rc = re.split(r"(?:^|\s+)#", rest.strip(), maxsplit=1)[0].strip()
+                if rc and rc != "{}":
+                    err(f"orca.yaml:{lineno}: {key} must be a YAML mapping, not {rc!r}")
+                    doc.setdefault(key, rc)
                 else:
                     doc.setdefault(key, {})
             else:
                 val, verr = _parse_orca_inline_string(rest)
                 if verr is not None or val is None:
                     if key == "setupAgentStartupPolicy":
-                        errors.append(
-                            f"orca.yaml:{lineno}: setupAgentStartupPolicy requires string ({verr})"
-                        )
+                        err(f"orca.yaml:{lineno}: setupAgentStartupPolicy requires string ({verr})")
                     doc.setdefault(key, None)
                 else:
                     doc.setdefault(key, val)
         elif current_top not in {"scripts", "worktree"}:
-            errors.append(
-                f"orca.yaml:{lineno}: unexpected indented content under {current_top or 'root'}"
-            )
+            err(f"orca.yaml:{lineno}: unexpected indented content under {current_top or 'root'}")
         elif not isinstance(doc.get(current_top), dict):
-            errors.append(f"orca.yaml:{lineno}: {current_top} is not a YAML mapping")
+            err(f"orca.yaml:{lineno}: {current_top} is not a YAML mapping")
         else:
-            expected_indent = nested_indent.setdefault(current_top, indent)
-            if indent != expected_indent:
-                errors.append(
-                    f"orca.yaml:{lineno}: inconsistent sibling indentation under {current_top} "
-                    f"(got {indent}, expected {expected_indent})"
+            exp_i = nested_indent.setdefault(current_top, indent)
+            if indent != exp_i:
+                err(
+                    f"orca.yaml:{lineno}: inconsistent sibling indentation under {current_top} (got {indent}, expected {exp_i})"
                 )
                 continue
-            m_sub = ORCA_KEY_LINE_RE.match(raw_line[indent:])
-            if not m_sub:
-                errors.append(f"orca.yaml:{lineno}: invalid entry under {current_top} mapping")
+            if not (m_sub := ORCA_KEY_LINE_RE.match(raw_line[indent:])):
+                err(f"orca.yaml:{lineno}: invalid entry under {current_top} mapping")
                 continue
-            skey, srest = m_sub.group(2), m_sub.group(3) or ""
-            target_map = doc[current_top]
+            skey, srest, target_map = m_sub.group(2), m_sub.group(3) or "", doc[current_top]
             if skey in target_map:
-                errors.append(f"orca.yaml:{lineno}: duplicate {current_top} subkey {skey!r}")
+                err(f"orca.yaml:{lineno}: duplicate {current_top} subkey {skey!r}")
             srest_nc = re.split(r"(?:^|\s+)#", srest.strip(), maxsplit=1)[0].strip()
-            if (
-                current_top == "worktree"
-                and skey == "sharedDirectories"
-                and (srest_nc == "" or srest.lstrip().startswith("["))
+            if (current_top, skey) == ("worktree", "sharedDirectories") and (
+                srest_nc == "" or srest.lstrip().startswith("[")
             ):
                 if srest_nc == "":
                     target_map.setdefault(skey, [])
@@ -1783,7 +1799,7 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
                 else:
                     lval, lerr = _parse_orca_inline_list(srest)
                     if lerr is not None or lval is None:
-                        errors.append(f"orca.yaml:{lineno}: worktree.sharedDirectories ({lerr})")
+                        err(f"orca.yaml:{lineno}: worktree.sharedDirectories ({lerr})")
                         target_map.setdefault(skey, None)
                     else:
                         target_map.setdefault(skey, lval)
@@ -1795,19 +1811,16 @@ def _load_orca_yaml_stdlib(orca_text: str) -> tuple[dict[str, Any], list[str]]:
             else:
                 sval, serr = _parse_orca_inline_string(srest)
                 if serr is not None or sval is None:
-                    errors.append(
-                        f"orca.yaml:{lineno}: {current_top}.{skey} requires string ({serr})"
-                    )
+                    err(f"orca.yaml:{lineno}: {current_top}.{skey} requires string ({serr})")
                     target_map.setdefault(skey, None)
                 else:
                     target_map.setdefault(skey, sval)
 
-    for (bparent, bkey), lines in block_lines.items():
-        joined = "\n".join(lines).strip()
-        if joined:
-            doc[bparent][bkey] = joined
+    for (bp, bk), lines in block_lines.items():
+        if joined := "\n".join(lines).strip():
+            doc[bp][bk] = joined
         else:
-            errors.append(f"orca.yaml: {bparent}.{bkey} block scalar is empty")
+            err(f"orca.yaml: {bp}.{bk} block scalar is empty")
     return (doc, errors)
 
 
@@ -1833,18 +1846,16 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
             err(f"{p}: unknown top-level key {key!r} (allowed: {sorted(ORCA_ALLOWED_TOP_KEYS)})")
     if "setupAgentStartupPolicy" not in doc:
         err(f"{p}: missing required lifecycle key 'setupAgentStartupPolicy'")
-    else:
-        pval = doc["setupAgentStartupPolicy"]
-        if not isinstance(pval, str) or not pval.strip():
-            if not any("setupAgentStartupPolicy" in e for e in errors):
-                err(f"{p}: setupAgentStartupPolicy requires a non-empty string")
-        elif pval not in ORCA_ALLOWED_STARTUP_POLICIES:
-            al = sorted(ORCA_ALLOWED_STARTUP_POLICIES)
-            err(f"{p}: invalid setupAgentStartupPolicy {pval!r} (allowed: {al})")
-    scripts_val = doc.get("scripts")
+    elif not isinstance(pval := doc["setupAgentStartupPolicy"], str) or not pval.strip():
+        if not any("setupAgentStartupPolicy" in e for e in errors):
+            err(f"{p}: setupAgentStartupPolicy requires a non-empty string")
+    elif pval not in ORCA_ALLOWED_STARTUP_POLICIES:
+        err(
+            f"{p}: invalid setupAgentStartupPolicy {pval!r} (allowed: {sorted(ORCA_ALLOWED_STARTUP_POLICIES)})"
+        )
     if "scripts" not in doc:
         err(f"{p}: missing required top-level key 'scripts'")
-    elif not isinstance(scripts_val, dict):
+    elif not isinstance(scripts_val := doc.get("scripts"), dict):
         if not any("scripts must be a YAML mapping" in e for e in errors):
             err(f"{p}: scripts must be a YAML mapping")
     else:
@@ -1852,15 +1863,15 @@ def _validate_orca_yaml_doc(doc: Any, errors: list[str]) -> list[str]:
         for skey in scripts_val:
             if skey not in ORCA_ALLOWED_SCRIPT_KEYS:
                 err(f"{p}: unknown scripts subkey {skey!r} (allowed: {al_s})")
-        for req_skey in al_s:
-            if req_skey not in scripts_val:
-                err(f"{p}: missing required lifecycle key 'scripts.{req_skey}'")
-            elif not isinstance(scripts_val[req_skey], str) or not scripts_val[req_skey].strip():
-                if not any(f"scripts.{req_skey}" in e for e in errors):
-                    err(f"{p}: scripts.{req_skey} requires a non-empty string")
+        for rk in al_s:
+            if rk not in scripts_val:
+                err(f"{p}: missing required lifecycle key 'scripts.{rk}'")
+            elif (not isinstance(scripts_val[rk], str) or not scripts_val[rk].strip()) and not any(
+                f"scripts.{rk}" in e for e in errors
+            ):
+                err(f"{p}: scripts.{rk} requires a non-empty string")
     if "worktree" in doc:
-        wt_val = doc["worktree"]
-        if not isinstance(wt_val, dict):
+        if not isinstance(wt_val := doc["worktree"], dict):
             if not any("worktree must be a YAML mapping" in e for e in errors):
                 err(f"{p}: worktree must be a YAML mapping")
         else:
@@ -2441,129 +2452,114 @@ def check_semantic_and_saturation_invariants(
     """Run all semantic, cryptographic ADR, clean-install, saturation, and repo hygiene checks."""
     checks: list[tuple[str, bool, str]] = []
 
+    def add(name: str, ok: bool, ok_m: str, bad_m: str) -> None:
+        checks.append((name, ok, ok_m if ok else bad_m))
+
     # [3] Disjoint L0-L10 layer ownership (0 overlaps)
     layers = manifest.get("layers", [])
-    layer_ids = [layer.get("id") for layer in layers if isinstance(layer, dict)]
-    layer_names = [layer.get("name") for layer in layers if isinstance(layer, dict)]
-    ownership_map: dict[str, str] = {}
-    overlaps: list[str] = []
-    for layer in layers:
-        if not isinstance(layer, dict):
-            continue
+    layer_ids = [x.get("id") for x in layers if isinstance(x, dict)]
+    layer_names = [x.get("name") for x in layers if isinstance(x, dict)]
+    ownership_map, overlaps = {}, []
+    for layer in (x for x in layers if isinstance(x, dict)):
         lid = str(layer.get("id"))
         for cap in layer.get("owns_exclusively", []):
             if cap in ownership_map:
                 overlaps.append(f"'{cap}' claimed by {ownership_map[cap]} and {lid}")
             else:
                 ownership_map[cap] = lid
-    layers_ok = (
-        layer_ids == EXPECTED_LAYERS
-        and len(set(layer_names)) == len(EXPECTED_LAYERS)
-        and not overlaps
-    )
+    layers_ok = layer_ids == EXPECTED_LAYERS and len(set(layer_names)) == 11 and not overlaps
     ok_l = f"11 unique layers L0-L10, {len(ownership_map)} exclusive domains, 0 overlaps"
-    lmsg = ok_l if layers_ok else f"ids={layer_ids}, overlaps={overlaps}"
-    checks.append(("disjoint_L0_L10_layers", layers_ok, lmsg))
+    add("disjoint_L0_L10_layers", layers_ok, ok_l, f"ids={layer_ids}, overlaps={overlaps}")
 
     def _walk_re(obj: Any, pfx: str, rx: re.Pattern[str]) -> list[str]:
-        return [
-            f"{p} matched {m.group(0)!r}" for p, t in _walk_strings(obj, pfx) if (m := rx.search(t))
-        ]
+        return [f"{p} matched {m[0]!r}" for p, t in _walk_strings(obj, pfx) if (m := rx.search(t))]
 
-    # [4] Zero retiring Nov 30, 2026 models in active slots (all roots except deprecations_and_sunsets)
-    retiring_hits = [
-        h
-        for rk, sec in manifest.items()
-        if rk != "deprecations_and_sunsets"
-        for h in _walk_re(sec, f"$.{rk}", RETIRING_NOV30_RE)
-    ]
+    # [4] Zero retiring Nov 30, 2026 models in active slots
+    rhits: list[str] = []
+    for rk, sec in manifest.items():
+        if rk != "deprecations_and_sunsets":
+            rhits.extend(_walk_re(sec, f"$.{rk}", RETIRING_NOV30_RE))
     ok_r = "0 retiring Nov 30, 2026 models in active slots (dot/hyphen/underscore normalized)"
-    rmsg = "; ".join(retiring_hits) if retiring_hits else ok_r
-    checks.append(("zero_retiring_nov30_models_active", not retiring_hits, rmsg))
+    add("zero_retiring_nov30_models_active", not rhits, ok_r, "; ".join(rhits))
 
     # [5] Zero unpinned placeholders (TBD/TODO/FIXME/XXX/PLACEHOLDER/latest) anywhere
-    placeholder_hits = _walk_re(manifest, "$", PLACEHOLDER_RE)
+    ph_hits = _walk_re(manifest, "$", PLACEHOLDER_RE)
     ok_p = "0 TBD/TODO/FIXME/XXX/PLACEHOLDER/latest tokens across entire manifest"
-    pmsg = "; ".join(placeholder_hits) if placeholder_hits else ok_p
-    checks.append(("zero_unpinned_placeholders", not placeholder_hits, pmsg))
+    add("zero_unpinned_placeholders", not ph_hits, ok_p, "; ".join(ph_hits))
 
     # [6] All 9 cross-session routing mechanisms present uniquely
     routes = manifest.get("cross_session_routing", {}).get("routes", [])
     route_ids = [r.get("id") for r in routes if isinstance(r, dict)]
     routes_ok = sorted(route_ids) == sorted(EXPECTED_ROUTE_IDS)
     ok_rt = f"All {len(EXPECTED_ROUTE_IDS)} canonical cross-session routes present uniquely"
-    rtmsg = ok_rt if routes_ok else f"Found route_ids={route_ids}"
-    checks.append(("cross_session_9_routes_complete", routes_ok, rtmsg))
+    add("cross_session_9_routes_complete", routes_ok, ok_rt, f"Found route_ids={route_ids}")
 
     # [7] Exact 7 compounding flywheel stages in order 1..7 + hard anti-bloat ratchets
-    flywheel = manifest.get("compounding_flywheel", {})
-    stages = flywheel.get("stages", [])
-    stage_ids = [s.get("id") for s in stages if isinstance(s, dict)]
-    stage_orders = [s.get("stage_order") for s in stages if isinstance(s, dict)]
-    ratchets = flywheel.get("anti_bloat_ratchets", {})
-    promo = flywheel.get("promotion_criteria", {})
-    mcp_eager = ratchets.get("mcp_eager_max_tools")
-    cadence_errors = _validate_multi_hour_cadence(manifest)
-    flywheel_ok = (
-        stage_ids == EXPECTED_FLYWHEEL_STAGES
-        and stage_orders == [1, 2, 3, 4, 5, 6, 7]
-        and ratchets.get("rule_file_max_bytes") == 24000
-        and ratchets.get("rules_aggregate_budget_tokens") == 20000
-        and isinstance(mcp_eager, int)
-        and mcp_eager <= 3
-        and ratchets.get("delete_to_add_policy") is True
-        and ratchets.get("temporal_invalidation_required") is True
-        and promo.get("skillevaluator_tier1_max_high_or_critical") == 0
-        and promo.get("skillevaluator_tier1_min_score", 0) >= 70
-        and promo.get("skillevaluator_tier3_min_per_dimension", 0) >= 0.50
-        and promo.get("skillevaluator_tier3_min_skill_lift", 0) >= 0.05
-        and not cadence_errors
+    fw = manifest.get("compounding_flywheel", {})
+    stages = [s for s in fw.get("stages", []) if isinstance(s, dict)]
+    s_ids, s_ord = [s.get("id") for s in stages], [s.get("stage_order") for s in stages]
+    rat, pro = fw.get("anti_bloat_ratchets", {}), fw.get("promotion_criteria", {})
+    mcp_e, cad_err = rat.get("mcp_eager_max_tools"), _validate_multi_hour_cadence(manifest)
+    fw_ok = (
+        s_ids == EXPECTED_FLYWHEEL_STAGES
+        and s_ord == [1, 2, 3, 4, 5, 6, 7]
+        and rat.get("rule_file_max_bytes") == 24000
+        and rat.get("rules_aggregate_budget_tokens") == 20000
+        and isinstance(mcp_e, int)
+        and mcp_e <= 3
+        and rat.get("delete_to_add_policy") is True
+        and rat.get("temporal_invalidation_required") is True
+        and pro.get("skillevaluator_tier1_max_high_or_critical") == 0
+        and pro.get("skillevaluator_tier1_min_score", 0) >= 70
+        and pro.get("skillevaluator_tier3_min_per_dimension", 0) >= 0.50
+        and pro.get("skillevaluator_tier3_min_skill_lift", 0) >= 0.05
+        and not cad_err
     )
-    cadence_obj = flywheel.get("multi_hour_cadence")
-    cadence_cycles = cadence_obj.get("cycles") if isinstance(cadence_obj, dict) else None
+    co = fw.get("multi_hour_cadence")
+    cc = co.get("cycles") if isinstance(co, dict) else None
     cn = ""
-    if isinstance(cadence_cycles, list):
-        cn = f", multi_hour_cadence ({len(cadence_cycles)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
+    if isinstance(cc, list):
+        cn = f", multi_hour_cadence ({len(cc)} cycles, cross-vendor/cron/allowlist/host-scope verified)"
     ok_f = f"7 stages (1..7), promotion gates (T1>=70/0 HIGH+CRIT, T3>=0.50/lift>=0.05), ratchets (24KB/20k/<=3 eager/delete-to-add){cn}"
-    f_err = f"stage_ids={stage_ids}, orders={stage_orders}, cadence_errors={cadence_errors}"
-    fmsg = ok_f if flywheel_ok else f_err
-    checks.append(("compounding_7_stages_and_ratchets", flywheel_ok, fmsg))
+    f_err = f"stage_ids={s_ids}, orders={s_ord}, cadence_errors={cad_err}"
+    add("compounding_7_stages_and_ratchets", fw_ok, ok_f, f_err)
 
-    # [8] Security invariants (zero AGY Linux bubblewrap, resolved absolute deny paths, fail-closed)
+    # [8] Security invariants
     sec = manifest.get("security_invariants", {})
-    linux_prim = str(sec.get("os_sandbox_primitives", {}).get("linux", ""))
-    l0_local = " ".join(layers[0].get("canonical_upstream_local", [])) if layers else ""
-    deny_rules = sec.get("standing_deny_rules_baseline", [])
-    deny_paths_resolved = bool(deny_rules) and all("(~/" not in str(rule) for rule in deny_rules)
-    csr_inv = manifest.get("cross_session_routing", {}).get(
-        "security_and_idempotency_invariants", {}
-    )
-    _sec_true = "os_sandbox_required hooks_fail_closed_wrapper_mandatory host_verified_facts_mandatory zero_committed_secrets"
+    lp = str(sec.get("os_sandbox_primitives", {}).get("linux", ""))
+    l0 = " ".join(layers[0].get("canonical_upstream_local", [])) if layers else ""
+    dr = sec.get("standing_deny_rules_baseline", [])
+    csr = manifest.get("cross_session_routing", {}).get("security_and_idempotency_invariants", {})
+    _st = "os_sandbox_required hooks_fail_closed_wrapper_mandatory host_verified_facts_mandatory zero_committed_secrets"
     sec_ok = (
-        all(sec.get(k) is True for k in _sec_true.split())
+        all(sec.get(k) is True for k in _st.split())
         and sec.get("permission_precedence") == "Deny > Ask > Allow"
-        and deny_paths_resolved
-        and csr_inv.get("messages_are_input_never_authority") is True
-        and "bubblewrap" not in (linux_prim + "\n" + l0_local).lower()
+        and bool(dr)
+        and all("(~/" not in str(r) for r in dr)
+        and csr.get("messages_are_input_never_authority") is True
+        and "bubblewrap" not in (lp + "\n" + l0).lower()
     )
     ok_s = "OS sandbox required (Linux namespaces/macOS Seatbelt/Win AppContainer), Deny>Ask>Allow, resolved deny paths, fail-closed hooks, host-verified facts, zero secrets"
-    smsg = ok_s if sec_ok else "One or more mandatory security invariants failed"
-    checks.append(("security_and_sandbox_invariants", sec_ok, smsg))
+    add(
+        "security_and_sandbox_invariants",
+        sec_ok,
+        ok_s,
+        "One or more mandatory security invariants failed",
+    )
 
-    # [9] AGY surface alignment (5 products, 7 extensions, `agy acp`, non-enterprise standalone IDE)
+    # [9] AGY surface alignment
     surf = manifest.get("surfaces", {})
     exts = surf.get("antigravity_extensions", {}).get("integrations", [])
-    ext_ids = {e.get("id") for e in exts if isinstance(e, dict)}
-    exp_exts = set("vscode visual_studio jetbrains zed xcode eclipse android_studio".split())
+    eids = {e.get("id") for e in exts if isinstance(e, dict)}
+    exp_e = set("vscode visual_studio jetbrains zed xcode eclipse android_studio".split())
     surf_ok = (
         surf.get("official_product_count") == 5
         and surf.get("antigravity_cli", {}).get("acp_subcommand") == "agy acp"
         and surf.get("antigravity_ide", {}).get("enterprise_supported") is False
-        and ext_ids == exp_exts
+        and eids == exp_e
     )
     ok_sf = "5 AGY products, 7 IDE extensions, `agy acp`, standalone IDE enterprise_supported=false"
-    sfmsg = ok_sf if surf_ok else f"ext_ids={sorted(str(x) for x in ext_ids)}"
-    checks.append(("agy_5_surfaces_7_extensions", surf_ok, sfmsg))
+    add("agy_5_surfaces_7_extensions", surf_ok, ok_sf, f"ext_ids={sorted(str(x) for x in eids)}")
 
     # [11] & [12] ADR 12-file bounded bijection, MADR 4.0.0 structure, and byte-for-byte SHA-256 parity
     checks.extend(check_adr_governance(manifest, repo_root))
@@ -2599,37 +2595,33 @@ def check_semantic_and_saturation_invariants(
                 rerr(f"entries[{idx}] ({eid}): invalid official_url {url!r}")
     if missing_layers := [lid for lid in EXPECTED_LAYERS if lid not in covered_layers]:
         rerr(f"missing clean-install coverage for layers: {missing_layers}")
-    reg_ok = not reg_errors
     ok_rg = f"11/11 layers (L0-L10) covered across {len(seen_reg_ids)} pinned clean-install upstream entries (0 unpinned/latest)"
-    rgmsg = ok_rg if reg_ok else "; ".join(reg_errors)
-    checks.append(("clean_install_registry_coverage", reg_ok, rgmsg))
+    add("clean_install_registry_coverage", not reg_errors, ok_rg, "; ".join(reg_errors))
 
     # [14] Saturation proof invariants & symmetric runtime convergence rationale (v3.4.0+)
     sat = manifest.get("saturation_proof", {})
-    adr_count_actual = len(manifest.get("adr_governance", {}).get("adrs", []))
-    rcr_errors = _validate_runtime_convergence_rationale(manifest)
-    rcr_block = manifest.get("runtime_convergence_rationale")
-    rcr_decs = rcr_block.get("decisions") if isinstance(rcr_block, dict) else None
-    rcr_note = ""
-    if isinstance(rcr_decs, list):
-        rcr_note = f", runtime_convergence_rationale ({len(rcr_decs)} symmetric upstream decisions)"
+    adr_n = len(manifest.get("adr_governance", {}).get("adrs", []))
+    rcr_err = _validate_runtime_convergence_rationale(manifest)
+    rb = manifest.get("runtime_convergence_rationale")
+    rd = rb.get("decisions") if isinstance(rb, dict) else None
+    rn = (
+        f", runtime_convergence_rationale ({len(rd)} symmetric upstream decisions)"
+        if isinstance(rd, list)
+        else ""
+    )
     sat_ok = (
         sat.get("saturation_status") == "saturated"
         and sat.get("zero_self_invention_verified") is True
         and sat.get("unresolved_contradictions") == 0 == sat.get("unverified_claims")
-        and sat.get("adr_count") == 12 == adr_count_actual
+        and sat.get("adr_count") == 12 == adr_n
         and sat.get("layer_count") == 11 == len(layers)
         and sat.get("disjoint_overlap_count") == 0 == len(overlaps)
         and sat.get("clean_install_layers_covered") == 11 == len(covered_layers)
-        and not rcr_errors
+        and not rcr_err
     )
-    ok_st = f"saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rcr_note}"
-    stmsg = (
-        ok_st
-        if sat_ok
-        else f"saturation_proof invariant failed: rcr_errors={rcr_errors}, sat={sat!r}"
-    )
-    checks.append(("saturation_proof_invariants", sat_ok, stmsg))
+    ok_st = f"saturation_status='saturated', zero_self_invention_verified=true, 0 contradictions, 0 unverified claims, 12/12 ADRs, 11/11 layers, 0 overlaps{rn}"
+    st_err = f"saturation_proof invariant failed: rcr_errors={rcr_err}, sat={sat!r}"
+    add("saturation_proof_invariants", sat_ok, ok_st, st_err)
 
     # [15]–[18] Hygiene, upstream provenance, portal integrity & zero-wrapper plugin contract
     checks.append(check_repo_hygiene_ratchet(repo_root))
@@ -2647,10 +2639,8 @@ def _verify_manifest_data(
     schema_path: Path,
 ) -> int:
     schema_draft = schema.get("$schema")
-    schema_draft_ok = schema_draft == "https://json-schema.org/draft/2020-12/schema"
     schema_errors = validate_against_schema(manifest, schema, schema)
     semantic_checks = check_semantic_and_saturation_invariants(manifest, effective_root)
-
     expected_digest, payload_bytes = compute_canonical_digest(manifest)
     integrity = manifest.get("integrity", {})
     recorded_digest = integrity.get("sha256", "")
@@ -2661,19 +2651,20 @@ def _verify_manifest_data(
         and bool(SHA256_RE.match(str(recorded_digest)))
         and recorded_digest == expected_digest
     )
-
-    # Order 18 gates: [01..02] schema, [03..09] v1 semantic, [10] root SHA-256, [11..18] ADR/registry/hygiene/provenance/portal/plugin gates
     sc_msg = "0 errors" if not schema_errors else f"{len(schema_errors)} errors"
     sl_ok = f"verified ({payload_bytes} canonical bytes) sha256={expected_digest}"
     sl_err = f"mismatch recorded={recorded_digest!r} computed={expected_digest!r}"
     ordered_results: list[tuple[str, bool, str]] = [
-        ("schema_draft_2020_12", schema_draft_ok, str(schema_draft)),
+        (
+            "schema_draft_2020_12",
+            schema_draft == "https://json-schema.org/draft/2020-12/schema",
+            str(schema_draft),
+        ),
         ("schema_validation", not schema_errors, sc_msg),
         *semantic_checks[:7],
         ("sha256_integrity_seal", seal_ok, sl_ok if seal_ok else sl_err),
         *semantic_checks[7:],
     ]
-
     print(f"Manifest  : {manifest_path}\nSchema    : {schema_path}\nRepo Root : {effective_root}")
     passed_count = sum(ok for _, ok, _ in ordered_results)
     for idx, (name, ok, detail) in enumerate(ordered_results, start=1):
@@ -2681,10 +2672,10 @@ def _verify_manifest_data(
         if name == "schema_validation":
             for err in schema_errors:
                 print(f"  - SCHEMA ERROR: {err}")
-
     passed = passed_count == len(ordered_results)
-    print(f"CHECKS    : {passed_count}/{len(ordered_results)} passed")
-    print(f"RESULT    : {'VERIFIED PASS' if passed else 'VERIFICATION FAILED'}")
+    print(
+        f"CHECKS    : {passed_count}/{len(ordered_results)} passed\nRESULT    : {'VERIFIED PASS' if passed else 'VERIFICATION FAILED'}"
+    )
     return 0 if passed else 1
 
 
@@ -2705,7 +2696,6 @@ def run_verify(manifest_path: Path, schema_path: Path, repo_root: Path | None = 
 
 def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = None) -> int:
     effective_root, schema, manifest = _load_verify_inputs(manifest_path, schema_path, repo_root)
-
     adr_gov = manifest.get("adr_governance")
     if not isinstance(adr_gov, dict) or not isinstance(adr_gov.get("adrs"), list):
         print("SEAL ERROR: manifest missing 'adr_governance.adrs' list", file=sys.stderr)
@@ -2715,12 +2705,12 @@ def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = No
             print("SEAL ERROR: non-object entry in 'adr_governance.adrs'", file=sys.stderr)
             return 1
         rel_file = str(entry.get("file", ""))
-        adr_path = resolve_safe_repo_path(effective_root, rel_file)
-        if adr_path is None or not adr_path.is_file():
+        if (
+            adr_path := resolve_safe_repo_path(effective_root, rel_file)
+        ) is None or not adr_path.is_file():
             print(f"SEAL ERROR: cannot hash {rel_file!r} under {effective_root}", file=sys.stderr)
             return 1
         entry["sha256"] = compute_file_sha256(adr_path)
-
     if not isinstance(manifest.get("integrity"), dict):
         manifest["integrity"] = {}
     manifest["integrity"].update(
@@ -2730,12 +2720,9 @@ def run_seal(manifest_path: Path, schema_path: Path, repo_root: Path | None = No
     )
     digest, payload_bytes = compute_canonical_digest(manifest)
     manifest["integrity"]["sha256"] = digest
-
-    # Fail-closed: verify full 18/18 candidate in memory BEFORE writing to disk
     if _verify_manifest_data(manifest, schema, effective_root, manifest_path, schema_path) != 0:
         print("SEAL ABORTED: candidate failed verification; disk file untouched.", file=sys.stderr)
         return 1
-
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
     print(
         f"SEALED: {manifest_path} ({payload_bytes} canonical bytes, 12 ADR SHA-256) sha256={digest}"
