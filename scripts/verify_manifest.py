@@ -1363,7 +1363,7 @@ def check_repo_hygiene_ratchet(repo_root: Path) -> tuple[str, bool, str]:
         jf = resolve_safe_repo_path(repo_root, rel_json)
         if jf is None or not jf.is_file() or _is_secret_path(jf):
             err(f"missing or forbidden owned config {rel_json!r}")
-        elif "(~/" in jf.read_text(encoding="utf-8"):
+        elif re.search(r"\(\s*~/", jf.read_text(encoding="utf-8")):
             err(f"{rel_json}: contains unexpanded tilde rule '(~/'")
 
     # 6. Programmatic SLOC caps (thin-adapter hooks <= 220 SLOC; workflow <= 300; governance verifiers scoped explicitly)

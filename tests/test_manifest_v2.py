@@ -1981,6 +1981,249 @@ class TestCompoundingManifestV2(unittest.TestCase):
         finally:
             td.cleanup()
 
+    def test_36b_workflow_hardening_empty_permissions_instruction_models_and_tilde_controls(
+        self,
+    ) -> None:
+        """Preserve per-job unconditional harden-runner, empty top-level permissions, owned Markdown retired-model scan, and whitespace-tolerant tilde deny-rule checks after retiring external reusable gate."""
+
+        def _audit_workflow_yaml(wf_text: str) -> list[str]:
+            errors: list[str] = []
+            lines = wf_text.splitlines()
+            top_perm_idx: int | None = None
+            jobs_idx: int | None = None
+            for i, raw in enumerate(lines):
+                if not raw.strip() or raw.lstrip().startswith("#"):
+                    continue
+                indent = len(raw) - len(raw.lstrip(" "))
+                if indent == 0:
+                    key = raw.split(":", 1)[0].strip()
+                    if key == "permissions":
+                        top_perm_idx = i
+                    elif key == "jobs":
+                        jobs_idx = i
+            if top_perm_idx is None:
+                errors.append("missing top-level permissions: {}")
+            else:
+                val = lines[top_perm_idx].split(":", 1)[1].split("#", 1)[0].strip()
+                has_child = False
+                for nxt in lines[top_perm_idx + 1 :]:
+                    if not nxt.strip() or nxt.lstrip().startswith("#"):
+                        continue
+                    if (len(nxt) - len(nxt.lstrip(" "))) > 0:
+                        has_child = True
+                    break
+                if val != "{}" or has_child:
+                    errors.append(f"top-level permissions must be empty {{}}, got {val!r}")
+
+            if jobs_idx is None:
+                errors.append("missing top-level jobs block")
+            else:
+                job_blocks: list[tuple[str, list[str]]] = []
+                cur_job: str | None = None
+                cur_lines: list[str] = []
+                job_indent: int | None = None
+                for raw in lines[jobs_idx + 1 :]:
+                    if not raw.strip() or raw.lstrip().startswith("#"):
+                        continue
+                    indent = len(raw) - len(raw.lstrip(" "))
+                    if indent == 0:
+                        break
+                    if job_indent is None:
+                        job_indent = indent
+                    if indent == job_indent and ":" in raw:
+                        if cur_job is not None:
+                            job_blocks.append((cur_job, cur_lines))
+                        cur_job = raw.split(":", 1)[0].strip()
+                        cur_lines = []
+                    elif cur_job is not None:
+                        cur_lines.append(raw)
+                if cur_job is not None:
+                    job_blocks.append((cur_job, cur_lines))
+
+                for jname, jlines in job_blocks:
+                    prop_indent = (
+                        min(len(ln) - len(ln.lstrip(" ")) for ln in jlines) if jlines else 0
+                    )
+                    has_runs_on = any(
+                        (len(ln) - len(ln.lstrip(" "))) == prop_indent
+                        and ln.strip().startswith("runs-on:")
+                        for ln in jlines
+                    )
+                    if not has_runs_on:
+                        continue
+                    steps_pos = next(
+                        (
+                            idx
+                            for idx, ln in enumerate(jlines)
+                            if (len(ln) - len(ln.lstrip(" "))) == prop_indent
+                            and ln.strip().startswith("steps:")
+                        ),
+                        None,
+                    )
+                    if steps_pos is None:
+                        errors.append(f"job {jname!r} missing steps block")
+                        continue
+                    step_lines: list[str] = []
+                    first_step_indent: int | None = None
+                    for sln in jlines[steps_pos + 1 :]:
+                        s_indent = len(sln) - len(sln.lstrip(" "))
+                        if s_indent <= prop_indent:
+                            break
+                        stripped = sln.strip()
+                        if first_step_indent is None:
+                            if stripped.startswith("- "):
+                                first_step_indent = s_indent
+                                step_lines.append(stripped[2:].strip())
+                            else:
+                                break
+                        else:
+                            if s_indent == first_step_indent and stripped.startswith("- "):
+                                break
+                            if s_indent > first_step_indent:
+                                step_lines.append(stripped)
+                    if not step_lines:
+                        errors.append(f"job {jname!r} has empty steps list")
+                        continue
+                    step_kv: dict[str, str] = {}
+                    for entry in step_lines:
+                        if ":" in entry and not entry.startswith("#"):
+                            k, v = entry.split(":", 1)
+                            step_kv[k.strip()] = v.split("#", 1)[0].strip().strip('"').strip("'")
+                    uses_val = step_kv.get("uses", "")
+                    if not vm.HARDEN_RUNNER_RE.match(uses_val):
+                        errors.append(
+                            f"job {jname!r} first step must be SHA-pinned step-security/harden-runner"
+                        )
+                    if "if" in step_kv:
+                        errors.append(
+                            f"job {jname!r} harden-runner step must be unconditional (no if:)"
+                        )
+                    coe = step_kv.get("continue-on-error")
+                    if coe is not None and coe.lower() != "false":
+                        errors.append(
+                            f"job {jname!r} harden-runner step must not set continue-on-error={coe!r}"
+                        )
+
+            if importlib.util.find_spec("yaml") is not None:
+                yaml_mod = importlib.import_module("yaml")
+                doc = yaml_mod.safe_load(wf_text)
+                if not isinstance(doc, dict) or doc.get("permissions") != {}:
+                    errors.append("PyYAML: top-level permissions must be {}")
+                for jname, jcfg in (doc.get("jobs") or {}).items():
+                    if isinstance(jcfg, dict) and "runs-on" in jcfg:
+                        steps = jcfg.get("steps") or []
+                        if not steps or not isinstance(steps[0], dict):
+                            errors.append(f"PyYAML: job {jname!r} missing first step")
+                            continue
+                        first = steps[0]
+                        if not vm.HARDEN_RUNNER_RE.match(str(first.get("uses", ""))):
+                            errors.append(f"PyYAML: job {jname!r} first step not harden-runner")
+                        if "if" in first:
+                            errors.append(f"PyYAML: job {jname!r} harden-runner has if:")
+                        if first.get("continue-on-error") not in (None, False):
+                            errors.append(
+                                f"PyYAML: job {jname!r} harden-runner has continue-on-error"
+                            )
+            return errors
+
+        # 1. All live workflows pass unconditionally
+        wf_files = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        self.assertEqual(len(wf_files), 2)
+        for wf in wf_files:
+            self.assertEqual(
+                _audit_workflow_yaml(wf.read_text(encoding="utf-8")),
+                [],
+                msg=f"{wf.name} failed supply-chain hardening/permissions audit",
+            )
+
+        # 2. Negative controls on docs workflow copy
+        docs_wf = (REPO_ROOT / ".github" / "workflows" / "sota-docs-pages.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.replace(
+                    "      - name: Harden runner egress telemetry\n",
+                    "      - name: Harden runner egress telemetry\n        continue-on-error: true\n",
+                    1,
+                )
+            ),
+            msg="continue-on-error: true on harden-runner must fail",
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.replace(
+                    "      - name: Harden runner egress telemetry\n",
+                    "      - name: Harden runner egress telemetry\n        if: ${{ always() }}\n",
+                    1,
+                )
+            ),
+            msg="conditional if: on harden-runner must fail",
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.replace(
+                    "permissions: {}",
+                    "permissions:\n  contents: read",
+                    1,
+                )
+            ),
+            msg="non-empty top-level permissions must fail",
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.rstrip("\n")
+                + "\n\n  unhardened:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n"
+            ),
+            msg="second runner job without harden-runner must fail",
+        )
+
+        # 3. Owned Markdown instructions & plugin docs contain zero retiring Nov-30 models (+ negative control)
+        def _scan_owned_md_for_retiring(root: Path) -> list[str]:
+            targets = [
+                root / "AGENTS.md",
+                *sorted((root / ".agents" / "rules").glob("*.md")),
+                *sorted((root / ".agents" / "skills").rglob("SKILL.md")),
+                *sorted((root / "plugins" / "agy-sota-practice").rglob("*.md")),
+                *sorted((root / "templates").glob("*.md")),
+            ]
+            hits: list[str] = []
+            for path in targets:
+                if path.is_file() and not vm._is_secret_path(path):
+                    matches = vm.RETIRING_NOV30_RE.findall(path.read_text(encoding="utf-8"))
+                    if matches:
+                        hits.append(f"{path.relative_to(root).as_posix()}: {matches}")
+            return hits
+
+        self.assertEqual(_scan_owned_md_for_retiring(REPO_ROOT), [])
+
+        # 4. Negative controls: retiring model in .agents/rules + whitespace before ~/ in owned deny rules
+        td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
+        try:
+            rule_md = troot / ".agents" / "rules" / "adr-and-manifest-gates.md"
+            rule_md.write_text(
+                rule_md.read_text(encoding="utf-8") + "\nUse claude-opus-4-6 for verification.\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                _scan_owned_md_for_retiring(troot),
+                msg="retiring model in owned .agents/rules Markdown must be detected",
+            )
+            perm_json = troot / ".agents" / "templates" / "permissions.baseline.json"
+            perm_json.write_text(
+                perm_json.read_text(encoding="utf-8").replace(
+                    '"deny": [',
+                    '"deny": ["edit_file( ~/private/)", ',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            _gname, ok_hyg, detail_hyg = vm.check_repo_hygiene_ratchet(troot)
+            self.assertFalse(ok_hyg, msg="whitespace-prefixed tilde deny rule must fail Gate 15")
+            self.assertIn("unexpanded tilde rule", detail_hyg)
+        finally:
+            td.cleanup()
+
     def test_37_gate_13_sbom_osv_multiset_rejects_equal_count_mismatch(self) -> None:
         check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
         ci_yml = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
