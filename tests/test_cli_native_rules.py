@@ -1137,3 +1137,33 @@ class TestCliNativeRules(unittest.TestCase):
             0,
             msg=f"ast-grep --no-ignore hidden failed:\n{proc.stdout}\n{proc.stderr}",
         )
+
+    def test_w122_opa_policy_and_debt_register_ratchet(self) -> None:
+        import tomllib
+
+        rego = REPO_ROOT / "policy" / "zero_self_invention_agy.rego"
+        rego_test = REPO_ROOT / "policy" / "zero_self_invention_agy_test.rego"
+        self.assertTrue(rego.is_file() and not rego.is_symlink())
+        self.assertTrue(rego_test.is_file() and not rego_test.is_symlink())
+
+        with (REPO_ROOT / "upstream-map.toml").open("rb") as fh:
+            umap = tomllib.load(fh)
+        reg = umap["self_invention_debt_register"]
+        self.assertEqual(reg["policy"], "ratchet_only_delete_to_add")
+        self.assertLessEqual(reg["ratchet_cap"], 5)
+        self.assertLessEqual(len(reg["runners"]), reg["ratchet_cap"])
+        for runner in reg["runners"]:
+            target = REPO_ROOT / runner["path"]
+            self.assertTrue(target.is_file() and not target.is_symlink(), msg=runner["path"])
+            loc = len(target.read_text(encoding="utf-8").splitlines())
+            self.assertLessEqual(
+                loc,
+                runner["max_loc"],
+                msg=f"{runner['path']} exceeded max_loc {runner['max_loc']} (got {loc})",
+            )
+
+        wf_txt = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c", wf_txt)
+        self.assertIn("opa test policy -v", wf_txt)

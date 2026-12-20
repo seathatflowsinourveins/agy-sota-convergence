@@ -1954,6 +1954,8 @@
       "plugins/agy-sota-practice/templates/sidecar.scheduled.json",
       "plugins/agy-sota-practice/workflows/sota_convergence_audit.py",
       "plugins/agy-sota-practice/workflows/workflow.json",
+      "policy/zero_self_invention_agy.rego",
+      "policy/zero_self_invention_agy_test.rego",
       "prek.toml",
       "pyproject.toml",
       "rules/ast-grep/no-bypass-permissions-or-unsandboxed.yml",
@@ -2411,6 +2413,6 @@
     "algorithm": "sha256",
     "canonicalization": "json-utf8-sort-keys-compact",
     "payload_scope": "root_excluding_integrity_sha256",
-    "sha256": "6a634e1425e2e2cf3959b3e532f6b084e35a8abd348e0c2eaaae9fa16f31a151"
+    "sha256": "9b11fb89dffdd38f5cce7ff829042a6d27d298926c59e12528a80acdb140257f"
   }
 }

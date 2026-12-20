@@ -99,6 +99,15 @@ jobs:
           uvx ruff==0.17.7 check .
           uvx ruff==0.17.7 format --check .
 
+      - name: Run OPA Rego v1 Zero-Self-Invention Gate (SHA-256 pinned v1.23.3)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/opa \
+            https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static
+          echo "eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c  /tmp/opa" | sha256sum -c -
+          chmod +x /tmp/opa
+          /tmp/opa test policy -v
+
       - name: Run ty static type checker
         run: uvx ty==1.4.0 check
 
