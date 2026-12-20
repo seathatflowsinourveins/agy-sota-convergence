@@ -117,10 +117,21 @@ jobs:
               for p in (root / "docs" / "adrs").glob("ADR-*.md")
               if (m := re.match(r"^(ADR-\d{4})-", p.name))
           })
+          previous_max_loc = {
+              "scripts/verify_manifest.py": 2746,
+              "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py": 2401,
+              "scripts/audit_ecosystem_hygiene.py": 886,
+              "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py": 422,
+              "scripts/evaluate_skills.py": 386,
+          }
+          all_runner_paths = sorted(
+              {r["path"] for r in reg["runners"]} | set(previous_max_loc.keys())
+          )
           file_loc = {
-              r["path"]: len((root / r["path"]).read_text(encoding="utf-8").splitlines())
-              for r in reg["runners"]
-              if (root / r["path"]).is_file()
+              p: len((root / p).read_text(encoding="utf-8").splitlines())
+              if (root / p).is_file()
+              else 0
+              for p in all_runner_paths
           }
           payload = {
               "adr_ids": adrs,
@@ -129,13 +140,7 @@ jobs:
                   for a in umap["adapters"]
               ],
               "previous_ratchet_cap": 5,
-              "previous_max_loc": {
-                  "scripts/verify_manifest.py": 2746,
-                  "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/dispatch_route.py": 2401,
-                  "scripts/audit_ecosystem_hygiene.py": 886,
-                  "plugins/agy-sota-practice/skills/cross-session-handoff/scripts/seal_checkpoint.py": 422,
-                  "scripts/evaluate_skills.py": 386,
-              },
+              "previous_max_loc": previous_max_loc,
               "debt_register": {
                   "ratchet_cap": reg["ratchet_cap"],
                   "runners": [{"path": r["path"], "max_loc": r["max_loc"]} for r in reg["runners"]],

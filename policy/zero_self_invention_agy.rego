@@ -115,7 +115,8 @@ deny contains msg if {
 deny contains msg if {
 	some path, prev_max in input.previous_max_loc
 	not path in {r.path | some r in input.debt_register.runners}
-	msg := sprintf("AGY previously frozen runner missing from register: %s (prev max_loc=%d)", [path, prev_max])
+	object.get(input.file_loc, path, 0) > 0
+	msg := sprintf("AGY previously frozen runner still exists on disk but missing from register: %s (prev max_loc=%d)", [path, prev_max])
 }
 
 deny contains msg if {

@@ -18932,6 +18932,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
             ),
         )
+        w126_2026_12_20_ids = {"ADR-0012"}
         grand_reset_2026_12_19_ids = {
             "ADR-0001",
             "ADR-0003",
@@ -18950,12 +18951,16 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         for adr_id, rel in amended_w26:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             expected_newest = (
-                "2026-12-19"
-                if adr_id in grand_reset_2026_12_19_ids
+                "2026-12-20"
+                if adr_id in w126_2026_12_20_ids
                 else (
-                    "2026-12-18"
-                    if adr_id in wave_b_amended_ids
-                    else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+                    "2026-12-19"
+                    if adr_id in grand_reset_2026_12_19_ids
+                    else (
+                        "2026-12-18"
+                        if adr_id in wave_b_amended_ids
+                        else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+                    )
                 )
             )
             with self.subTest(adr=adr_id, mode="w26_desc_2026_12_16"):
