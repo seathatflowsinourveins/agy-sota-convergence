@@ -1,10 +1,10 @@
 # GitHub SOTA Workflows & Live Public Ecosystem Governance Standard
 
-**As-of Date:** 2026-12-11
+**As-of Date:** 2026-12-20
 
 **Manifest Baseline:** `v3.4.6` / Schema `2.3.0` (`ADR-0001`, `ADR-0010`, `ADR-0012`)
 
-This guide defines the fail-closed GitHub Actions, supply-chain hardening, and reusable workflow standard shared across the four converged engineering repositories in our workspace ecosystem.
+This guide defines the fail-closed GitHub Actions and supply-chain hardening standard shared across the three sovereign active engineering repositories in our workspace ecosystem (`seathatflowsinourveins/{agy-sota-convergence,mac-sota-ecosystem,noesis}`). Legacy `native-agent-stack/.github` (`dot-github`) is retired after all 19/19 sibling repositories were archived.
 
 ---
 
@@ -12,11 +12,12 @@ This guide defines the fail-closed GitHub Actions, supply-chain hardening, and r
 
 Every repository in the ecosystem adheres to one non-overlapping ownership boundary, one pinned CLI toolchain (`2026-11-28`), and one deterministic GitHub supply-chain baseline:
 
-| Repository | GitHub Visibility & Status (`2026-11-28`) | Exclusive Role | Primary CI & Docs Workflows | Governance Anchor |
+| Repository | GitHub Visibility & Status (`2026-12-20`) | Exclusive Role | Primary CI & Docs Workflows | Governance Anchor |
 | :--- | :--- | :--- | :--- | :--- |
-| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 37-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.4.0`), and drop-in `.agents/` pack. | `sota-convergence-gates.yml` (delegating to canonical `native-agent-stack/.github` reusable gate + `actionlint` via `prek`), `sota-docs-pages.yml` | `manifest/compounding_manifest.v2.json` (`v3.4.6`, 18 gates) |
-| **[`native-agent-stack/.github`](https://github.com/native-agent-stack/.github)** | **Public (Active)** | Organization control plane, shared governance ADRs (`ADR-0045`), `ECOSYSTEM_ORG_MANIFEST.json`, and org-level reusable practice workflow (`reusable-agy-sota-practice.yml`). | `ci.yml`, `reusable-agy-sota-practice.yml` | Organization governance ledger (`45/45` ADRs) |
-| **[`seathatflowsinourveins/noesis`](https://github.com/seathatflowsinourveins/noesis)** | **Public (Active)** | Active Tier-0 quantitative research & execution successor to archived `tier0-quant`, governed under zero-live-broker isolation and AGY SOTA CI standards. | Active Tier-0 quant CI & docs suites | Public Tier-0 quant successor |
+| **[`seathatflowsinourveins/agy-sota-convergence`](https://github.com/seathatflowsinourveins/agy-sota-convergence)** *(this repo)* | **Public (Active — Sovereign)** | Definitive Google Antigravity (`AGY 2.0`) SOTA practice SSOT, bounded 12-ADR MADR 4.0.0 architecture, 36-pin `UPSTREAM.md`, zero-wrapper `plugins/agy-sota-practice/` (`v3.6.0`), and drop-in `.agents/` pack. | `sota-convergence-gates.yml` (self-contained 18-gate + OPA ZSI + supply-chain + `actionlint` via `prek`), `sota-docs-pages.yml` | `manifest/compounding_manifest.v2.json` (`v3.4.6`, 18 gates) |
+| **[`seathatflowsinourveins/mac-sota-ecosystem`](https://github.com/seathatflowsinourveins/mac-sota-ecosystem)** | **Public (Active — Sovereign)** | Sovereign macOS SOTA workstation & host-foundation convergence ecosystem, OPA ZSI ratchets, and local parity doctor checks. | Self-contained macOS ecosystem CI & hygiene workflows | Sovereign macOS foundation ledger |
+| **[`seathatflowsinourveins/noesis`](https://github.com/seathatflowsinourveins/noesis)** | **Public (Active — Sovereign)** | Active Tier-0 quantitative research & execution successor to archived `tier0-quant`, governed under zero-live-broker isolation and AGY SOTA CI standards. | Active Tier-0 quant CI & docs suites | Public Tier-0 quant successor |
+| **`native-agent-stack/.github`** | **Retired Legacy** *(19/19 sibling repos archived)* | Former organization control plane and shared `reusable-agy-sota-practice.yml` workflow, decoupled and retired from active CI on `2026-12-20`. | `ci.yml`, `reusable-agy-sota-practice.yml` *(retired)* | Retired organization governance ledger |
 | **`seathatflowsinourveins/tier0-quant`** | **Archived Private** *(retained locally for continuity)* | Historical Tier-0 quant research baseline audited read-only against `v3.1.0` AGY practice & GitHub supply-chain controls. | `tier0-ci.yml`, `tier0-docs-pages.yml`, `tier0-workstation-dispatch.yml` | Archived private continuity snapshot |
 | **`seathatflowsinourveins/sota-research-convergence`** | **Archived Private** *(retained locally for continuity)* | Historical 7-plane scientific & research-engineering convergence stack (`UPSTREAM.md` + `upstream-map.toml`, Marimo notebooks, Zensical portal, `11/11` `check.sh`). | `convergence-ci.yml`, `convergence-docs-pages.yml` | Archived private continuity snapshot |
 
@@ -34,8 +35,8 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 6. **Weekday Scheduled Drift Sweeps + Manual Dispatch:** Primary CI gates run on `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), and `workflow_dispatch` so sunset or upstream drift is caught even during quiet periods.
 7. **Pinned Security & Supply-Chain Tooling (`2026-11-28`):**
    - `zizmor==1.33.1` (`--strict-collection --offline .github/workflows/` scanning every workflow file, `0` findings)
-   - Hosted CI repeats `zizmor==1.33.1 --strict-collection .github/workflows/` with the job token. Its online audits check that each pinned commit belongs to its official repository and flag known-vulnerable or confusable references. An empty token stops the step with exit `1` before zizmor runs. An API error makes zizmor itself exit nonzero; an independent run saw `101` for an unreachable API, so expect a nonzero code, not a fixed one. The hosted regular run reported one persona-suppressed finding; attributing it to `stale-action-refs` on the untagged org reusable workflow is an inference.
-   - A separate step runs `bash scripts/check.sh --verify-upstream-lifecycle .github/workflows` against the official GitHub REST and PyPI JSON APIs on every push, pull request and weekday schedule. For each of the `7` pinned Action references it requires a repository that is not archived, disabled or removed, and a release tag in the pin comment that still resolves to the pinned commit (an untagged pin must sit on the default branch). For each of the `6` exact `uvx` tool pins (`ruff`, `ty`, `zizmor`, `zensical` and `skillevaluator` from the dependency groups, plus `ast-grep-cli`) it requires a published, unyanked release with an unyanked wheel or sdist. A known bad pin exits `1` (`INVALID`); unavailable or inconsistent evidence exits `3` (`UNKNOWN`); both fail the job. The online `zizmor` step attests commit provenance, not package lifecycle.
+   - Hosted CI repeats `zizmor==1.33.1 --strict-collection .github/workflows/` with the job token. Its online audits check that each pinned commit belongs to its official repository and flag known-vulnerable or confusable references. An empty token stops the step with exit `1` before zizmor runs. An API error makes zizmor itself exit nonzero; an independent run saw `101` for an unreachable API, so expect a nonzero code, not a fixed one.
+   - A separate step runs `bash scripts/check.sh --verify-upstream-lifecycle .github/workflows` against the official GitHub REST and PyPI JSON APIs on every push, pull request and weekday schedule. For each of the `6` pinned Action references it requires a repository that is not archived, disabled or removed, and a release tag in the pin comment that still resolves to the pinned commit (an untagged pin must sit on the default branch). For each of the `6` exact `uvx` tool pins (`ruff`, `ty`, `zizmor`, `zensical` and `skillevaluator` from the dependency groups, plus `ast-grep-cli`) it requires a published, unyanked release with an unyanked wheel or sdist. A known bad pin exits `1` (`INVALID`); unavailable or inconsistent evidence exits `3` (`UNKNOWN`); both fail the job. The online `zizmor` step attests commit provenance, not package lifecycle.
    - `actionlint@1.7.12` via `prek run actionlint --all-files` (`prek.toml` sets `pass_filenames = false` so bare `actionlint` lints all on-disk `.github/workflows/*.ya?ml` — both tracked and untracked — across `scripts/check.sh` and CI)
    - No recurring lifecycle check covers the `9` dependency-group pins that CI never fetches directly (`14` total in `pyproject.toml`, `5` of which also run via `uvx` plus `ast-grep-cli`), the `10` `mise.toml` tools that `jdx/mise-action` installs (`trivy` replaced by `actionlint`), the remaining reference-only manifest pins, or transitive downloads. Dated upstream readings of those remain observations, not gates.
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
@@ -61,40 +62,18 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.4.0` + `skillspector==2.13.7` (`11` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `5/5` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, strict `zensical` (`0.1.5`) build, and the canonical 40-char SHA-pinned `native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml` job. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.4.0` + `skillspector==2.13.7` (`11` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `5/5` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, and strict `zensical` (`0.1.5`) build. |
 | `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.5 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
 
-## 4. Adopting the Canonical Org Reusable Practice Gate in Sibling Repositories
+## 4. Sovereign Self-Contained Workflows & Retired `native-agent-stack/.github` Reusable Gate
 
-To eliminate duplicated workflow regex parsers, all active repositories invoke the **single canonical 40-char SHA-pinned** [`native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml`](https://github.com/native-agent-stack/.github/blob/ab9cf32a1081102b7b3c17c1c2801b690f06ba6a/.github/workflows/reusable-agy-sota-practice.yml):
-
-```yaml
-name: AGY SOTA Practice Compliance
-
-on:
-  pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions: {}
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-jobs:
-  canonical-agy-practice:
-    permissions:
-      contents: read
-    uses: native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml@ab9cf32a1081102b7b3c17c1c2801b690f06ba6a
-```
+Following archival of all 19/19 legacy `native-agent-stack` sibling repositories, the legacy external reusable workflow (`native-agent-stack/.github/.github/workflows/reusable-agy-sota-practice.yml`) is **retired** and removed from active CI. Each of the three sovereign active repositories (`seathatflowsinourveins/{agy-sota-convergence,mac-sota-ecosystem,noesis}`) enforces its own self-contained, 40-char SHA-pinned GitHub Actions workflows with `harden-runner`, `zizmor`, `actionlint`, and `gitleaks`.
 
 ### Local Parity Verification
 
-The hosted convergence workflow runs the stdlib suite, including Gate 11 regression cases, and invokes the SBOM verification mode of `scripts/check.sh`. Its separate practice job calls the pinned organization workflow. The docs workflow builds the strict portal and uploads its artifact.
+The hosted convergence workflow runs the stdlib suite, including Gate 11 regression cases, and invokes the SBOM verification mode of `scripts/check.sh`. The docs workflow builds the strict portal and uploads its artifact.
 
 Hosted skill CI runs SkillEvaluator `1.4.0` with the `tier2` and `tier3` extras plus `skillspector==2.13.7` in a disposable Python 3.13 environment. It validates repository datasets with `CI=1 bash scripts/check.sh --validate-skill-datasets`, then runs `bash scripts/check.sh --evaluate-skill-inventory` against the five repository skills and six global skill trees pinned in [ADR-0009](adrs/ADR-0009-L7-tri-layer-compounding-memory.md#more-information). Running `bash scripts/check.sh --evaluate-skill-inventory` standalone requires `skillevaluator[tier2,tier3]==1.4.0` and `skillspector==2.13.7` on `PATH`, GitHub fetch access for the six pinned upstream trees, and the pinned `bge-small` OpenAI-compatible embedding server listening on `http://127.0.0.1:18085/v1` (missing prerequisites fail fast before network fetches). The three Orca stubs are provider-owned. Provider-internal and off-repo domain-specific skills stay on their respective routes.
 

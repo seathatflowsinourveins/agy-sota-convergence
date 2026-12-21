@@ -2,7 +2,7 @@
 
 A clean, self-contained, tamper-evident SHA-256 sealed **SOTA Convergence & Compounding Engineering** repository for **Google Antigravity (AGY 2.0)** and the late-2026 open AI agent ecosystem (`as-of 2026-12-06`).
 
-Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **37 live-verified consumer-backed upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **4/4 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **statically checked AGY audit workflow**, **two tracked GitHub Actions workflows** (the convergence workflow calls one SHA-pinned organization workflow and runs `actionlint` via `prek`, and the docs workflow builds the portal), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` locally, with [CI-mode prerequisites](docs/github-sota-workflows.md#local-parity-verification))**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
+Built strictly under the **Upstream-Only, Native-First Thin Layer** doctrine ([`ADR-0001`](docs/adrs/ADR-0001-meta-adr-convergence-and-zero-self-invention.md)): **11 strictly disjoint layers (`L0`–`L10`)**, **12 bounded MADR 4.0.0 ADRs**, **37 live-verified consumer-backed upstream install pins** (`UPSTREAM.md` + `upstream-map.toml`), **5 `ast-grep` structural ban rules** (including Python `0.0.0.0` wildcard-bind protection), a **drop-in fail-closed `.agents/` harness pack**, a **distributable zero-wrapper native AGY Practice Plugin (`plugins/agy-sota-practice/` `v3.4.0`, `agy plugin validate --strict` `0` findings)**, **4/4 canonical `agentskills.io` `evals/evals.json` behavioral datasets**, a **statically checked AGY audit workflow**, **two tracked GitHub Actions workflows** (the self-contained convergence workflow runs `actionlint` via `prek` with legacy `native-agent-stack/.github` retired, and the docs workflow builds the portal), a **strict-verified 26-page Zensical (`0.1.4`) portal**, a **one-command 15-step verifier (`scripts/check.sh`, `15/15` locally, with [CI-mode prerequisites](docs/github-sota-workflows.md#local-parity-verification))**, and an **18-gate SHA-256 sealed manifest verifier (`v3.4.6`, schema `2.3.0`)**.
 
 ---
 
@@ -46,7 +46,7 @@ agy-sota-convergence/
 │   ├── compounding-flywheel.md       # 7-stage flywheel, anti-bloat ratchets & KPIs
 │   ├── clean-install-registry.md     # 37 live-verified L0-L10 upstream install pins
 │   ├── context-manifest-audit.md     # Startup context telemetry & zero-secret scorecard
-│   ├── github-sota-workflows.md      # Live public ecosystem GitHub SOTA workflow & reusable gate guide
+│   ├── github-sota-workflows.md      # Live public ecosystem GitHub SOTA workflow governance guide
 │   ├── manifest-guide.md             # Sealed manifest v3.4.6 SHA-256 ledger & verifier guide
 │   └── adrs/
 │       ├── CATALOG.md                # Indexed catalog across all 12 bounded ADRs
@@ -76,7 +76,7 @@ agy-sota-convergence/
     ├── dependabot.yml                # Weekly uv & github-actions updates (limit 5)
     ├── pull_request_template.md      # 5-item AGY SOTA merge checklist
     └── workflows/
-        ├── sota-convergence-gates.yml           # Hardened 18-gate CI + canonical org reusable AGY practice gate
+        ├── sota-convergence-gates.yml           # Self-contained hardened 18-gate CI workflow
         └── sota-docs-pages.yml                  # Path-filtered Zensical strict artifact build
 ```
 
