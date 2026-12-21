@@ -375,7 +375,7 @@ SEALED_ACTION_PINS: dict[tuple[str, str], str] = {
     ("actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"): "v7.0.1",
     ("actions/setup-python", "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"): "v7.1.0",
     ("astral-sh/setup-uv", "36300bab3f61b84e19f32b6bd26b7897f3c7e951"): "v10.4.2",
-    ("jdx/mise-action", "7e2b3c3d1450331892809a84e22e30e3f52c1e92"): "v5.5.0",
+    ("jdx/mise-action", "ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd"): "v5.6.1",
     ("actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"): "v7.0.2",
 }
 if action_pins_arg:
