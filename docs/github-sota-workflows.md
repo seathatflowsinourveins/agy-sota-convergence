@@ -42,7 +42,7 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
    - `gitleaks@8.30.1` (`git --redact .` + `dir --redact .`, `0` secrets)
    - `syft@1.57.2` -> `osv-scanner@2.7.1` (CycloneDX SBOM piped into OSV-Scanner, `0` CVEs)
    - `skillevaluator[tier2,tier3]==1.4.0` + `skillspector==2.13.7` (hosted Tier 1 `--no-llm` and pinned CPU `bge-small` Tier 2 across `11` governed skills plus `5/5` strict Tier 3 dataset validations)
-   - `ruff==0.17.7`, `ty==1.4.0`, `ast-grep-cli==0.51.3`, `shellcheck@0.12.0`, `zensical==0.1.5`
+   - `ruff==0.17.7`, `ty==1.4.0`, `ast-grep-cli==0.51.3`, `shellcheck@0.12.0`, `zensical==0.1.6`
 8. **Repository Governance Metadata:** Every repository ships `.github/CODEOWNERS`, `.github/dependabot.yml` (weekly `uv` + `github-actions`, `open-pull-requests-limit: 5`), and `.github/pull_request_template.md`.
 
 ### Pinned GitHub Action Reference Table (`2026-12-11`)
@@ -62,8 +62,8 @@ Every workflow under `.github/workflows/*.yml` MUST satisfy all eight determinis
 
 | Workflow File | Triggers | What It Enforces |
 | :--- | :--- | :--- |
-| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.4.0` + `skillspector==2.13.7` (`11` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `5/5` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, and strict `zensical` (`0.1.5`) build. |
-| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.5 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
+| `.github/workflows/sota-convergence-gates.yml` | `push` (`main`), `pull_request`, weekday `schedule` (`0 13 * * 1-5`), `workflow_dispatch` | Double `18/18` manifest `--verify`, stdlib `unittest` discovery (portable CI suite; `0` skipped enforced fail-closed, `MIN_UNITTESTS=109`), `ast-grep` (+ hidden `.agents/`), `ruff`, `ty`, `shellcheck`, `gitleaks` (`git` + `dir`), `skillevaluator[tier2,tier3]==1.4.0` + `skillspector==2.13.7` (`11` governed skills at Tier 1 & pinned CPU `bge-small` Tier 2 + `5/5` strict Tier 3 dataset validations), `syft`->`osv-scanner`, `zizmor --strict-collection --offline .github/workflows/` + `prek run actionlint --all-files` plus a token-backed online `zizmor` provenance run and the `--verify-upstream-lifecycle` GitHub/PyPI lifecycle check, and strict `zensical` (`0.1.6`) build. |
+| `.github/workflows/sota-docs-pages.yml` | Path-filtered `push` to `main` and `pull_request` (`docs/**`, `zensical.toml`, `UPSTREAM.md`, or the docs workflow file) + `workflow_dispatch` | Strict `zensical==0.1.6 build --clean --strict` generating the full 26-HTML-page portal and uploading a 14-day artifact. |
 
 ---
 

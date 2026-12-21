@@ -5746,8 +5746,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
             "orca-cli",
             "orchestration",
             "orca-computer-use",
-            'grep -Fxq "xerj v1.0.0-rc.105"',
-            'grep -Fxq "codebase-memory-mcp 0.12.1"',
+            'grep -Fxq "xerj v1.0.0-rc.107"',
+            'grep -Fxq "codebase-memory-mcp 0.13.0"',
         ):
             self.assertIn(tok, adr9, msg=f"ADR-0009 missing {tok!r}")
         self.assertNotIn("trace_call_path", adr9)
@@ -5755,7 +5755,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertNotIn("trading", adr9.lower())
 
         residuals = "\n".join(manifest["saturation_proof"]["residual_user_delegated_checks"])
-        self.assertIn("XERJ v1.0.0-rc.105 host feedback opt-out", residuals)
+        self.assertIn("XERJ v1.0.0-rc.107 host feedback opt-out", residuals)
         self.assertIn("Decision D3", residuals)
         self.assertNotIn("owner-gated", residuals)
 
@@ -5912,7 +5912,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertIn(tok, adr9_text, msg=f"ADR-0009 missing {tok!r}")
         self.assertIn("subsequent bare `xerj`", registry_text)
 
-        # Factual fix 3: CBM #2530 19-38 s macOS initialize attributed to 0.11.0 (not measured on 0.12.1)
+        # Factual fix 3: CBM #2530 19-38 s macOS initialize attributed to 0.11.0 (not measured on 0.13.0)
         upstream_text = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
         for label, text in (
             ("ADR-0009", adr9_text),
@@ -5922,7 +5922,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ):
             self.assertIn("0.11.0", text, msg=f"{label} missing 0.11.0 attribution for #2530")
             self.assertIn(
-                "not measured on", text, msg=f"{label} missing 'not measured on 0.12.1' caveat"
+                "not measured on", text, msg=f"{label} missing 'not measured on 0.13.0' caveat"
             )
 
         # Keep the two WSL definitions distinct from earlier WSL IDs and Windows copies.
@@ -6210,7 +6210,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                 msg=f"{path.relative_to(REPO_ROOT)} must not contain XERJ_ACCEPT_PROPRIETARY_BINARY",
             )
 
-        # Zero license-based adoption holds on XERJ v1.0.0-rc.105 across manifest, UPSTREAM.md, and docs
+        # Zero license-based adoption holds on XERJ v1.0.0-rc.107 across manifest, UPSTREAM.md, and docs
         xerj_policy_files = {
             "manifest": REPO_ROOT / "manifest/compounding_manifest.v2.json",
             "UPSTREAM.md": REPO_ROOT / "UPSTREAM.md",
@@ -6254,7 +6254,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         # Real security/supply-chain/ToS controls and dynamic pin parity remain intact
         entries = {e["id"]: e for e in manifest["clean_install_registry"]["entries"]}
         decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
-        self.assertEqual(entries["l7_xerj"]["pinned_version"], "v1.0.0-rc.105")
+        self.assertEqual(entries["l7_xerj"]["pinned_version"], "v1.0.0-rc.107")
 
         pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         dev_deps = pyproject["dependency-groups"]["dev"]
@@ -10357,7 +10357,7 @@ class TestUpstreamLifecycle(unittest.TestCase):
                 "ruff==0.17.7:",
                 "skillevaluator==1.4.0:",
                 "ty==1.4.0:",
-                "zensical==0.1.5:",
+                "zensical==0.1.6:",
                 "zizmor==1.33.1:",
             ],
         )
@@ -19213,7 +19213,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             expected_newest = (
                 "2026-12-21"
-                if adr_id in w135_2026_12_21_ids
+                if adr_id in (w135_2026_12_21_ids | {"ADR-0001", "ADR-0009", "ADR-0012"})
                 else (
                     "2026-12-20"
                     if adr_id in w126_2026_12_20_ids
