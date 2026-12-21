@@ -1535,7 +1535,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
         )
         self.assertFalse(
             (REPO_ROOT / ".github" / "workflows" / "reusable-agy-sota-practice-gate.yml").exists(),
-            msg="duplicated reusable-agy-sota-practice-gate.yml must stay consolidated into canonical org workflow",
+            msg="duplicated reusable-agy-sota-practice-gate.yml must remain deleted",
         )
 
         test_defs = sum(
@@ -1560,10 +1560,8 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIn("uvx zizmor==1.33.1 --strict-collection .github/workflows/", online)
         self.assertNotIn("--offline", online)
         self.assertNotIn("--no-online-audits", online)
-        self.assertRegex(
-            ci_wf,
-            r"uses:\s+native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml@[0-9a-f]{40}\b",
-        )
+        self.assertNotIn("native-agent-stack/.github", ci_wf)
+        self.assertNotIn("native-agent-stack/.github", check_sh)
 
         # Gate 12 must enforce fail-closed model presence + JSON coverage/severity for Nemotron + EmbeddingGemma
         self.assertIn("nemotron-3.5-embed:8b-q8_0", check_sh)
@@ -1954,18 +1952,22 @@ class TestCompoundingManifestV2(unittest.TestCase):
         ci_text = (REPO_ROOT / ".github" / "workflows" / "sota-convergence-gates.yml").read_text(
             encoding="utf-8"
         )
-        m = re.search(
-            r"uses:\s+(native-agent-stack/\.github/\.github/workflows/reusable-agy-sota-practice\.yml)@([0-9a-f]{40})\b",
-            ci_text,
-        )
-        self.assertIsNotNone(
-            m,
-            msg="sota-convergence-gates.yml must call canonical 40-char SHA-pinned org reusable workflow",
-        )
-        assert m is not None
         check_sh = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
-        self.assertIn(m.group(1), check_sh)
-        self.assertIn(m.group(2), check_sh)
+        self.assertNotIn(
+            "native-agent-stack/.github",
+            ci_text,
+            msg="sota-convergence-gates.yml must not reference retired native-agent-stack/.github",
+        )
+        self.assertNotIn(
+            "canonical-agy-practice",
+            ci_text,
+            msg="sota-convergence-gates.yml must not declare retired canonical-agy-practice job",
+        )
+        self.assertNotIn(
+            "native-agent-stack/.github",
+            check_sh,
+            msg="scripts/check.sh SEALED_ACTION_PINS must not retain retired native-agent-stack/.github",
+        )
 
         td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
         try:
@@ -1976,6 +1978,249 @@ class TestCompoundingManifestV2(unittest.TestCase):
             self.assertEqual(name, "repo_scaffolding_and_portal_integrity")
             self.assertTrue(passed, msg=detail)
             self.assertIn("2/2 workflows 40-char SHA-pinned", detail)
+        finally:
+            td.cleanup()
+
+    def test_36b_workflow_hardening_empty_permissions_instruction_models_and_tilde_controls(
+        self,
+    ) -> None:
+        """Preserve per-job unconditional harden-runner, empty top-level permissions, owned Markdown retired-model scan, and whitespace-tolerant tilde deny-rule checks after retiring external reusable gate."""
+
+        def _audit_workflow_yaml(wf_text: str) -> list[str]:
+            errors: list[str] = []
+            lines = wf_text.splitlines()
+            top_perm_idx: int | None = None
+            jobs_idx: int | None = None
+            for i, raw in enumerate(lines):
+                if not raw.strip() or raw.lstrip().startswith("#"):
+                    continue
+                indent = len(raw) - len(raw.lstrip(" "))
+                if indent == 0:
+                    key = raw.split(":", 1)[0].strip()
+                    if key == "permissions":
+                        top_perm_idx = i
+                    elif key == "jobs":
+                        jobs_idx = i
+            if top_perm_idx is None:
+                errors.append("missing top-level permissions: {}")
+            else:
+                val = lines[top_perm_idx].split(":", 1)[1].split("#", 1)[0].strip()
+                has_child = False
+                for nxt in lines[top_perm_idx + 1 :]:
+                    if not nxt.strip() or nxt.lstrip().startswith("#"):
+                        continue
+                    if (len(nxt) - len(nxt.lstrip(" "))) > 0:
+                        has_child = True
+                    break
+                if val != "{}" or has_child:
+                    errors.append(f"top-level permissions must be empty {{}}, got {val!r}")
+
+            if jobs_idx is None:
+                errors.append("missing top-level jobs block")
+            else:
+                job_blocks: list[tuple[str, list[str]]] = []
+                cur_job: str | None = None
+                cur_lines: list[str] = []
+                job_indent: int | None = None
+                for raw in lines[jobs_idx + 1 :]:
+                    if not raw.strip() or raw.lstrip().startswith("#"):
+                        continue
+                    indent = len(raw) - len(raw.lstrip(" "))
+                    if indent == 0:
+                        break
+                    if job_indent is None:
+                        job_indent = indent
+                    if indent == job_indent and ":" in raw:
+                        if cur_job is not None:
+                            job_blocks.append((cur_job, cur_lines))
+                        cur_job = raw.split(":", 1)[0].strip()
+                        cur_lines = []
+                    elif cur_job is not None:
+                        cur_lines.append(raw)
+                if cur_job is not None:
+                    job_blocks.append((cur_job, cur_lines))
+
+                for jname, jlines in job_blocks:
+                    prop_indent = (
+                        min(len(ln) - len(ln.lstrip(" ")) for ln in jlines) if jlines else 0
+                    )
+                    has_runs_on = any(
+                        (len(ln) - len(ln.lstrip(" "))) == prop_indent
+                        and ln.strip().startswith("runs-on:")
+                        for ln in jlines
+                    )
+                    if not has_runs_on:
+                        continue
+                    steps_pos = next(
+                        (
+                            idx
+                            for idx, ln in enumerate(jlines)
+                            if (len(ln) - len(ln.lstrip(" "))) == prop_indent
+                            and ln.strip().startswith("steps:")
+                        ),
+                        None,
+                    )
+                    if steps_pos is None:
+                        errors.append(f"job {jname!r} missing steps block")
+                        continue
+                    step_lines: list[str] = []
+                    first_step_indent: int | None = None
+                    for sln in jlines[steps_pos + 1 :]:
+                        s_indent = len(sln) - len(sln.lstrip(" "))
+                        if s_indent <= prop_indent:
+                            break
+                        stripped = sln.strip()
+                        if first_step_indent is None:
+                            if stripped.startswith("- "):
+                                first_step_indent = s_indent
+                                step_lines.append(stripped[2:].strip())
+                            else:
+                                break
+                        else:
+                            if s_indent == first_step_indent and stripped.startswith("- "):
+                                break
+                            if s_indent > first_step_indent:
+                                step_lines.append(stripped)
+                    if not step_lines:
+                        errors.append(f"job {jname!r} has empty steps list")
+                        continue
+                    step_kv: dict[str, str] = {}
+                    for entry in step_lines:
+                        if ":" in entry and not entry.startswith("#"):
+                            k, v = entry.split(":", 1)
+                            step_kv[k.strip()] = v.split("#", 1)[0].strip().strip('"').strip("'")
+                    uses_val = step_kv.get("uses", "")
+                    if not vm.HARDEN_RUNNER_RE.match(uses_val):
+                        errors.append(
+                            f"job {jname!r} first step must be SHA-pinned step-security/harden-runner"
+                        )
+                    if "if" in step_kv:
+                        errors.append(
+                            f"job {jname!r} harden-runner step must be unconditional (no if:)"
+                        )
+                    coe = step_kv.get("continue-on-error")
+                    if coe is not None and coe.lower() != "false":
+                        errors.append(
+                            f"job {jname!r} harden-runner step must not set continue-on-error={coe!r}"
+                        )
+
+            if importlib.util.find_spec("yaml") is not None:
+                yaml_mod = importlib.import_module("yaml")
+                doc = yaml_mod.safe_load(wf_text)
+                if not isinstance(doc, dict) or doc.get("permissions") != {}:
+                    errors.append("PyYAML: top-level permissions must be {}")
+                for jname, jcfg in (doc.get("jobs") or {}).items():
+                    if isinstance(jcfg, dict) and "runs-on" in jcfg:
+                        steps = jcfg.get("steps") or []
+                        if not steps or not isinstance(steps[0], dict):
+                            errors.append(f"PyYAML: job {jname!r} missing first step")
+                            continue
+                        first = steps[0]
+                        if not vm.HARDEN_RUNNER_RE.match(str(first.get("uses", ""))):
+                            errors.append(f"PyYAML: job {jname!r} first step not harden-runner")
+                        if "if" in first:
+                            errors.append(f"PyYAML: job {jname!r} harden-runner has if:")
+                        if first.get("continue-on-error") not in (None, False):
+                            errors.append(
+                                f"PyYAML: job {jname!r} harden-runner has continue-on-error"
+                            )
+            return errors
+
+        # 1. All live workflows pass unconditionally
+        wf_files = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        self.assertEqual(len(wf_files), 2)
+        for wf in wf_files:
+            self.assertEqual(
+                _audit_workflow_yaml(wf.read_text(encoding="utf-8")),
+                [],
+                msg=f"{wf.name} failed supply-chain hardening/permissions audit",
+            )
+
+        # 2. Negative controls on docs workflow copy
+        docs_wf = (REPO_ROOT / ".github" / "workflows" / "sota-docs-pages.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.replace(
+                    "      - name: Harden runner egress telemetry\n",
+                    "      - name: Harden runner egress telemetry\n        continue-on-error: true\n",
+                    1,
+                )
+            ),
+            msg="continue-on-error: true on harden-runner must fail",
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.replace(
+                    "      - name: Harden runner egress telemetry\n",
+                    "      - name: Harden runner egress telemetry\n        if: ${{ always() }}\n",
+                    1,
+                )
+            ),
+            msg="conditional if: on harden-runner must fail",
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.replace(
+                    "permissions: {}",
+                    "permissions:\n  contents: read",
+                    1,
+                )
+            ),
+            msg="non-empty top-level permissions must fail",
+        )
+        self.assertTrue(
+            _audit_workflow_yaml(
+                docs_wf.rstrip("\n")
+                + "\n\n  unhardened:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n"
+            ),
+            msg="second runner job without harden-runner must fail",
+        )
+
+        # 3. Owned Markdown instructions & plugin docs contain zero retiring Nov-30 models (+ negative control)
+        def _scan_owned_md_for_retiring(root: Path) -> list[str]:
+            targets = [
+                root / "AGENTS.md",
+                *sorted((root / ".agents" / "rules").glob("*.md")),
+                *sorted((root / ".agents" / "skills").rglob("SKILL.md")),
+                *sorted((root / "plugins" / "agy-sota-practice").rglob("*.md")),
+                *sorted((root / "templates").glob("*.md")),
+            ]
+            hits: list[str] = []
+            for path in targets:
+                if path.is_file() and not vm._is_secret_path(path):
+                    matches = vm.RETIRING_NOV30_RE.findall(path.read_text(encoding="utf-8"))
+                    if matches:
+                        hits.append(f"{path.relative_to(root).as_posix()}: {matches}")
+            return hits
+
+        self.assertEqual(_scan_owned_md_for_retiring(REPO_ROOT), [])
+
+        # 4. Negative controls: retiring model in .agents/rules + whitespace before ~/ in owned deny rules
+        td, troot, _tmp_manifest, _tmp_schema = self._copy_repo_to_temp()
+        try:
+            rule_md = troot / ".agents" / "rules" / "adr-and-manifest-gates.md"
+            rule_md.write_text(
+                rule_md.read_text(encoding="utf-8") + "\nUse claude-opus-4-6 for verification.\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                _scan_owned_md_for_retiring(troot),
+                msg="retiring model in owned .agents/rules Markdown must be detected",
+            )
+            perm_json = troot / ".agents" / "templates" / "permissions.baseline.json"
+            perm_json.write_text(
+                perm_json.read_text(encoding="utf-8").replace(
+                    '"deny": [',
+                    '"deny": ["edit_file( ~/private/)", ',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            _gname, ok_hyg, detail_hyg = vm.check_repo_hygiene_ratchet(troot)
+            self.assertFalse(ok_hyg, msg="whitespace-prefixed tilde deny rule must fail Gate 15")
+            self.assertIn("unexpanded tilde rule", detail_hyg)
         finally:
             td.cleanup()
 
@@ -2688,15 +2933,20 @@ class TestCompoundingManifestV2(unittest.TestCase):
         self.assertIsNotNone(bash_bin)
         assert bash_bin is not None
         sha = "ab9cf32a1081102b7b3c17c1c2801b690f06ba6a"
-        subpath = ".github/workflows/reusable-agy-sota-practice.yml"
-        act_full = f"native-agent-stack/.github/{subpath}"
-        purl = f"pkg:github/native-agent-stack/.github@{sha}#{subpath}"
+        subpath = ".github/workflows/reusable-example-gate.yml"
+        act_full = f"example-org/.github/{subpath}"
+        purl = f"pkg:github/example-org/.github@{sha}#{subpath}"
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             wf_dir = tmp / ".github" / "workflows"
             wf_dir.mkdir(parents=True)
             (wf_dir / "gate.yml").write_text(
                 f"jobs:\n  c:\n    uses: {act_full}@{sha}\n", encoding="utf-8"
+            )
+            pins_json = tmp / "action-pins.json"
+            pins_json.write_text(
+                json.dumps({f"{act_full}@{sha}": sha[:8]}),
+                encoding="utf-8",
             )
             (tmp / "req.txt").write_text("ruff==0.17.6\n", encoding="utf-8")
             (tmp / "py.cdx.json").write_text(
@@ -2760,6 +3010,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     str(tmp / "req.txt"),
                     str(wf_dir),
                     str(tmp / "sbom.syft.json"),
+                    str(pins_json),
                 ],
                 capture_output=True,
                 text=True,
@@ -2783,6 +3034,7 @@ class TestCompoundingManifestV2(unittest.TestCase):
                     str(tmp / "req.txt"),
                     str(wf_dir),
                     str(tmp / "sbom.syft.json"),
+                    str(pins_json),
                 ],
                 capture_output=True,
                 text=True,
@@ -10092,7 +10344,7 @@ class TestUpstreamLifecycle(unittest.TestCase):
                 timeout=120,
             )
         self.assertEqual(proc.returncode, 3)
-        self.assertIn("(7 pinned Actions, 6 exact uvx tools)", proc.stdout)
+        self.assertIn("(6 pinned Actions, 6 exact uvx tools)", proc.stdout)
         tools = sorted(
             line.split()[2]
             for line in proc.stdout.splitlines()
@@ -12533,32 +12785,40 @@ class TestHostedSkillWorkflow(unittest.TestCase):
         self.assertIn(self.EXPECTED_SKILLSPECTOR_WHEEL, baseline["script"])
         self.assertIn("#sha256=", baseline["script"])
 
-        target_job_marker = "\n  canonical-agy-practice:\n"
-        self.assertIn(target_job_marker, workflow_text)
+        synthetic_second_job = (
+            "\n  synthetic-sibling-job:\n"
+            "    name: Synthetic Sibling Job\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - run: echo ok\n"
+        )
+        workflow_with_sibling = workflow_text.rstrip("\n") + "\n" + synthetic_second_job
+        target_job_marker = "\n  synthetic-sibling-job:\n"
+        self.assertIn(target_job_marker, workflow_with_sibling)
         target_step_marker = f"\n      - name: {self.STEP_NAME}\n"
-        self.assertIn(target_step_marker, workflow_text)
+        self.assertIn(target_step_marker, workflow_with_sibling)
 
         benign_variants = (
             (
                 "col0_comment_between_jobs",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_job_marker,
-                    "\n# Benign column-zero comment between verify and canonical-agy-practice.\n"
-                    "  canonical-agy-practice:\n",
+                    "\n# Benign column-zero comment between verify and synthetic-sibling-job.\n"
+                    "  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
             (
                 "indented_comment_between_jobs",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_job_marker,
-                    "\n  # Benign indented comment between jobs.\n  canonical-agy-practice:\n",
+                    "\n  # Benign indented comment between jobs.\n  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
             (
                 "col0_comment_before_target_step",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_step_marker,
                     "\n# Benign column-zero comment before governed skill step.\n"
                     f"      - name: {self.STEP_NAME}\n",
@@ -12567,7 +12827,7 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             ),
             (
                 "col0_comments_across_on_job_and_jobs",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     "\n  pull_request:\n",
                     "\n# Column-zero comment inside on:\n  pull_request:\n",
                     1,
@@ -12579,19 +12839,19 @@ class TestHostedSkillWorkflow(unittest.TestCase):
                 )
                 .replace(
                     target_job_marker,
-                    "\n# Column-zero comment between jobs.\n  canonical-agy-practice:\n",
+                    "\n# Column-zero comment between jobs.\n  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
             (
                 "col0_comment_after_target_step_before_sibling_step",
-                workflow_text.replace(
+                workflow_with_sibling.replace(
                     target_job_marker,
                     "\n# Column-zero comment after target literal block scalar.\n"
                     "      - name: Trailing benign step\n"
                     "        run: echo ok\n"
                     "\n# Column-zero comment before sibling job.\n"
-                    "  canonical-agy-practice:\n",
+                    "  synthetic-sibling-job:\n",
                     1,
                 ),
             ),
@@ -12623,9 +12883,9 @@ class TestHostedSkillWorkflow(unittest.TestCase):
             self._parse_yaml_scalar("pkg#fragment # trailing comment", context="test"),
             "pkg#fragment",
         )
-        bad_indent_after_comment = workflow_text.replace(
+        bad_indent_after_comment = workflow_with_sibling.replace(
             target_job_marker,
-            "\n# Column-zero comment before misindented sibling.\n   canonical-agy-practice:\n",
+            "\n# Column-zero comment before misindented sibling.\n   synthetic-sibling-job:\n",
             1,
         )
         with self.assertRaises(ValueError):
