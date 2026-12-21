@@ -19192,6 +19192,7 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
                 "docs/adrs/ADR-0012-L10-telemetry-provenance-and-compounding-manifest.md",
             ),
         )
+        w135_2026_12_21_ids = {"ADR-0003"}
         w126_2026_12_20_ids = {"ADR-0012"}
         grand_reset_2026_12_19_ids = {
             "ADR-0001",
@@ -19211,15 +19212,19 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         for adr_id, rel in amended_w26:
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             expected_newest = (
-                "2026-12-20"
-                if adr_id in w126_2026_12_20_ids
+                "2026-12-21"
+                if adr_id in w135_2026_12_21_ids
                 else (
-                    "2026-12-19"
-                    if adr_id in grand_reset_2026_12_19_ids
+                    "2026-12-20"
+                    if adr_id in w126_2026_12_20_ids
                     else (
-                        "2026-12-18"
-                        if adr_id in wave_b_amended_ids
-                        else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+                        "2026-12-19"
+                        if adr_id in grand_reset_2026_12_19_ids
+                        else (
+                            "2026-12-18"
+                            if adr_id in wave_b_amended_ids
+                            else ("2026-12-17" if adr_id in w54_amended_ids else "2026-12-16")
+                        )
                     )
                 )
             )
@@ -20529,6 +20534,92 @@ class TestItem431SemanticAdrCounterexamples(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("P1 Fix F1", rc_skill)
         self.assertIn(">= 3", rc_skill)
+
+
+class TestW135ClaudeOpus56Promotion(unittest.TestCase):
+    """Wave 135 (2026-12-21): promote claude-opus-5-6 & claude-sonnet-5-6, keep AGY 5-5 fallback."""
+
+    def test_opus_5_6_promoted_and_agy_fallback_honest(self) -> None:
+        adr_paths = sorted((REPO_ROOT / "docs" / "adrs").glob("ADR-*.md"))
+        self.assertEqual(len(adr_paths), 12)
+        self.assertFalse(any("ADR-0013" in p.name for p in adr_paths))
+
+        adr3 = (
+            REPO_ROOT / "docs/adrs/ADR-0003-L1-frontier-models-routing-and-sunsets.md"
+        ).read_text(encoding="utf-8")
+        review_md = (REPO_ROOT / "REVIEW.md").read_text(encoding="utf-8")
+        upstream_md = (REPO_ROOT / "UPSTREAM.md").read_text(encoding="utf-8")
+        registry_md = (REPO_ROOT / "docs/clean-install-registry.md").read_text(encoding="utf-8")
+        manifest = json.loads(
+            (REPO_ROOT / "manifest/compounding_manifest.v2.json").read_text(encoding="utf-8")
+        )
+
+        for label, txt in (
+            ("ADR-0003", adr3),
+            ("REVIEW.md", review_md),
+            ("UPSTREAM.md", upstream_md),
+            ("docs/clean-install-registry.md", registry_md),
+        ):
+            with self.subTest(doc=label):
+                for tok in (
+                    "claude-opus-5-6",
+                    "claude-sonnet-5-6",
+                    "2.1.354",
+                    "claude-fable-5-2",
+                    "Sentinel prohibition",
+                    "claude-opus-5-5-high",
+                    "claude-sonnet-5-5-high",
+                    "AGY-hosted partner fallback",
+                ):
+                    self.assertIn(tok, txt, msg=f"{label} missing {tok!r}")
+                self.assertIsNone(
+                    re.search(r"/(?:Users|home)/[A-Za-z0-9._-]+/", txt),
+                    msg=f"{label} leaked home-path literal",
+                )
+
+        for tok in (
+            "FrontierCode 2.0 57.6%",
+            "50.2%",
+            "AutomationBench ~63%",
+            "45%",
+            "$4/M",
+            "$20/M",
+            "$0.20/M",
+            "exempt from the `<= 50%` Fable weekly cap",
+        ):
+            self.assertIn(tok, adr3, msg=f"ADR-0003 missing {tok!r}")
+
+        # Zero raw 40-hex SHAs in ADR-0003 prose (outside pinned GitHub blob/tree URLs).
+        adr3_no_urls = re.sub(r"https://github\.com/\S+", "", adr3)
+        self.assertIsNone(
+            re.search(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])", adr3_no_urls),
+            msg="ADR-0003 must not embed raw 40-hex SHAs in prose",
+        )
+
+        # Manifest aligns native Claude Code 2.1.354 primary while keeping AGY roster 5-5 honest.
+        decisions = {d["id"]: d for d in manifest["runtime_convergence_rationale"]["decisions"]}
+        cc = decisions["claude_code"]
+        self.assertEqual(cc["verified_date"], "2026-12-21")
+        self.assertIn("2.1.354", cc["verified_version"])
+        self.assertIn("claude-opus-5-6", cc["verified_version"])
+        self.assertIn("claude-sonnet-5-6", cc["verified_version"])
+        self.assertIn("Sentinel prohibition", cc["verified_version"])
+
+        l1_reg = next(
+            e
+            for e in manifest["clean_install_registry"]["entries"]
+            if e["id"] == "l1_agy_hosted_frontier_roster"
+        )
+        self.assertIn("claude-opus-5-5", l1_reg["pinned_version"])
+        self.assertNotIn("claude-opus-5-6", l1_reg["pinned_version"])
+        self.assertIn("AGY-hosted partner fallback", l1_reg["adapter_boundary"])
+
+        cycles = {
+            c["id"]: c for c in manifest["compounding_flywheel"]["multi_hour_cadence"]["cycles"]
+        }
+        cyc3 = cycles["cycle_3_mac_claude_compounding_synth"]
+        self.assertEqual(cyc3["model"], "claude-opus-5-6")
+        self.assertEqual(cyc3["extra_agent_args"], "--model claude-opus-5-6 --effort high")
 
 
 class TestW113UvLockParityAndCiGate(unittest.TestCase):
