@@ -2344,7 +2344,7 @@ def main() -> int:
             "--fable-max-used-percent",
             type=float,
             default=None,
-            help="opt-in ceiling against Orca's 0-100%% fableWeekly.usedPercent meter (omitted by default per Owner Ruling 551/e23006: relies on Anthropic's 50%% shared Fable pool + 15%% reserve floor; requires --recommend-standby on native; exempts non-Fable models like claude-opus-5-5 when --model is supplied)",
+            help="opt-in ceiling against Orca's 0-100%% fableWeekly.usedPercent meter (omitted by default per Owner Ruling 551/e23006: relies on Anthropic's 50%% shared Fable pool + 15%% reserve floor; requires --recommend-standby on native; exempts non-Fable models like claude-opus-5-6, claude-sonnet-5-6, and claude-opus-5-5 when --model is supplied)",
         )
     api = modes.add_parser("gateway", help="emit request fields for the verified host binding")
     api.add_argument("--binding", required=True)

@@ -4642,7 +4642,7 @@ class TestLaunchCapacity(unittest.TestCase):
 
         # P2-4 (Fail-closed --model allowlist): unrecognized/generic aliases & omitted --model MUST
         # NOT bypass Fable gating when active Fable is 100% used, whereas recognized non-Fable models
-        # (claude-opus-5-5, opus, claude-sonnet-5-5, sonnet, haiku) stay exempt!
+        # (claude-opus-5-6, claude-sonnet-5-6, claude-opus-5-5, opus, claude-sonnet-5-5, sonnet, haiku) stay exempt!
         self.meter["weekly"] = self.window(80, 10080)  # 20% weekly used
         self.meter["fableWeekly"] = self.window(0, 10080)  # 100% Fable used
         alt["fableWeekly"] = self.window(0, 10080)  # standby also 100% Fable used
@@ -4660,7 +4660,15 @@ class TestLaunchCapacity(unittest.TestCase):
                 self.assertEqual(rc_g, 3, msg=out_g)
                 self.assertEqual(out_g["reason"], "no-eligible-alternate")
 
-        for exempt_model in ("claude-opus-5-5", "opus", "claude-sonnet-5-5", "sonnet", "haiku"):
+        for exempt_model in (
+            "claude-opus-5-6",
+            "claude-sonnet-5-6",
+            "claude-opus-5-5",
+            "opus",
+            "claude-sonnet-5-5",
+            "sonnet",
+            "haiku",
+        ):
             with self.subTest(case="recognized_non_fable_exempt", model=exempt_model):
                 rc_ex, out_ex = run_native_cli("--model", exempt_model)
                 self.assertEqual(
