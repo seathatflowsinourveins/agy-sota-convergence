@@ -47,7 +47,7 @@ jobs:
           checksum: "7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"
 
       - name: Build Zensical portal strictly
-        run: uvx zensical==0.1.5 build --clean --strict
+        run: uvx zensical==0.1.6 build --clean --strict
 
       - name: Upload built portal artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
